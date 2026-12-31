@@ -2271,6 +2271,16 @@
     <string name="core_appearance_success_synced_to_grid">تمت مزامنة المظهر مع الشبكة</string>
     <string name="core_appearance_upload_shape">جارٍ رفع الشكل إلى الشبكة…</string>
     <string name="core_appearance_upload_wearable">جارٍ رفع %1$s…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">تم حظر اختبار الشخصية بواسطة قيود RLVa النشطة.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">تم حظر اختبار الشخصية بواسطة RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">اكتمل اختبار الشخصية: تم تطبيق %1$s وإعادة معالجة المظهر.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">اكتمل اختبار الشخصية: تم حفظ نسخة احتياطية \"%2$s\" وتطبيق %1$s وإعادة معالجة المظهر.</string>
+    <string name="core_avatar_health_character_test_failed">فشل اختبار الشخصية دون استبدال زيك الحالي.</string>
+    <string name="core_avatar_health_character_test_failed_detail">فشل اختبار الشخصية: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">جارٍ إعادة التعيين إلى الأفاتار الأنثوي الافتراضي…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">جارٍ إعادة التعيين إلى الأفاتار الذكوري الافتراضي…</string>
+    <string name="core_avatar_health_character_test_missing_female">تعذر العثور على أفاتار أنثوي افتراضي في Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">تعذر العثور على أفاتار ذكوري افتراضي في Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">اكتملت إعادة تعيين الأفاتار بالكامل.</string>
     <string name="core_avatar_health_no_animation_selected">لم يتم تحديد أي حركة.</string>
     <string name="core_avatar_health_offline">غير متصل — اتصل بمنطقة أولاً.</string>
@@ -8530,6 +8540,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">الصوت المكاني بتتبع الرأس مفعل لسماعات الرأس المدعومة</string>
     <string name="settings_audio_voice_master_note">يتحكم في صوت العالم والموسيقى ووسائط القطعة.</string>
     <string name="settings_audio_voice_master_volume_label">مستوى الصوت الرئيسي</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">كتم صوت العالم ثلاثي الأبعاد وموسيقى القطعة ووسائطها عند التبديل بين التطبيقات</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">كتم الصوت عند التصغير</string>
     <string name="settings_audio_voice_open_mixer_button">فتح مازج الصوت المباشر</string>
     <string name="settings_audio_voice_open_ui_sounds_button">فتح أصوات الواجهة والمعاينات</string>
     <string name="settings_audio_voice_open_voice_button">فتح مازج الصوت والتوجيه</string>
@@ -9000,7 +9012,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">تقسيم الرسائل التي تتجاوز 1,023 بايت عند حدود الكلمات إلى حزم مرتبة</string>
     <string name="settings_chat_auto_split_long_messages_title">تقسيم الرسائل الطويلة تلقائيًا</string>
     <string name="settings_chat_bar_command_line_summary_off">طلب شرطة مائلة في البداية لأوامر الدردشة؛ تُرسل الكلمات العادية إلى الدردشة المحلية</string>
-    <string name="settings_chat_bar_command_line_summary_on">تشغيل أوامر Firestorm (gth و gtp و flr و tp2cam و dd و cao و calc) بدون شرطة مائلة</string>
+    <string name="settings_chat_bar_command_line_summary_on">تشغيل أوامر Firestorm (gth و gtp و flr و tp2cam و rezplat و dd و cao و calc) بدون شرطة مائلة</string>
     <string name="settings_chat_bar_command_line_title">سطر أوامر شريط الدردشة</string>
     <string name="settings_chat_behavior_panel_title">سلوك الدردشة والإدخال</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">الاستبدال التلقائي</string>
@@ -9031,6 +9043,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">متوقف — يحتفظ الأفاتار بوضعيته الحالية أثناء الكتابة في الدردشة المحلية</string>
     <string name="settings_chat_play_typing_animation_summary_on">مفعّل — تشغيل حركة الكتابة للأفاتار أثناء الكتابة في الدردشة المحلية</string>
     <string name="settings_chat_play_typing_animation_title">تشغيل حركة الكتابة</string>
+    <string name="settings_chat_rez_platform_size_summary">العرض الافتراضي بالأمتار المستخدم مع /rezplat و Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">الحجم الافتراضي للمنصة</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">متوقف — إخفاء مؤشر الكتابة أثناء الرسائل الفورية الفردية</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">مفعّل — إعلام المستخدم الآخر عند الكتابة في الرسائل الفورية الفردية</string>
     <string name="settings_chat_send_im_typing_indicators_title">إرسال إشعارات الكتابة في الرسائل الفورية</string>
@@ -16706,6 +16720,20 @@
         <item quantity="many">عنصر تحكم محتجز</item>
         <item quantity="other">عنصر تحكم محتجز</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">يحفظ في أزيائي قبل إعادة التعيين</string>
+    <string name="world_avatar_health_character_test_backup_title">حفظ نسخة احتياطية للزي الحالي أولاً</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">استعد وضع تخفيف الزحام قبل تشغيل اختبار الشخصية.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">أنهِ أو تراجع عن التجربة قبل تشغيل اختبار الشخصية.</string>
+    <string name="world_avatar_health_character_test_cancel_button">إلغاء</string>
+    <string name="world_avatar_health_character_test_confirm_button">إعادة تعيين الأفاتار</string>
+    <string name="world_avatar_health_character_test_description">استبدل زيك الحالي بأفاتار مبدئي نظيف من المكتبة لإصلاح حالات السحابة.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">سيؤدي هذا إلى استبدال مجلد الزي الحالي والملحقات المرتداة بالأفاتار الأنثوي المبدئي النظيف من المكتبة.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">سيؤدي هذا إلى استبدال مجلد الزي الحالي والملحقات المرتداة بالأفاتار الذكوري المبدئي النظيف من المكتبة.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">إعادة التعيين إلى الأفاتار الأنثوي الافتراضي؟</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">إعادة التعيين إلى الأفاتار الذكوري الافتراضي؟</string>
+    <string name="world_avatar_health_character_test_female_button">اختبار أنثى</string>
+    <string name="world_avatar_health_character_test_male_button">اختبار ذكر</string>
+    <string name="world_avatar_health_character_test_title">اختبار الشخصية (الأفاتار الافتراضي)</string>
     <string name="world_avatar_health_close_cd">إغلاق حالة الصورة الرمزية</string>
     <string name="world_avatar_health_complexity_detach">فصل</string>
     <string name="world_avatar_health_complexity_empty">لم يتم اكتشاف مرفقات جسم مرتداة.</string>
@@ -17075,6 +17103,7 @@
     <string name="world_build_redo_kind_cd">إعادة %1$s</string>
     <string name="world_build_refresh_contents_cd">تحديث المحتويات</string>
     <string name="world_build_remove_item_cd">إزالة العنصر</string>
+    <string name="world_build_rez_platform_chip">إنشاء منصة (%1$s م)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">تأثير الأرض التقديري (إرشادي): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">تقدير إرشادي فقط؛ قيمة GetObjectCost من المحاكي هي المعتمدة عند الاتصال.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">الأوزان الإرشادية — التنزيل: %1$s · الفيزياء: %2$s · الخادم: %3$s</string>
@@ -18335,6 +18364,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">معرّف UUID للكائن غير متاح</string>
     <string name="world_build_studio_status_removed_item">تمت إزالة %1$s</string>
     <string name="world_build_studio_status_rezzed_foliage">تم إنشاء %1$s</string>
+    <string name="world_build_studio_status_rezzed_platform">تم إنشاء منصة %1$s م أسفل الأفاتار</string>
     <string name="world_build_studio_status_rezzed_preset">تم إظهار %1$s على بُعد 2 متر للأمام</string>
     <string name="world_build_studio_status_rezzed_random_grass">تم إنشاء عشب عشوائي</string>
     <string name="world_build_studio_status_rezzed_random_tree">تم إنشاء شجرة عشوائية</string>
@@ -18478,6 +18508,7 @@
     <string name="world_chat_error_invalid_slash_command">أمر شرطة مائلة غير صالح: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">لا يوجد مقيم قريب يطابق \"%1$s\"</string>
     <string name="world_chat_error_region_lookup_failed">فشل البحث عن المنطقة</string>
+    <string name="world_chat_error_rez_platform_failed">تعذر إنشاء المنصة</string>
     <string name="world_chat_error_teleport_altitude_not_started">تعذر بدء الانتقال الفوري إلى الارتفاع</string>
     <string name="world_chat_error_teleport_camera_not_started">تعذر بدء الانتقال الفوري إلى الكاميرا</string>
     <string name="world_chat_error_teleport_ground_not_started">تعذر بدء الانتقال الفوري إلى الأرض</string>
@@ -18499,6 +18530,7 @@
     <string name="world_chat_error_usage_mapto">الاستخدام: %1$smapto &lt;منطقة&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">أدخل رسالة بعد /%1$s</string>
     <string name="world_chat_error_usage_message_command">الاستخدام: /%1$s &lt;رسالة&gt;</string>
+    <string name="world_chat_error_usage_rezplat">الاستخدام: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">الاستخدام: /roll [private] &lt;NdS[+/-M]&gt; (مثال: /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">الاستخدام: /tp x y [z] أو /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">الاستخدام: %1$stp2 &lt;اسم المقيم&gt;</string>
@@ -18525,6 +18557,7 @@
     <string name="world_chat_status_landmark_created">تم إنشاء العلامة</string>
     <string name="world_chat_status_landmark_created_named">تم إنشاء العلامة \"%1$s\"</string>
     <string name="world_chat_status_looking_at">جارٍ النظر إلى %1$s</string>
+    <string name="world_chat_status_rez_platform">تم إنشاء منصة %1$s م أسفل الأفاتار</string>
     <string name="world_chat_status_teleport_altitude">جارٍ الانتقال الفوري إلى ارتفاع %1$d م</string>
     <string name="world_chat_status_teleport_camera">جارٍ الانتقال الفوري إلى الكاميرا (%1$d، %2$d، %3$d)</string>
     <string name="world_chat_status_teleport_coords">جارٍ الانتقال الفوري إلى %1$d، %2$d، %3$d</string>

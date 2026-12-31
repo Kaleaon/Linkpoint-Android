@@ -2016,6 +2016,16 @@
     <string name="core_appearance_success_synced_to_grid">アピアランスをグリッドと同期しました</string>
     <string name="core_appearance_upload_shape">シェイプをグリッドへアップロード中…</string>
     <string name="core_appearance_upload_wearable">%1$sをアップロード中…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">有効なRLVa制限によりキャラクターテストがブロックされました。</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">RLVaによりキャラクターテストがブロックされました: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">キャラクターテスト完了: %1$s を適用し外観を再ベイクしました。</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">キャラクターテスト完了: バックアップ「%2$s」を保存し、%1$s を適用して外観を再ベイクしました。</string>
+    <string name="core_avatar_health_character_test_failed">現在のアウトフィットを置き換えずにキャラクターテストに失敗しました。</string>
+    <string name="core_avatar_health_character_test_failed_detail">キャラクターテストに失敗しました: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">デフォルトの女性アバターにリセット中…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">デフォルトの男性アバターにリセット中…</string>
+    <string name="core_avatar_health_character_test_missing_female">Library/Clothing/Initial Outfits にデフォルトの女性スターターアバターが見つかりませんでした。</string>
+    <string name="core_avatar_health_character_test_missing_male">Library/Clothing/Initial Outfits にデフォルトの男性スターターアバターが見つかりませんでした。</string>
     <string name="core_avatar_health_full_reset_complete">アバターの完全リセットが完了しました。</string>
     <string name="core_avatar_health_no_animation_selected">アニメーションが選択されていません。</string>
     <string name="core_avatar_health_offline">オフライン — 先にリージョンへ接続してください。</string>
@@ -7335,6 +7345,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">対応ヘッドセットでヘッドトラッキング空間オーディオを有効化</string>
     <string name="settings_audio_voice_master_note">ワールド音声、音楽、土地メディアの音量を調整します。</string>
     <string name="settings_audio_voice_master_volume_label">マスター音量</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">アプリ切り替え時に3Dワールド音声、土地の音楽、土地メディアをミュートします</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">最小化時にオーディオをミュート</string>
     <string name="settings_audio_voice_open_mixer_button">ライブサウンドミキサーを開く</string>
     <string name="settings_audio_voice_open_ui_sounds_button">UIサウンドとプレビューを開く</string>
     <string name="settings_audio_voice_open_voice_button">ボイスミキサーとルーティングを開く</string>
@@ -7720,7 +7732,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">1,023 バイトを超えるメッセージを単語境界で順序付きパケットに分割します</string>
     <string name="settings_chat_auto_split_long_messages_title">長いメッセージを自動分割</string>
     <string name="settings_chat_bar_command_line_summary_off">チャットコマンドに先頭のスラッシュを必須にし、通常の語句はローカルチャットに送信します</string>
-    <string name="settings_chat_bar_command_line_summary_on">先頭のスラッシュなしで Firestorm コマンド（gth、gtp、flr、tp2cam、dd、cao、calc）を実行します</string>
+    <string name="settings_chat_bar_command_line_summary_on">先頭のスラッシュなしで Firestorm コマンド（gth、gtp、flr、tp2cam、rezplat、dd、cao、calc）を実行します</string>
     <string name="settings_chat_bar_command_line_title">チャットバーコマンドライン</string>
     <string name="settings_chat_behavior_panel_title">チャット動作と入力</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">自動置換</string>
@@ -7751,6 +7763,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">オフ — ローカルチャット入力中もアバターは現在のポーズを維持します</string>
     <string name="settings_chat_play_typing_animation_summary_on">オン — ローカルチャット入力中にアバターのタイピングアニメーションを再生します</string>
     <string name="settings_chat_play_typing_animation_title">タイピングアニメーションを再生</string>
+    <string name="settings_chat_rez_platform_size_summary">/rezplat と Build Studio で使用するデフォルト幅（メートル）</string>
+    <string name="settings_chat_rez_platform_size_title">デフォルトのプラットフォームサイズ</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">オフ — 1対1のIM中に入力中インジケーターを非表示にします</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">オン — 1対1のIMで入力中であることを相手に通知します</string>
     <string name="settings_chat_send_im_typing_indicators_title">IM入力通知を送信</string>
@@ -14361,6 +14375,20 @@
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="other">取得済みコントロール</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">リセット前にマイアウトフィットへ保存します</string>
+    <string name="world_avatar_health_character_test_backup_title">先に現在のアウトフィットをバックアップ</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">キャラクターテストの前にクラウドダイエットを復元してください。</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">キャラクターテストの前に試着を終了または元に戻してください。</string>
+    <string name="world_avatar_health_character_test_cancel_button">キャンセル</string>
+    <string name="world_avatar_health_character_test_confirm_button">アバターをリセット</string>
+    <string name="world_avatar_health_character_test_description">現在のアウトフィットをライブラリの初期アバターに置き換えて雲状態を修復します。</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">現在のアウトフィットフォルダと装着中のアタッチメントを、ライブラリの初期女性アバターに置き換えます。</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">現在のアウトフィットフォルダと装着中のアタッチメントを、ライブラリの初期男性アバターに置き換えます。</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">デフォルトの女性アバターにリセットしますか？</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">デフォルトの男性アバターにリセットしますか？</string>
+    <string name="world_avatar_health_character_test_female_button">女性テスト</string>
+    <string name="world_avatar_health_character_test_male_button">男性テスト</string>
+    <string name="world_avatar_health_character_test_title">キャラクターテスト（デフォルトアバター）</string>
     <string name="world_avatar_health_close_cd">アバター状態を閉じる</string>
     <string name="world_avatar_health_complexity_detach">取り外す</string>
     <string name="world_avatar_health_complexity_empty">装着中のボディ用アタッチメントは検出されませんでした。</string>
@@ -14615,6 +14643,7 @@
     <string name="world_build_redo_kind_cd">%1$s をやり直す</string>
     <string name="world_build_refresh_contents_cd">コンテンツを更新</string>
     <string name="world_build_remove_item_cd">アイテムを削除</string>
+    <string name="world_build_rez_platform_chip">プラットフォームをRez (%1$sm)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">推定ランドインパクト (参考): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">参考推定値のみです。接続時はシミュレーターの GetObjectCost が正式値です。</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">参考ウェイト — ダウンロード: %1$s · 物理: %2$s · サーバー: %3$s</string>
@@ -15570,6 +15599,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">オブジェクトUUIDが利用できません</string>
     <string name="world_build_studio_status_removed_item">%1$sを削除しました</string>
     <string name="world_build_studio_status_rezzed_foliage">%1$s をレズしました</string>
+    <string name="world_build_studio_status_rezzed_platform">アバターの足元に%1$smのプラットフォームをRezしました</string>
     <string name="world_build_studio_status_rezzed_preset">2m前方に%1$sをレズしました</string>
     <string name="world_build_studio_status_rezzed_random_grass">ランダムな草をレズしました</string>
     <string name="world_build_studio_status_rezzed_random_tree">ランダムな木をレズしました</string>
@@ -15703,6 +15733,7 @@
     <string name="world_chat_error_invalid_slash_command">無効なスラッシュコマンド: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">「%1$s」に一致する近くの住人が見つかりません</string>
     <string name="world_chat_error_region_lookup_failed">リージョンの検索に失敗しました</string>
+    <string name="world_chat_error_rez_platform_failed">プラットフォームをRezできませんでした</string>
     <string name="world_chat_error_teleport_altitude_not_started">高度へのテレポートを開始できませんでした</string>
     <string name="world_chat_error_teleport_camera_not_started">カメラへのテレポートを開始できませんでした</string>
     <string name="world_chat_error_teleport_ground_not_started">地面へのテレポートを開始できませんでした</string>
@@ -15724,6 +15755,7 @@
     <string name="world_chat_error_usage_mapto">使い方: %1$smapto &lt;リージョン&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">/%1$s の後にメッセージを入力</string>
     <string name="world_chat_error_usage_message_command">使い方: /%1$s &lt;メッセージ&gt;</string>
+    <string name="world_chat_error_usage_rezplat">使用法: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">使用法: /roll [private] &lt;NdS[+/-M]&gt;（例: /roll 1d20+4）</string>
     <string name="world_chat_error_usage_tp">使い方: /tp x y [z] または /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">使い方: %1$stp2 &lt;住民名&gt;</string>
@@ -15745,6 +15777,7 @@
     <string name="world_chat_status_landmark_created">ランドマークを作成しました</string>
     <string name="world_chat_status_landmark_created_named">ランドマーク「%1$s」を作成しました</string>
     <string name="world_chat_status_looking_at">%1$s を見ています</string>
+    <string name="world_chat_status_rez_platform">アバターの足元に%1$smのプラットフォームをRezしました</string>
     <string name="world_chat_status_teleport_altitude">高度 %1$d m へテレポート中</string>
     <string name="world_chat_status_teleport_camera">カメラ (%1$d, %2$d, %3$d) へテレポート中</string>
     <string name="world_chat_status_teleport_coords">%1$d, %2$d, %3$d へテレポート中</string>

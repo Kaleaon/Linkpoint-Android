@@ -2016,6 +2016,16 @@
     <string name="core_appearance_success_synced_to_grid">외형이 그리드와 동기화되었습니다</string>
     <string name="core_appearance_upload_shape">그리드에 체형 업로드 중…</string>
     <string name="core_appearance_upload_wearable">%1$s 업로드 중…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">활성 RLVa 제한으로 인해 캐릭터 테스트가 차단되었습니다.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">RLVa에 의해 캐릭터 테스트가 차단되었습니다: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">캐릭터 테스트 완료: %1$s 적용 및 외형 재베이크를 완료했습니다.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">캐릭터 테스트 완료: 백업 \"%2$s\" 저장 후 %1$s 적용 및 외형 재베이크를 완료했습니다.</string>
+    <string name="core_avatar_health_character_test_failed">현재 의상을 교체하지 않고 캐릭터 테스트에 실패했습니다.</string>
+    <string name="core_avatar_health_character_test_failed_detail">캐릭터 테스트 실패: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">기본 여성 아바타로 초기화하는 중…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">기본 남성 아바타로 초기화하는 중…</string>
+    <string name="core_avatar_health_character_test_missing_female">Library/Clothing/Initial Outfits에서 기본 여성 스타터 아바타를 찾을 수 없습니다.</string>
+    <string name="core_avatar_health_character_test_missing_male">Library/Clothing/Initial Outfits에서 기본 남성 스타터 아바타를 찾을 수 없습니다.</string>
     <string name="core_avatar_health_full_reset_complete">아바타 전체 초기화가 완료되었습니다.</string>
     <string name="core_avatar_health_no_animation_selected">선택된 애니메이션이 없습니다.</string>
     <string name="core_avatar_health_offline">오프라인 — 먼저 리전에 연결하세요.</string>
@@ -7335,6 +7345,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">지원 헤드셋에서 머리 추적 공간 음향 사용</string>
     <string name="settings_audio_voice_master_note">월드 오디오, 음악 및 구획 미디어를 제어합니다.</string>
     <string name="settings_audio_voice_master_volume_label">마스터 볼륨</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">앱 전환 시 3D 월드 오디오, 구획 음악 및 구획 미디어를 음소거합니다</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">최소화 시 오디오 음소거</string>
     <string name="settings_audio_voice_open_mixer_button">라이브 사운드 믹서 열기</string>
     <string name="settings_audio_voice_open_ui_sounds_button">UI 사운드 및 미리듣기 열기</string>
     <string name="settings_audio_voice_open_voice_button">음성 믹서 및 라우팅 열기</string>
@@ -7720,7 +7732,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">1,023바이트를 초과하는 메시지를 단어 경계에서 순서대로 분할하여 전송합니다</string>
     <string name="settings_chat_auto_split_long_messages_title">긴 메시지 자동 분할</string>
     <string name="settings_chat_bar_command_line_summary_off">채팅 명령에 앞 슬래시를 요구하고 일반 단어는 로컬 채팅으로 전송합니다</string>
-    <string name="settings_chat_bar_command_line_summary_on">앞에 슬래시 없이 Firestorm 명령(gth, gtp, flr, tp2cam, dd, cao, calc)을 실행합니다</string>
+    <string name="settings_chat_bar_command_line_summary_on">앞에 슬래시 없이 Firestorm 명령(gth, gtp, flr, tp2cam, rezplat, dd, cao, calc)을 실행합니다</string>
     <string name="settings_chat_bar_command_line_title">채팅바 명령줄</string>
     <string name="settings_chat_behavior_panel_title">채팅 동작 및 입력</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">자동 바꾸기</string>
@@ -7751,6 +7763,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">꺼짐 — 로컬 채팅 입력 중 아바타가 현재 포즈를 유지합니다</string>
     <string name="settings_chat_play_typing_animation_summary_on">켜짐 — 로컬 채팅 입력 중 아바타 타이핑 애니메이션을 재생합니다</string>
     <string name="settings_chat_play_typing_animation_title">타이핑 애니메이션 재생</string>
+    <string name="settings_chat_rez_platform_size_summary">/rezplat 및 Build Studio에서 사용하는 기본 너비(미터)</string>
+    <string name="settings_chat_rez_platform_size_title">기본 플랫폼 크기</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">꺼짐 — 1:1 IM 중 입력 중 표시를 숨깁니다</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">켜짐 — 1:1 IM에서 입력 중일 때 상대방에게 알립니다</string>
     <string name="settings_chat_send_im_typing_indicators_title">IM 입력 알림 보내기</string>
@@ -14361,6 +14375,20 @@
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="other">제어 중인 입력</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">초기화 전에 내 의상에 저장합니다</string>
+    <string name="world_avatar_health_character_test_backup_title">먼저 현재 의상 백업 저장</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">캐릭터 테스트를 실행하기 전에 크라우드 다이어트를 복원하세요.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">캐릭터 테스트를 실행하기 전에 착용 체험을 완료하거나 되돌리세요.</string>
+    <string name="world_avatar_health_character_test_cancel_button">취소</string>
+    <string name="world_avatar_health_character_test_confirm_button">아바타 초기화</string>
+    <string name="world_avatar_health_character_test_description">현재 의상을 라이브러리의 기본 스타터 아바타로 교체해 구름 상태를 복구합니다.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">현재 의상 폴더와 착용 중인 부착물을 라이브러리의 기본 여성 스타터 아바타로 교체합니다.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">현재 의상 폴더와 착용 중인 부착물을 라이브러리의 기본 남성 스타터 아바타로 교체합니다.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">기본 여성 아바타로 초기화할까요?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">기본 남성 아바타로 초기화할까요?</string>
+    <string name="world_avatar_health_character_test_female_button">여성 테스트</string>
+    <string name="world_avatar_health_character_test_male_button">남성 테스트</string>
+    <string name="world_avatar_health_character_test_title">캐릭터 테스트 (기본 아바타)</string>
     <string name="world_avatar_health_close_cd">아바타 상태 닫기</string>
     <string name="world_avatar_health_complexity_detach">분리</string>
     <string name="world_avatar_health_complexity_empty">착용 중인 신체 부착물이 감지되지 않았습니다.</string>
@@ -14615,6 +14643,7 @@
     <string name="world_build_redo_kind_cd">%1$s 다시 실행</string>
     <string name="world_build_refresh_contents_cd">콘텐츠 새로고침</string>
     <string name="world_build_remove_item_cd">항목 제거</string>
+    <string name="world_build_rez_platform_chip">플랫폼 레즈 (%1$sm)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">추정 랜드 임팩트(참고): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">참고용 추정치입니다. 연결 시 시뮬레이터의 GetObjectCost가 공식 값입니다.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">참고 가중치 — 다운로드: %1$s · 물리: %2$s · 서버: %3$s</string>
@@ -15570,6 +15599,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">오브젝트 UUID를 사용할 수 없음</string>
     <string name="world_build_studio_status_removed_item">%1$s 제거됨</string>
     <string name="world_build_studio_status_rezzed_foliage">%1$s 생성됨</string>
+    <string name="world_build_studio_status_rezzed_platform">아바타 발아래에 %1$sm 플랫폼을 레즈했습니다</string>
     <string name="world_build_studio_status_rezzed_preset">전방 2m에 %1$s 레즈됨</string>
     <string name="world_build_studio_status_rezzed_random_grass">무작위 풀 생성됨</string>
     <string name="world_build_studio_status_rezzed_random_tree">무작위 나무 생성됨</string>
@@ -15703,6 +15733,7 @@
     <string name="world_chat_error_invalid_slash_command">잘못된 슬래시 명령: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">\"%1$s\"와(과) 일치하는 근처 주민이 없습니다</string>
     <string name="world_chat_error_region_lookup_failed">지역 조회에 실패했습니다</string>
+    <string name="world_chat_error_rez_platform_failed">플랫폼을 레즈할 수 없습니다</string>
     <string name="world_chat_error_teleport_altitude_not_started">고도 텔레포트를 시작할 수 없습니다</string>
     <string name="world_chat_error_teleport_camera_not_started">카메라 텔레포트를 시작할 수 없습니다</string>
     <string name="world_chat_error_teleport_ground_not_started">지면 텔레포트를 시작할 수 없습니다</string>
@@ -15724,6 +15755,7 @@
     <string name="world_chat_error_usage_mapto">사용법: %1$smapto &lt;지역&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">/%1$s 뒤에 메시지를 입력하세요</string>
     <string name="world_chat_error_usage_message_command">사용법: /%1$s &lt;메시지&gt;</string>
+    <string name="world_chat_error_usage_rezplat">사용법: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">사용법: /roll [private] &lt;NdS[+/-M]&gt; (예: /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">사용법: /tp x y [z] 또는 /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">사용법: %1$stp2 &lt;주민 이름&gt;</string>
@@ -15745,6 +15777,7 @@
     <string name="world_chat_status_landmark_created">랜드마크를 만들었습니다</string>
     <string name="world_chat_status_landmark_created_named">랜드마크 \"%1$s\"을(를) 만들었습니다</string>
     <string name="world_chat_status_looking_at">%1$s 보는 중</string>
+    <string name="world_chat_status_rez_platform">아바타 발아래에 %1$sm 플랫폼을 레즈했습니다</string>
     <string name="world_chat_status_teleport_altitude">고도 %1$d m로 텔레포트 중</string>
     <string name="world_chat_status_teleport_camera">카메라 (%1$d, %2$d, %3$d)로 텔레포트 중</string>
     <string name="world_chat_status_teleport_coords">%1$d, %2$d, %3$d(으)로 텔레포트 중</string>

@@ -2118,6 +2118,16 @@
     <string name="core_appearance_success_synced_to_grid">Apparence synchronisée avec la grille</string>
     <string name="core_appearance_upload_shape">Envoi de la forme vers la grille…</string>
     <string name="core_appearance_upload_wearable">Envoi de %1$s…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Test de personnage bloqué par des restrictions RLVa actives.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Test de personnage bloqué par RLVa : %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Test de personnage terminé : %1$s appliqué et apparence recalculée.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Test de personnage terminé : sauvegarde \"%2$s\" enregistrée, %1$s appliqué et apparence recalculée.</string>
+    <string name="core_avatar_health_character_test_failed">Échec du test de personnage sans remplacer votre tenue actuelle.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Échec du test de personnage : %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Réinitialisation vers l\'avatar féminin par défaut…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Réinitialisation vers l\'avatar masculin par défaut…</string>
+    <string name="core_avatar_health_character_test_missing_female">Impossible de trouver un avatar de départ féminin par défaut dans Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Impossible de trouver un avatar de départ masculin par défaut dans Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">Réinitialisation complète de l\'avatar terminée.</string>
     <string name="core_avatar_health_no_animation_selected">Aucune animation sélectionnée.</string>
     <string name="core_avatar_health_offline">Hors ligne — connectez-vous d\'abord à une région.</string>
@@ -7813,6 +7823,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Audio spatial avec suivi de la tête activé pour les casques compatibles</string>
     <string name="settings_audio_voice_master_note">Contrôle l\'audio du monde, la musique et les médias de parcelle.</string>
     <string name="settings_audio_voice_master_volume_label">Volume principal</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Couper l\'audio 3D du monde, la musique et les médias de parcelle lors du changement d\'application</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Couper le son en arrière-plan</string>
     <string name="settings_audio_voice_open_mixer_button">Ouvrir le mixeur audio en direct</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Ouvrir les sons d\'interface et aperçus</string>
     <string name="settings_audio_voice_open_voice_button">Ouvrir le mixeur vocal et routage</string>
@@ -8232,7 +8244,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">Découper les messages dépassant 1 023 octets aux limites de mots en paquets ordonnés</string>
     <string name="settings_chat_auto_split_long_messages_title">Découper automatiquement les longs messages</string>
     <string name="settings_chat_bar_command_line_summary_off">Exiger une barre oblique pour les commandes ; les mots simples sont envoyés dans le chat local</string>
-    <string name="settings_chat_bar_command_line_summary_on">Exécuter les commandes Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sans barre oblique</string>
+    <string name="settings_chat_bar_command_line_summary_on">Exécuter les commandes Firestorm (gth, gtp, flr, tp2cam, rezplat, dd, cao, calc) sans barre oblique</string>
     <string name="settings_chat_bar_command_line_title">Ligne de commande de la barre de chat</string>
     <string name="settings_chat_behavior_panel_title">Comportement et saisie du chat</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">Remplacement automatique</string>
@@ -8263,6 +8275,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">Désactivé — l\'avatar conserve sa pose actuelle pendant la saisie dans le chat local</string>
     <string name="settings_chat_play_typing_animation_summary_on">Activé — jouer l\'animation de saisie de l\'avatar dans le chat local</string>
     <string name="settings_chat_play_typing_animation_title">Jouer l\'animation de saisie</string>
+    <string name="settings_chat_rez_platform_size_summary">Largeur par défaut en mètres utilisée par /rezplat et Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Taille par défaut de la plateforme</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">Désactivé — masquer votre indicateur de saisie lors des messages instantanés 1 à 1</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">Activé — avertir l\'autre résident lorsque vous tapez un message instantané 1 à 1</string>
     <string name="settings_chat_send_im_typing_indicators_title">Envoyer les notifications de saisie IM</string>
@@ -15299,6 +15313,20 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">Contrôles capturés</item>
         <item quantity="other">Contrôles capturés</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Enregistre dans Mes tenues avant la réinitialisation</string>
+    <string name="world_avatar_health_character_test_backup_title">Sauvegarder la tenue actuelle d\'abord</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">Restaurez le mode allégé avant de lancer le test de personnage.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">Terminez ou annulez l\'essayage avant de lancer le test de personnage.</string>
+    <string name="world_avatar_health_character_test_cancel_button">Annuler</string>
+    <string name="world_avatar_health_character_test_confirm_button">Réinitialiser l\'avatar</string>
+    <string name="world_avatar_health_character_test_description">Remplacez votre tenue actuelle par un avatar de départ propre de la Bibliothèque pour corriger l\'état nuage.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">Cela remplace votre dossier Tenue actuelle et vos attachements portés par l\'avatar de départ féminin propre de la Bibliothèque.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">Cela remplace votre dossier Tenue actuelle et vos attachements portés par l\'avatar de départ masculin propre de la Bibliothèque.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">Réinitialiser vers l\'avatar féminin par défaut ?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">Réinitialiser vers l\'avatar masculin par défaut ?</string>
+    <string name="world_avatar_health_character_test_female_button">Test Femme</string>
+    <string name="world_avatar_health_character_test_male_button">Test Homme</string>
+    <string name="world_avatar_health_character_test_title">Test de personnage (Avatar par défaut)</string>
     <string name="world_avatar_health_close_cd">Fermer Santé de l\'avatar</string>
     <string name="world_avatar_health_complexity_detach">Détacher</string>
     <string name="world_avatar_health_complexity_empty">Aucun objet attaché au corps détecté.</string>
@@ -15599,6 +15627,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_redo_kind_cd">Rétablir %1$s</string>
     <string name="world_build_refresh_contents_cd">Actualiser le contenu</string>
     <string name="world_build_remove_item_cd">Supprimer l\'élément</string>
+    <string name="world_build_rez_platform_chip">Rezzer plateforme (%1$sm)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Impact terrain est. (indicatif) : ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Estimation indicative uniquement ; GetObjectCost du simulateur fait foi une fois connecté.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Poids indicatifs — Téléchargement : %1$s · Physique : %2$s · Serveur : %3$s</string>
@@ -16676,6 +16705,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID de l\'objet indisponible</string>
     <string name="world_build_studio_status_removed_item">%1$s supprimé</string>
     <string name="world_build_studio_status_rezzed_foliage">%1$s créé</string>
+    <string name="world_build_studio_status_rezzed_platform">Plateforme de %1$sm rezzée sous l\'avatar</string>
     <string name="world_build_studio_status_rezzed_preset">%1$s créé à 2 m devant</string>
     <string name="world_build_studio_status_rezzed_random_grass">Herbe aléatoire créée</string>
     <string name="world_build_studio_status_rezzed_random_tree">Arbre aléatoire créé</string>
@@ -16813,6 +16843,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_chat_error_invalid_slash_command">Commande slash invalide : %1$s</string>
     <string name="world_chat_error_no_nearby_resident">Aucun résident à proximité ne correspond à « %1$s »</string>
     <string name="world_chat_error_region_lookup_failed">Échec de la recherche de région</string>
+    <string name="world_chat_error_rez_platform_failed">Impossible de rezzer la plateforme</string>
     <string name="world_chat_error_teleport_altitude_not_started">Impossible de démarrer la téléportation en altitude</string>
     <string name="world_chat_error_teleport_camera_not_started">Impossible de démarrer la téléportation vers la caméra</string>
     <string name="world_chat_error_teleport_ground_not_started">Impossible de démarrer la téléportation au sol</string>
@@ -16834,6 +16865,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_chat_error_usage_mapto">Utilisation : %1$smapto &lt;région&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Saisissez un message après /%1$s</string>
     <string name="world_chat_error_usage_message_command">Utilisation : /%1$s &lt;message&gt;</string>
+    <string name="world_chat_error_usage_rezplat">Utilisation : %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Utilisation : /roll [private] &lt;NdS[+/-M]&gt; (ex. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Utilisation : /tp x y [z] ou /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Utilisation : %1$stp2 &lt;nom du résident&gt;</string>
@@ -16857,6 +16889,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_chat_status_landmark_created">Repère créé</string>
     <string name="world_chat_status_landmark_created_named">Repère \"%1$s\" créé</string>
     <string name="world_chat_status_looking_at">Regard vers %1$s</string>
+    <string name="world_chat_status_rez_platform">Plateforme de %1$sm rezzée sous l\'avatar</string>
     <string name="world_chat_status_teleport_altitude">Téléportation à l’altitude %1$d m</string>
     <string name="world_chat_status_teleport_camera">Téléportation vers la caméra (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_coords">Téléportation vers %1$d, %2$d, %3$d</string>
