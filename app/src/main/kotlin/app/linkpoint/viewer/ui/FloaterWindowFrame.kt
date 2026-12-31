@@ -161,11 +161,23 @@ internal fun FloaterWindowFrame(
     val currentOnClose by rememberUpdatedState(onClose)
     val currentOnComposeFocusChanged by rememberUpdatedState(onComposeFocusChanged)
     var hasComposeFocus by remember(panelId) { mutableStateOf(false) }
+    var geometryPopoverOpen by remember(panelId) { mutableStateOf(false) }
+    var shouldRestoreGeometryTriggerFocus by remember(panelId) { mutableStateOf(false) }
+    val geometryTriggerFocusRequester = remember(panelId) { FocusRequester() }
+    var overflowMenuOpen by remember(panelId) { mutableStateOf(false) }
+    var shouldRestoreOverflowTriggerFocus by remember(panelId) { mutableStateOf(false) }
+    val overflowTriggerFocusRequester = remember(panelId) { FocusRequester() }
+    val hasEffectiveFocus = hasComposeFocus || overflowMenuOpen || geometryPopoverOpen
+    var lastReportedFocus by remember(panelId) { mutableStateOf(false) }
     var wasFocusedBeforeShade by remember(panelId) { mutableStateOf(false) }
 
     SideEffect {
         if (!shaded) {
-            wasFocusedBeforeShade = hasComposeFocus
+            wasFocusedBeforeShade = hasEffectiveFocus
+        }
+        if (lastReportedFocus != hasEffectiveFocus) {
+            lastReportedFocus = hasEffectiveFocus
+            currentOnComposeFocusChanged?.invoke(hasEffectiveFocus)
         }
     }
 
@@ -178,7 +190,8 @@ internal fun FloaterWindowFrame(
 
     DisposableEffect(panelId) {
         onDispose {
-            if (hasComposeFocus) {
+            if (lastReportedFocus) {
+                lastReportedFocus = false
                 hasComposeFocus = false
                 currentOnComposeFocusChanged?.invoke(false)
             }
@@ -258,13 +271,6 @@ internal fun FloaterWindowFrame(
             )
         }
     }
-    var geometryPopoverOpen by remember(panelId) { mutableStateOf(false) }
-    var shouldRestoreGeometryTriggerFocus by remember(panelId) { mutableStateOf(false) }
-    val geometryTriggerFocusRequester = remember(panelId) { FocusRequester() }
-    var overflowMenuOpen by remember(panelId) { mutableStateOf(false) }
-    var shouldRestoreOverflowTriggerFocus by remember(panelId) { mutableStateOf(false) }
-    val overflowTriggerFocusRequester = remember(panelId) { FocusRequester() }
-
     LaunchedEffect(useCompactOverflow) {
         if (!useCompactOverflow && overflowMenuOpen) {
             overflowMenuOpen = false
@@ -419,7 +425,11 @@ internal fun FloaterWindowFrame(
                     }
                     if (hasComposeFocus != focused) {
                         hasComposeFocus = focused
-                        currentOnComposeFocusChanged?.invoke(focused)
+                        val effectiveFocus = focused || overflowMenuOpen || geometryPopoverOpen
+                        if (lastReportedFocus != effectiveFocus) {
+                            lastReportedFocus = effectiveFocus
+                            currentOnComposeFocusChanged?.invoke(effectiveFocus)
+                        }
                     }
                     if (focused) currentOnFocus()
                 }
@@ -946,7 +956,7 @@ internal fun FloaterWindowFrame(
                             closeCd = closeCd,
                             overflowMenuOpen = overflowMenuOpen,
                             onOverflowMenuOpenChange = { overflowMenuOpen = it },
-                            onRequestRestoreOverflowTriggerFocus = { shouldRestoreOverflowTriggerFocus = true },
+                            onRestoreOverflowTriggerFocusChange = { shouldRestoreOverflowTriggerFocus = it },
                             geometryPopoverOpen = geometryPopoverOpen,
                             onGeometryPopoverOpenChange = { geometryPopoverOpen = it },
                             onRequestRestoreGeometryTriggerFocus = { shouldRestoreGeometryTriggerFocus = true },

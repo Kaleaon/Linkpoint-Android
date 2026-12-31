@@ -184,8 +184,9 @@ internal fun ParcelObjectHighlightHudBanner(
             primCount,
         )
 
-        label.isNotEmpty() && effectiveObjectCount > 0 -> stringResource(
-            R.string.world_parcel_highlight_banner_label_objects,
+        label.isNotEmpty() && effectiveObjectCount > 0 -> pluralStringResource(
+            R.plurals.world_parcel_highlight_banner_label_objects,
+            effectiveObjectCount,
             LocaleFormatters.isolateBidi(label),
             effectiveObjectCount,
         )
@@ -195,8 +196,9 @@ internal fun ParcelObjectHighlightHudBanner(
             LocaleFormatters.isolateBidi(label),
         )
 
-        else -> stringResource(
-            R.string.world_parcel_highlight_banner_default,
+        else -> pluralStringResource(
+            R.plurals.world_parcel_highlight_banner_default,
+            effectiveObjectCount,
             effectiveObjectCount,
         )
     }
