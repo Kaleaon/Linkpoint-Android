@@ -18,6 +18,7 @@ import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -135,6 +136,22 @@ class VirtualTouchJoystickContractTest {
             "Cyberpunk joystick capture shape must match chamfered look.buttonShape",
             cyberpunkLook.buttonShape,
             resolveJoystickCaptureShape(cyberpunkLook),
+        )
+
+        val terminalLook = LookResolver.resolve(
+            LayoutPacks.TERMINAL,
+            buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL),
+            buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL),
+        )
+        assertEquals(
+            "Terminal joystick capture shape must match look.buttonShape",
+            terminalLook.buttonShape,
+            resolveJoystickCaptureShape(terminalLook),
+        )
+        assertNotEquals(
+            "Terminal joystick capture shape must not fall back to CircleShape",
+            CircleShape,
+            resolveJoystickCaptureShape(terminalLook),
         )
 
         for (siblingPack in listOf(
