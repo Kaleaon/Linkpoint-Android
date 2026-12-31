@@ -492,6 +492,7 @@ private fun BuildStudioActiveTabContent(
                 onRequestDelete = { state.showDeleteConfirm = true },
                 onOpenRezStudioPlan = { state.showRezStudioPlanWizard = true },
                 onOpenImportOxp = { state.showOxpImportWizard = true },
+                onOpenFloorplanEditor = { state.showFloorplanEditor = true },
                 gridSettings = state.gridSettings,
                 onUpdateGridSettings = host::updateBuildGridSettings,
                 defaultCreationPermissions = state.defaultCreationPermissions,
@@ -939,12 +940,43 @@ private fun BuildStudioSheetModals(
         )
     }
 
+    if (state.showFloorplanEditor) {
+        val connectionState by session.state.collectAsStateWithLifecycle()
+        val parcel by session.parcel.collectAsStateWithLifecycle()
+        val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
+        val groups by session.groups.collectAsStateWithLifecycle()
+        val agentPos by session.agentPosition.collectAsStateWithLifecycle()
+        FloorplanEditorDialog(
+            mode = FloorplanEditorMode.LIVE,
+            gridSettings = state.gridSettings,
+            onDismiss = { state.showFloorplanEditor = false },
+            onStatus = state::setStatus,
+            connectionState = connectionState,
+            parcel = parcel,
+            selfId = session.selfId,
+            activeGroupId = activeGroupId,
+            groups = groups,
+            rlvaAllowsRez = state.rlvaAllowsRez,
+            rlvaAllowsEdit = state.rlvaAllowsEdit,
+            anchorAvailable = agentPos != null,
+            onRezProject = { compiledProject ->
+                state.pendingRezStudioPlanProject = compiledProject
+                state.showFloorplanEditor = false
+                state.showRezStudioPlanWizard = true
+            },
+        )
+    }
+
     if (state.showRezStudioPlanWizard) {
         RezStudioPlanWizardDialog(
             session = session,
             rlvaAllowsRez = state.rlvaAllowsRez,
-            onDismiss = { state.showRezStudioPlanWizard = false },
+            onDismiss = {
+                state.showRezStudioPlanWizard = false
+                state.pendingRezStudioPlanProject = null
+            },
             onStatus = state::setStatus,
+            initialProject = state.pendingRezStudioPlanProject,
             manifestStore = host.studioBuildSyncManifestStore,
             accountScope = host.activeAccountKey(),
             outboxStore = host.offlineOutboxStore,
