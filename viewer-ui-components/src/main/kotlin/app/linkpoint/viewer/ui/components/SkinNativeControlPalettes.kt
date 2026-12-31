@@ -74,7 +74,16 @@ fun resolveOrbitalSwitchColors(
     trackFill = if (checked) resolved.controlTrackOn else resolved.controlTrackOff,
     border = if (checked) resolved.controlTrackOn else resolved.controlBorder,
     thumbFill = if (checked) resolved.controlThumbOn else resolved.controlThumbOff,
-    thumbBorder = if (checked) specularHighlight.copy(alpha = 0.75f) else Color.Transparent,
+    thumbBorder = if (checked) {
+        ColorContrast.bestOnColor(
+            container = resolved.controlTrackOn.copy(alpha = 1f),
+            preferred = specularHighlight.copy(alpha = 1f),
+            alternate = resolved.controlThumbOn.copy(alpha = 1f),
+            minRatio = resolved.chromeFloor,
+        )
+    } else {
+        Color.Transparent
+    },
 )
 
 fun resolveOrbitalCheckboxColors(

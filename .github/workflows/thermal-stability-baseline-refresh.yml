@@ -180,12 +180,14 @@ jobs:
             run_thermal_slice "unit" "$UNIT_METHODS" || OVERALL_RC=$?
             run_thermal_slice "filament" "${TEST_CLASS}#filamentThermalStabilityAndDiagnosticsExport" || OVERALL_RC=$?
             run_thermal_slice "gles" "${TEST_CLASS}#glesThermalStabilityAndDiagnosticsExport" || OVERALL_RC=$?
+            run_thermal_slice "filament-region-crossing" "${TEST_CLASS}#filamentRegionCrossingThermalStabilityAndDiagnosticsExport" || OVERALL_RC=$?
+            run_thermal_slice "gles-region-crossing" "${TEST_CLASS}#glesRegionCrossingThermalStabilityAndDiagnosticsExport" || OVERALL_RC=$?
 
             # Rehydrate combined per-slice outputs into canonical AGP directories so downstream
             # JUnit, baseline-candidate, and artifact-upload steps see every backend's outputs.
             rm -rf "$JUNIT_DIR" "$HTML_DIR" "$ADDL_DIR"
             mkdir -p "$JUNIT_DIR" "$HTML_DIR" "$ADDL_DIR"
-            for slice in unit filament gles; do
+            for slice in unit filament gles filament-region-crossing gles-region-crossing; do
               slice_root="build/reports/thermal-stability-slices/${slice}"
               if [ -d "${slice_root}/junit" ]; then
                 mkdir -p "${JUNIT_DIR}/${slice}"

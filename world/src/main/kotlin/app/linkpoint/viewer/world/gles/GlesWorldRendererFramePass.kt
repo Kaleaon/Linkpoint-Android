@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WeatherRenderer
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.RegionObjectKey
 
 internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
     val lib = shaders ?: return
@@ -96,10 +97,10 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
     if (scratchAffectedObjectIds.isNotEmpty() && !retainedDrawCache.isDirty) {
         rebuildAffectedObjects(
             tex = tex,
-            affectedIds = scratchAffectedObjectIds,
+            affectedKeys = scratchAffectedObjectIds,
             abortWhenCacheDirty = true,
-        ) { id, items ->
-            val _ = retainedDrawCache.replaceObjectItems(id, items)
+        ) { key, items ->
+            val _ = retainedDrawCache.replaceObjectItems(key.localId, items, regionHandle = key.regionHandle)
         }
         hasPendingDrawTextures =
             pendingTextureIndex.isNotEmpty || hasPendingMaterialsInBuild || tex.uploadsDeferredThisFrame
@@ -131,10 +132,10 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             if (matchedDrain || matchedNotification) {
                 rebuildAffectedObjects(
                     tex = tex,
-                    affectedIds = scratchAffectedObjectIds,
+                    affectedKeys = scratchAffectedObjectIds,
                     abortWhenCacheDirty = false,
-                ) { id, items ->
-                    spliceObjectItemsInScratch(scratchDrawItems, id, items)
+                ) { key, items ->
+                    spliceObjectItemsInScratch(scratchDrawItems, key, items)
                 }
             }
             hasPendingDrawTextures =
@@ -1026,6 +1027,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                         scratch = filteredOpaqueBatchScratch,
                         instancingEnabled = instancingEnabled,
                     )
+                    val probeTransmissive = reflectionCulling.filterLocalProbeTransmissive(buckets.transmissive, faceCamPos)
                     offscreenReflectionPassActive = true
                     try {
                         drawBucket(
@@ -1040,6 +1042,16 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                             viewProj = faceVp,
                             batches = probeOpaqueBatches,
                             counters = frameCounters,
+                        )
+                        drawTransmissiveReflectionBucket(
+                            items = probeTransmissive,
+                            lib = lib,
+                            tex = tex,
+                            env = env,
+                            aurora = aurora,
+                            directToneMap = probeCaptureColorSpace.directToneMap,
+                            cameraPos = faceCamPos,
+                            viewProj = faceVp,
                         )
                     } finally {
                         offscreenReflectionPassActive = false
@@ -1281,6 +1293,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                             scratch = filteredOpaqueBatchScratch,
                             instancingEnabled = instancingEnabled,
                         )
+                        val mirrorTransmissive =
+                            reflectionCulling.filterPlanarMirrorTransmissive(buckets.transmissive, mirrorPass.mirrorCamPos)
                         val mirrorTransparent =
                             if (GlesWaterPlanarReflectionPass.shouldRenderTransparentReflections(
                                     deviceTier = deviceTier,
@@ -1342,6 +1356,17 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                 waterPrimEffectsEnabled = mirrorWaterPrimEffectsEnabled,
                             )
                         }
+                        drawTransmissiveReflectionBucket(
+                            items = mirrorTransmissive,
+                            lib = lib,
+                            tex = tex,
+                            env = env,
+                            aurora = aurora,
+                            directToneMap = mirrorCaptureColorSpace.directToneMap,
+                            cameraPos = mirrorPass.mirrorCamPos,
+                            viewProj = mirrorPass.mirrorViewProjMat,
+                            suppressUnderwaterCamFog = suppressMirrorUnderwaterFog,
+                        )
                         if (mirrorTransparent.isNotEmpty()) {
                             GLES20.glEnable(GLES20.GL_BLEND)
                             GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
@@ -1929,12 +1954,12 @@ internal fun GlesWorldRenderer.renderWorldViewport(
 
 internal fun GlesWorldRenderer.collectOwnedRiggedAttachments(
     avatarLocalId: Long,
-    outIds: MutableCollection<Long>,
+    outKeys: MutableCollection<RegionObjectKey>,
 ) {
     for (candidateId in dynamicDrawnIndex.animatedDrawnIds) {
         val candidate = drawn[candidateId] ?: continue
         if (candidate.isRiggedAttachment && candidate.ownerAvatarLocalId == avatarLocalId) {
-            val _ = outIds.add(candidateId)
+            val _ = outKeys.add(RegionObjectKey(0L, candidateId))
         }
     }
 }

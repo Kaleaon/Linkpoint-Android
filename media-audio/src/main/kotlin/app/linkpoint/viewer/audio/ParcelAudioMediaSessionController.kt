@@ -170,6 +170,48 @@ internal object ParcelAudioPlaybackControlLogic {
     }
 
     fun canResumeFromMediaControls(masterMuted: Boolean): Boolean = !masterMuted
+
+    data class LocalPlaybackOutput(
+        val musicWanted: Boolean,
+        val mediaWanted: Boolean,
+        val focusWanted: Boolean,
+        val allowAudioOutput: Boolean,
+        val musicVolume: Float,
+        val mediaVolume: Float,
+    )
+
+    fun resolveLocalPlaybackOutput(
+        musicWanted: Boolean,
+        mediaWanted: Boolean,
+        cfg: AudioSettings,
+        appInForeground: Boolean,
+        focusState: MediaFocusState,
+        sleepFadeMultiplier: Float = 1f,
+    ): LocalPlaybackOutput {
+        val mutedForBackground = cfg.isMutedForForegroundState(appInForeground)
+        val localMusicWanted = musicWanted && !mutedForBackground
+        val localMediaWanted = mediaWanted && !mutedForBackground
+        val allowAudioOutput = !mutedForBackground && focusState != MediaFocusState.PAUSED
+        val focusScale = if (focusState == MediaFocusState.DUCKED) {
+            AppAudioFocusCoordinator.DUCK_VOLUME_MULTIPLIER
+        } else {
+            1f
+        }
+        val sleepFadeScale = if (sleepFadeMultiplier.isFinite()) {
+            sleepFadeMultiplier.coerceIn(0f, 1f)
+        } else {
+            1f
+        }
+        val volumeScale = if (mutedForBackground) 0f else focusScale * sleepFadeScale
+        return LocalPlaybackOutput(
+            musicWanted = localMusicWanted,
+            mediaWanted = localMediaWanted,
+            focusWanted = localMusicWanted || localMediaWanted,
+            allowAudioOutput = allowAudioOutput,
+            musicVolume = cfg.effectiveMusicVolume * volumeScale,
+            mediaVolume = cfg.effectiveMediaVolume * volumeScale,
+        )
+    }
 }
 
 /**
