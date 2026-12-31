@@ -40,7 +40,6 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.RezDayReminderSupport
-import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -239,6 +238,12 @@ fun FriendsScreen(
         val availableWidth = maxWidth
         val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplitInPane(availableWidth, splitSelection)
         val isTwoPaneActive = isExpanded && selectedFriend != null
+        DisposableEffect(host, isTwoPaneActive) {
+            host.subViews.setFriendsTwoPaneActive(isTwoPaneActive)
+            onDispose {
+                host.subViews.setFriendsTwoPaneActive(false)
+            }
+        }
         Column(Modifier.fillMaxSize()) {
             if (showSubViewFilterBar) {
                 ResponsiveReadingChromeContainer(
@@ -1072,7 +1077,7 @@ private fun FriendListCard(
                                 resolvedSet.colorArgb != null -> rememberContrastSafeContactColor(
                                     colorArgb = resolvedSet.colorArgb!!,
                                     surface = contentCs.surfaceContainerHigh,
-                                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                                    minRatio = LocalLinkpointLook.current.chromeFloor,
                                 )
 
                                 friend.online == true -> LocalLinkpoint.current.ok
