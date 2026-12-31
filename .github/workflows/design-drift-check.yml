@@ -1,0 +1,43 @@
+name: Design Contract Drift Check
+
+on:
+  schedule:
+    - cron: "45 7 * * *"
+  pull_request:
+    paths:
+      - "app/src/main/design-tokens/**"
+      - "app/src/test/resources/navigation/navigation-taxonomy.v1.json"
+      - "app/src/test/resources/screen-catalog.json"
+      - "tools/ci/sync_design_release.py"
+      - ".github/workflows/design-drift-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: design-drift-check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check-drift:
+    name: Compare Pinned Release vs linkpoint-design Latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out Linkpoint-Android
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check pinned design release against latest tag and main HEAD
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          LATEST_TAG="$(gh api repos/Kaleaon/linkpoint-design/releases/latest --jq '.tag_name // empty' 2>/dev/null || true)"
+          LATEST_HEAD="$(gh api repos/Kaleaon/linkpoint-design/commits/main --jq '.sha // empty' 2>/dev/null || true)"
+          python3 tools/ci/sync_design_release.py check-drift \
+            --latest-tag "$LATEST_TAG" \
+            --latest-head "$LATEST_HEAD" \
+            --summary-file "$GITHUB_STEP_SUMMARY"
