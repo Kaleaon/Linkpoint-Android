@@ -22,7 +22,9 @@ import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.scene.WorldPicker
@@ -978,7 +980,9 @@ class MemoryTrimPipelineTest {
                 maxDecodedEntries = 4,
                 maxDecodedCacheBytes = 4L * 1024 * 1024,
             )
-            host.materials.updateCacheLimits(maxCachedBytes = 768L)
+            val parsedMat = GltfMaterial.parseAsset(matBytes)
+            val singleMatBytes = 192L + parsedMat.textures.size * 64L + parsedMat.transforms.size * 80L
+            host.materials.updateCacheLimits(maxCachedBytes = singleMatBytes * 4L)
             host.legacyMaterials.updateCacheLimits(maxEntries = 4)
             host.sounds.updateCacheLimits(maxCacheBytes = oggBytes.size.toLong() * 4L)
             host.session.settingsAssets.updateCacheLimits(maxCachedBytes = 8_192L)
@@ -990,18 +994,24 @@ class MemoryTrimPipelineTest {
             val settingIds = List(4) { UUID.randomUUID() }
 
             // Seed disk cache payloads for meshes, materials, sounds, and settings so fetchers load without network.
-            val diskCache = host.caches.meshesAssets
+            val meshHeader = LlMesh.parseHeader(meshBytes)
+            val highLodRange = requireNotNull(meshHeader.lodRanges["high_lod"])
+            val highLodBytes = meshBytes.copyOfRange(
+                meshHeader.headerEnd + highLodRange.offset,
+                meshHeader.headerEnd + highLodRange.offset + highLodRange.size,
+            )
             for (id in meshIds) {
-                diskCache.put("mesh_$id", meshBytes)
+                assertTrue(host.caches.meshesAssets.putImmediate("mesh_hdr_$id", meshBytes))
+                assertTrue(host.caches.meshesAssets.putImmediate("mesh_slice_${id}_high_lod", highLodBytes))
             }
             for (id in matIds) {
-                diskCache.put("mat_$id", matBytes)
+                assertTrue(host.caches.gltfAssets.putImmediate("mat_$id", matBytes))
             }
             for (id in soundIds) {
-                diskCache.put("sound_$id", oggBytes)
+                assertTrue(host.caches.sounds.putImmediate("sound_$id", oggBytes))
             }
             for (id in settingIds) {
-                diskCache.put("settings_$id", skyXml)
+                assertTrue(host.caches.meshesAssets.putImmediate("settings_$id", skyXml))
             }
 
             runBlocking {
@@ -1042,19 +1052,18 @@ class MemoryTrimPipelineTest {
             )
             assertEquals(2, host.session.scene.recentAvatarAnimations(avatarId).size)
 
-            // Seed terrainTilePipeline bitmap so we can verify NORMAL preserves it while AGGRESSIVE clears it.
+            // Observe terrainTilePipeline trim generation so we can verify NORMAL preserves it while AGGRESSIVE clears it.
             val terrainTilePipeline = host.javaClass.declaredMethods
                 .first { it.name.startsWith("getTerrainTilePipeline") }
                 .apply { isAccessible = true }
                 .invoke(host)!!
-            val terrainBitmapField = terrainTilePipeline::class.java.getDeclaredField("_terrainTileBitmap").apply {
+            val terrainTrimGenField = terrainTilePipeline::class.java.getDeclaredField("_trimGeneration").apply {
                 isAccessible = true
             }
 
             @Suppress("UNCHECKED_CAST")
-            val terrainBitmapFlow = terrainBitmapField.get(terrainTilePipeline) as kotlinx.coroutines.flow.MutableStateFlow<android.graphics.Bitmap?>
-            terrainBitmapFlow.value = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
-            assertNotNull(host.terrainTileBitmap.value)
+            val terrainTrimGenFlow = terrainTrimGenField.get(terrainTilePipeline) as kotlinx.coroutines.flow.MutableStateFlow<Long>
+            val initialTerrainTrimGen = terrainTrimGenFlow.value
 
             // NORMAL trim evicts oldest 50% across meshes, materials, legacyMaterials, sounds, settingsAssets,
             // trims stopped recent avatar animations, and preserves hot entries and terrainTilePipeline.
@@ -1091,9 +1100,10 @@ class MemoryTrimPipelineTest {
                 listOf(activeAnim),
                 host.session.scene.recentAvatarAnimations(avatarId).map { it.animationId },
             )
-            assertNotNull(
+            assertEquals(
                 "NORMAL trim must keep terrainTilePipeline intact",
-                host.terrainTileBitmap.value,
+                initialTerrainTrimGen,
+                terrainTrimGenFlow.value,
             )
 
             // AGGRESSIVE trim clears 100% of completed entries across all fetchers and clears terrainTilePipeline.
@@ -1107,6 +1117,10 @@ class MemoryTrimPipelineTest {
             assertNull(host.sounds.peek(soundIds[3]))
             assertNull(host.session.settingsAssets.peek(settingIds[0]))
             assertNull(host.session.settingsAssets.peek(settingIds[3]))
+            assertTrue(
+                "AGGRESSIVE trim must clear terrainTilePipeline",
+                terrainTrimGenFlow.value > initialTerrainTrimGen,
+            )
             assertNull("AGGRESSIVE trim must clear terrainTilePipeline", host.terrainTileBitmap.value)
         } finally {
             host.meshes.updateCacheLimits(
