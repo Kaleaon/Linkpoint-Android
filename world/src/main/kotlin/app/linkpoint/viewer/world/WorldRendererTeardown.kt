@@ -49,6 +49,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             for (d in drawn.values) destroyDrawn(d)
             drawn.clear()
             destroyAllNeighborObjects()
+            neighborTrimCooldown.clear()
             ownedDrawnGeometryTracker.clear()
             preparedStaticCandidateCache.clear()
             staticInstancePool.destroyAll()

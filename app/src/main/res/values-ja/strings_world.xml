@@ -76,6 +76,32 @@
     <string name="automation_add_step_button">ルーチンにステップを追加</string>
     <string name="automation_add_step_section_title">ステップを追加</string>
     <string name="automation_back_cd">戻る</string>
+    <string name="automation_banner_fallback_parcel">パーセル</string>
+    <string name="automation_banner_fallback_region">リージョン</string>
+    <string name="automation_banner_trigger_app_background">アプリがバックグラウンドに移行したため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_battery_saver">バッテリーセーバーが有効になったため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_bt_connected">Bluetooth オーディオが接続されたため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_bt_connected_device">Bluetooth オーディオ（%2$s）が接続されたため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_bt_disconnected">Bluetooth オーディオが切断されたため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_car_connected">Android Auto が接続されたため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_car_disconnected">Android Auto が切断されたため %1$s を実行しました</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="other">周辺のアバター数が %2$d 人に達したため %1$s を実行しました</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="other">周辺のアバター数が %2$d 人以下に減ったため %1$s を実行しました</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">一致するフレンドが近くに現れたため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_friend_online">一致するフレンドがオンラインになったため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_network_cellular">モバイルデータ通信に切り替わったため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_network_wifi">Wi-Fi に接続されたため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_parcel_enter">%2$s に入ったため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_power_battery_saver">バッテリーセーバーにより %1$s を実行しました</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">サーマルスロットリングにより %1$s を実行しました</string>
+    <string name="automation_banner_trigger_region_enter">%2$s に到着したため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_region_maturity_enter">%2$s リージョンに入ったため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_schedule_window_start">予定時間帯 %2$s に %1$s を実行しました</string>
+    <string name="automation_banner_trigger_thermal_throttle">サーマルスロットリングにより %1$s を実行しました</string>
     <string name="automation_builder_edit_title">ルーチンを編集</string>
     <string name="automation_builder_new_title">新しいルーチン</string>
     <string name="automation_builtin_routines_heading">組み込みルーチン</string>
@@ -163,7 +189,10 @@
     <string name="automation_maturity_any">すべてのレーティング</string>
     <string name="automation_maturity_general">一般</string>
     <string name="automation_maturity_moderate">モデレート</string>
+    <string name="automation_maturity_offline">オフライン</string>
     <string name="automation_maturity_tiers_label">リージョン区分を選択</string>
+    <string name="automation_maturity_unknown">不明</string>
+    <string name="automation_maturity_water">水域</string>
     <string name="automation_move_down_cd">下へ移動</string>
     <string name="automation_move_up_cd">上へ移動</string>
     <string name="automation_new_button">新規</string>
@@ -383,6 +412,7 @@
     <string name="enum_build_studio_tab_permissions">パーム</string>
     <string name="enum_build_studio_tab_shape">形状</string>
     <string name="enum_build_studio_tab_texture">テクスチャ</string>
+    <string name="enum_camera_mode_flycam">フライカム</string>
     <string name="enum_camera_mode_focus">フリーオービット</string>
     <string name="enum_camera_mode_free_pan">カメラパン</string>
     <string name="enum_camera_mode_mouselook">マウスルック</string>
@@ -1133,6 +1163,7 @@
         <item quantity="other">%2$d 件中上位 %1$d 件のテクスチャを表示中</item>
     </plurals>
     <string name="texture_console_vram_summary">ビデオメモリ %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">試着を開始する前に、クラウドダイエットから衣装を復元してください。</string>
     <string name="unpack_banner_done_title">%1$sを開封しました</string>
     <string name="unpack_banner_error_title">%1$sを開封できませんでした</string>
     <string name="unpack_banner_unconfirmed_title">コピー未確認 — ボックスはワールドに残っています</string>
@@ -1203,7 +1234,9 @@
     <string name="unpack_verifying_progress">コピーしたアイテムを確認中（%1$d/%2$d）…</string>
     <string name="venue_profile_auto_revert_summary">退出時に以前の設定へ戻します</string>
     <string name="venue_profile_auto_revert_title">区画を離れるときに自動で元に戻す</string>
+    <string name="venue_profile_banner_applied">%1$s の会場プロフィールを適用しました</string>
     <string name="venue_profile_banner_keep">維持</string>
+    <string name="venue_profile_banner_reverted">%1$s を離れたため設定を復元しました</string>
     <string name="venue_profile_close_cd">会場プロファイルを閉じる</string>
     <string name="venue_profile_complexity_k_arc">%1$d千 ARC</string>
     <string name="venue_profile_complexity_unlimited">無制限</string>
@@ -2125,6 +2158,9 @@
         <item quantity="other">%1$d 個のプリムでメディアの更新に失敗しました。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">未完了の更新を再試行するには、もう一度同期を実行してください。</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="other">%1$d 個のプリムで物理・一時フラグの適用をスキップしました。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="other">別のルートにリンクされたままのプリムがあるため、%1$d 個のリンクセットをスキップしました。</item>
     </plurals>
@@ -3003,6 +3039,7 @@
     <string name="world_cam_pitch_down_cd">ピッチカメラダウン</string>
     <string name="world_cam_pitch_up_cd">ピッチカメラアップ</string>
     <string name="world_cam_reset_pill_cd">%1$s、カメラをアバターの後ろに戻す</string>
+    <string name="world_cam_reset_pill_flycam">フライカム · リセット</string>
     <string name="world_cam_reset_pill_following">%1$sを追従中 · リセット</string>
     <string name="world_cam_reset_pill_orbit">フリー軌道 · リセット</string>
     <string name="world_cam_reset_pill_pan">カメラパン · リセット</string>
@@ -3012,6 +3049,7 @@
     <string name="world_cam_section_presets">角度プリセット</string>
     <string name="world_cam_sheet_close_cd">カメラのコントロールを閉じる</string>
     <string name="world_cam_sheet_title">カメラとホバー</string>
+    <string name="world_cam_state_flycam">フライカム有効</string>
     <string name="world_cam_state_following">%1$sを追従中</string>
     <string name="world_cam_state_orbit">フリー軌道が有効</string>
     <string name="world_cam_state_pan">カメラパンが有効</string>
@@ -4667,6 +4705,10 @@
     <string name="world_phototools_dof_track_subject_cd">フォーカス対象の被写体を追尾</string>
     <string name="world_phototools_dof_unlock_focus">解除</string>
     <string name="world_phototools_exposure_label">露出</string>
+    <string name="world_phototools_flycam_auto_level_summary">飛行中にカメラの傾きを滑らかに水平へ戻します</string>
+    <string name="world_phototools_flycam_auto_level_title">水平の自動補正</string>
+    <string name="world_phototools_flycam_feathering">フライカムフェザリング</string>
+    <string name="world_phototools_flycam_speed">フライカム速度</string>
     <string name="world_phototools_focus_distance_label">焦点距離</string>
     <string name="world_phototools_fog_density">霧密度</string>
     <string name="world_phototools_force_sky_aurora_preview">強制空オーロラプレビュー</string>
@@ -5074,6 +5116,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">カメラ制限を無効化</string>
     <string name="world_quick_prefs_double_tap_land_section">地面のダブルタップ</string>
     <string name="world_quick_prefs_double_tap_land_summary">3Dビューポートの開けた地形や面をダブルタップして歩行またはローカルテレポートします</string>
+    <string name="world_quick_prefs_flycam_enabled_title">フライカムモード</string>
+    <string name="world_quick_prefs_flycam_feathering_title">フライカムフェザリング</string>
+    <string name="world_quick_prefs_flycam_speed_title">フライカム速度</string>
     <string name="world_quick_prefs_graphics_advanced_section">品質・複雑度・省電力</string>
     <string name="world_quick_prefs_graphics_perf">グラフィックスとパフォーマンス</string>
     <string name="world_quick_prefs_gyro_look_summary">ハンドヘルドモードで端末を傾けて周囲を見渡す</string>

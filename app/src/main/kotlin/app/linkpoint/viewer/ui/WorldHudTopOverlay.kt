@@ -1665,6 +1665,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     thumbDockBottomPadding = thumbDockBottomPadding,
                     active2dDragGuide = active2dDragGuide,
                     topBannerBoundsDp = topBannerBoundsDp,
+                    dockedTrailingDrawerActive = dockedTrailingDrawerActive,
                     onHeightChanged = { topBannerHeightPx = it },
                     host = host,
                     renderer = renderer,

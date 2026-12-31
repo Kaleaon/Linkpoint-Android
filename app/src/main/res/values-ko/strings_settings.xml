@@ -435,6 +435,7 @@
     <string name="enum_world_action_strafe_left">왼쪽으로 평행 이동</string>
     <string name="enum_world_action_strafe_right">오른쪽으로 평행 이동</string>
     <string name="enum_world_action_toggle_fly">비행 전환</string>
+    <string name="enum_world_action_toggle_flycam">플라이캠 전환</string>
     <string name="enum_world_action_toggle_master_mute">모든 오디오 음소거/해제</string>
     <string name="enum_world_action_toggle_mouselook">마우스룩 전환</string>
     <string name="enum_world_action_toggle_run">항상 달리기 전환</string>
@@ -1137,6 +1138,7 @@
     <string name="settings_controller_action_short_strafe_left">좌측 이동</string>
     <string name="settings_controller_action_short_strafe_right">우측 이동</string>
     <string name="settings_controller_action_short_toggle_fly">비행 토글</string>
+    <string name="settings_controller_action_short_toggle_flycam">플라이캠</string>
     <string name="settings_controller_action_short_toggle_master_mute">오디오 음소거</string>
     <string name="settings_controller_action_short_toggle_mouselook">마우스룩</string>
     <string name="settings_controller_action_short_toggle_run">항상 달리기</string>
@@ -3481,6 +3483,7 @@
     <string name="theme_studio_error_unable_open_selected">선택한 파일을 열 수 없습니다.</string>
     <string name="theme_studio_error_unable_read_file">파일을 읽을 수 없습니다.</string>
     <string name="theme_studio_error_unsupported_version">지원되지 않는 테마 버전입니다: %1$s. 버전 %2$d만 지원됩니다.</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint는 대비를 보호하기 위해 렌더링된 색상을 조정합니다.</string>
     <string name="theme_studio_low_contrast_title">낮은 대비</string>
     <string name="theme_studio_name_label">테마 이름</string>
     <string name="theme_studio_name_placeholder">내 Linkpoint 테마</string>

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.MemoryBudgetProfile
@@ -8,6 +9,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.STOPPED_TRIM_FLUSH_TIM
 import app.linkpoint.viewer.world.shared.BackgroundGeometryWorker
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
+import app.linkpoint.viewer.world.shared.NeighborTrimCooldown
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -83,7 +85,10 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
-    fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
+    fun drainPendingTrim(
+        fromStoppedHandler: Boolean = false,
+        nowNanos: Long = System.nanoTime(),
+    ) {
         with(host) {
             if (destroyed) return
             val tier = pendingTrim.consumeTier() ?: return
@@ -122,6 +127,13 @@ internal class WorldRendererDiagnosticsDelegate(
                 },
             )
             reflections.trimMemory(engine, aggressive)
+            val _ = runFilamentAggressiveNeighborTrimEviction(
+                tier = tier,
+                nowNanos = nowNanos,
+                neighborTrimCooldown = neighborTrimCooldown,
+                destroyAllNeighborTerrains = { destroyAllNeighborTerrains() },
+                destroyAllNeighborObjects = { destroyAllNeighborObjects() },
+            )
             gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
             if (splitSpecularGpuCacheLazy.isInitialized()) {
                 splitSpecularGpuCache.trimMemory(aggressive)
@@ -219,10 +231,10 @@ internal class WorldRendererDiagnosticsDelegate(
                             onBeforeRetire = { materials.unbindLocalBoxProbeToWhiteCubemap() },
                         )
                     },
+                    releaseCubemapGgxPrefilter = { cubemapGgxPrefilterPass.releaseResources() },
                     teardownArCorePassthrough = ::teardownArCorePassthroughResources,
                 )
             }
-            cubemapGgxPrefilterPass.releaseResources()
             if (fromStoppedHandler) {
                 // Stopped trim executes outside beginFrame()/endFrame(), so RECLAIM_MEMORY is safe now.
                 pendingTrimReclaimMemorySkipFrame = false
@@ -237,11 +249,14 @@ internal class WorldRendererDiagnosticsDelegate(
                 val _ = flushStoppedTrimTexturesBounded(
                     timeoutNanos = STOPPED_TRIM_FLUSH_TIMEOUT_NS,
                     flushAndWait = { ns -> engine.flushAndWait(ns) },
-                    flushAllTextures = { textureDestroyer.flushAll() },
+                    flushAllTextures = {
+                        textureDestroyer.flushAll()
+                        cubemapGgxPrefilterPass.flushDeferredResources()
+                    },
                     onTimeout = { waitedNanos ->
                         android.util.Log.w(
                             "WorldRenderer",
-                            "Filament engine.flushAndWait($waitedNanos ns) timed out during stopped memory trim; deferring textureDestroyer.flushAll()",
+                            "Filament engine.flushAndWait($waitedNanos ns) timed out during stopped memory trim; deferring textureDestroyer.flushAll() and prefilter deferred flush",
                         )
                     },
                 )
@@ -551,6 +566,16 @@ internal class WorldRendererDiagnosticsDelegate(
                         anyDrawnRemoved = true
                     }
                 }
+                val neighborIt = neighborDrawn.entries.iterator()
+                while (neighborIt.hasNext()) {
+                    val d = neighborIt.next().value
+                    if (matchesEvictedMeshString(d.meshAssetId)) {
+                        destroyDrawn(d)
+                        neighborIt.remove()
+                        ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
+                        anyDrawnRemoved = true
+                    }
+                }
                 val evictedStatic = meshCache.evictMatching { matchesEvictedMesh(it.assetId) }
                 val evictedRigged = riggedMeshCache.evictMatching { matchesEvictedMesh(it.assetId) }
                 if (anyDrawnRemoved || evictedStatic > 0 || evictedRigged > 0) {
@@ -597,6 +622,15 @@ internal class WorldRendererDiagnosticsDelegate(
                         readyAttachmentsVersion++
                     }
                 }
+                val neighborIt = neighborDrawn.entries.iterator()
+                while (neighborIt.hasNext()) {
+                    val d = neighborIt.next().value
+                    if (d.geometryKind == "LLMesh" || d.geometryKind == "Sculpt") {
+                        destroyDrawn(d)
+                        neighborIt.remove()
+                        ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
+                    }
+                }
                 meshCache.evictAll()
                 riggedMeshCache.evictAll()
                 sculptCache.evictAll()
@@ -615,6 +649,7 @@ internal class WorldRendererDiagnosticsDelegate(
 
     fun evictInactiveCachesOnRegionChange() {
         with(host) {
+            neighborTrimCooldown.clear()
             geometryWorker.invalidate()
             clearReadyFlexGeometry()
             cachedHeightmapSnapshot = null
@@ -820,6 +855,7 @@ internal class WorldRendererDiagnosticsDelegate(
             physicsOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
             arrayGhostOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
             parcelHighlightOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
+            cubemapGgxPrefilterPass.collectActiveMaterialInstances(activeNativeObjects, rm)
             materials.reclaimUnusedRetired(activeNativeObjects)
         }
     }
@@ -1112,4 +1148,26 @@ internal class WorldRendererDiagnosticsDelegate(
             vsyncDirty = true
         }
     }
+}
+
+/**
+ * Pure-Kotlin coordinator for aggressive neighbor eviction during Filament
+ * [WorldRendererDiagnosticsDelegate.drainPendingTrim].
+ *
+ * Tears down neighbor terrains and neighbor objects and activates [neighborTrimCooldown] before
+ * GPU texture, material, and geometry active-set sweeps run so evicted neighbor resources are not
+ * pinned across [MemoryTrimTier.AGGRESSIVE] trims.
+ */
+internal fun runFilamentAggressiveNeighborTrimEviction(
+    tier: MemoryTrimTier,
+    nowNanos: Long,
+    neighborTrimCooldown: NeighborTrimCooldown,
+    destroyAllNeighborTerrains: () -> Unit,
+    destroyAllNeighborObjects: () -> Unit,
+): Boolean {
+    if (!tier.isAggressive) return false
+    destroyAllNeighborTerrains()
+    destroyAllNeighborObjects()
+    neighborTrimCooldown.activate(nowNanos)
+    return true
 }

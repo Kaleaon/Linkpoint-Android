@@ -62,6 +62,8 @@ class MultiRegionTerrainCoordinatorTest {
             private set
         var collectMaterialInstancesCalls: Int = 0
             private set
+        var destroyDeferredCalls: Int = 0
+            private set
         var destroyCalls: Int = 0
             private set
 
@@ -128,6 +130,10 @@ class MultiRegionTerrainCoordinatorTest {
             if (materialHandle != 0L) {
                 val _ = out.add(materialHandle)
             }
+        }
+
+        override fun destroyDeferred() {
+            destroyDeferredCalls++
         }
 
         override fun destroy() {
@@ -330,12 +336,15 @@ class MultiRegionTerrainCoordinatorTest {
         assertTrue(coordinator.hasNeighbors)
         assertEquals(3, coordinator.neighborCount)
 
-        // Retain only handle 2L -> destroys 1L and 3L.
+        // Retain only handle 2L -> live-evicts 1L and 3L via destroyDeferred() (never immediate destroy()).
         coordinator.retainNeighbors(setOf(2L))
         assertEquals(1, coordinator.neighborCount)
-        assertEquals(1, n1.destroyCalls)
+        assertEquals(1, n1.destroyDeferredCalls)
+        assertEquals(0, n1.destroyCalls)
+        assertEquals(0, n2.destroyDeferredCalls)
         assertEquals(0, n2.destroyCalls)
-        assertEquals(1, n3.destroyCalls)
+        assertEquals(1, n3.destroyDeferredCalls)
+        assertEquals(0, n3.destroyCalls)
 
         // Future broadcasts reach only root and retained neighbor 2L.
         coordinator.rebindDetailSamplers()
@@ -348,23 +357,28 @@ class MultiRegionTerrainCoordinatorTest {
         coordinator.forEachNeighbor { val _ = visited.add(it.label) }
         assertEquals(listOf("n2"), visited)
 
-        // destroyAllNeighbors leaves root intact.
+        // destroyAllNeighbors live-evicts remaining neighbors via destroyDeferred() and leaves root intact.
         coordinator.destroyAllNeighbors()
         assertFalse(coordinator.hasNeighbors)
+        assertEquals(0, root.destroyDeferredCalls)
         assertEquals(0, root.destroyCalls)
-        assertEquals(1, n2.destroyCalls)
+        assertEquals(1, n2.destroyDeferredCalls)
+        assertEquals(0, n2.destroyCalls)
 
-        // clearNeighborsCpuOnly drops references without calling destroy().
+        // clearNeighborsCpuOnly drops references without calling destroyDeferred() or destroy().
         val n4 = coordinator.getOrCreateNeighbor(4L) { FakeTerrainTarget("n4") }
         coordinator.clearNeighborsCpuOnly()
         assertFalse(coordinator.hasNeighbors)
+        assertEquals(0, n4.destroyDeferredCalls)
         assertEquals(0, n4.destroyCalls)
 
-        // destroyAll destroys root and any active neighbors.
+        // destroyAll (flushed full teardown) immediately destroys root and active neighbors without deferring.
         val n5 = coordinator.getOrCreateNeighbor(5L) { FakeTerrainTarget("n5") }
         coordinator.destroyAll()
         assertFalse(coordinator.hasNeighbors)
+        assertEquals(0, root.destroyDeferredCalls)
         assertEquals(1, root.destroyCalls)
+        assertEquals(0, n5.destroyDeferredCalls)
         assertEquals(1, n5.destroyCalls)
     }
 }

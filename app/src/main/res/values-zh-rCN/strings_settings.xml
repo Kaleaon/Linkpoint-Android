@@ -435,6 +435,7 @@
     <string name="enum_world_action_strafe_left">向左平移</string>
     <string name="enum_world_action_strafe_right">向右平移</string>
     <string name="enum_world_action_toggle_fly">切换飞行</string>
+    <string name="enum_world_action_toggle_flycam">切换飞行相机</string>
     <string name="enum_world_action_toggle_master_mute">静音 / 取消静音全部音频</string>
     <string name="enum_world_action_toggle_mouselook">切换第一人称视角</string>
     <string name="enum_world_action_toggle_run">切换始终奔跑</string>
@@ -1137,6 +1138,7 @@
     <string name="settings_controller_action_short_strafe_left">左平移</string>
     <string name="settings_controller_action_short_strafe_right">右平移</string>
     <string name="settings_controller_action_short_toggle_fly">切换飞行</string>
+    <string name="settings_controller_action_short_toggle_flycam">飞行相机</string>
     <string name="settings_controller_action_short_toggle_master_mute">静音</string>
     <string name="settings_controller_action_short_toggle_mouselook">鼠标视角</string>
     <string name="settings_controller_action_short_toggle_run">始终奔跑</string>
@@ -3481,6 +3483,7 @@
     <string name="theme_studio_error_unable_open_selected">无法打开所选文件。</string>
     <string name="theme_studio_error_unable_read_file">无法读取文件。</string>
     <string name="theme_studio_error_unsupported_version">不支持的主题版本：%1$s。仅支持版本 %2$d。</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint 会自动调整渲染颜色以保护对比度。</string>
     <string name="theme_studio_low_contrast_title">对比度偏低</string>
     <string name="theme_studio_name_label">主题名称</string>
     <string name="theme_studio_name_placeholder">我的 Linkpoint 主题</string>
