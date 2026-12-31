@@ -237,6 +237,9 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             {
                 "GeneratedCanonicalLayoutPacks.kt",
                 "GeneratedCanonicalPalettes.kt",
+                "LayoutPackDesktopAdaptations.kt",
+                "LayoutPackModels.kt",
+                "LayoutPackTypographyAndShapes.kt",
                 "LayoutPacks.kt",
                 "Palettes.kt",
             }
@@ -5100,6 +5103,7 @@ _MODIFIER_NAMED_ARG_RE = re.compile(r"^\s*modifier\s*=\s*(.*)$", re.DOTALL)
 # Audited shared component wrappers that must wire themedInteractiveState (or clickable ThemedSurface).
 SHARED_COMPONENT_THEMED_INTERACTIVE_STATE_FILES = frozenset(
     {
+        "components/ThemedHairlineChipTab.kt",
         "components/ThemedSegmentedSubViewBar.kt",
         "components/AccessiblePrecisionSliders.kt",
         "components/AccessibleToggleAndMenuControls.kt",
