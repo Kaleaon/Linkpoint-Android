@@ -172,6 +172,10 @@ internal class PrefsDeviceRenderingDelegate(
         get() = host.sp.getString(Prefs.KEY_CACHED_GPU_RENDERER_FINGERPRINT, "") ?: ""
         set(v) = host.editPrefs { putString(Prefs.KEY_CACHED_GPU_RENDERER_FINGERPRINT, v) }
 
+    override var cachedGpuMaxTextureSize: Int
+        get() = host.sp.getInt(Prefs.KEY_CACHED_GPU_MAX_TEXTURE_SIZE, 0).coerceAtLeast(0)
+        set(v) = host.editPrefs { putInt(Prefs.KEY_CACHED_GPU_MAX_TEXTURE_SIZE, v.coerceAtLeast(0)) }
+
     override var vulkanAutoFallbackFingerprint: String
         get() = host.sp.getString(Prefs.KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT, "") ?: ""
 
