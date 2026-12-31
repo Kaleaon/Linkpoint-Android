@@ -2094,6 +2094,7 @@
     <string name="core_disconnect_simulator_unresponsive">与模拟器的连接已断开（无响应）</string>
     <string name="core_error_capability_unavailable">此功能在当前区域暂不可用。</string>
     <string name="core_error_generic">出现问题，请重试。</string>
+    <string name="core_error_insufficient_permissions">访问被拒绝（权限不足）。</string>
     <string name="core_error_offline">无法连接到服务器。请检查网络连接后重试。</string>
     <string name="core_error_server_request_failed">服务器无法完成此请求，请重试。</string>
     <string name="core_error_timeout">请求超时，请重试。</string>
@@ -10551,6 +10552,7 @@
     <string name="shell_desktop_shortcut_build_rotate">旋转</string>
     <string name="shell_desktop_shortcut_build_stretch">拉伸</string>
     <string name="shell_desktop_shortcut_command_palette">命令面板</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">切换侧边窗格</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">反向切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">诊断与统计</string>
@@ -11252,7 +11254,7 @@
     <string name="shell_update_ready_to_install">Linkpoint %1$s准备安装.</string>
     <string name="shell_update_retry">重试</string>
     <string name="shell_update_skip_version">跳过此版本</string>
-    <string name="shell_update_up_to_date">最新版本是V%1$s,请检查url=值 (帮助).</string>
+    <string name="shell_update_up_to_date">您当前使用的是最新版本 — v%1$s</string>
     <string name="shell_wear_snapshot_save_failed">无法在手机上保存快照</string>
     <string name="shell_wear_snapshot_viewport_inactive">在手机上打开 3D 视图以拍摄快照</string>
     <string name="shortcut_fallback_favorite_landmark">收藏地标</string>
@@ -13153,6 +13155,7 @@
     <string name="tab_friends">好友</string>
     <string name="tab_groups">群组</string>
     <string name="tab_inventory">物品栏</string>
+    <string name="tab_inventory_compact">物品</string>
     <string name="tab_map">地图</string>
     <string name="tab_more">更多</string>
     <string name="tab_mute_list">屏蔽列表</string>

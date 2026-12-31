@@ -454,6 +454,114 @@ fun CyberpunkTelemetryHeaderRule(
     }
 }
 
+/**
+ * Static, RTL-safe Stargate Command tactical chevron footer divider for modal dialogs.
+ * Draws symmetric horizontal tactical arms with angled terminal caps and a centered
+ * trapezoidal chevron notch accent using [stargateTacticalColors] so all elements meet
+ * WCAG 2.2 AA non-text contrast (`>= 3.0:1` standard, `>= 4.5:1` high contrast).
+ */
+@Composable
+fun StargateTacticalFooterRule(
+    modifier: Modifier = Modifier,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    highContrast: Boolean = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast,
+) {
+    val cs = MaterialTheme.colorScheme
+    val tactical = stargateTacticalColors(
+        colorScheme = cs,
+        accentColor = accentColor,
+        surfaceBackground = surfaceBackground,
+        highContrast = highContrast,
+    )
+    val chevronPath = remember { Path() }
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(8.dp)
+            .clipToBounds(),
+    ) {
+        val w = size.width
+        val h = size.height
+        if (w <= 2f || h <= 2f) return@Canvas
+
+        val strokeWidth = 1.5.dp.toPx().coerceAtLeast(1f)
+        val half = strokeWidth * 0.5f
+        val centerY = h * 0.5f
+        val capRun = 4.dp.toPx().coerceAtMost(w * 0.08f)
+        val armStart = half + capRun
+        val armEnd = (w - half - capRun).coerceAtLeast(armStart)
+
+        // Symmetric angled terminal caps at left and right ends
+        drawLine(
+            color = tactical.divider,
+            start = Offset(half, h - half),
+            end = Offset(armStart, centerY),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Square,
+        )
+        drawLine(
+            color = tactical.divider,
+            start = Offset(armEnd, centerY),
+            end = Offset(w - half, h - half),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Square,
+        )
+
+        if (w >= 64.dp.toPx()) {
+            val chevronTopW = 12.dp.toPx()
+            val chevronTipInset = 3.dp.toPx()
+            val chevronH = (h * 0.65f).coerceAtLeast(3.dp.toPx())
+            val chevronTop = (h - chevronH) * 0.5f
+            val chevronBottom = chevronTop + chevronH
+            val centerX = w * 0.5f
+            val chevronLeft = centerX - chevronTopW * 0.5f
+            val chevronRight = centerX + chevronTopW * 0.5f
+            val armGap = 6.dp.toPx()
+
+            val leftArmEnd = (chevronLeft - armGap).coerceAtLeast(armStart)
+            val rightArmStart = (chevronRight + armGap).coerceAtMost(armEnd)
+
+            // Left and right horizontal tactical arms
+            if (leftArmEnd > armStart) {
+                drawLine(
+                    color = tactical.divider,
+                    start = Offset(armStart, centerY),
+                    end = Offset(leftArmEnd, centerY),
+                    strokeWidth = strokeWidth,
+                    cap = StrokeCap.Square,
+                )
+            }
+            if (armEnd > rightArmStart) {
+                drawLine(
+                    color = tactical.divider,
+                    start = Offset(rightArmStart, centerY),
+                    end = Offset(armEnd, centerY),
+                    strokeWidth = strokeWidth,
+                    cap = StrokeCap.Square,
+                )
+            }
+
+            // Centered chevron notch accent
+            chevronPath.rewind()
+            chevronPath.moveTo(chevronLeft, chevronTop)
+            chevronPath.lineTo(chevronRight, chevronTop)
+            chevronPath.lineTo(chevronRight - chevronTipInset, chevronBottom)
+            chevronPath.lineTo(chevronLeft + chevronTipInset, chevronBottom)
+            chevronPath.close()
+            drawPath(path = chevronPath, color = tactical.chevronActive)
+        } else {
+            drawLine(
+                color = tactical.divider,
+                start = Offset(armStart, centerY),
+                end = Offset(armEnd, centerY),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Square,
+            )
+        }
+    }
+}
+
 data class ResolvedStargateCornerChamfers(
     val topLeftPx: Float,
     val topRightPx: Float,

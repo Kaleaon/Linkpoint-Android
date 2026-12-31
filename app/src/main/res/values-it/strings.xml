@@ -652,10 +652,10 @@
     <string name="automation_trigger_desc_background">Attivazione: Quando l’app passa in background (ritardo %1$d s.)</string>
     <string name="automation_trigger_desc_battery">Attivazione: Quando si attiva Risparmio batteria</string>
     <string name="automation_trigger_desc_battery_or_thermal">Attivazione: A Risparmio batteria o limitazione termica</string>
-    <string name="automation_trigger_desc_bt_connected">Attivazione: Alla connessione dell\’audio Bluetooth</string>
-    <string name="automation_trigger_desc_bt_connected_device">Attivazione: Alla connessione dell\’audio Bluetooth (%1$s)</string>
-    <string name="automation_trigger_desc_bt_disconnected">Attivazione: Alla disconnessione dell\’audio Bluetooth</string>
-    <string name="automation_trigger_desc_bt_disconnected_device">Attivazione: Alla disconnessione dell\’audio Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_bt_connected">Attivazione: Alla connessione dell’audio Bluetooth</string>
+    <string name="automation_trigger_desc_bt_connected_device">Attivazione: Alla connessione dell’audio Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_bt_disconnected">Attivazione: Alla disconnessione dell’audio Bluetooth</string>
+    <string name="automation_trigger_desc_bt_disconnected_device">Attivazione: Alla disconnessione dell’audio Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">Quando Android Auto si connette</string>
     <string name="automation_trigger_desc_car_disconnected">Quando Android Auto si disconnette</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Trigger: Folla raggiunge %1$d+ avatar</string>
@@ -2208,6 +2208,7 @@
     <string name="core_disconnect_simulator_unresponsive">Connessione al simulatore persa (nessuna risposta)</string>
     <string name="core_error_capability_unavailable">Questa funzione non è attualmente disponibile in questa regione.</string>
     <string name="core_error_generic">Si è verificato un errore. Riprova.</string>
+    <string name="core_error_insufficient_permissions">Accesso negato (autorizzazioni insufficienti).</string>
     <string name="core_error_offline">Impossibile raggiungere il server. Controlla la connessione Internet e riprova.</string>
     <string name="core_error_server_request_failed">Il server non è riuscito a completare questa richiesta. Riprova.</string>
     <string name="core_error_timeout">Richiesta scaduta. Riprova.</string>
@@ -11215,6 +11216,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_build_rotate">Ruota</string>
     <string name="shell_desktop_shortcut_build_stretch">Allunga</string>
     <string name="shell_desktop_shortcut_command_palette">Palette comandi</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">Cambia pannello laterale</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Cambia finestre e pannelli</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Cambia finestre e pannelli (indietro)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostica e statistiche</string>
@@ -13971,6 +13973,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_friends">Amici</string>
     <string name="tab_groups">Gruppi</string>
     <string name="tab_inventory">Inventario</string>
+    <string name="tab_inventory_compact">Inv.</string>
     <string name="tab_map">Mappa</string>
     <string name="tab_more">Altro</string>
     <string name="tab_mute_list">Lista silenziati</string>

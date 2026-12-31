@@ -566,7 +566,7 @@
     <string name="automation_icon_section_title">Icône</string>
     <string name="automation_icon_stealth">Discret</string>
     <string name="automation_landmark_home_chip">Domicile</string>
-    <string name="automation_match_bt_device_label">Filtre de nom d\’appareil Bluetooth (facultatif)</string>
+    <string name="automation_match_bt_device_label">Filtre de nom d’appareil Bluetooth (facultatif)</string>
     <string name="automation_match_parcel_label">Filtre de parcelle (vide pour toutes)</string>
     <string name="automation_match_region_label">Filtre de région (vide pour toutes)</string>
     <string name="automation_maturity_adult">Adulte</string>
@@ -652,10 +652,10 @@
     <string name="automation_trigger_desc_background">Déclencheur : Passage en arrière-plan (délai de %1$d s.)</string>
     <string name="automation_trigger_desc_battery">Déclencheur : À l’activation de l’économie d’énergie</string>
     <string name="automation_trigger_desc_battery_or_thermal">Déclencheur : À l’économie d’énergie ou limitation thermique</string>
-    <string name="automation_trigger_desc_bt_connected">Déclencheur : Lorsque l\’audio Bluetooth se connecte</string>
-    <string name="automation_trigger_desc_bt_connected_device">Déclencheur : Lorsque l\’audio Bluetooth se connecte (%1$s)</string>
-    <string name="automation_trigger_desc_bt_disconnected">Déclencheur : Lorsque l\’audio Bluetooth se déconnecte</string>
-    <string name="automation_trigger_desc_bt_disconnected_device">Déclencheur : Lorsque l\’audio Bluetooth se déconnecte (%1$s)</string>
+    <string name="automation_trigger_desc_bt_connected">Déclencheur : Lorsque l’audio Bluetooth se connecte</string>
+    <string name="automation_trigger_desc_bt_connected_device">Déclencheur : Lorsque l’audio Bluetooth se connecte (%1$s)</string>
+    <string name="automation_trigger_desc_bt_disconnected">Déclencheur : Lorsque l’audio Bluetooth se déconnecte</string>
+    <string name="automation_trigger_desc_bt_disconnected_device">Déclencheur : Lorsque l’audio Bluetooth se déconnecte (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">Lors de la connexion à Android Auto</string>
     <string name="automation_trigger_desc_car_disconnected">Lors de la déconnexion d\'Android Auto</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Déclencheur : La foule atteint %1$d+ avatars</string>
@@ -2208,6 +2208,7 @@
     <string name="core_disconnect_simulator_unresponsive">Connexion au simulateur perdue (aucune réponse)</string>
     <string name="core_error_capability_unavailable">Cette fonctionnalité est actuellement indisponible dans cette région.</string>
     <string name="core_error_generic">Une erreur s’est produite. Veuillez réessayer.</string>
+    <string name="core_error_insufficient_permissions">Accès refusé (autorisations insuffisantes).</string>
     <string name="core_error_offline">Impossible de joindre le serveur. Vérifiez votre connexion Internet et réessayez.</string>
     <string name="core_error_server_request_failed">Le serveur n’a pas pu traiter cette requête. Veuillez réessayer.</string>
     <string name="core_error_timeout">La requête a expiré. Veuillez réessayer.</string>
@@ -7630,7 +7631,7 @@
     <string name="render_engine_status_gpu">GPU détecté: %1$s · Active: %2$s</string>
     <string name="render_engine_status_requested_active">Demandé : %1$s · Actif : %2$s</string>
     <string name="render_fallback_dismiss_action">Ignorer</string>
-    <string name="render_fallback_dismiss_cd">Avis de rejet</string>
+    <string name="render_fallback_dismiss_cd">Fermer l\'avis de rendu de secours</string>
     <string name="render_fallback_filament_init_failed">Filament n\'a pas pu initialiser sur ce GPU (%1$s). Linkpoint a automatiquement commuté sur le moteur OpenGL ES.</string>
     <string name="render_fallback_gles_too_low">Ce périphérique rapporte OpenGL ES %1$d.%2$d, alors que Filament nécessite OpenGL ES 3.0+. Linkpoint a automatiquement commuté sur le moteur OpenGL ES.</string>
     <string name="render_fallback_retry_filament">Réessayer Filament</string>
@@ -11215,6 +11216,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_shortcut_build_rotate">Pivoter</string>
     <string name="shell_desktop_shortcut_build_stretch">Étirer</string>
     <string name="shell_desktop_shortcut_command_palette">Palette de commandes</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">Basculer le panneau latéral</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Basculer entre fenêtres et panneaux</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Basculer entre fenêtres et panneaux (inversé)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostics et statistiques</string>
@@ -11540,7 +11542,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_qr_mcp_hint">Les codes QR MCP sont scannés par votre client IA externe.</string>
     <string name="shell_login_qr_pass_signin_hint">Connectez-vous pour ouvrir le pass résident scanné.</string>
     <string name="shell_login_qr_pay_signin_hint">Connectez-vous pour vérifier la demande de paiement scannée de L$ %1$d.</string>
-    <string name="shell_login_qr_routine_hint">Connectez-vous d\’abord pour exécuter des tags de déclenchement de routine.</string>
+    <string name="shell_login_qr_routine_hint">Connectez-vous d’abord pour exécuter des tags de déclenchement de routine.</string>
     <string name="shell_login_read_the_terms_of_service">Lire les termes de service %1$s</string>
     <string name="shell_login_refresh_grid_health_cd">Actualiser la santé des grilles</string>
     <string name="shell_login_region_region_x_y_z">Région, Région/x/y/z, ou SLurl</string>
@@ -13971,6 +13973,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="tab_friends">Amis</string>
     <string name="tab_groups">Groupes</string>
     <string name="tab_inventory">Inventaire</string>
+    <string name="tab_inventory_compact">Inv.</string>
     <string name="tab_map">Carte</string>
     <string name="tab_more">Plus</string>
     <string name="tab_mute_list">Liste ignorée</string>

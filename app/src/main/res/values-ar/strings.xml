@@ -2379,6 +2379,7 @@
     <string name="core_disconnect_simulator_unresponsive">فُقد الاتصال بالمحاكي (لا توجد استجابة)</string>
     <string name="core_error_capability_unavailable">هذه الميزة غير متوفرة حالياً في هذه المنطقة.</string>
     <string name="core_error_generic">حدث خطأ ما. يُرجى المحاولة مرة أخرى.</string>
+    <string name="core_error_insufficient_permissions">تم رفض الوصول (أذونات غير كافية).</string>
     <string name="core_error_offline">تعذر الوصول إلى الخادم. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.</string>
     <string name="core_error_server_request_failed">تعذر على الخادم إكمال هذا الطلب. يُرجى المحاولة مرة أخرى.</string>
     <string name="core_error_timeout">انتهت مهلة الطلب. يُرجى المحاولة مرة أخرى.</string>
@@ -9782,7 +9783,7 @@
     <string name="settings_estate_telehub_title">إدارة مركز النقل</string>
     <string name="settings_estate_tools_abandon_land">التخلي عن الأرض</string>
     <string name="settings_estate_tools_broadcast">بث</string>
-    <string name="settings_estate_tools_broadcast_region_notice_message">جهاز إرسال</string>
+    <string name="settings_estate_tools_broadcast_region_notice_message">بث رسالة إشعار المنطقة</string>
     <string name="settings_estate_tools_broadcast_sent">تم إرسال بث منطقة العقار.</string>
     <string name="settings_estate_tools_buy_land">شراء أرض</string>
     <string name="settings_estate_tools_buy_pass">شراء تصريح · ⁦L$ %1$s⁩ (%2$s)</string>
@@ -12211,6 +12212,7 @@
     <string name="shell_desktop_shortcut_build_rotate">تدوير</string>
     <string name="shell_desktop_shortcut_build_stretch">تمديد</string>
     <string name="shell_desktop_shortcut_command_palette">لوحة الأوامر</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">التنقل في اللوحة الجانبية</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">التنقل بين النوافذ والأجزاء</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">التنقل بين النوافذ والأجزاء (عكسي)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">التشخيص والإحصائيات</string>
@@ -12672,7 +12674,7 @@
     <string name="shell_more_block_uuid_clip_label">معرّف محظور</string>
     <string name="shell_more_block_uuid_optional">UUID (اختياري)</string>
     <string name="shell_more_contact_deleted_undo">تم حذف جهة الاتصال \"%1$s\"</string>
-    <string name="shell_more_controller_l_stick_move_r">المراقب المالي: حركـة مـن طراز L-Stick Camera ; Jump %1$s ; Fly %2$s</string>
+    <string name="shell_more_controller_l_stick_move_r">وحدة التحكم: عصا اليسار للحركة · عصا اليمين للكاميرا · القفز %1$s · الطيران %2$s</string>
     <string name="shell_more_copy">نسخ</string>
     <string name="shell_more_developer_settings_3d_hud_log">إعدادات المطوّر (واجهة 3D HUD: %1$s · تصدير السجل: %2$s · الأداء: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">تصفية المقيمين والكائنات والأصوات المحظورة</string>
@@ -15198,6 +15200,7 @@
     <string name="tab_friends">الأصدقاء</string>
     <string name="tab_groups">المجموعات</string>
     <string name="tab_inventory">المخزون</string>
+    <string name="tab_inventory_compact">عناصر</string>
     <string name="tab_map">الخريطة</string>
     <string name="tab_more">المزيد</string>
     <string name="tab_mute_list">قائمة الكتم</string>

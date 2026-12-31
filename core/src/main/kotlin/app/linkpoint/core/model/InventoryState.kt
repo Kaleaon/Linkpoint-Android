@@ -388,8 +388,14 @@ data class InventoryState(
     /**
      * Collects read-only starter avatar outfit folders under `Library/Clothing/Initial Outfits`,
      * deriving each entry's [StarterAvatarCategory] from nested Library category subfolders.
+     *
+     * When [requireLoadedLeaves] is `true`, non-outfit folders (`typeDefault != 47`) with zero
+     * cached subfolders that are not yet in [loaded] are skipped so unloaded category folders are
+     * not misclassified as leaf outfits.
      */
-    fun collectStarterOutfitEntries(): Pair<UUID?, List<StarterOutfitEntry>> {
+    fun collectStarterOutfitEntries(
+        requireLoadedLeaves: Boolean = false,
+    ): Pair<UUID?, List<StarterOutfitEntry>> {
         val starterRootId = resolveStarterOutfitsRootId() ?: return null to emptyList()
         if (!isLibraryFolder(starterRootId)) return null to emptyList()
         val entries = ArrayList<StarterOutfitEntry>()
@@ -405,6 +411,7 @@ data class InventoryState(
                     val nextCategoryName = inheritedCategoryName ?: child.name.trim().takeIf { it.isNotEmpty() }
                     walk(child.id, nextCategoryName, depth + 1)
                 } else {
+                    if (requireLoadedLeaves && child.typeDefault != 47 && child.id !in loaded) continue
                     val category = classifyStarterAvatarCategory(inheritedCategoryName, child.name)
                     val label = when (category) {
                         StarterAvatarCategory.MESH -> "Mesh"
@@ -435,7 +442,7 @@ data class InventoryState(
      * starter folders for OpenSim grids, returning `null` if no suitable starter folder exists.
      */
     fun resolveCharacterTestStarterFolder(gender: CharacterTestGender): InventoryFolder? {
-        val (_, entries) = collectStarterOutfitEntries()
+        val (_, entries) = collectStarterOutfitEntries(requireLoadedLeaves = true)
         if (entries.isEmpty()) return null
         val exactName = when (gender) {
             CharacterTestGender.MALE -> "Male Shape & Outfit"
