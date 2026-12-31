@@ -201,6 +201,7 @@ internal data class LitMaterialKey(
     val useExtendedPbrProbe: Boolean = false,
     val useExtendedPbrProjector: Boolean = false,
     val useExtendedPbrFl2: Boolean = false,
+    val useRefractFl2: Boolean = false,
     val clearcoatNative: Long = 0L,
     val khrClearcoat: TextureTransform = TextureTransform(),
     val clearcoatChannelMask: Float = 0f,
@@ -290,6 +291,7 @@ internal data class LitMaterialKey(
             useExtendedPbrProbe: Boolean = false,
             useExtendedPbrProjector: Boolean = false,
             useExtendedPbrFl2: Boolean = false,
+            useRefractFl2: Boolean = false,
             clearcoatNative: Long = 0L,
             khrClearcoat: TextureTransform = TextureTransform(),
             clearcoatChannelMask: Float = 0f,
@@ -386,6 +388,7 @@ internal data class LitMaterialKey(
                 useExtendedPbrProbe = useExtendedPbrProbe,
                 useExtendedPbrProjector = useExtendedPbrProjector,
                 useExtendedPbrFl2 = useExtendedPbrFl2,
+                useRefractFl2 = refractive && useRefractFl2,
                 clearcoatNative = clearcoatNative,
                 khrClearcoat = khrClearcoat,
                 clearcoatChannelMask = if (clearcoatNative != 0L) clearcoatChannelMask else 0f,
@@ -744,6 +747,7 @@ internal data class LitMaterialKey(
             khrTransmission: TextureTransform = TextureTransform(),
             khrThickness: TextureTransform = TextureTransform(),
             transmissionThicknessChannelMask: Float = 0f,
+            useRefractFl2: Boolean = false,
         ): LitMaterialKey = create(
             masked = false,
             blended = false,
@@ -776,6 +780,7 @@ internal data class LitMaterialKey(
             khrTransmission = khrTransmission,
             khrThickness = khrThickness,
             transmissionThicknessChannelMask = transmissionThicknessChannelMask,
+            useRefractFl2 = useRefractFl2,
         )
 
         fun ofSubsurface(
