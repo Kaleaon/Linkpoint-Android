@@ -54,8 +54,23 @@ internal fun OutfitsDetailInspector(
     selectionState: NonWorldSplitSelectionState,
     modifier: Modifier = Modifier,
     actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
+    attachConflictCoordinator: AttachmentConflictCoordinator = rememberAttachmentConflictCoordinator(
+        host = host,
+        onStatus = { status ->
+            actionCoordinator.showOutcome(
+                message = status.text,
+                isError = status.isError,
+            )
+        },
+    ),
 ) {
     val inventoryLocked = rememberRlvaInventoryLocked(host)
+    LaunchedEffect(inventoryLocked, attachConflictCoordinator) {
+        if (inventoryLocked) {
+            attachConflictCoordinator.dismissPendingAttachConflict()
+            attachConflictCoordinator.dismissAttachPicker()
+        }
+    }
     if (inventoryLocked) {
         OutfitsRlvaLockedPlaceholder(
             host = host,
@@ -192,6 +207,7 @@ internal fun OutfitsDetailInspector(
                 selection = selectionState.selectedOutfitsDetail as? OutfitsDetailSelection.FavoriteWearable,
                 canMutateOutfit = canMutateOutfit,
                 actionCoordinator = actionCoordinator,
+                attachConflictCoordinator = attachConflictCoordinator,
             )
 
             OutfitsDetailSubView.APPEARANCE -> OutfitsAppearanceDetailContent(
@@ -839,6 +855,7 @@ private fun OutfitsFavoritesDetailContent(
     selection: OutfitsDetailSelection.FavoriteWearable?,
     canMutateOutfit: Boolean,
     actionCoordinator: DetailInspectorActionCoordinator,
+    attachConflictCoordinator: AttachmentConflictCoordinator,
 ) {
     val ctx = LocalContext.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -1006,13 +1023,11 @@ private fun OutfitsFavoritesDetailContent(
                             onClick = {
                                 if (!canMutateOutfit) return@ThemedButton
                                 val target = selectedEntry.resolvedItem ?: selectedEntry.linkItem
-                                val res = host.session.attachInventoryItemResult(target, add = true)
-                                val formatted = formatFavoriteWearableOutfitResult(
-                                    ctx,
-                                    res,
-                                    ctx.getString(R.string.outfits_item_added, selectedEntry.displayName),
+                                attachConflictCoordinator.attachItem(
+                                    item = target,
+                                    add = true,
+                                    displayName = selectedEntry.displayName,
                                 )
-                                actionCoordinator.showOutcome(formatted.text, isError = formatted.isError)
                             },
                             enabled = canMutateOutfit,
                             variant = ThemedButtonVariant.PRIMARY,

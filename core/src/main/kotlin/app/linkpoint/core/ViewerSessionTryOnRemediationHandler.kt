@@ -1285,12 +1285,7 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
                     recordOptimisticCofRemoval = false,
                 )
             }
-            for (id in rlvaReleaseIds) {
-                rlva.releaseObject(id)
-            }
-            if (rlva.enabled && rlvaReleaseIds.isNotEmpty()) {
-                publishRlvaRestrictionsState()
-            }
+            releaseRlvaObjectsAndDispatch(rlvaReleaseIds, publishOnlyWhenEnabled = true)
 
             if (gesturesToDeactivate.isNotEmpty()) {
                 deactivateGesturesBatch(gesturesToDeactivate, syncCof = false)

@@ -27,6 +27,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -841,6 +842,8 @@ internal fun WorldScreenState.resolveActiveTopBanner(
     val tryOnHandoff by host.tryOnHandoff.collectAsStateWithLifecycle()
     val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
     val renderFriendsOnly by host.renderFriendsOnly.collectAsStateWithLifecycle()
+    val parcelObjectHighlight by host.session.parcelObjectHighlight.collectAsStateWithLifecycle()
+    val parcelHighlightedLocalIds by host.session.parcelHighlightedLocalIds.collectAsStateWithLifecycle()
     return WorldHudBannerQueue.selectHighestPriority(
         hudAdjustActive = !zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null,
         hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
@@ -851,6 +854,7 @@ internal fun WorldScreenState.resolveActiveTopBanner(
         safeArrivalActive = !zenMode && safeArrivalOverride.active,
         crowdDietActive = !zenMode && crowdDietState.active,
         friendsOnlyActive = !zenMode && renderFriendsOnly,
+        parcelObjectHighlightActive = !zenMode && (parcelObjectHighlight != null || parcelHighlightedLocalIds.isNotEmpty()),
         renderFallbackVisible = !zenMode && renderBackendStatus.showFallbackBanner,
         landQuotaBannerVisible = !zenMode && activeQuotaAlert != null,
         autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
@@ -911,6 +915,29 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     )
                     val topEssentialsTopPadPx = with(density) { topEssentialsInsets.topPadding.roundToPx() }
                     val topLeadingChromeClearancePx = with(density) { topLeadingChromeClearanceDp.roundToPx() }
+                    var topEssentialsContentHeightPx by remember { mutableIntStateOf(0) }
+                    val updateTopEssentialsHeight: (Int) -> Unit = { contentHeightPx ->
+                        val measuredHeightPx = if (!hud2dEditLayoutMode && !topEssentialsCustom) {
+                            contentHeightPx + topEssentialsTopPadPx
+                        } else {
+                            contentHeightPx
+                        }
+                        val defaultSlotHeightPx = if (topEssentialsCustom) 0 else measuredHeightPx
+                        topEssentialsHeightPx = defaultSlotHeightPx
+                        val sharedTopBarHeightPx = if (topLeadingChromeClearancePx > 0) 0 else defaultSlotHeightPx
+                        topHudHeightPx = maxOf(sharedTopBarHeightPx, topEndHudHeightPx)
+                    }
+                    LaunchedEffect(
+                        topEssentialsContentHeightPx,
+                        topEssentialsTopPadPx,
+                        topLeadingChromeClearancePx,
+                        hud2dEditLayoutMode,
+                        topEssentialsCustom,
+                    ) {
+                        if (topEssentialsContentHeightPx > 0) {
+                            updateTopEssentialsHeight(topEssentialsContentHeightPx)
+                        }
+                    }
                     WorldHud2dClusterSlot(
                         boxScope = boxScope,
                         metrics = metrics,
@@ -918,11 +945,8 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         defaultAlignment = Alignment.TopStart,
                         modifierProvider = {
                             Modifier.onSizeChanged {
-                                val measuredHeightPx = if (!hud2dEditLayoutMode && !topEssentialsCustom) it.height + topEssentialsTopPadPx else it.height
-                                val defaultSlotHeightPx = if (topEssentialsCustom) 0 else measuredHeightPx
-                                topEssentialsHeightPx = defaultSlotHeightPx
-                                val sharedTopBarHeightPx = if (topLeadingChromeClearancePx > 0) 0 else defaultSlotHeightPx
-                                topHudHeightPx = maxOf(sharedTopBarHeightPx, topEndHudHeightPx)
+                                topEssentialsContentHeightPx = it.height
+                                updateTopEssentialsHeight(it.height)
                             }
                         },
                         defaultModeModifierProvider = { overlayMetrics ->
@@ -1641,6 +1665,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     thumbDockBottomPadding = thumbDockBottomPadding,
                     active2dDragGuide = active2dDragGuide,
                     topBannerBoundsDp = topBannerBoundsDp,
+                    dockedTrailingDrawerActive = dockedTrailingDrawerActive,
                     onHeightChanged = { topBannerHeightPx = it },
                     host = host,
                     renderer = renderer,

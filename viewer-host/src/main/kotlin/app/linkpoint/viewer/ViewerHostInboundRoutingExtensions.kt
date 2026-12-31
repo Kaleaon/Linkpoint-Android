@@ -676,10 +676,15 @@ internal fun ViewerHost.handleLauncherShortcutImpl(action: LauncherShortcutActio
         is LauncherShortcutAction.EquipOutfit -> {
             bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Equip Outfit (${action.outfitName})")
             if (session.state.value == ConnectionState.CONNECTED) {
-                val _ = shortcutOutfitEquipCoordinator.launchEquip(
-                    folderId = action.folderId,
-                    awaitWearablesSync = false,
-                )
+                if (isRlvaInventoryLocked()) {
+                    shortcutOutfitEquipCoordinator.cancelPending()
+                    postRlvaInventoryLockedNotice()
+                } else {
+                    val _ = shortcutOutfitEquipCoordinator.launchEquip(
+                        folderId = action.folderId,
+                        awaitWearablesSync = false,
+                    )
+                }
                 requestAppNavigation(tab = "WORLD")
             } else {
                 shortcutOutfitEquipCoordinator.cancelPending()
@@ -883,10 +888,15 @@ internal fun ViewerHost.flushPendingInboundActionsOnConnect() {
 
         is PendingShortcutAction.EquipOutfit -> {
             requestAppNavigation(tab = "WORLD")
-            val _ = shortcutOutfitEquipCoordinator.launchEquip(
-                folderId = shortcut.folderId,
-                awaitWearablesSync = true,
-            )
+            if (isRlvaInventoryLocked()) {
+                shortcutOutfitEquipCoordinator.cancelPending()
+                postRlvaInventoryLockedNotice()
+            } else {
+                val _ = shortcutOutfitEquipCoordinator.launchEquip(
+                    folderId = shortcut.folderId,
+                    awaitWearablesSync = true,
+                )
+            }
         }
 
         is PendingShortcutAction.OpenFriendIm -> {
@@ -913,6 +923,17 @@ internal fun ViewerHost.flushPendingInboundActionsOnConnect() {
             handleGetThingShortcut(shortcut.query, queueIfUnresolvedOffline = false)
         }
     }
+}
+
+private fun ViewerHost.isRlvaInventoryLocked(): Boolean = rlvaEnabled.value && !session.rlva.canOpenInventory()
+
+private fun ViewerHost.postRlvaInventoryLockedNotice() {
+    session.postErrorNotice(
+        message = localizedHostString(
+            ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE),
+        ),
+        expectedUserError = true,
+    )
 }
 
 internal fun <T, S> ViewerHost.launchUriInspectorLoadImpl(

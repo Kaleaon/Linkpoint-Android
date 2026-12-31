@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
@@ -226,6 +227,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             null
         }
     }
+    val parcelHighlightedLocalIds by host.session.parcelHighlightedLocalIds.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, selectedPick, buildStudioTarget, buildMultiSelectedIds, quickBuyTarget, sharedMediaTarget) {
         val ids = LinkedHashSet<Long>()
         selectedPick?.obj?.localId?.let { ids += it }
@@ -234,6 +236,9 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         quickBuyTarget?.obj?.localId?.let { ids += it }
         sharedMediaTarget?.hit?.obj?.localId?.let { ids += it }
         renderer.selectedLocalIds = ids
+    }
+    LaunchedEffect(renderer, parcelHighlightedLocalIds) {
+        renderer.parcelHighlightedLocalIds = parcelHighlightedLocalIds
     }
     DisposableEffect(renderer, host) {
         renderer.setGizmoCallbacks(
@@ -374,6 +379,34 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
     }
     LaunchedEffect(renderer, disableCameraConstraints) {
         renderer.cameraRig.setDisableCameraConstraints(disableCameraConstraints)
+    }
+    val flycamSpeedMetersPerSec = host.flycamSpeedMetersPerSec.collectAsStateWithLifecycle().value
+    val flycamFeathering = host.flycamFeathering.collectAsStateWithLifecycle().value
+    val flycamAutoLeveling = host.flycamAutoLeveling.collectAsStateWithLifecycle().value
+    val flycamEnabled = host.flycamEnabled.collectAsStateWithLifecycle().value
+    LaunchedEffect(renderer, flycamSpeedMetersPerSec, flycamFeathering, flycamAutoLeveling) {
+        renderer.cameraRig.flycamSpeedMetersPerSec = flycamSpeedMetersPerSec
+        renderer.cameraRig.flycamFeathering = flycamFeathering
+        renderer.cameraRig.flycamAutoLeveling = flycamAutoLeveling
+    }
+    LaunchedEffect(renderer, host) {
+        renderer.cameraRig.modeFlow.collect { mode ->
+            host.syncFlycamActive(mode == app.linkpoint.core.scene.CameraMode.FLYCAM)
+        }
+    }
+    LaunchedEffect(renderer, host, flycamEnabled) {
+        val rigIsFlycam = renderer.cameraRig.mode == app.linkpoint.core.scene.CameraMode.FLYCAM
+        if (flycamEnabled != rigIsFlycam) {
+            renderer.cameraRig.selectMode(
+                target = if (flycamEnabled) {
+                    app.linkpoint.core.scene.CameraMode.FLYCAM
+                } else {
+                    app.linkpoint.core.scene.CameraMode.ORBIT
+                },
+                avatarYaw = host.session.bodyYawRadians,
+            )
+            host.syncFlycamActive(renderer.cameraRig.mode == app.linkpoint.core.scene.CameraMode.FLYCAM)
+        }
     }
     LaunchedEffect(deviceTier, effectiveBatterySaver, thermalProtectionActive) {
         val clampedFormat = SnapshotCapture.clampFormatForDevice(

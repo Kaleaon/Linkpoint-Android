@@ -980,8 +980,16 @@ internal fun Main(
         )
     }
 
+    var dismissedTopOverlayRestartId by rememberSaveable { mutableStateOf<String?>(null) }
+
     val handleShellPreviewKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
         val persistentRadarMapVisible = isPersistentRadarMapPaneVisible(destination, activePostRailSplitState)
+        val currentPrivacyShield = host.privacyShieldState.value
+        val hasActiveTopOverlay = !isInPictureInPictureMode && hasActiveTopOverlayItem(
+            host = host,
+            privacyShield = currentPrivacyShield,
+            dismissedRestartId = dismissedTopOverlayRestartId,
+        )
         dispatchRootPreviewKeyEvent(
             key = keyEvent.key,
             type = keyEvent.type,
@@ -996,9 +1004,18 @@ internal fun Main(
             isDesktopFloatersMode = isDesktopFloatersMode(),
             isDesktopModeEnabled = isDesktopMenuBarActive(),
             repeatCount = keyEvent.nativeKeyEvent.repeatCount,
+            hasActiveTopOverlay = hasActiveTopOverlay,
             performUiAudio = currentPerformUiAudio,
             onCyclePersistentPane = { cyclePersistentSidePane(destination, false) },
             onDispatchDesktopMenuAction = dispatchDesktopMenuAction,
+            onDismissTopOverlay = {
+                dismissTopmostOverlayItem(
+                    host = host,
+                    privacyShield = currentPrivacyShield,
+                    dismissedRestartId = dismissedTopOverlayRestartId,
+                    onDismissRestartId = { dismissedTopOverlayRestartId = it },
+                )
+            },
         )
     }
 
@@ -1191,6 +1208,8 @@ internal fun Main(
                     zenMode = zenMode,
                     shellTopOverlayInsetDp = shellTopOverlayInsetDp,
                     shellTopLeadingClearance = shellTopLeadingClearance,
+                    dismissedRestartId = dismissedTopOverlayRestartId,
+                    onDismissRestartId = { dismissedTopOverlayRestartId = it },
                 )
             }
         }

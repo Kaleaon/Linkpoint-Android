@@ -74,6 +74,8 @@ internal class ViewerSessionWorldDelegate(
     override val parcelAllowedList: StateFlow<List<ParcelAccessEntry>> get() = with(session) { _parcelAllowedList }
     override val parcelBannedList: StateFlow<List<ParcelAccessEntry>> get() = with(session) { _parcelBannedList }
     override val parcelObjectOwners: StateFlow<List<ParcelObjectOwner>> get() = with(session) { _parcelObjectOwners }
+    override val parcelHighlightedLocalIds: StateFlow<Set<Long>> get() = with(session) { _parcelHighlightedLocalIds }
+    override val parcelObjectHighlight: StateFlow<ParcelObjectHighlightState?> get() = with(session) { _parcelObjectHighlight }
     override val landHoldings: StateFlow<LandHoldingsState> get() = with(session) { landHoldingsController.state }
     override val landTier: StateFlow<LandTierSummary> get() = with(session) { landHoldingsController.tier }
     override val taskInventories: StateFlow<Map<UUID, List<TaskInventoryItem>>> get() = with(session) { _taskInventories }
@@ -226,6 +228,13 @@ internal class ViewerSessionWorldDelegate(
     override fun requestParcelExperienceLists() = with(session) { requestParcelExperienceListsImpl() }
     override fun updateParcelExperienceList(blocked: Boolean, experienceIds: List<UUID>): Boolean = with(session) { updateParcelExperienceListImpl(blocked, experienceIds) }
     override fun returnParcelObjects(returnType: Long, ownerIds: List<UUID>): Boolean = with(session) { returnParcelObjectsImpl(returnType, ownerIds) }
+    override fun selectParcelObjects(
+        returnType: Long,
+        ownerIds: List<UUID>,
+        label: String,
+        primCount: Int?,
+    ): Boolean = with(session) { selectParcelObjectsImpl(returnType, ownerIds, label, primCount) }
+    override fun clearParcelObjectHighlight() = with(session) { clearParcelObjectHighlightImpl() }
     override fun requestParcelObjectOwners() = with(session) { requestParcelObjectOwnersImpl() }
     override fun requestParcelDwell() = with(session) { requestParcelDwellImpl() }
     override fun setParcelAutoReturn(minutes: Int): Boolean = with(session) { setParcelAutoReturnImpl(minutes) }

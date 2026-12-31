@@ -158,12 +158,14 @@ class ViewerHostAuroraWeatherController(
     }
 
     override fun updateCinematicLook(next: CinematicLookSettings) {
+        if (host.rlvaEnabled.value && !host.session.rlva.canSetEnvironment()) return
         val sanitized = next.sanitized()
         host.cinematicLook.value = sanitized
         host.prefs.saveCinematicLook(sanitized)
     }
 
     override fun resetCinematicLook() {
+        if (host.rlvaEnabled.value && !host.session.rlva.canSetEnvironment()) return
         host.cinematicLook.value = CinematicLookSettings.DEFAULT
         host.prefs.saveCinematicLook(CinematicLookSettings.DEFAULT)
     }
@@ -179,6 +181,7 @@ class ViewerHostAuroraWeatherController(
     }
 
     override fun applySavedLookPreset(preset: SavedLookPreset) {
+        if (host.rlvaEnabled.value && !host.session.rlva.canSetEnvironment()) return
         updateCinematicLook(preset.settings.sanitized())
     }
 
@@ -380,6 +383,8 @@ class ViewerHostAuroraWeatherController(
             val lookSnapshot = cleanPreset.look
             if (lookSnapshot == null) {
                 skipped[UnifiedPresetDomain.LOOK] = UnifiedPresetSkipReason.DOMAIN_NOT_IN_PRESET
+            } else if (host.rlvaEnabled.value && !host.session.rlva.canSetEnvironment()) {
+                skipped[UnifiedPresetDomain.LOOK] = UnifiedPresetSkipReason.RLVA_ENVIRONMENT_LOCKED
             } else {
                 val postFxBlockReason = resolvePostFxBlockReason()
                 if (postFxBlockReason != null) {
@@ -492,6 +497,7 @@ class ViewerHostAuroraWeatherController(
         focusTarget = if (cameraRig.mode == CameraMode.FOCUS) cameraRig.focusTarget?.fallbackPosition else null,
         freeOffset = if (cameraRig.mode == CameraMode.FREE_PAN) cameraRig.freeOffset else Vec3.ZERO,
         rollDegrees = cameraRig.rollDegrees,
+        flycamEyePosition = if (cameraRig.mode == CameraMode.FLYCAM) cameraRig.flycamEyePosition else null,
     )
 }
 

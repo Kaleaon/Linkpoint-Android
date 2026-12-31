@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.CompositionLocalProvider
@@ -22,6 +23,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -34,8 +36,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.ScriptDebugState
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.ScriptDebugConsoleSheet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -903,5 +909,298 @@ class ThemedToolPanelCompactHeightRobolectricTest {
         assertEquals(0, disposeCount)
         val _ = input.assertIsFocused()
         assertEquals("query text!", latestText)
+    }
+
+    @Test
+    fun themedToolPanelDynamicFillHeightTogglePreservesIdentityAndFocusUnderDefaultTheme() {
+        assertDynamicFillHeightTogglePreservesIdentityAndFocus(layout = LayoutPacks.ALL.first())
+    }
+
+    @Test
+    fun themedToolPanelDynamicFillHeightTogglePreservesIdentityAndFocusUnderLcarsTheme() {
+        assertDynamicFillHeightTogglePreservesIdentityAndFocus(layout = LayoutPacks.LCARS)
+    }
+
+    private fun assertDynamicFillHeightTogglePreservesIdentityAndFocus(layout: LayoutPack) {
+        var containerHeight by mutableStateOf(680.dp)
+        var fillHeight by mutableStateOf(true)
+        var headerMountCount = 0
+        var headerDisposeCount = 0
+        var bodyMountCount = 0
+        var bodyDisposeCount = 0
+        var footerMountCount = 0
+        var footerDisposeCount = 0
+        var latestText = ""
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Box(modifier = Modifier.size(width = 360.dp, height = containerHeight)) {
+                    ThemedToolPanel(
+                        title = "Dynamic FillHeight Panel",
+                        subtitle = "Preserves slot identity across fillHeight toggles",
+                        onClose = {},
+                        scrollableBody = !fillHeight,
+                        fillHeight = fillHeight,
+                        headerActions = {
+                            DisposableEffect(Unit) {
+                                headerMountCount += 1
+                                onDispose { headerDisposeCount += 1 }
+                            }
+                            Text("Act")
+                        },
+                        footer = {
+                            DisposableEffect(Unit) {
+                                footerMountCount += 1
+                                onDispose { footerDisposeCount += 1 }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(56.dp),
+                            ) {
+                                Text("Footer Action")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        DisposableEffect(Unit) {
+                            bodyMountCount += 1
+                            onDispose { bodyDisposeCount += 1 }
+                        }
+                        var value by remember { mutableStateOf("cmd") }
+                        latestText = value
+                        TextField(
+                            value = value,
+                            onValueChange = { value = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("dynamic_fill_height_input"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals("Header should mount once (${layout.key})", 1, headerMountCount)
+        assertEquals("Header should not dispose (${layout.key})", 0, headerDisposeCount)
+        assertEquals("Body should mount once (${layout.key})", 1, bodyMountCount)
+        assertEquals("Body should not dispose (${layout.key})", 0, bodyDisposeCount)
+        assertEquals("Footer should mount once (${layout.key})", 1, footerMountCount)
+        assertEquals("Footer should not dispose (${layout.key})", 0, footerDisposeCount)
+
+        val input = composeRule.onNodeWithTag("dynamic_fill_height_input")
+        val _ = input.performClick()
+        composeRule.waitForIdle()
+        val _ = input.assertIsFocused()
+        input.performTextInput(" 1")
+        composeRule.waitForIdle()
+        assertEquals("cmd 1", latestText)
+
+        composeRule.runOnIdle {
+            containerHeight = 420.dp
+            fillHeight = false
+        }
+        composeRule.waitForIdle()
+        assertEquals("Header must not remount when fillHeight becomes false (${layout.key})", 1, headerMountCount)
+        assertEquals("Header must not dispose when fillHeight becomes false (${layout.key})", 0, headerDisposeCount)
+        assertEquals("Body must not remount when fillHeight becomes false (${layout.key})", 1, bodyMountCount)
+        assertEquals("Body must not dispose when fillHeight becomes false (${layout.key})", 0, bodyDisposeCount)
+        assertEquals("Footer must not remount when fillHeight becomes false (${layout.key})", 1, footerMountCount)
+        assertEquals("Footer must not dispose when fillHeight becomes false (${layout.key})", 0, footerDisposeCount)
+        val _ = input.assertIsFocused()
+        input.performTextInput("2")
+        composeRule.waitForIdle()
+        assertEquals("cmd 12", latestText)
+
+        composeRule.runOnIdle {
+            containerHeight = 680.dp
+            fillHeight = true
+        }
+        composeRule.waitForIdle()
+        assertEquals("Header must not remount when fillHeight returns to true (${layout.key})", 1, headerMountCount)
+        assertEquals("Header must not dispose when fillHeight returns to true (${layout.key})", 0, headerDisposeCount)
+        assertEquals("Body must not remount when fillHeight returns to true (${layout.key})", 1, bodyMountCount)
+        assertEquals("Body must not dispose when fillHeight returns to true (${layout.key})", 0, bodyDisposeCount)
+        assertEquals("Footer must not remount when fillHeight returns to true (${layout.key})", 1, footerMountCount)
+        assertEquals("Footer must not dispose when fillHeight returns to true (${layout.key})", 0, footerDisposeCount)
+        val _ = input.assertIsFocused()
+        input.performTextInput("3")
+        composeRule.waitForIdle()
+        assertEquals("cmd 123", latestText)
+    }
+
+    @Test
+    fun panelSpineContainerPreservesIdentityAndFocusAcrossFillHeightTogglesForLcarsElbow() {
+        assertPanelSpineContainerFillHeightTogglePreservesIdentityAndFocus(
+            spine = PanelSpineStyle.LCARS_ELBOW,
+            layout = LayoutPacks.LCARS,
+        )
+    }
+
+    @Test
+    fun panelSpineContainerPreservesIdentityAndFocusAcrossFillHeightTogglesForArtDecoRule() {
+        assertPanelSpineContainerFillHeightTogglePreservesIdentityAndFocus(
+            spine = PanelSpineStyle.ART_DECO_RULE,
+            layout = LayoutPacks.ALL.first(),
+        )
+    }
+
+    private fun assertPanelSpineContainerFillHeightTogglePreservesIdentityAndFocus(
+        spine: PanelSpineStyle,
+        layout: LayoutPack,
+    ) {
+        var fillHeight by mutableStateOf(true)
+        var mountCount = 0
+        var disposeCount = 0
+        var latestText = ""
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                val accent = MaterialTheme.colorScheme.primary
+                Box(modifier = Modifier.size(width = 360.dp, height = 400.dp)) {
+                    PanelSpineContainer(
+                        spine = spine,
+                        accentColor = accent,
+                        fillHeight = fillHeight,
+                        modifier = Modifier.testTag("spine_toggle_container"),
+                    ) { contentModifier ->
+                        Column(modifier = contentModifier.fillMaxWidth()) {
+                            DisposableEffect(Unit) {
+                                mountCount += 1
+                                onDispose { disposeCount += 1 }
+                            }
+                            var value by remember { mutableStateOf("spine") }
+                            latestText = value
+                            TextField(
+                                value = value,
+                                onValueChange = { value = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(72.dp)
+                                    .testTag("spine_toggle_input"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals("Expected single mount for $spine", 1, mountCount)
+        assertEquals("Expected zero disposes for $spine", 0, disposeCount)
+        val fillBounds = composeRule.onNodeWithTag("spine_toggle_container").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected $spine container to fill bounded height (~400dp) when fillHeight=true, got ${fillBounds.height}",
+            fillBounds.height >= 390.dp,
+        )
+
+        val input = composeRule.onNodeWithTag("spine_toggle_input")
+        val _ = input.performClick()
+        composeRule.waitForIdle()
+        val _ = input.assertIsFocused()
+        input.performTextInput("-a")
+        composeRule.waitForIdle()
+        assertEquals("spine-a", latestText)
+
+        composeRule.runOnIdle { fillHeight = false }
+        composeRule.waitForIdle()
+        assertEquals("panelColumn must not remount for $spine on fillHeight=false", 1, mountCount)
+        assertEquals("panelColumn must not dispose for $spine on fillHeight=false", 0, disposeCount)
+        val wrapBounds = composeRule.onNodeWithTag("spine_toggle_container").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected $spine container to wrap content (< 200dp) when fillHeight=false, got ${wrapBounds.height}",
+            wrapBounds.height < 200.dp,
+        )
+        val _ = input.assertIsFocused()
+        input.performTextInput("-b")
+        composeRule.waitForIdle()
+        assertEquals("spine-a-b", latestText)
+
+        composeRule.runOnIdle { fillHeight = true }
+        composeRule.waitForIdle()
+        assertEquals("panelColumn must not remount for $spine on fillHeight=true", 1, mountCount)
+        assertEquals("panelColumn must not dispose for $spine on fillHeight=true", 0, disposeCount)
+        val restoredBounds = composeRule.onNodeWithTag("spine_toggle_container").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected $spine container to refill bounded height (~400dp) when fillHeight=true, got ${restoredBounds.height}",
+            restoredBounds.height >= 390.dp,
+        )
+        val _ = input.assertIsFocused()
+        input.performTextInput("-c")
+        composeRule.waitForIdle()
+        assertEquals("spine-a-b-c", latestText)
+    }
+
+    @Test
+    fun scriptDebugConsoleSheetPreservesCommandInputFocusAcross600dpThresholdUnderDefaultTheme() {
+        assertScriptDebugConsoleSheetFocusAcross600dpThreshold(layout = LayoutPacks.ALL.first())
+    }
+
+    @Test
+    fun scriptDebugConsoleSheetPreservesCommandInputFocusAcross600dpThresholdUnderLcarsTheme() {
+        assertScriptDebugConsoleSheetFocusAcross600dpThreshold(layout = LayoutPacks.LCARS)
+    }
+
+    private fun assertScriptDebugConsoleSheetFocusAcross600dpThreshold(layout: LayoutPack) {
+        var viewportHeight by mutableStateOf(680.dp)
+        val sentPayloads = mutableListOf<String>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Box(modifier = Modifier.size(width = 380.dp, height = viewportHeight)) {
+                    ScriptDebugConsoleSheet(
+                        state = ScriptDebugState(),
+                        selectedObjectId = null,
+                        onSelectObjectTab = {},
+                        canInspectObject = { false },
+                        onInspectObject = {},
+                        onMuteObject = { _, _ -> },
+                        onClearObject = {},
+                        onClearAll = {},
+                        mirrorToLocalChat = false,
+                        onToggleMirrorToLocalChat = {},
+                        clearOnClose = false,
+                        onToggleClearOnClose = {},
+                        onClose = {},
+                        onSendCommand = { _, payload, _ ->
+                            sentPayloads += payload
+                            true
+                        },
+                        canSendCommands = true,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val input = composeRule.onNodeWithTag("script_debug_command_input")
+        val _ = input.performClick()
+        composeRule.waitForIdle()
+        val _ = input.assertIsFocused()
+        input.performTextInput("status")
+        composeRule.waitForIdle()
+        val _ = input.assertTextContains("status")
+
+        // Simulate soft keyboard shrinking available height below the 600dp unified-scroll threshold.
+        composeRule.runOnIdle { viewportHeight = 460.dp }
+        composeRule.waitForIdle()
+        val _ = input.assertIsFocused()
+        input.performTextInput(" check")
+        composeRule.waitForIdle()
+        val _ = input.assertTextContains("status check")
+
+        // Restore height above 600dp and verify focus and continued text input remain intact.
+        composeRule.runOnIdle { viewportHeight = 680.dp }
+        composeRule.waitForIdle()
+        val _ = input.assertIsFocused()
+        input.performTextInput("!")
+        composeRule.waitForIdle()
+        val _ = input.assertTextContains("status check!")
+
+        val _ = composeRule.onNodeWithTag("script_debug_send_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("status check!"), sentPayloads)
     }
 }
