@@ -2074,6 +2074,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">Cerca per nome esperienza o inserisci un UUID esperienza.</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">Inserisci un UUID esperienza da aggiungere a questo elenco.</string>
     <string name="settings_land_experiences_add_dialog_title">Aggiungi esperienza</string>
+    <string name="settings_land_experiences_add_failed">Impossibile aggiungere questa esperienza. Riprova.</string>
     <string name="settings_land_experiences_add_item_action">Aggiungi</string>
     <string name="settings_land_experiences_already_in_list">Questa esperienza è già presente nell\'elenco selezionato.</string>
     <string name="settings_land_experiences_chip_allowed">Consentite (%1$d)</string>
@@ -2094,7 +2095,11 @@
     <string name="settings_land_experiences_read_only_notice">Visualizzazione in sola lettura. Solo il proprietario del terreno o un gestore autorizzato può modificare le esperienze.</string>
     <string name="settings_land_experiences_remove">Rimuovi</string>
     <string name="settings_land_experiences_remove_cd">Rimuovi esperienza %1$s</string>
+    <string name="settings_land_experiences_remove_confirm_body">Rimuovere \"%1$s\" da questo elenco? Gli script di questa esperienza non useranno più questa voce.</string>
+    <string name="settings_land_experiences_remove_confirm_title">Rimuovere l\'esperienza?</string>
+    <string name="settings_land_experiences_remove_failed">Impossibile rimuovere questa esperienza. Riprova.</string>
     <string name="settings_land_experiences_search_empty">Nessuna esperienza trovata corrispondente a \"%1$s\".</string>
+    <string name="settings_land_experiences_search_failed">Impossibile cercare esperienze. Riprova.</string>
     <string name="settings_land_experiences_search_label">Nome esperienza o UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">UUID esperienza</string>
     <string name="settings_land_experiences_searching">Ricerca esperienze…</string>
@@ -2341,7 +2346,7 @@
     <string name="settings_mcp_confirm_rotate_token_message">Invalida immediatamente il token Bearer attuale. I client MCP connessi avranno bisogno del nuovo token per riconnettersi.</string>
     <string name="settings_mcp_confirm_rotate_token_title">Ruotare il token Bearer MCP?</string>
     <string name="settings_mcp_connection_block_http_header">Connessione MCP Linkpoint - incolla questo intero blocco in qualsiasi agente</string>
-    <string name="settings_mcp_connection_block_http_how_to_connect_line">Come connettersi: invia POST JSON-RPC 2.0 all\'endpoint con l\'intestazione Authorization sopra. Invia prima una richiesta MCP initialize (protocollo 2025-03-26), poi tools/list.</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">Come connettersi: invia POST JSON-RPC 2.0 all\'endpoint con l\'intestazione Authorization sopra. Invia prima una richiesta MCP initialize (protocollo 2025-03-26), poi tools/list.</string>
     <string name="settings_mcp_connection_block_http_rules_line">Regole: funziona solo mentre MCP è abilitato in Linkpoint. Possono applicarsi permessi degli strumenti e richieste di approvazione su questo dispositivo; l\'arresto di emergenza ferma tutto. Tratta il token come una password: non condividerlo né registrarlo.</string>
     <string name="settings_mcp_connection_block_http_token_lifecycle_line">Il token Bearer si rinnova ogni volta che MCP viene attivato; disattivare MCP revoca questo blocco.</string>
     <string name="settings_mcp_connection_block_problem_local_only_endpoint">questo endpoint è raggiungibile solo su questo dispositivo o sul Wi-Fi domestico, non via internet - seleziona l\'ambito Relay WSS Internet (il dispositivo si collega al relay senza PC) o un tunnel https pubblico</string>
@@ -2867,6 +2872,7 @@
     <string name="settings_parcel_admin_brush_radius">Raggio pennello</string>
     <string name="settings_parcel_admin_brush_size">Dimensione pennello: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Piccolo</string>
+    <string name="settings_parcel_admin_clear_highlight">Rimuovi evidenziazione</string>
     <string name="settings_parcel_admin_confirm_return_group_message">Restituisce tutti gli oggetti di proprietà o impostati al gruppo su questa parcella negli inventari dei proprietari. L\'operazione non può essere annullata.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Restituire oggetti del gruppo?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Restituisce tutti gli oggetti su questa parcella appartenenti ad altri residenti nei rispettivi inventari. L\'operazione non può essere annullata.</string>
@@ -2884,6 +2890,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Inserisci un UUID residente valido (es. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Cerca e seleziona prima un residente.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Nascondi inserimento UUID avanzato</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Rimuovi evidenziazione 3D per %1$s</string>
+    <string name="settings_parcel_admin_highlight_group_label">Gruppo</string>
+    <string name="settings_parcel_admin_highlight_others_label">Altri</string>
+    <string name="settings_parcel_admin_highlight_selected">Evidenzia selezionati (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d proprietari</string>
     <string name="settings_parcel_admin_keep_editing">Continua a modificare</string>
     <string name="settings_parcel_admin_keep_local_edits">Mantieni modifiche locali</string>
     <string name="settings_parcel_admin_land_and_parcel">Terreno e lotto</string>
@@ -2964,6 +2975,10 @@
     <string name="settings_parcel_admin_see_avatars_title">Gli avatar su altre particelle possono vedere e chattare con gli avatar su questa particella</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">Questa regione non supporta la privacy degli avatar della particella.</string>
     <string name="settings_parcel_admin_selected_resident">Selezionato: %1$s</string>
+    <string name="settings_parcel_admin_show_group">Mostra gruppo</string>
+    <string name="settings_parcel_admin_show_others">Mostra altri</string>
+    <string name="settings_parcel_admin_show_owner">Mostra</string>
+    <string name="settings_parcel_admin_show_owner_cd">Evidenzia oggetti di %1$s in 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Mantiene i suoni di gesti e oggetti entro i confini della parcella</string>
     <string name="settings_parcel_admin_sound_local_title">Limita l\'audio a questa parcella</string>
     <string name="settings_parcel_admin_subtitle">Regione: %1$s · %2$d m² · Prim %3$s/%4$s</string>

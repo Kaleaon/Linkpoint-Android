@@ -3091,7 +3091,7 @@
     <string name="world_chat_error_usage_mapto">사용법: %1$smapto &lt;지역&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">/%1$s 뒤에 메시지를 입력하세요</string>
     <string name="world_chat_error_usage_message_command">사용법: /%1$s &lt;메시지&gt;</string>
-    <string name="world_chat_error_usage_rezplat">사용법: %1$srezplat [0.01-64]</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">사용법: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">사용법: /roll [private] &lt;NdS[+/-M]&gt; (예: /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">사용법: /tp x y [z] 또는 /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">사용법: %1$stp2 &lt;주민 이름&gt;</string>
@@ -4609,6 +4609,14 @@
     <string name="world_parcel_flag_restrict_pushobject">밀기 제한</string>
     <string name="world_parcel_flag_use_access_list">허용 목록으로 접근 제한</string>
     <string name="world_parcel_flag_use_ban_list">차단 목록 적용</string>
+    <string name="world_parcel_highlight_banner_clear">해제</string>
+    <string name="world_parcel_highlight_banner_clear_cd">구획 오브젝트 3D 강조 표시 해제</string>
+    <string name="world_parcel_highlight_banner_default">구획 오브젝트 %1$d개 강조 표시 중</string>
+    <string name="world_parcel_highlight_banner_label_objects">%1$s 강조 표시 중 · 오브젝트 %2$d개</string>
+    <string name="world_parcel_highlight_banner_label_only">%1$s 강조 표시 중</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="other">%1$s 강조 표시 중 · 프림 %2$d개</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">허용 및 차단된 주민</string>
     <string name="world_parcel_section_rights_flags">구획 권한 및 플래그</string>
     <string name="world_parcel_section_terraform_brush">지형 편집 브러시 (아바타 주변)</string>
@@ -5290,7 +5298,6 @@
     <string name="world_script_debug_tag_object">[오브젝트]</string>
     <string name="world_script_debug_tag_owner_say">[소유자]</string>
     <string name="world_script_debug_tag_runtime_error">[런타임 오류]</string>
-    <string name="world_script_debug_title">스크립트 디버그</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d바이트</item>
     </plurals>
