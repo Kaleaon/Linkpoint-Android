@@ -52,6 +52,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 
+private const val RULE_AND_RAIL_COMPRESSED_LINE_HEIGHT_FACTOR = 0.8125f
+
 /**
  * 4. Metro / Zune HD: authentic Windows Phone 7 & Zune HD typographic panorama shell —
  * uppercase crisp app eyebrow, massive Light-weight lowercase pivot headers with off-edge
@@ -451,10 +453,8 @@ internal fun RuleAndRailShell(
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
-                val allowCompressedTwoLines = canWrapCompressedLabel(
-                    iconHeight = 18.dp,
-                    verticalPadding = 6.dp,
-                )
+                val baseLabelLineHeight = resolveUnscaledRailLabelLineHeightDp(MaterialTheme.typography.labelSmall.lineHeight)
+                val compressedTwoLineLabelHeight = (baseLabelLineHeight.value * RULE_AND_RAIL_COMPRESSED_LINE_HEIGHT_FACTOR).dp
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -501,6 +501,21 @@ internal fun RuleAndRailShell(
                 for (dest in state.navLayout.wideItems) {
                     val active = state.isWideDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
+                    val badgeClearanceHeight = if (badgeCount > 0) {
+                        resolveShellTabBadgeClearance(
+                            fontScale = effectiveFontScale,
+                            iconSize = 18.dp,
+                            badgeCount = badgeCount,
+                        ).top
+                    } else {
+                        0.dp
+                    }
+                    val allowCompressedTwoLines = canWrapCompressedLabel(
+                        iconHeight = 18.dp,
+                        verticalPadding = 6.dp,
+                        lineHeight = compressedTwoLineLabelHeight,
+                        badgeClearanceHeight = badgeClearanceHeight,
+                    )
                     Row(
                         modifier =
                         Modifier
@@ -566,7 +581,11 @@ internal fun RuleAndRailShell(
                             val railTabStyle = if (isCompressed) {
                                 baseLabelStyle.copy(
                                     letterSpacing = 0.2.sp,
-                                    lineHeight = if (allowCompressedTwoLines) (baseLabelStyle.lineHeight.value * 0.8125f).sp else baseLabelStyle.lineHeight,
+                                    lineHeight = if (allowCompressedTwoLines) {
+                                        (baseLabelLineHeight.value * RULE_AND_RAIL_COMPRESSED_LINE_HEIGHT_FACTOR).sp
+                                    } else {
+                                        baseLabelStyle.lineHeight
+                                    },
                                 )
                             } else {
                                 baseLabelStyle

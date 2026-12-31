@@ -32,7 +32,7 @@ data class ShellRailChromeBudget(
     val extraFixedHeight: Dp,
 )
 
-internal fun sanitizeShellRailBudgetDp(value: Dp): Dp = if (value.isSpecified && value.isFinite) value.coerceAtLeast(0.dp) else 0.dp
+fun sanitizeShellRailBudgetDp(value: Dp): Dp = if (value.isSpecified && value.isFinite) value.coerceAtLeast(0.dp) else 0.dp
 
 /**
  * Shared rail chrome budget resolver for wide-screen shells rendering a conditional
@@ -326,8 +326,14 @@ fun computeFitRailMetrics(
  * `railItemModifier` uses `defaultMinSize` rather than capping `maxHeight = itemHeight`, so items
  * can grow vertically to fit wrapped labels. When compressed and non-scrolling, `railItemModifier`
  * enforces an exact `heightIn(min = itemHeight, max = itemHeight)` cap, so two-line wrapping is
- * enabled only when [FitRailMetrics.itemHeight] fits [iconHeight], [verticalPadding], and two
- * font-scaled text lines of [lineHeight].
+ * enabled only when [FitRailMetrics.itemHeight] fits [iconHeight], [badgeClearanceHeight],
+ * [verticalPadding], and two font-scaled text lines of [lineHeight].
+ *
+ * Unit contract:
+ * - [lineHeight] is the unscaled `Dp` equivalent of the active text style's `sp` line height
+ *   (for example `22.dp` for `22.sp`), scaled once by [fontScale] inside this helper.
+ * - [badgeClearanceHeight] is the already-resolved vertical top clearance added by a badged icon
+ *   (for example `resolveShellTabBadgeClearance(...).top`), or `0.dp` when unbadged.
  *
  * Negative, unspecified, or non-finite [Dp] inputs are clamped to `0.dp`, and non-finite or `< 1f`
  * [fontScale] values are clamped to `1f`.
@@ -338,14 +344,16 @@ fun canWrapCompressedRailLabel(
     iconHeight: Dp = 18.dp,
     verticalPadding: Dp = 4.dp,
     lineHeight: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
+    badgeClearanceHeight: Dp = 0.dp,
 ): Boolean {
     if (fitMetrics.compressionPass <= 0 || fitMetrics.requiresScroll) return true
     val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
     val safeIcon = sanitizeShellRailBudgetDp(iconHeight)
     val safePadding = sanitizeShellRailBudgetDp(verticalPadding)
     val safeLineHeight = sanitizeShellRailBudgetDp(lineHeight)
+    val safeBadgeClearance = sanitizeShellRailBudgetDp(badgeClearanceHeight)
     val twoLineTextHeight = ceil((safeLineHeight.value * 2f * safeFontScale).toDouble()).toFloat().dp
-    return fitMetrics.itemHeight >= safeIcon + safePadding + twoLineTextHeight
+    return fitMetrics.itemHeight >= safeIcon + safeBadgeClearance + safePadding + twoLineTextHeight
 }
 
 /**
