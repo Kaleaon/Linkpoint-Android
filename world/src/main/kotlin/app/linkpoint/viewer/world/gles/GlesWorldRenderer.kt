@@ -110,6 +110,7 @@ import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import app.linkpoint.viewer.world.shared.SplitClearcoatPackCache
 import app.linkpoint.viewer.world.shared.SplitSheenPackCache
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
+import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessPackCache
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
 import app.linkpoint.viewer.world.shouldAllowStereoPreviewForRenderer
@@ -170,6 +171,13 @@ class GlesWorldRenderer(
     internal val splitSpecularGpuCache = GlesSplitSpecularCache(
         maxEntries = memoryBudgetProfile.gpuSplitSpecularCacheEntries,
         maxBytes = memoryBudgetProfile.gpuSplitSpecularCacheBytes,
+        stagingPool = sharedPool.textureStagingPool,
+    )
+    internal val splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache
+        get() = sharedPool.splitTransmissionThicknessPackCache
+    internal val splitTransmissionThicknessGpuCache = GlesSplitTransmissionThicknessCache(
+        maxEntries = memoryBudgetProfile.gpuSplitTransmissionThicknessCacheEntries,
+        maxBytes = memoryBudgetProfile.gpuSplitTransmissionThicknessCacheBytes,
         stagingPool = sharedPool.textureStagingPool,
     )
     internal val splitClearcoatPackCache: SplitClearcoatPackCache
@@ -877,6 +885,7 @@ class GlesWorldRenderer(
     internal var lastLegacyMaterialCompletionVersion: Long = -1L
     internal var lastBomMaterialVersion: Long = -1L
     internal var lastSplitSpecularReadyGeneration: Long = -1L
+    internal var lastSplitTransmissionThicknessReadyGeneration: Long = -1L
     internal var lastSplitClearcoatReadyGeneration: Long = -1L
     internal var lastSplitSheenReadyGeneration: Long = -1L
     internal val renderScaleController = GlesRenderScaleController()
