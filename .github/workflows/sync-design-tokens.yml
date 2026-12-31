@@ -1,0 +1,167 @@
+name: Sync Design Tokens
+
+on:
+  repository_dispatch:
+    types:
+      - linkpoint-design-release
+  schedule:
+    - cron: "15 7 * * *"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Specific Kaleaon/linkpoint-design release tag (blank = latest release)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-design-tokens
+  cancel-in-progress: false
+
+jobs:
+  sync-design-tokens:
+    name: Download Release Bundle, Verify & Update Rolling PR
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out Linkpoint-Android
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Resolve target linkpoint-design release tag
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISPATCH_TAG: ${{ github.event.client_payload.release_tag }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-${DISPATCH_TAG:-}}"
+          if [ -z "$TAG" ]; then
+            TAG="$(gh api repos/Kaleaon/linkpoint-design/releases/latest --jq '.tag_name // empty' 2>/dev/null || true)"
+          fi
+          if [ -z "$TAG" ]; then
+            echo "No published release found in Kaleaon/linkpoint-design yet; skipping sync."
+            echo "has_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "has_release=true" >> "$GITHUB_OUTPUT"
+          echo "release_tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Download release bundle assets
+        if: steps.resolve.outputs.has_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.resolve.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          BUNDLE_DIR="${RUNNER_TEMP}/linkpoint-design-bundle"
+          rm -rf "$BUNDLE_DIR"
+          mkdir -p "$BUNDLE_DIR"
+          gh release download "$RELEASE_TAG" \
+            --repo Kaleaon/linkpoint-design \
+            --dir "$BUNDLE_DIR" \
+            --pattern "*.json"
+          python3 tools/ci/sync_design_release.py apply --bundle-dir "$BUNDLE_DIR"
+
+      - name: Set up JDK 21
+        if: steps.resolve.outputs.has_release == 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK 37
+        if: steps.resolve.outputs.has_release == 'true'
+        uses: ./.github/actions/setup-android-sdk
+        with:
+          include-ndk: false
+
+      - name: Set up Gradle
+        if: steps.resolve.outputs.has_release == 'true'
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Regenerate Kotlin token catalogs and verify contracts
+        if: steps.resolve.outputs.has_release == 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew \
+            :app:generateDesignTokens \
+            :app:testSkinContractsVerifier \
+            -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
+            --dependency-verification=strict \
+            --no-daemon
+
+      - name: Open or update rolling sync pull request
+        if: steps.resolve.outputs.has_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.DESIGN_SYNC_PR_TOKEN || github.token }}
+          RELEASE_TAG: ${{ steps.resolve.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
+            echo "Android design tokens are already up to date with ${RELEASE_TAG}."
+            exit 0
+          fi
+
+          SYNC_BRANCH="sync/linkpoint-design-tokens"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$SYNC_BRANCH"
+          git add \
+            app/src/main/design-tokens/ \
+            app/src/test/resources/navigation/navigation-taxonomy.v1.json \
+            app/src/test/resources/screen-catalog.json \
+            viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/ \
+            wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt
+
+          if git diff --cached --quiet; then
+            echo "No staged design-token changes to commit."
+            exit 0
+          fi
+
+          git commit \
+            -m "chore(design): sync linkpoint-design ${RELEASE_TAG}" \
+            -m "Synchronizes canonical tokens, skin contracts, icon registry, navigation taxonomy, and screen catalog from Kaleaon/linkpoint-design release ${RELEASE_TAG}." \
+            -m "Design-Sync-Origin: linkpoint-design" \
+            -m "Design-Sync-Direction: downstream" \
+            -m "Design-Sync-Release: ${RELEASE_TAG}" \
+            -m "Skip-Design-Upstream-Sync: true"
+
+          AUTH_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
+            push --force origin "HEAD:${SYNC_BRANCH}"
+
+          PR_TITLE="chore(design): sync linkpoint-design ${RELEASE_TAG}"
+          PR_BODY="$(printf '%s\n' \
+            "Automated downstream sync from [\`Kaleaon/linkpoint-design\` release \`${RELEASE_TAG}\`](https://github.com/Kaleaon/linkpoint-design/releases/tag/${RELEASE_TAG})." \
+            "" \
+            "- Verified SHA-256 checksums against \`manifest.json\`" \
+            "- Updated \`app/src/main/design-tokens/\` and contract test resources" \
+            "- Regenerated Kotlin catalogs via \`:app:generateDesignTokens\` and verified \`:app:testSkinContractsVerifier\`" \
+            "- Tagged with \`Design-Sync-Origin: linkpoint-design\` trailer to prevent upstream echo loops")"
+
+          EXISTING_PR="$(gh pr list --state open --head "$SYNC_BRANCH" --base main --json number --jq '.[0].number // empty')"
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --title "$PR_TITLE" --body "$PR_BODY"
+            echo "Updated rolling sync PR #${EXISTING_PR}."
+          else
+            gh pr create --base main --head "$SYNC_BRANCH" --title "$PR_TITLE" --body "$PR_BODY"
+            echo "Created rolling sync PR on branch ${SYNC_BRANCH}."
+          fi

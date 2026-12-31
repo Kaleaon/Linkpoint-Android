@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -39,6 +40,13 @@ import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.sim.LocalGridAccountInfo
+import app.linkpoint.core.sim.LocalGridServer
+import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.StudioJournalEntry
+import app.linkpoint.core.sim.StudioProjectRecoveryResult
+import app.linkpoint.core.sim.StudioProjectRecoveryStatus
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
@@ -56,6 +64,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.resolveTerminalCrtBorderColor
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -946,5 +955,260 @@ class OfflineGridControlCardsComposeRobolectricTest {
                 toggleBounds.top < accountBounds.bottom &&
                 accountBounds.top < toggleBounds.bottom,
         )
+    }
+
+    @Test
+    fun pfsPanelShowsLoadingIndicatorWhileRecoveringAndDismissesRecoveryBanner() {
+        val gate = CompletableDeferred<StudioProjectRecoveryResult>()
+        val recoveredPrim = LocalScenePrim(11L, "Recovered Arch", 128f, 128f, 25f, 1f, 1f, 1f)
+        var inspectedCount = 0
+        var updatedPrims: List<LocalScenePrim> = emptyList()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineGridPfsProjectPanel(
+                        onScenePrimsUpdated = { updatedPrims = it },
+                        onInspectProjectRecovery = { _, _ ->
+                            inspectedCount++
+                            if (inspectedCount == 1) {
+                                StudioProjectRecoveryStatus(
+                                    hasProjectFile = false,
+                                    hasBackupFile = true,
+                                    hasUncommittedTempFile = false,
+                                    journalEntryCount = 1,
+                                )
+                            } else {
+                                StudioProjectRecoveryStatus(
+                                    hasProjectFile = true,
+                                    hasBackupFile = true,
+                                    hasUncommittedTempFile = false,
+                                    journalEntryCount = 0,
+                                )
+                            }
+                        },
+                        onRecoverProject = { _, _ -> gate.await() },
+                    )
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(
+                SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "offline_grid_pfs_recovery_banner"),
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_recovery_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("offline_grid_pfs_loading").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_recover_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(
+                SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "offline_grid_pfs_loading"),
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_loading").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_recover_button").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_open_button").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_save_button").assertIsNotEnabled()
+
+        val _ = gate.complete(
+            StudioProjectRecoveryResult(
+                project = PrimforgeProject(
+                    manifest = PfsManifest(projectName = "Recovered Studio"),
+                    regionName = LocalGridServer.REGION_NAME,
+                    prims = listOf(recoveredPrim),
+                ),
+                missingAssetIds = emptySet(),
+                appliedMigrations = emptyList(),
+                replayedJournalEntries = emptyList(),
+                discardedTempFile = false,
+                recoveredFromBackup = true,
+                discardedCorruptJournalLines = 0,
+            ),
+        )
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(
+                SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "offline_grid_pfs_notice"),
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithTag("offline_grid_pfs_loading").assertDoesNotExist()
+        composeRule.onNodeWithTag("offline_grid_pfs_recovery_banner").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_open_button").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_save_button").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_notice")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        assertEquals(listOf(recoveredPrim), updatedPrims)
+    }
+
+    @Test
+    fun pfsPanelShowsErrorNoticeResetsBusyStateAndKeepsRecoveryBannerOnFailure() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineGridPfsProjectPanel(
+                        onScenePrimsUpdated = {},
+                        onInspectProjectRecovery = { _, _ ->
+                            StudioProjectRecoveryStatus(
+                                hasProjectFile = false,
+                                hasBackupFile = true,
+                                hasUncommittedTempFile = false,
+                                journalEntryCount = 2,
+                            )
+                        },
+                        onRecoverProject = { _, _ ->
+                            throw IllegalStateException("Disk full while committing recovery snapshot")
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(
+                SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "offline_grid_pfs_recovery_banner"),
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_recover_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(
+                SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "offline_grid_pfs_notice"),
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithTag("offline_grid_pfs_loading").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_recovery_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_recover_button").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_open_button").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_save_button").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_notice")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+            .assertTextContains("Disk full while committing recovery snapshot", substring = true)
+    }
+
+    @Test
+    fun pfsPanelHandlesPostRecoveryInspectionFailureWithoutCrashingOrStrandingBusyState() {
+        var inspectCalls = 0
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineGridPfsProjectPanel(
+                        onScenePrimsUpdated = {},
+                        onInspectProjectRecovery = { _, _ ->
+                            inspectCalls++
+                            if (inspectCalls == 1) {
+                                StudioProjectRecoveryStatus(
+                                    hasProjectFile = false,
+                                    hasBackupFile = true,
+                                    hasUncommittedTempFile = false,
+                                    journalEntryCount = 1,
+                                )
+                            } else {
+                                throw IllegalStateException("I/O error inspecting recovery dir")
+                            }
+                        },
+                        onRecoverProject = { _, _ ->
+                            StudioProjectRecoveryResult(
+                                project = PrimforgeProject(
+                                    manifest = PfsManifest(projectName = "Fallback Status Test"),
+                                    regionName = LocalGridServer.REGION_NAME,
+                                    prims = emptyList(),
+                                ),
+                                missingAssetIds = emptySet(),
+                                appliedMigrations = emptyList(),
+                                replayedJournalEntries = emptyList(),
+                                discardedTempFile = false,
+                                recoveredFromBackup = true,
+                                discardedCorruptJournalLines = 0,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(
+                SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "offline_grid_pfs_recovery_banner"),
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_recover_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(
+                SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "offline_grid_pfs_notice"),
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithTag("offline_grid_pfs_loading").assertDoesNotExist()
+        // Falls back to prior recoveryStatus when post-recovery inspectProjectRecovery throws.
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_recovery_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_recover_button").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("offline_grid_pfs_notice")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun pfsPanelEndToEndRecoveryClearsDiskArtifactsAndDismissesBanner() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val projectDir = LocalGridRuntime.studioProjectDir(app.filesDir)
+        val _ = projectDir.deleteRecursively()
+        val prim = LocalScenePrim(77L, "Disk Prim", 128f, 128f, 25f, 1f, 1f, 1f)
+        val store = LocalGridRuntime.studioProjectStore(app.filesDir)
+        var updatedPrims: List<LocalScenePrim> = emptyList()
+
+        try {
+            val project = PrimforgeProject(
+                manifest = PfsManifest(projectName = "Disk Recovery"),
+                regionName = LocalGridServer.REGION_NAME,
+                prims = listOf(prim),
+            )
+            val _ = store.saveAtomic(project, clearJournal = true)
+            store.appendJournalEntry(
+                StudioJournalEntry(
+                    sequence = 1L,
+                    localId = prim.localId,
+                    editKind = "move",
+                    beforeJson = "",
+                    afterJson = "",
+                ),
+            )
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OfflineGridPfsProjectPanel(
+                            onScenePrimsUpdated = { updatedPrims = it },
+                        )
+                    }
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "offline_grid_pfs_recovery_banner"),
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            val _ = composeRule.onNodeWithTag("offline_grid_pfs_recover_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "offline_grid_pfs_notice"),
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithTag("offline_grid_pfs_recovery_banner").assertDoesNotExist()
+            composeRule.onNodeWithTag("offline_grid_pfs_loading").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("offline_grid_pfs_notice")
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            assertEquals(listOf(prim), updatedPrims)
+            assertFalse(LocalGridRuntime.inspectProjectRecovery(app.filesDir).hasRecoveryData)
+        } finally {
+            val _ = projectDir.deleteRecursively()
+        }
     }
 }

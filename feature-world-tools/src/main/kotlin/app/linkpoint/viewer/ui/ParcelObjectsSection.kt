@@ -210,23 +210,23 @@ fun ParcelObjectsSection(
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_object_owners_title))
-        ThemedButton(
-            onClick = onRefreshOwners,
-            variant = ThemedButtonVariant.OUTLINED,
-            modifier =
-            Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("parcel_owners_refresh"),
-        ) {
-            Text(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_refresh_owners))
-        }
-    }
+    AdaptiveCompactEntityHeader(
+        title = {
+            ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_object_owners_title))
+        },
+        trailing = {
+            ThemedButton(
+                onClick = onRefreshOwners,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("parcel_owners_refresh"),
+            ) {
+                Text(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_refresh_owners))
+            }
+        },
+    )
 
     if (objectOwners.isEmpty()) {
         LinkpointStateBlock(

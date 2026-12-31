@@ -927,6 +927,7 @@
     <string name="settings_lovense_test_pulse_failed">Falha no pulso de teste: %1$s</string>
     <string name="settings_lovense_test_pulse_sent">Pulso de teste enviado!</string>
     <string name="settings_lovense_toy_item">%1$s (%2$s, bateria: %3$s)</string>
+    <string name="settings_lovense_trusted_owner_removed_snackbar">%1$s revogado dos proprietários confiáveis do Lovense</string>
     <string name="settings_lovense_trusted_owners_header">Proprietários confiáveis (%1$d)</string>
     <string name="settings_lovense_unreachable">inacessível</string>
     <string name="settings_lsl_preproc_clear_folder">Limpar pasta</string>
@@ -1060,13 +1061,14 @@
     <string name="settings_rlva_hide_safety_hub">Ocultar Central de segurança RLVa</string>
     <string name="settings_rlva_mode_allow_all_desc">Aviso: verificação do proprietário desabilitada - qualquer objeto no alcance pode emitir RLVa @commands.</string>
     <string name="settings_rlva_mode_owner_only_desc">Só objetos de propriedade do seu avatar podem executar comandos RLVa @.</string>
-    <string name="settings_rlva_mode_trusted_owners_desc">Permite que RLVa @comandos de seus próprios objetos e de UUIDs do proprietário de confiança listados abaixo.</string>
+    <string name="settings_rlva_mode_trusted_owners_desc">Permite comandos @ de RLVa dos seus próprios objetos e dos residentes confiáveis listados abaixo.</string>
     <string name="settings_rlva_owner_verification_title">Verificação do proprietário do comando.</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Remova o proprietário confiável %1$s</string>
-    <string name="settings_rlva_trusted_owner_empty">Nenhum proprietário confiável adicionado ainda. Cole um UUID de avatar acima para permitir os objetos dele.</string>
-    <string name="settings_rlva_trusted_owner_invalid">Digite um válido não-zero UUID (por exemplo, a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
-    <string name="settings_rlva_trusted_owner_uuid_label">Proprietário confiável UUID</string>
-    <string name="settings_rlva_trusted_owners_header">UUIDs do proprietário confiável (%1$d)</string>
+    <string name="settings_rlva_trusted_owner_empty">Nenhum proprietário confiável adicionado ainda. Pesquise um residente ou cole um UUID de avatar acima para permitir seus objetos.</string>
+    <string name="settings_rlva_trusted_owner_invalid">Selecione um residente na lista ou insira um UUID válido diferente de zero.</string>
+    <string name="settings_rlva_trusted_owner_removed_snackbar">%1$s removido dos proprietários confiáveis de RLVa</string>
+    <string name="settings_rlva_trusted_owner_uuid_label">Pesquisar residentes ou colar UUID</string>
+    <string name="settings_rlva_trusted_owners_header">Proprietários confiáveis (%1$d)</string>
     <string name="settings_run_local_region">Executar região local</string>
     <string name="settings_search_clear_cd">Limpar busca</string>
     <string name="settings_search_empty_message">Nenhum painel de configurações corresponde a \"%1$s\".</string>
