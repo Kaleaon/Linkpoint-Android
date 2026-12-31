@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -186,6 +187,51 @@ class RunHelperTestsTest(unittest.TestCase):
         self.assertIn("TIMEOUT", result.stderr)
         self.assertIn("test_waiting_guardrail", result.stderr)
         self.assertIn("test_ok", result.stderr)
+
+    def test_worker_stdin_closed_when_parent_has_open_non_tty_pipe(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._write_module(
+            root / "tools/ci/test_reads_stdin.py",
+            (
+                "import sys, unittest\n"
+                "class StdinReader(unittest.TestCase):\n"
+                "    def test_reads_eof_without_blocking(self):\n"
+                "        self.assertEqual(sys.stdin.read(), '')\n"
+            ),
+        )
+
+        read_fd, write_fd = os.pipe()
+        try:
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).resolve().parent / "run_helper_tests.py"),
+                    "--repo-root",
+                    str(root),
+                    "--suite",
+                    "tools/ci",
+                    "--workers",
+                    "1",
+                    "--timeout",
+                    "5",
+                ],
+                cwd=str(root),
+                stdin=read_fd,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=10,
+            )
+        finally:
+            os.close(read_fd)
+            os.close(write_fd)
+
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("1 passed, 0 failed", result.stdout)
 
     def test_forwards_raw_workflow_commands_on_passing_module(self) -> None:
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))

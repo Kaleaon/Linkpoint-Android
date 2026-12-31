@@ -852,7 +852,7 @@ private fun BuildStudioLegacyDiffuseChannelSection(
     )
     BuildStudioPreciseNumericControlsSection(
         tagPrefix = "build_diffuse",
-        expanded = state.diffuseNumericExpanded || state.repUError != null || state.repVError != null,
+        expanded = state.diffuseNumericExpanded || state.repUError != null || state.repVError != null || state.diffuseRpmError != null,
         onToggleExpanded = { state.diffuseNumericExpanded = !state.diffuseNumericExpanded },
     ) {
         val repeatSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
@@ -913,6 +913,98 @@ private fun BuildStudioLegacyDiffuseChannelSection(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) { Text(viewerStringResource("world_build_studio_blank", "Blank")) }
+            },
+        )
+        val invalidRpmMsg = viewerStringResource(
+            "world_build_studio_repeats_per_meter_invalid_error",
+            "Enter a value between 0.01 and 100",
+        )
+        val diffuseRpmHelperText = if (state.faceIdx < 0) {
+            viewerStringResource(
+                "world_build_studio_repeats_per_meter_all_faces_hint",
+                "All faces · per-face dimensions",
+            )
+        } else {
+            val (dimU, dimV) = state.activeFaceDimensions
+            if (dimU.isFinite() && dimU > 0f && dimV.isFinite() && dimV > 0f) {
+                viewerStringResource(
+                    "world_build_studio_repeats_per_meter_face_dimensions",
+                    "%1\$sm × %2\$sm face",
+                    LocaleFormatters.formatDecimal(dimU, decimals = 2),
+                    LocaleFormatters.formatDecimal(dimV, decimals = 2),
+                )
+            } else {
+                null
+            }
+        }
+        BuildStudioRepeatsPerMeterRow(
+            tagPrefix = "build_diffuse",
+            value = state.diffuseRpmInput,
+            onValueChange = {
+                state.diffuseRpmInput = it
+                state.diffuseRpmError = null
+            },
+            errorMessage = state.diffuseRpmError,
+            enabled = state.canEditTexture,
+            helperText = diffuseRpmHelperText,
+            worldInput = materialEnv.worldInput,
+            focusKey = "build_diffuse_repeats_per_meter",
+            onApply = {
+                val parsedRpm = BuildStudioTextureLogic.parseRepeatsPerMeter(state.diffuseRpmInput)
+                if (parsedRpm == null) {
+                    state.diffuseRpmError = invalidRpmMsg
+                    return@BuildStudioRepeatsPerMeterRow
+                }
+                state.diffuseRpmError = null
+                state.repUError = null
+                state.repVError = null
+                if (state.faceIdx >= 0) {
+                    val (nextU, nextV) = BuildStudioTextureLogic.computeRepeatsFromRepeatsPerMeter(
+                        scale = state.liveObject.scale,
+                        axes = state.activeFaceAxes,
+                        repeatsPerMeter = parsedRpm,
+                    )
+                    state.repU = LocaleFormatters.formatDecimal(nextU, decimals = 2)
+                    state.repV = LocaleFormatters.formatDecimal(nextV, decimals = 2)
+                    if (state.canEditTexture && state.livePreviewEnabled) {
+                        if (state.livePreviewBaselineSnapshot == null) {
+                            state.livePreviewBaselineSnapshot = extendedFields.textureSnapshot
+                        }
+                        state.livePreviewRevision += 1
+                    }
+                } else {
+                    val updatedTe = BuildStudioTextureLogic.applyRepeatsPerMeterToTextureEntry(
+                        entry = state.te,
+                        faceIdx = state.faceIdx,
+                        faceCount = state.faceCount,
+                        scale = state.liveObject.scale,
+                        params = state.liveObject.params,
+                        repeatsPerMeter = parsedRpm,
+                        sculpt = state.liveObject.sculpt,
+                        isFoliage = state.liveObject.isFoliage,
+                    )
+                    applyLegacyTextureEntryUpdate(
+                        backend = backend,
+                        localId = state.liveObject.localId,
+                        updatedTe = updatedTe,
+                        extendedFields = extendedFields,
+                        updatedStatusMsg = resources.getString(
+                            ViewerResourceBridge.stringResByName(
+                                "world_build_studio_status_updated_texture",
+                                "Updated texture & appearance",
+                            ),
+                        ),
+                        onRecordTextureEdit = onRecordTextureEdit,
+                        onStatus = onStatus,
+                        onApplied = {
+                            state.sceneVersion = backend.sceneVersion
+                            onSceneVersionRefresh?.invoke()
+                            val face0 = updatedTe.face(0)
+                            state.repU = LocaleFormatters.formatDecimal(face0.repeatU, decimals = 2)
+                            state.repV = LocaleFormatters.formatDecimal(face0.repeatV, decimals = 2)
+                        },
+                    )
+                }
             },
         )
         ShapeSlider(viewerStringResource("world_build_studio_offset_u", "Offset U"), state.offU, -1f..1f, enabled = state.canEditTexture) { state.offU = it }
@@ -1099,6 +1191,25 @@ private fun BuildStudioLegacyBumpChannelSection(
             BuildStudioTextureLogic.parseRequiredUuid(state.normMapUuidStr)
         },
         materialEnv = materialEnv,
+        initialRepeatsPerMeter = remember(state.curLegacyMaterial, state.liveObject.scale, state.activeFaceAxes) {
+            BuildStudioTextureLogic.estimateRepeatsPerMeter(
+                repeatU = state.curLegacyMaterial?.normTransform?.scaleU ?: 1f,
+                scale = state.liveObject.scale,
+                axes = state.activeFaceAxes,
+            )
+        },
+        faceDimensions = state.activeFaceDimensions,
+        onApplyRepeatsPerMeter = { rpm ->
+            val (nextU, nextV) = BuildStudioTextureLogic.computeRepeatsFromRepeatsPerMeter(
+                scale = state.liveObject.scale,
+                axes = state.activeFaceAxes,
+                repeatsPerMeter = rpm,
+            )
+            state.normRepU = LocaleFormatters.formatDecimal(nextU, decimals = 2)
+            state.normRepV = LocaleFormatters.formatDecimal(nextV, decimals = 2)
+            state.normRepUError = null
+            state.normRepVError = null
+        },
     )
     if (state.normMapUuidStr.isBlank()) {
         BuildStudioLegacyBumpinessDropdown(
@@ -1187,6 +1298,25 @@ private fun BuildStudioLegacySpecularChannelSection(
             BuildStudioTextureLogic.parseRequiredUuid(state.specMapUuidStr)
         },
         materialEnv = materialEnv,
+        initialRepeatsPerMeter = remember(state.curLegacyMaterial, state.liveObject.scale, state.activeFaceAxes) {
+            BuildStudioTextureLogic.estimateRepeatsPerMeter(
+                repeatU = state.curLegacyMaterial?.specTransform?.scaleU ?: 1f,
+                scale = state.liveObject.scale,
+                axes = state.activeFaceAxes,
+            )
+        },
+        faceDimensions = state.activeFaceDimensions,
+        onApplyRepeatsPerMeter = { rpm ->
+            val (nextU, nextV) = BuildStudioTextureLogic.computeRepeatsFromRepeatsPerMeter(
+                scale = state.liveObject.scale,
+                axes = state.activeFaceAxes,
+                repeatsPerMeter = rpm,
+            )
+            state.specRepU = LocaleFormatters.formatDecimal(nextU, decimals = 2)
+            state.specRepV = LocaleFormatters.formatDecimal(nextV, decimals = 2)
+            state.specRepUError = null
+            state.specRepVError = null
+        },
     )
     BuildStudioLegacyReflectanceCard(
         glossiness = state.glossiness,

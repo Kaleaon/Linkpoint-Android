@@ -982,7 +982,7 @@ internal fun OfflineGridAssetUploadCard(
                 tone = if (uploadNoticeIsError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY,
                 icon = if (uploadNoticeIsError) LinkpointIcons.Status.Warning else null,
                 textStyle = MaterialTheme.typography.labelSmall,
-                liveRegionMode = LiveRegionMode.Polite,
+                liveRegionMode = if (uploadNoticeIsError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
                 modifier = Modifier.testTag("offline_grid_asset_upload_notice"),
             )
         }
@@ -1082,8 +1082,11 @@ internal fun OfflineGridAssetUploadCard(
                                     } catch (e: Exception) {
                                         uploadNotice = ctx.getString(
                                             R.string.offline_grid_asset_upload_failed,
-                                            e.message?.takeIf { it.isNotBlank() }
-                                                ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                            e.toUserFacingError(
+                                                context = ctx,
+                                                fallbackResId = R.string.shell_dest_unknown_error,
+                                                logTag = "OfflineGridUpload",
+                                            ),
                                         )
                                         uploadNoticeIsError = true
                                     } finally {
@@ -1134,10 +1137,14 @@ internal fun OfflineGridAssetUploadCard(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        pendingUpload = null
                         uploadNotice = ctx.getString(
                             R.string.offline_grid_asset_upload_failed,
-                            e.message?.takeIf { it.isNotBlank() }
-                                ?: ctx.getString(R.string.shell_dest_unknown_error),
+                            e.toUserFacingError(
+                                context = ctx,
+                                fallbackResId = R.string.shell_dest_unknown_error,
+                                logTag = "OfflineGridUpload",
+                            ),
                         )
                         uploadNoticeIsError = true
                     } finally {

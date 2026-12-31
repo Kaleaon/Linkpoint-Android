@@ -126,8 +126,8 @@ object ClickableSemanticsScanner {
                     )
                 }
 
-                val enableKeypadShortcutMatch = ENABLE_KEYPAD_SHORTCUT_ARG_REGEX.find(argsSlice)
-                val disablesKeypadShortcut = enableKeypadShortcutMatch != null && enableKeypadShortcutMatch.groupValues[1].trim() != "true"
+                val keypadShortcutMatch = ENABLE_KEYPAD_SHORTCUT_ARG_REGEX.find(argsSlice)
+                val disablesKeypadShortcut = keypadShortcutMatch != null && keypadShortcutMatch.groupValues[1].trim() != "true"
                 if (disablesKeypadShortcut) {
                     val callEndIndex = (openParenIndex + 1 + argsSlice.length).coerceAtMost(source.length)
                     val endLineNumber = countNewlinesBefore(source, callEndIndex) + 1
@@ -147,9 +147,9 @@ object ClickableSemanticsScanner {
                     }
                 }
 
-                val keypadShortcutMatch = KEYPAD_SHORTCUT_ENABLED_ARG_REGEX.find(argsSlice)
+                val keypadLongClickShortcutMatch = KEYPAD_SHORTCUT_ENABLED_ARG_REGEX.find(argsSlice)
                 val keypadShortcutDisabledOrConditional =
-                    keypadShortcutMatch != null && keypadShortcutMatch.groupValues[1].trim() != "true"
+                    keypadLongClickShortcutMatch != null && keypadLongClickShortcutMatch.groupValues[1].trim() != "true"
                 if (keypadShortcutDisabledOrConditional && !hasCompanionControlDeclaration(rawLines, lineNumber)) {
                     violations += Violation(
                         filePath = normalizedPath,

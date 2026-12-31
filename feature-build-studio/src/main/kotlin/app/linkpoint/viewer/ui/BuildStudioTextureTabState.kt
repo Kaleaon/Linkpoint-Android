@@ -46,6 +46,8 @@ internal class BuildStudioTextureTabState(
     val te: TextureEntry,
     val curFace: FaceAppearance,
     val curLegacyMaterial: LegacyMaterial?,
+    val activeFaceAxes: FaceScaleAxes,
+    val activeFaceDimensions: Pair<Float, Float>,
     private val showLocalTexturePickerState: MutableState<Boolean>,
     private val sceneVersionState: MutableLongState,
     private val faceIdxState: MutableIntState,
@@ -60,6 +62,8 @@ internal class BuildStudioTextureTabState(
     private val repVState: MutableState<String>,
     private val repUErrorState: MutableState<String?>,
     private val repVErrorState: MutableState<String?>,
+    private val diffuseRpmInputState: MutableState<String>,
+    private val diffuseRpmErrorState: MutableState<String?>,
     private val offUState: MutableFloatState,
     private val offVState: MutableFloatState,
     private val rotationDegState: MutableFloatState,
@@ -129,6 +133,8 @@ internal class BuildStudioTextureTabState(
     var repV by repVState
     var repUError by repUErrorState
     var repVError by repVErrorState
+    var diffuseRpmInput by diffuseRpmInputState
+    var diffuseRpmError by diffuseRpmErrorState
     var offU by offUState
     var offV by offVState
     var rotationDeg by rotationDegState
@@ -378,6 +384,40 @@ internal fun rememberBuildStudioTextureTabState(
     }
     val repUErrorState = remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableStateOf<String?>(null) }
     val repVErrorState = remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableStateOf<String?>(null) }
+    val activeFaceIdx = if (faceIdx < 0) 0 else faceIdx
+    val activeFaceAxes = remember(liveObject.params, activeFaceIdx, liveObject.sculpt, liveObject.isFoliage) {
+        BuildStudioTextureLogic.resolveFaceScaleAxes(
+            params = liveObject.params,
+            faceIndex = activeFaceIdx,
+            sculpt = liveObject.sculpt,
+            isFoliage = liveObject.isFoliage,
+        )
+    }
+    val activeFaceDimensions = remember(liveObject.scale, activeFaceAxes) {
+        activeFaceAxes.dimensions(liveObject.scale)
+    }
+    val diffuseRpmInputState = remember(
+        faceIdx,
+        liveObject.localId,
+        liveObject.scale,
+        liveObject.params,
+        historyRevision,
+        resetRevision,
+    ) {
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                BuildStudioTextureLogic.estimateRepeatsPerMeter(
+                    repeatU = curFace.repeatU,
+                    scale = liveObject.scale,
+                    axes = activeFaceAxes,
+                ),
+                decimals = 2,
+            ),
+        )
+    }
+    val diffuseRpmErrorState = remember(faceIdx, liveObject.localId, historyRevision, resetRevision) {
+        mutableStateOf<String?>(null)
+    }
     val offUState = remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableFloatStateOf(curFace.offsetU) }
     val offVState = remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableFloatStateOf(curFace.offsetV) }
     val rotationDegState = remember(faceIdx, liveObject.localId, historyRevision, resetRevision) {
@@ -518,6 +558,8 @@ internal fun rememberBuildStudioTextureTabState(
         te,
         curFace,
         curLegacyMaterial,
+        activeFaceAxes,
+        activeFaceDimensions,
         showLocalTexturePickerState,
         sceneVersionState,
         faceIdxState,
@@ -532,6 +574,8 @@ internal fun rememberBuildStudioTextureTabState(
         repVState,
         repUErrorState,
         repVErrorState,
+        diffuseRpmInputState,
+        diffuseRpmErrorState,
         offUState,
         offVState,
         rotationDegState,
@@ -599,6 +643,8 @@ internal fun rememberBuildStudioTextureTabState(
             te = te,
             curFace = curFace,
             curLegacyMaterial = curLegacyMaterial,
+            activeFaceAxes = activeFaceAxes,
+            activeFaceDimensions = activeFaceDimensions,
             showLocalTexturePickerState = showLocalTexturePickerState,
             sceneVersionState = sceneVersionState,
             faceIdxState = faceIdxState,
@@ -613,6 +659,8 @@ internal fun rememberBuildStudioTextureTabState(
             repVState = repVState,
             repUErrorState = repUErrorState,
             repVErrorState = repVErrorState,
+            diffuseRpmInputState = diffuseRpmInputState,
+            diffuseRpmErrorState = diffuseRpmErrorState,
             offUState = offUState,
             offVState = offVState,
             rotationDegState = rotationDegState,
