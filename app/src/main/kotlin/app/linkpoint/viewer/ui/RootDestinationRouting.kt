@@ -1148,7 +1148,6 @@ internal fun ShellHeaderRow(
             ThemedChip(
                 onClick = subscreenHeader.onReturnToTab,
                 label = { Text(subscreenHeader.returnToTabLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                respectLookChips = true,
                 modifier = Modifier
                     .widthIn(max = 176.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
