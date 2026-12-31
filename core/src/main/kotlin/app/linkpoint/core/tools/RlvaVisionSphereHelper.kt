@@ -6,10 +6,15 @@ import kotlin.math.floor
 
 /**
  * Per-object vision-sphere parameter snapshot with explicit override tracking so
- * default tint/mode fields from one object do not clobber explicit overrides from another.
+ * default distance/opacity/tint/mode/origin fields from one object do not clobber
+ * explicit overrides from another.
  */
 internal data class RlvaObjectSphereState(
     val state: RlvaVisionSphereState = RlvaVisionSphereState(active = true),
+    val hasExplicitDistMin: Boolean = false,
+    val hasExplicitDistMax: Boolean = false,
+    val hasExplicitValueMin: Boolean = false,
+    val hasExplicitValueMax: Boolean = false,
     val hasExplicitTint: Boolean = false,
     val hasExplicitMode: Boolean = false,
     val hasExplicitOrigin: Boolean = false,
@@ -33,12 +38,12 @@ internal fun applySetSphereCommand(
     objectId: UUID,
     option: String,
     param: String,
-) {
+): Boolean {
     when (param.lowercase()) {
         "n", "add" -> {
-            store.apply(objectId, "setsphere", "", "n")
-            val cur = sphereParamsByObject[objectId] ?: RlvaObjectSphereState()
-            var updatedState = cur.state.copy(active = true)
+            val storeChanged = store.applyAndReportChange(objectId, "setsphere", "", "n")
+            val previous = sphereParamsByObject[objectId]
+            val cur = previous ?: RlvaObjectSphereState()
             var inlineMin = cur.inlineSetsphereDistMin
             var inlineMax = cur.inlineSetsphereDistMax
             if (option.isNotEmpty()) {
@@ -50,17 +55,14 @@ internal fun applySetSphereCommand(
                         if (dMin != null && dMax != null) {
                             val minVal = dMin.coerceAtLeast(0f)
                             val maxVal = dMax.coerceAtLeast(minVal)
-                            updatedState = updatedState.copy(distMinMeters = minVal, distMaxMeters = maxVal)
-                            inlineMin = minVal
-                            inlineMax = maxVal
+                            inlineMin = inlineMin?.let { minOf(it, minVal) } ?: minVal
+                            inlineMax = inlineMax?.let { minOf(it, maxVal) } ?: maxVal
                         } else if (dMin != null) {
                             val minVal = dMin.coerceAtLeast(0f)
-                            updatedState = updatedState.copy(distMinMeters = minVal, distMaxMeters = updatedState.distMaxMeters.coerceAtLeast(minVal))
-                            inlineMin = minVal
+                            inlineMin = inlineMin?.let { minOf(it, minVal) } ?: minVal
                         } else if (dMax != null) {
-                            val maxVal = dMax.coerceAtLeast(updatedState.distMinMeters)
-                            updatedState = updatedState.copy(distMaxMeters = maxVal)
-                            inlineMax = maxVal
+                            val maxVal = dMax.coerceAtLeast(0f)
+                            inlineMax = inlineMax?.let { minOf(it, maxVal) } ?: maxVal
                         }
                     }
 
@@ -68,24 +70,29 @@ internal fun applySetSphereCommand(
                         val dMax = rawParts[0].trim().toFloatOrNull()?.takeIf { it.isFinite() }
                         if (dMax != null) {
                             val maxVal = dMax.coerceAtLeast(0.1f)
-                            updatedState = updatedState.copy(distMaxMeters = maxVal)
-                            inlineMax = maxVal
+                            inlineMax = inlineMax?.let { minOf(it, maxVal) } ?: maxVal
                         }
                     }
                 }
             }
             sphereParamsByObject[objectId] = cur.copy(
-                state = updatedState,
+                state = cur.state.copy(active = true),
                 inlineSetsphereDistMin = inlineMin,
                 inlineSetsphereDistMax = inlineMax,
             )
+            recomputeSphereParam(store, sphereParamsByObject, objectId, "setsphere_distmin")
+            recomputeSphereParam(store, sphereParamsByObject, objectId, "setsphere_distmax")
+            return storeChanged || previous != sphereParamsByObject[objectId]
         }
 
         "y", "rem" -> {
-            store.clearRestrictionsMatching(objectId) { it == "setsphere" || it.startsWith("setsphere:") }
+            val storeChanged = store.clearRestrictionsMatchingAndReport(objectId) { it == "setsphere" || it.startsWith("setsphere:") }
+            val previous = sphereParamsByObject[objectId]
             if (!store.hasRestrictionMatchingForObject(objectId) { isVisionSphereKey(it) }) {
-                val _ = sphereParamsByObject.remove(objectId)
+                val removedSphere = sphereParamsByObject.remove(objectId) != null
+                return storeChanged || removedSphere
             } else {
+                var sphereChanged = false
                 sphereParamsByObject[objectId]?.let { cur ->
                     sphereParamsByObject[objectId] = cur.copy(
                         inlineSetsphereDistMin = null,
@@ -93,9 +100,13 @@ internal fun applySetSphereCommand(
                     )
                     recomputeSphereParam(store, sphereParamsByObject, objectId, "setsphere_distmin")
                     recomputeSphereParam(store, sphereParamsByObject, objectId, "setsphere_distmax")
+                    sphereChanged = sphereParamsByObject[objectId] != previous
                 }
+                return storeChanged || sphereChanged
             }
         }
+
+        else -> return false
     }
 }
 
@@ -106,60 +117,88 @@ internal fun applySetSphereParam(
     behaviour: String,
     option: String,
     param: String,
-) {
-    when (param.lowercase()) {
+): Boolean {
+    val normOption = option.trim().trim('/').lowercase()
+    val normParam = param.lowercase()
+    val storeChanged = when (normParam) {
         "y", "rem" -> {
-            val normOption = option.trim().trim('/').lowercase()
-            if (normOption.isEmpty()) {
-                store.clearMatching(objectId) { it == behaviour || it.startsWith("$behaviour:") }
+            val removedFromStore = if (normOption.isEmpty()) {
+                store.clearMatchingAndCollect(objectId) { it == behaviour || it.startsWith("$behaviour:") }.isNotEmpty()
             } else {
-                store.clearMatching(objectId) { it == "$behaviour:$normOption" }
+                store.clearMatchingAndCollect(objectId) { it == "$behaviour:$normOption" }.isNotEmpty()
             }
+            val previous = sphereParamsByObject[objectId]
             if (!store.hasRestrictionMatchingForObject(objectId) { isVisionSphereKey(it) }) {
-                val _ = sphereParamsByObject.remove(objectId)
+                val removedSphere = sphereParamsByObject.remove(objectId) != null
+                return removedFromStore || removedSphere
             } else {
                 recomputeSphereParam(store, sphereParamsByObject, objectId, behaviour)
+                return removedFromStore || sphereParamsByObject[objectId] != previous
             }
-            return
         }
 
         "n", "add" -> {
-            store.apply(objectId, behaviour, option.trim().trim('/').lowercase(), "n")
+            val addedToStore = store.applyAndReportChange(objectId, behaviour, normOption, "n")
+            if (behaviour in SPHERE_BOUND_BEHAVIOURS) {
+                val previous = sphereParamsByObject[objectId]
+                val _ = sphereParamsByObject.computeIfAbsent(objectId) { RlvaObjectSphereState() }
+                recomputeSphereParam(store, sphereParamsByObject, objectId, behaviour)
+                return addedToStore || sphereParamsByObject[objectId] != previous
+            }
+            addedToStore
         }
 
-        "force" -> Unit
+        "force" -> {
+            if (!store.hasRestrictionMatchingForObject(objectId) { isVisionSphereKey(it) }) {
+                return false
+            }
+            false
+        }
 
-        else -> return
+        else -> return false
     }
-    val cur = sphereParamsByObject[objectId] ?: RlvaObjectSphereState()
+    val previous = sphereParamsByObject[objectId]
+    val cur = previous ?: RlvaObjectSphereState()
     val updated = when (behaviour) {
         "setsphere_distmin", "camdrawmin" ->
-            option.toFloatOrNull()?.takeIf { it.isFinite() }?.let {
-                cur.copy(state = cur.state.copy(distMinMeters = it.coerceAtLeast(0f)))
+            normOption.toFloatOrNull()?.takeIf { it.isFinite() }?.let {
+                cur.copy(
+                    state = cur.state.copy(distMinMeters = it.coerceAtLeast(0f)),
+                    hasExplicitDistMin = true,
+                )
             } ?: cur
 
         "setsphere_distmax", "camdrawmax" ->
-            option.toFloatOrNull()?.takeIf { it.isFinite() }?.let {
-                cur.copy(state = cur.state.copy(distMaxMeters = it.coerceAtLeast(0f)))
+            normOption.toFloatOrNull()?.takeIf { it.isFinite() }?.let {
+                cur.copy(
+                    state = cur.state.copy(distMaxMeters = it.coerceAtLeast(0f)),
+                    hasExplicitDistMax = true,
+                )
             } ?: cur
 
         "setsphere_valuemin", "camdrawalphamin" ->
-            option.toFloatOrNull()?.takeIf { it.isFinite() }?.let {
-                cur.copy(state = cur.state.copy(valueMin = it.coerceIn(0f, 1f)))
+            normOption.toFloatOrNull()?.takeIf { it.isFinite() }?.let {
+                cur.copy(
+                    state = cur.state.copy(valueMin = it.coerceIn(0f, 1f)),
+                    hasExplicitValueMin = true,
+                )
             } ?: cur
 
         "setsphere_valuemax", "camdrawalphamax" ->
-            option.toFloatOrNull()?.takeIf { it.isFinite() }?.let {
-                cur.copy(state = cur.state.copy(valueMax = it.coerceIn(0f, 1f)))
+            normOption.toFloatOrNull()?.takeIf { it.isFinite() }?.let {
+                cur.copy(
+                    state = cur.state.copy(valueMax = it.coerceIn(0f, 1f)),
+                    hasExplicitValueMax = true,
+                )
             } ?: cur
 
         "setsphere_mode" ->
-            option.toIntOrNull()?.let {
+            normOption.toIntOrNull()?.let {
                 cur.copy(state = cur.state.copy(mode = it.coerceIn(0, 2)), hasExplicitMode = true)
             } ?: cur
 
         "setsphere_origin" ->
-            option.toIntOrNull()?.let {
+            normOption.toIntOrNull()?.let {
                 cur.copy(
                     state = cur.state.copy(
                         origin = it.coerceIn(
@@ -172,7 +211,7 @@ internal fun applySetSphereParam(
             } ?: cur
 
         "setsphere_tint", "camdrawcolor" -> {
-            val rgb = parseSphereTintRgb(option)
+            val rgb = parseSphereTintRgb(normOption)
             if (rgb != null) {
                 cur.copy(
                     state = cur.state.copy(
@@ -190,6 +229,7 @@ internal fun applySetSphereParam(
         else -> cur
     }
     sphereParamsByObject[objectId] = updated
+    return storeChanged || previous != updated
 }
 
 internal fun handleFilteredSphereClear(
@@ -240,7 +280,11 @@ internal fun recomputeSphereParam(
                     }
                 }
             }
-            cur.copy(state = cur.state.copy(distMinMeters = values.minOrNull() ?: defaults.distMinMeters))
+            val minVal = values.minOrNull()
+            cur.copy(
+                state = cur.state.copy(distMinMeters = minVal ?: defaults.distMinMeters),
+                hasExplicitDistMin = minVal != null,
+            )
         }
 
         "setsphere_distmax", "camdrawmax" -> {
@@ -252,7 +296,11 @@ internal fun recomputeSphereParam(
                     }
                 }
             }
-            cur.copy(state = cur.state.copy(distMaxMeters = values.minOrNull() ?: defaults.distMaxMeters))
+            val maxVal = values.minOrNull()
+            cur.copy(
+                state = cur.state.copy(distMaxMeters = maxVal ?: defaults.distMaxMeters),
+                hasExplicitDistMax = maxVal != null,
+            )
         }
 
         "setsphere_valuemin", "camdrawalphamin" -> {
@@ -263,7 +311,11 @@ internal fun recomputeSphereParam(
                     null
                 }
             }
-            cur.copy(state = cur.state.copy(valueMin = values.maxOrNull() ?: defaults.valueMin))
+            val minAlpha = values.maxOrNull()
+            cur.copy(
+                state = cur.state.copy(valueMin = minAlpha ?: defaults.valueMin),
+                hasExplicitValueMin = minAlpha != null,
+            )
         }
 
         "setsphere_valuemax", "camdrawalphamax" -> {
@@ -274,7 +326,11 @@ internal fun recomputeSphereParam(
                     null
                 }
             }
-            cur.copy(state = cur.state.copy(valueMax = values.maxOrNull() ?: defaults.valueMax))
+            val maxAlpha = values.maxOrNull()
+            cur.copy(
+                state = cur.state.copy(valueMax = maxAlpha ?: defaults.valueMax),
+                hasExplicitValueMax = maxAlpha != null,
+            )
         }
 
         "setsphere_mode" -> {
@@ -348,25 +404,34 @@ internal fun mergeVisionSphereStates(
     store: RlvaRestrictionStore,
     sphereParamsByObject: Map<UUID, RlvaObjectSphereState>,
 ): RlvaVisionSphereState {
-    val activeConfigs = store.objectIdsHoldingRestrictionMatching { isVisionSphereActivationKey(it) }
+    val hasActiveSphere = store.objectIdsHoldingRestrictionMatching { isVisionSphereActivationKey(it) }.isNotEmpty()
+    if (!hasActiveSphere) return RlvaVisionSphereState.INACTIVE
+    val sphereConfigs = store.objectIdsHoldingRestrictionMatching { isVisionSphereKey(it) }
         .sortedBy { it.toString() }
         .map { objId -> sphereParamsByObject[objId] ?: RlvaObjectSphereState() }
-    if (activeConfigs.isEmpty()) return RlvaVisionSphereState.INACTIVE
-    val first = activeConfigs.first()
-    var distMin = first.state.distMinMeters
-    var distMax = first.state.distMaxMeters
-    var valueMin = first.state.valueMin
-    var valueMax = first.state.valueMax
-    var tintR = if (first.hasExplicitTint) first.state.tintRed else 0f
-    var tintG = if (first.hasExplicitTint) first.state.tintGreen else 0f
-    var tintB = if (first.hasExplicitTint) first.state.tintBlue else 0f
-    var mode = if (first.hasExplicitMode) first.state.mode else 0
-    var origin = if (first.hasExplicitOrigin) first.state.origin else RlvaVisionSphereState.ORIGIN_AVATAR
-    for (cfg in activeConfigs.drop(1)) {
-        distMin = minOf(distMin, cfg.state.distMinMeters)
-        distMax = minOf(distMax, cfg.state.distMaxMeters)
-        valueMin = maxOf(valueMin, cfg.state.valueMin)
-        valueMax = maxOf(valueMax, cfg.state.valueMax)
+    val defaults = RlvaVisionSphereState(active = true)
+    var distMin: Float? = null
+    var distMax: Float? = null
+    var valueMin: Float? = null
+    var valueMax: Float? = null
+    var tintR = defaults.tintRed
+    var tintG = defaults.tintGreen
+    var tintB = defaults.tintBlue
+    var mode = defaults.mode
+    var origin = defaults.origin
+    for (cfg in sphereConfigs) {
+        if (cfg.hasExplicitDistMin) {
+            distMin = distMin?.let { minOf(it, cfg.state.distMinMeters) } ?: cfg.state.distMinMeters
+        }
+        if (cfg.hasExplicitDistMax) {
+            distMax = distMax?.let { minOf(it, cfg.state.distMaxMeters) } ?: cfg.state.distMaxMeters
+        }
+        if (cfg.hasExplicitValueMin) {
+            valueMin = valueMin?.let { maxOf(it, cfg.state.valueMin) } ?: cfg.state.valueMin
+        }
+        if (cfg.hasExplicitValueMax) {
+            valueMax = valueMax?.let { maxOf(it, cfg.state.valueMax) } ?: cfg.state.valueMax
+        }
         if (cfg.hasExplicitTint) {
             tintR = cfg.state.tintRed
             tintG = cfg.state.tintGreen
@@ -379,12 +444,14 @@ internal fun mergeVisionSphereStates(
             origin = cfg.state.origin
         }
     }
+    val resolvedDistMin = distMin ?: defaults.distMinMeters
+    val resolvedDistMax = (distMax ?: defaults.distMaxMeters).coerceAtLeast(resolvedDistMin)
     return RlvaVisionSphereState(
         active = true,
-        distMinMeters = distMin,
-        distMaxMeters = distMax.coerceAtLeast(distMin),
-        valueMin = valueMin,
-        valueMax = valueMax,
+        distMinMeters = resolvedDistMin,
+        distMaxMeters = resolvedDistMax,
+        valueMin = valueMin ?: defaults.valueMin,
+        valueMax = valueMax ?: defaults.valueMax,
         tintRed = tintR,
         tintGreen = tintG,
         tintBlue = tintB,
@@ -461,6 +528,17 @@ private fun parseSphereTintRgb(option: String): Triple<Float, Float, Float>? {
         rgb[2].coerceIn(0f, 1f),
     )
 }
+
+private val SPHERE_BOUND_BEHAVIOURS = setOf(
+    "setsphere_distmin",
+    "setsphere_distmax",
+    "setsphere_valuemin",
+    "setsphere_valuemax",
+    "camdrawmin",
+    "camdrawmax",
+    "camdrawalphamin",
+    "camdrawalphamax",
+)
 
 private val SPHERE_PARAM_BEHAVIOURS = setOf(
     "setsphere_distmin",
