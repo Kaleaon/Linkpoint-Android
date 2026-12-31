@@ -1220,6 +1220,7 @@ private fun ThemedBottomSheetImpl(
                     app.linkpoint.viewer.ui.SoftKeyAction(
                         label = currentSheetCloseSoftKeyLabel,
                         sound = null,
+                        allowDuringTextInput = true,
                         onInvoke = currentHandleDismissRequest,
                     )
                 } else {
@@ -1343,7 +1344,10 @@ private fun ThemedBottomSheetImpl(
                                                 .fillMaxWidth()
                                                 .onSizeChanged { measuredFooterHeightPx = it.height },
                                         ) {
-                                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                            ThemedHorizontalDivider(
+                                                modifier = Modifier.testTag("bottom_sheet_footer_divider"),
+                                                style = resolveToolChromeFooterDividerStyle(LocalLinkpointLayout.current.navChrome),
+                                            )
                                             Box(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 contentAlignment = Alignment.TopCenter,

@@ -311,11 +311,16 @@ fun Modifier.drawTopHairlineRule(
     this
 }
 
+private fun isDefaultQuietOrRuleCardSurface(
+    look: ResolvedLook,
+    containerColor: Color,
+): Boolean = containerColor == look.cardSurface || containerColor == Color.Transparent || containerColor.alpha == 0f
+
 fun resolveThemedCardHorizontalPadding(
     look: ResolvedLook,
     defaultHorizontal: Dp,
     containerColor: Color = look.cardSurface,
-): Dp = if (look.look.card == CardStyle.QUIET && (containerColor == Color.Transparent || containerColor.alpha == 0f)) {
+): Dp = if (look.look.card == CardStyle.QUIET && isDefaultQuietOrRuleCardSurface(look, containerColor)) {
     0.dp
 } else {
     defaultHorizontal
@@ -326,10 +331,10 @@ fun resolveThemedCardRuleAwareHorizontalPadding(
     defaultHorizontal: Dp,
     containerColor: Color = look.cardSurface,
 ): Dp {
-    val isTransparent = containerColor == Color.Transparent || containerColor.alpha == 0f
+    val isDefaultSurface = isDefaultQuietOrRuleCardSurface(look, containerColor)
     return when (look.look.card) {
-        CardStyle.RULE -> if (isTransparent) 2.dp else defaultHorizontal
-        CardStyle.QUIET -> if (isTransparent) 0.dp else defaultHorizontal
+        CardStyle.RULE -> if (isDefaultSurface) 2.dp else defaultHorizontal
+        CardStyle.QUIET -> if (isDefaultSurface) 0.dp else defaultHorizontal
         else -> defaultHorizontal
     }
 }
@@ -341,8 +346,9 @@ fun resolveThemedCardContentPadding(
 ): PaddingValues {
     if (contentPadding != null) return contentPadding
     val defaultPadding = look.densityTokens.cardContentPadding
+    val isDefaultSurface = isDefaultQuietOrRuleCardSurface(look, containerColor)
     return when (look.look.card) {
-        CardStyle.RULE -> if (containerColor == Color.Transparent || containerColor.alpha == 0f) {
+        CardStyle.RULE -> if (isDefaultSurface) {
             PaddingValues(
                 start = 2.dp,
                 top = defaultPadding.calculateTopPadding(),
@@ -353,7 +359,7 @@ fun resolveThemedCardContentPadding(
             defaultPadding
         }
 
-        CardStyle.QUIET -> if (containerColor == Color.Transparent || containerColor.alpha == 0f) {
+        CardStyle.QUIET -> if (isDefaultSurface) {
             PaddingValues(
                 start = 0.dp,
                 top = 4.dp,

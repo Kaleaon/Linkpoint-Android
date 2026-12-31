@@ -558,6 +558,14 @@ fun Modifier.retroInputWell(
     return if (testTag != null) styled.testTag(testTag) else styled
 }
 
+fun resolveCircularSunkenBevelStrokeWidth(
+    thickness: Dp,
+    highContrast: Boolean,
+): Dp = resolveBevel3DStrokeWidth(
+    baseStrokeWidth = thickness.coerceAtMost(1.5.dp),
+    highContrast = highContrast,
+)
+
 /**
  * Reusable circular 3D sunken-bevel modifier for Retro OS circular wells (such as Win95 radio
  * indicators). Draws dark top-left arcs (135°..315°) and bright bottom-right arcs (-45°..135°)
@@ -682,14 +690,18 @@ private class CircularSunkenBevelNode(
             darkEdge = darkEdge,
             innerLight = innerLight,
             innerDark = innerDark,
+            hostSurfaces = bevel3DHostSurfaceEnvelope(cs),
+            highContrast = highContrast,
         )
-        val stroke = strokeWidth.toPx()
+        val diameter = minOf(size.width, size.height)
+        val rawStroke = resolveBevel3DStrokeWidth(strokeWidth, highContrast).toPx()
+        if (diameter <= 0f || rawStroke <= 0f) return
+        val stroke = rawStroke.coerceAtMost(diameter / 2f)
         val topLeftOuter = if (sunken) resolved.outerDark else resolved.outerLight
         val bottomRightOuter = if (sunken) resolved.outerLight else resolved.outerDark
         val topLeftInner = if (sunken) resolved.innerDark else resolved.innerLight
         val bottomRightInner = if (sunken) resolved.innerLight else resolved.innerDark
 
-        val diameter = minOf(size.width, size.height)
         val outerInset = stroke / 2f
         val outerSize = Size(
             width = (size.width - stroke).coerceAtLeast(0f),
@@ -1560,7 +1572,12 @@ fun Modifier.themedSurfaceTreatment(
         resolvedContainer == Color.Transparent -> this
 
         surfaceTreatment == SurfaceTreatment.BEVEL && isSharpBevel ->
-            bevel3DFrame(raised = bevelRaised, thickness = bevelThickness, doubleBevel = doubleBevel)
+            bevel3DFrame(
+                raised = bevelRaised,
+                thickness = bevelThickness,
+                doubleBevel = doubleBevel,
+                isLightSurface = isLightBackdrop,
+            )
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->
             roundedTactileBevel(

@@ -1081,10 +1081,9 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
                     recordOptimisticCofRemoval = false,
                 )
             }
-            for (id in sceneOnlyRlvaReleaseIds) {
-                rlva.releaseObject(id)
-            }
-            if (rlva.enabled) {
+            if (sceneOnlyRlvaReleaseIds.isNotEmpty()) {
+                releaseRlvaObjectsAndDispatch(sceneOnlyRlvaReleaseIds, publishOnlyWhenEnabled = true)
+            } else if (rlva.enabled) {
                 publishRlvaRestrictionsState()
             }
         }
@@ -1626,6 +1625,7 @@ private suspend fun ViewerSession.updateCurrentOutfitInPlaceLocked(targetFolderI
         _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.LibraryFolderReadOnly()))
         return OutfitActionResult.Failed(msg)
     }
+    checkOutfitUpdateFolderProtection(invBefore, targetFolderId, targetFolder)?.let { return it }
     val preFetchDestinationDecision = inventoryRlvaGuard.canUseDestinationFolder(invBefore, targetFolderId)
     if (preFetchDestinationDecision is InventoryRlvaGuard.Decision.Blocked) {
         val _ = _notices.tryEmit(
@@ -1680,6 +1680,9 @@ private suspend fun ViewerSession.updateCurrentOutfitInPlaceLocked(targetFolderI
         desiredDescriptions = desiredWearableDescriptions,
     )
     val staleLinkIdsToDelete = diff.staleLinkIds.filter { it in existingLinkIds }
+    val postFetchTargetFolder = inv.folders[targetFolderId]
+        ?: return OutfitActionResult.Failed("Target outfit folder not found.")
+    checkOutfitUpdateFolderProtection(inv, targetFolderId, postFetchTargetFolder)?.let { return it }
     val postFetchDestinationDecision = inventoryRlvaGuard.canUseDestinationFolder(inv, targetFolderId)
     if (postFetchDestinationDecision is InventoryRlvaGuard.Decision.Blocked) {
         val _ = _notices.tryEmit(
@@ -1876,4 +1879,46 @@ private suspend fun ViewerSession.updateCurrentOutfitInPlaceLocked(targetFolderI
     )
     system(detail)
     return OutfitActionResult.Success(itemCount = totalLinked, detail = detail)
+}
+
+private fun ViewerSession.checkOutfitUpdateFolderProtection(
+    inv: InventoryState,
+    targetFolderId: UUID,
+    targetFolder: InventoryFolder,
+): OutfitActionResult.Failed? {
+    if (inv.isSystemProtectedFolder(targetFolderId)) {
+        val msg = "System folder \"${targetFolder.name}\" is protected and cannot be updated."
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = msg,
+                typedReason = SessionNoticeReason.SystemFolderProtected(targetFolder.name),
+            ),
+        )
+        return OutfitActionResult.Failed(msg)
+    }
+    if (inv.isUserProtectedFolder(targetFolderId)) {
+        val msg = "Protected folder \"${targetFolder.name}\" cannot be updated. Unprotect it first."
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = msg,
+                typedReason = SessionNoticeReason.UserFolderProtected(targetFolder.name),
+            ),
+        )
+        return OutfitActionResult.Failed(msg)
+    }
+    val protectedAncestor = inv.firstProtectedAncestor(targetFolderId)
+    if (protectedAncestor != null) {
+        val msg = "Folder \"${targetFolder.name}\" is inside protected folder \"${protectedAncestor.name}\" and cannot be updated. Unprotect \"${protectedAncestor.name}\" first."
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = msg,
+                typedReason = SessionNoticeReason.FolderInsideProtectedAncestor(
+                    folderName = targetFolder.name,
+                    protectedAncestorName = protectedAncestor.name,
+                ),
+            ),
+        )
+        return OutfitActionResult.Failed(msg)
+    }
+    return null
 }

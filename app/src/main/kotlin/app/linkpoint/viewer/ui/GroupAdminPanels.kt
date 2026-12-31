@@ -33,6 +33,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -312,13 +314,23 @@ internal fun GroupRoleAbilityChips(
         horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
         verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
     ) {
-        visibleAbilities.forEach { desc ->
+        visibleAbilities.forEachIndexed { index, desc ->
             val label = stringResource(desc.labelRes)
             if (look.chipsEnabled) {
                 ThemedSurface(shape = LocalLinkpointLook.current.tileShape, containerColor = chipColors.container) {
                     Text(label, style = MaterialTheme.typography.labelSmall, color = chipColors.content, modifier = Modifier.padding(horizontal = chipPad, vertical = 3.dp))
                 }
             } else {
+                if (index > 0) {
+                    Text(
+                        text = "·",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.outlineVariant,
+                        modifier = Modifier.clearAndSetSemantics {
+                            testTag = "group_role_ability_separator_${index - 1}"
+                        },
+                    )
+                }
                 Text(label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
             }
         }
@@ -335,6 +347,16 @@ internal fun GroupRoleAbilityChips(
                     Text(overflowText, style = MaterialTheme.typography.labelSmall, color = contentCs.onSurfaceVariant, modifier = Modifier.padding(horizontal = chipPad, vertical = 3.dp))
                 }
             } else {
+                if (visibleAbilities.isNotEmpty()) {
+                    Text(
+                        text = "·",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.outlineVariant,
+                        modifier = Modifier.clearAndSetSemantics {
+                            testTag = "group_role_ability_overflow_separator"
+                        },
+                    )
+                }
                 Text(overflowText, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, modifier = Modifier.testTag("group_role_abilities_overflow_chip"))
             }
         }
