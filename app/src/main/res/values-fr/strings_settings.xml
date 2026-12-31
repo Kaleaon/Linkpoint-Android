@@ -833,6 +833,7 @@
     <string name="settings_mcp_control_center_approval_timeout_summary">Durée par défaut pendant laquelle une demande d\'action d\'agent reste ouverte avant d\'expirer en toute sécurité. Les demandes actives peuvent aussi être prolongées de 45 s jusqu\'à 10 fois.</string>
     <string name="settings_mcp_control_center_approval_timeout_title">Délai d\'expiration d\'approbation</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">Porte-clés (Android Keystore)</string>
+    <string name="settings_mcp_control_center_bearer_token_hidden_cd">Jeton Bearer masqué</string>
     <string name="settings_mcp_control_center_bearer_token_rotated_notice">Jeton Bearer renouvelé</string>
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Jeton Bearer</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">JSON client MCP</string>
@@ -858,6 +859,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">Profils de permission rapide</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">Serveur MCP de re-arm</string>
     <string name="settings_mcp_control_center_relay_registration_token">Jeton d\'enregistrement de relais (WSS Handshake)</string>
+    <string name="settings_mcp_control_center_relay_token_hidden_cd">Jeton d\'enregistrement du relais masqué</string>
     <string name="settings_mcp_control_center_relay_token_rotated_notice">Jeton d\'enregistrement du relais renouvelé</string>
     <string name="settings_mcp_control_center_relay_token_separation_note">Envoyé uniquement pendant la poignée de main wss:// relay. Séparé de votre jeton MCP local, qui est vérifié par image à l\'intérieur des enveloppes client.</string>
     <string name="settings_mcp_control_center_rotate_relay_token">Rotation du jeton relais</string>

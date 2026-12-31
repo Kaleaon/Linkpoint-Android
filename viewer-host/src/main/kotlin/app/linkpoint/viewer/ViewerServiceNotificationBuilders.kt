@@ -18,6 +18,7 @@ import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.notifications.MediaControlActionReceiver
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import java.lang.ref.WeakReference
 
@@ -86,6 +87,10 @@ private var lastMediaNotificationSyncState: RenderedMediaNotificationState? = nu
 internal fun invalidateNotificationChannelCacheImpl() {
     cachedServiceChannels = null
     cachedMediaChannel = null
+    lastMediaNotificationSyncState = null
+}
+
+internal fun clearMediaNotificationSyncCacheImpl() {
     lastMediaNotificationSyncState = null
 }
 
@@ -216,15 +221,15 @@ internal fun createMediaNotificationImpl(
         openIntent,
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
-    val playPauseIntent = Intent(context, ViewerService::class.java).setAction(ViewerService.ACTION_MEDIA_PLAY_PAUSE)
-    val playPausePending = PendingIntent.getService(
+    val playPauseIntent = Intent(context, MediaControlActionReceiver::class.java).setAction(ViewerService.ACTION_MEDIA_PLAY_PAUSE)
+    val playPausePending = PendingIntent.getBroadcast(
         context,
         ViewerService.REQUEST_CODE_MEDIA_PLAY_PAUSE,
         playPauseIntent,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
-    val stopIntent = Intent(context, ViewerService::class.java).setAction(ViewerService.ACTION_MEDIA_STOP)
-    val stopPending = PendingIntent.getService(
+    val stopIntent = Intent(context, MediaControlActionReceiver::class.java).setAction(ViewerService.ACTION_MEDIA_STOP)
+    val stopPending = PendingIntent.getBroadcast(
         context,
         ViewerService.REQUEST_CODE_MEDIA_STOP,
         stopIntent,
@@ -254,9 +259,9 @@ internal fun createMediaNotificationImpl(
             stopPending,
         )
     if (activeSleepText != null) {
-        val extendIntent = Intent(context, ViewerService::class.java)
+        val extendIntent = Intent(context, MediaControlActionReceiver::class.java)
             .setAction(ViewerService.ACTION_MEDIA_SLEEP_TIMER_EXTEND)
-        val extendPending = PendingIntent.getService(
+        val extendPending = PendingIntent.getBroadcast(
             context,
             ViewerService.REQUEST_CODE_MEDIA_SLEEP_TIMER_EXTEND,
             extendIntent,
@@ -295,6 +300,74 @@ internal fun createMediaNotificationImpl(
     }
     resolvedSubText?.let { val _ = builder.setSubText(it) }
     return builder.build()
+}
+
+internal fun buildMediaOnlyNotificationImpl(
+    context: Context,
+    nowPlaying: String?,
+): Notification {
+    val host = ViewerHostBridge.hostOrNull(context)
+    val mediaState = host?.parcelAudio?.mediaNotificationState?.value
+    val mediaSession = mediaState?.takeIf { it.active }?.mediaSession
+    val metadata = mediaState?.metadata
+    if (mediaSession != null && metadata != null) {
+        val sleepText = formatSleepTimerNotificationText(host.sleepTimer.state.value)
+        return createMediaNotificationImpl(
+            context = context,
+            mediaSession = mediaSession,
+            metadata = metadata,
+            isPlaying = mediaState.isPlaying,
+            sleepTimerRemainingText = sleepText,
+        )
+    }
+    val localized = LocalizedContextProvider.wrap(context)
+    ensureMediaNotificationChannelImpl(localized)
+    val openIntent = ViewerHostBridge.mainActivityIntent(context).apply {
+        addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    }
+    val openPending = PendingIntent.getActivity(
+        context,
+        ViewerService.REQ_RETURN,
+        openIntent,
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+    val playPauseIntent = Intent(context, MediaControlActionReceiver::class.java)
+        .setAction(ViewerService.ACTION_MEDIA_PLAY_PAUSE)
+    val playPausePending = PendingIntent.getBroadcast(
+        context,
+        ViewerService.REQUEST_CODE_MEDIA_PLAY_PAUSE,
+        playPauseIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    val stopIntent = Intent(context, MediaControlActionReceiver::class.java)
+        .setAction(ViewerService.ACTION_MEDIA_STOP)
+    val stopPending = PendingIntent.getBroadcast(
+        context,
+        ViewerService.REQUEST_CODE_MEDIA_STOP,
+        stopIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    val title = nowPlaying?.takeIf { it.isNotBlank() }
+        ?: localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_STATUS_MUSIC_PLAYING))
+    return NotificationCompat.Builder(localized, ViewerService.MEDIA_CHANNEL)
+        .setContentTitle(title)
+        .setSmallIcon(android.R.drawable.ic_media_play)
+        .setContentIntent(openPending)
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        .addAction(
+            android.R.drawable.ic_media_pause,
+            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_ACTION_PAUSE)),
+            playPausePending,
+        )
+        .addAction(
+            android.R.drawable.ic_menu_close_clear_cancel,
+            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_ACTION_STOP)),
+            stopPending,
+        )
+        .build()
 }
 
 internal fun syncMediaNotificationImpl(

@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""Helper CLI for syncing versioned linkpoint-design releases into Linkpoint-Android.
+
+Subcommands:
+  apply           Verify manifest.json + SHA-256 checksums and apply bundles into repo.
+  check-drift     Compare pinned release-manifest.json against latest release tag & main HEAD.
+  check-echo-loop Exit 0 if commit should dispatch upstream, or print skip=true if bot/sync commit.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DESIGN_TOKENS_DIR = REPO_ROOT / "app" / "src" / "main" / "design-tokens"
+DEFAULT_MANIFEST_PATH = DESIGN_TOKENS_DIR / "release-manifest.json"
+DEFAULT_CANONICAL_TOKENS_PATH = DESIGN_TOKENS_DIR / "canonical-tokens.json"
+
+BUNDLE_DESTINATIONS: dict[str, Path] = {
+    "canonical-tokens.json": DESIGN_TOKENS_DIR / "canonical-tokens.json",
+    "icon-registry.v1.json": DESIGN_TOKENS_DIR / "icon-registry.v1.json",
+    "skin-contracts.v1.json": DESIGN_TOKENS_DIR / "skin-contracts.v1.json",
+    "navigation-taxonomy.v1.json": (
+        REPO_ROOT / "app" / "src" / "test" / "resources" / "navigation" / "navigation-taxonomy.v1.json"
+    ),
+    "screen-catalog.json": REPO_ROOT / "app" / "src" / "test" / "resources" / "screen-catalog.json",
+}
+
+BOT_AUTHORS = {
+    "github-actions[bot]",
+    "github-actions",
+    "dependabot[bot]",
+}
+
+SYNC_TRAILERS = (
+    "Design-Sync-Origin: linkpoint-design",
+    "Design-Sync-Direction: downstream",
+    "Skip-Design-Upstream-Sync: true",
+)
+
+
+def sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def verify_and_apply(bundle_dir: Path, repo_root: Path = REPO_ROOT) -> dict:
+    manifest_path = bundle_dir / "manifest.json"
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"Missing manifest.json in {bundle_dir}")
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    bundles = manifest.get("bundles")
+    if not isinstance(bundles, dict):
+        raise ValueError("manifest.json is missing a 'bundles' object")
+
+    destinations = {
+        "canonical-tokens.json": repo_root / "app" / "src" / "main" / "design-tokens" / "canonical-tokens.json",
+        "icon-registry.v1.json": repo_root / "app" / "src" / "main" / "design-tokens" / "icon-registry.v1.json",
+        "skin-contracts.v1.json": repo_root / "app" / "src" / "main" / "design-tokens" / "skin-contracts.v1.json",
+        "navigation-taxonomy.v1.json": (
+            repo_root / "app" / "src" / "test" / "resources" / "navigation" / "navigation-taxonomy.v1.json"
+        ),
+        "screen-catalog.json": repo_root / "app" / "src" / "test" / "resources" / "screen-catalog.json",
+    }
+
+    for filename, dest in destinations.items():
+        if filename not in bundles:
+            raise ValueError(f"manifest.json is missing required bundle '{filename}'")
+        src = bundle_dir / filename
+        if not src.is_file():
+            raise FileNotFoundError(f"Missing bundle file '{filename}' in {bundle_dir}")
+
+        expected_sha = bundles[filename].get("sha256")
+        actual_sha = sha256_file(src)
+        if expected_sha != actual_sha:
+            raise ValueError(
+                f"SHA-256 mismatch for {filename}: expected {expected_sha}, got {actual_sha}"
+            )
+        # Ensure valid JSON before copying
+        json.loads(src.read_text(encoding="utf-8"))
+
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dest)
+
+    pinned_manifest = repo_root / "app" / "src" / "main" / "design-tokens" / "release-manifest.json"
+    pinned_manifest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(manifest_path, pinned_manifest)
+
+    return manifest
+
+
+def evaluate_drift(
+    manifest_path: Path,
+    canonical_tokens_path: Path,
+    latest_tag: str,
+    latest_head: str,
+) -> dict:
+    pinned_tag = None
+    pinned_commit = None
+
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        pinned_tag = manifest.get("releaseTag")
+        pinned_commit = manifest.get("sourceCommit")
+    elif canonical_tokens_path.is_file():
+        tokens = json.loads(canonical_tokens_path.read_text(encoding="utf-8"))
+        pinned_commit = tokens.get("sourceCommit")
+
+    release_drifted = bool(latest_tag) and pinned_tag != latest_tag
+    head_drifted = bool(latest_head) and pinned_commit != latest_head
+
+    if not pinned_tag and latest_tag:
+        status = "unpinned"
+    elif release_drifted:
+        status = "stale_release"
+    elif head_drifted:
+        status = "behind_main_head"
+    else:
+        status = "in_sync"
+
+    return {
+        "status": status,
+        "pinned_tag": pinned_tag or "none",
+        "latest_tag": latest_tag or "none",
+        "pinned_commit": pinned_commit or "unknown",
+        "latest_head": latest_head or "unknown",
+        "release_drifted": release_drifted,
+        "head_drifted": head_drifted,
+    }
+
+
+def render_drift_markdown(report: dict) -> str:
+    icon = "PASS" if report["status"] == "in_sync" else "DRIFT"
+    lines = [
+        f"### Linkpoint-Android Design Contract Parity ({icon}: `{report['status']}`)",
+        "",
+        "| Metric | Pinned (Android) | Latest (`linkpoint-design`) |",
+        "| --- | --- | --- |",
+        f"| Release tag | `{report['pinned_tag']}` | `{report['latest_tag']}` |",
+        f"| Source commit | `{report['pinned_commit'][:12]}` | `{report['latest_head'][:12]}` |",
+        "",
+    ]
+    if report["status"] != "in_sync":
+        lines.append(
+            "Action: wait for or trigger the `Sync Design Tokens` workflow to open/update the rolling sync PR."
+        )
+    return "\n".join(lines) + "\n"
+
+
+def is_echo_loop_commit(author: str, message: str) -> tuple[bool, str]:
+    normalized_author = (author or "").strip()
+    if normalized_author in BOT_AUTHORS:
+        return True, f"bot author '{normalized_author}'"
+    lower_msg = (message or "").lower()
+    for trailer in SYNC_TRAILERS:
+        if trailer.lower() in lower_msg:
+            return True, f"sync trailer '{trailer}'"
+    return False, ""
+
+
+def write_github_outputs(values: dict[str, str]) -> None:
+    out_path = os.environ.get("GITHUB_OUTPUT")
+    if not out_path:
+        return
+    with open(out_path, "a", encoding="utf-8") as fh:
+        for k, v in values.items():
+            fh.write(f"{k}={v}\n")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Android linkpoint-design release sync helper")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    apply_p = sub.add_parser("apply", help="Verify and apply a downloaded release bundle directory")
+    apply_p.add_argument("--bundle-dir", type=Path, required=True)
+    apply_p.add_argument("--repo-root", type=Path, default=REPO_ROOT)
+
+    drift_p = sub.add_parser("check-drift", help="Compare pinned release metadata against latest release/HEAD")
+    drift_p.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST_PATH)
+    drift_p.add_argument("--canonical-tokens", type=Path, default=DEFAULT_CANONICAL_TOKENS_PATH)
+    drift_p.add_argument("--latest-tag", default="")
+    drift_p.add_argument("--latest-head", default="")
+    drift_p.add_argument("--summary-file", type=Path, default=None)
+    drift_p.add_argument("--fail-on-drift", action="store_true")
+
+    echo_p = sub.add_parser("check-echo-loop", help="Check whether a commit is a bot/downstream sync commit")
+    echo_p.add_argument("--commit", default="HEAD")
+    echo_p.add_argument("--author", default=None)
+    echo_p.add_argument("--message", default=None)
+
+    args = parser.parse_args(argv)
+
+    if args.cmd == "apply":
+        manifest = verify_and_apply(args.bundle_dir, repo_root=args.repo_root)
+        print(
+            f"[sync-design-release] Applied {manifest['releaseTag']} "
+            f"({manifest['sourceCommit'][:12]}) with {len(manifest['bundles'])} verified bundles."
+        )
+        write_github_outputs(
+            {
+                "release_tag": manifest["releaseTag"],
+                "source_commit": manifest["sourceCommit"],
+            }
+        )
+        return 0
+
+    if args.cmd == "check-drift":
+        report = evaluate_drift(
+            args.manifest,
+            args.canonical_tokens,
+            latest_tag=args.latest_tag.strip(),
+            latest_head=args.latest_head.strip(),
+        )
+        md = render_drift_markdown(report)
+        print(md)
+        if args.summary_file:
+            args.summary_file.parent.mkdir(parents=True, exist_ok=True)
+            with args.summary_file.open("a", encoding="utf-8") as fh:
+                fh.write(md)
+        write_github_outputs(
+            {
+                "status": report["status"],
+                "release_drifted": str(report["release_drifted"]).lower(),
+                "head_drifted": str(report["head_drifted"]).lower(),
+            }
+        )
+        if args.fail_on_drift and report["release_drifted"]:
+            return 1
+        return 0
+
+    if args.cmd == "check-echo-loop":
+        author = args.author
+        message = args.message
+        if author is None:
+            author = subprocess.check_output(
+                ["git", "log", "-1", "--format=%an", args.commit], text=True
+            ).strip()
+        if message is None:
+            message = subprocess.check_output(
+                ["git", "log", "-1", "--format=%B", args.commit], text=True
+            )
+        skip, reason = is_echo_loop_commit(author, message)
+        write_github_outputs({"skip": str(skip).lower(), "reason": reason})
+        if skip:
+            print(f"[sync-design-release] Skipping upstream dispatch: {reason}")
+        else:
+            print(f"[sync-design-release] Eligible for upstream dispatch (author={author}).")
+        return 0
+
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
