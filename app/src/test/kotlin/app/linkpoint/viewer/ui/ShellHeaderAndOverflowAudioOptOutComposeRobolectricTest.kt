@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
@@ -169,9 +170,14 @@ class ShellHeaderAndOverflowAudioOptOutComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // topbar_balance_pill suppresses BUTTON_TAP.
+        // Account Hub balance entry suppresses BUTTON_TAP (hub opens with
+        // only DRAWER_OPEN, asserted separately below).
         captured.clear()
-        val _ = composeRule.onNodeWithTag("topbar_balance_pill").performClick()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("account_hub_balance_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(1, balanceOpened)
         assertEquals(emptyList<UiInteractionSound>(), captured)
@@ -183,9 +189,13 @@ class ShellHeaderAndOverflowAudioOptOutComposeRobolectricTest {
         assertEquals(1, altMonitorOpened)
         assertEquals(emptyList<UiInteractionSound>(), captured)
 
-        // topbar_appearance_button suppresses BUTTON_TAP.
+        // Account Hub appearance entry suppresses BUTTON_TAP.
         captured.clear()
-        val _ = composeRule.onNodeWithTag("topbar_appearance_button").performClick()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("account_hub_appearance_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(1, appearanceOpened)
         assertEquals(emptyList<UiInteractionSound>(), captured)
@@ -270,29 +280,30 @@ class ShellHeaderAndOverflowAudioOptOutComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            // Modal-opening overflow items emit zero BUTTON_TAP.
+            // Modal-opening Account Hub entries emit zero BUTTON_TAP; opening
+            // the hub sheet itself emits only DRAWER_OPEN.
             captured.clear()
-            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
             composeRule.waitForIdle()
-            assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+            assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
             captured.clear()
-            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+            val _ = composeRule.onNodeWithTag("account_hub_balance_button").performScrollTo().performClick()
             composeRule.waitForIdle()
             assertEquals(1, balanceOpened)
             assertEquals(emptyList<UiInteractionSound>(), captured)
 
-            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
             composeRule.waitForIdle()
             captured.clear()
-            val _ = composeRule.onNodeWithTag("topbar_appearance_button").performClick()
+            val _ = composeRule.onNodeWithTag("account_hub_appearance_button").performScrollTo().performClick()
             composeRule.waitForIdle()
             assertEquals(1, appearanceOpened)
             assertEquals(emptyList<UiInteractionSound>(), captured)
 
-            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
-            composeRule.waitForIdle()
+            // Notifications bell stays inline in the compact header and
+            // suppresses BUTTON_TAP.
             captured.clear()
-            val _ = composeRule.onNodeWithTag("topbar_notifications_menu_item").performClick()
+            val _ = composeRule.onNodeWithTag("topbar_notifications_button").performClick()
             composeRule.waitForIdle()
             assertEquals(emptyList<UiInteractionSound>(), captured)
 
@@ -302,25 +313,27 @@ class ShellHeaderAndOverflowAudioOptOutComposeRobolectricTest {
             composeRule.waitForIdle()
             assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
-            // Immediate non-modal actions keep BUTTON_TAP: Pocket Mode, Teleport Back, Teleport Forward.
-            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            // Immediate non-modal actions keep their cues inside the hub sheet,
+            // which stays open across them: Pocket Mode toggle, Teleport Back/Forward.
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
             composeRule.waitForIdle()
+            val pocketWasEnabled = host.pocketModeEnabled.value
             captured.clear()
-            val _ = composeRule.onNodeWithTag("topbar_pocket_mode_menu_item").performClick()
+            val _ = composeRule.onNodeWithTag("account_hub_pocket_mode_switch").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertEquals(!pocketWasEnabled, host.pocketModeEnabled.value)
+            assertEquals(
+                listOf(if (pocketWasEnabled) UiInteractionSound.TOGGLE_OFF else UiInteractionSound.TOGGLE_ON),
+                captured,
+            )
+
+            captured.clear()
+            val _ = composeRule.onNodeWithTag("topbar_teleport_back_button").performScrollTo().assertIsEnabled().performClick()
             composeRule.waitForIdle()
             assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
 
-            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
-            composeRule.waitForIdle()
             captured.clear()
-            val _ = composeRule.onNodeWithTag("topbar_overflow_tp_back").assertIsEnabled().performClick()
-            composeRule.waitForIdle()
-            assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
-
-            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
-            composeRule.waitForIdle()
-            captured.clear()
-            val _ = composeRule.onNodeWithTag("topbar_overflow_tp_forward").assertIsEnabled().performClick()
+            val _ = composeRule.onNodeWithTag("topbar_teleport_forward_button").performScrollTo().assertIsEnabled().performClick()
             composeRule.waitForIdle()
             assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
         } finally {

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -3347,7 +3346,6 @@ class UiSemanticTokenGuardrailTest {
     private val preExistingRawDisabledColorAlphaAllowlist = mapOf(
         "PipBoyInventoryParityHelpers.kt" to 1,
         "ScriptDialogInteractionContent.kt" to 1,
-        "WorldTouchCockpit.kt" to 1,
         "components/ThemedTextFields.kt" to 1,
     )
 
@@ -5429,6 +5427,7 @@ class UiSemanticTokenGuardrailTest {
     fun auditedSharedInteractiveComponentsWireThemedInteractiveState() {
         val uiDirs = resolveUiDirs()
         val auditedFiles = listOf(
+            "components/ThemedHairlineChipTab.kt",
             "components/ThemedSegmentedSubViewBar.kt",
             "components/AccessiblePrecisionSliders.kt",
             "components/AccessibleToggleAndMenuControls.kt",

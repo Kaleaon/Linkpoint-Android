@@ -85,6 +85,10 @@ object ColorContrast {
     const val STATUS_WARN_PAIR_MIN_HUE_DEG = 12
     const val STATUS_LUMINANCE_FALLBACK_RATIO = 1.5
     const val CVD_STATUS_MIN_SIM_RGB_DISTANCE = 0.20
+    const val SEMANTIC_GREEN_HUE_MIN = 110
+    const val SEMANTIC_GREEN_HUE_MAX = 170
+    private val SEMANTIC_GREEN_ANCHOR_LIGHT = Color(0xFF196B37)
+    private val SEMANTIC_GREEN_ANCHOR_DARK = Color(0xFF6CE094)
     const val AERO_GLOSS_DARK_PEAK: Float = 0.14f
     const val AERO_GLOSS_MID_PEAK: Float = 0.02f
     const val AERO_GLOSS_LIGHT_PEAK: Float = 0.22f
@@ -485,6 +489,32 @@ object ColorContrast {
             blue = (b1 + m).toFloat().coerceIn(0f, 1f),
             alpha = 1f,
         )
+    }
+
+    /**
+     * Derives a dynamic positive-status (`ok`) green harmonized gently toward [primary] using
+     * pure-JVM HSL hue shifting, while clamping the resulting hue inside the semantic green band
+     * (`[SEMANTIC_GREEN_HUE_MIN, SEMANTIC_GREEN_HUE_MAX]`) so positive status stays recognizable
+     * across any Material You wallpaper.
+     */
+    fun harmonizeSemanticGreen(
+        primary: Color,
+        isLight: Boolean,
+        shiftFactor: Double = 0.20,
+        maxShiftDeg: Double = 18.0,
+    ): Color {
+        val anchor = if (isLight) SEMANTIC_GREEN_ANCHOR_LIGHT else SEMANTIC_GREEN_ANCHOR_DARK
+        val primaryHsl = toHsl(primary.copy(alpha = 1f))
+        if (primaryHsl.s < 0.08) return anchor
+        val anchorHsl = toHsl(anchor)
+        val signedDiff = ((primaryHsl.h - anchorHsl.h + 540.0) % 360.0) - 180.0
+        val clampedMaxShift = maxShiftDeg.coerceAtLeast(0.0)
+        val shift = (signedDiff * shiftFactor.coerceIn(0.0, 1.0)).coerceIn(-clampedMaxShift, clampedMaxShift)
+        val harmonizedHue = (anchorHsl.h + shift).coerceIn(
+            SEMANTIC_GREEN_HUE_MIN.toDouble(),
+            SEMANTIC_GREEN_HUE_MAX.toDouble(),
+        )
+        return fromHsl(harmonizedHue, anchorHsl.s, anchorHsl.l)
     }
 
     /**

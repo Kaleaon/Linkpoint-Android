@@ -2980,16 +2980,19 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Wide rail renders and header actions stay expanded at 1.0x font scale
+        // Wide rail renders and the consolidated header slots stay expanded at 1.0x
         val _ = composeRule.onNodeWithTag("shell_polished_rail").assertExists()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
         composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
 
-        // At 1.5x font scale header actions collapse into the overflow menu
+        // At 1.5x font scale secondary actions stay inside the Account Hub sheet;
+        // the hub slot remains and no overflow trigger appears.
         composeRule.runOnUiThread {
             fontScaleOverride = 1.5f
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").assertExists()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
+        composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
 
         // World split cockpit stacks vertically at full width in PORTRAIT_STACKED on portrait tablets
         composeRule.runOnUiThread {
@@ -3139,7 +3142,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             // Inline balance pill is folded into overflow menu at 320dp.
             composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
             val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
-            val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
             assertTrue("$chrome mute button width ${muteBounds.width} >= 48.dp", muteBounds.width >= 47.5.dp)
             assertTrue("$chrome mute button height ${muteBounds.height} >= 48.dp", muteBounds.height >= 47.5.dp)
             assertTrue("$chrome overflow button width ${moreBounds.width} >= 48.dp", moreBounds.width >= 47.5.dp)
@@ -3161,10 +3164,10 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             )
 
             // Opening overflow menu exposes the folded balance action.
-            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
-            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+            val _ = composeRule.onNodeWithTag("account_hub_balance_button").assertExists()
+            val _ = composeRule.onNodeWithTag("account_hub_balance_button").performScrollTo().performClick()
             composeRule.waitForIdle()
         }
     }
@@ -3200,7 +3203,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
         val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
-        val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+        val moreBounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
         val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
         assertTrue("Mute button must keep >= 48dp width", muteBounds.width >= 47.5.dp)
         assertTrue("Overflow button must keep >= 48dp width", moreBounds.width >= 47.5.dp)
@@ -3209,9 +3212,9 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             titleSlotBounds.right <= muteBounds.left,
         )
 
-        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
+        val _ = composeRule.onNodeWithTag("account_hub_balance_button").assertExists()
     }
 
     @Test
@@ -5455,12 +5458,14 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             }
         }
 
-        // 1.0x font scale: balance pill stays inline alongside mute and overflow buttons.
-        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+        // 1.0x font scale: consolidated Account Hub slot stays inline alongside
+        // the sound button; balance itself lives inside the hub sheet.
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
         val _ = composeRule.onNodeWithTag("topbar_sound_button").assertExists()
-        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").assertExists()
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
 
-        // 1.5x and 2.0x font scale: balance pill folds into ThemedOverflowActionMenu as topbar_balance_menu_item.
+        // 1.5x and 2.0x font scale: balance pill folds into ThemedOverflowActionMenu as account_hub_balance_button.
         for (scale in listOf(1.5f, 2.0f)) {
             composeRule.runOnUiThread {
                 fontScaleOverride = scale
@@ -5469,19 +5474,19 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
             val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
-            val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
             assertTrue("Mute button width ${muteBounds.width} >= 48.dp at ${scale}x", muteBounds.width >= 47.5.dp)
             assertTrue("Mute button height ${muteBounds.height} >= 48.dp at ${scale}x", muteBounds.height >= 47.5.dp)
             assertTrue("Overflow button width ${moreBounds.width} >= 48.dp at ${scale}x", moreBounds.width >= 47.5.dp)
 
             val clicksBefore = balanceClicks
-            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
-            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+            val _ = composeRule.onNodeWithTag("account_hub_balance_button").assertExists()
+            val _ = composeRule.onNodeWithTag("account_hub_balance_button").performScrollTo().performClick()
             composeRule.waitForIdle()
             assertEquals(
-                "Tapping folded topbar_balance_menu_item at ${scale}x must invoke onOpenBalance",
+                "Tapping folded account_hub_balance_button at ${scale}x must invoke onOpenBalance",
                 clicksBefore + 1,
                 balanceClicks,
             )
@@ -5532,7 +5537,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
             val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
-            val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
             val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
             assertTrue(
                 "LCARS title slot width ${titleSlotBounds.width} must stay >= 120.dp at 360x640dp (${scale}x)",
@@ -5546,13 +5551,13 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             assertTrue("Overflow button width ${moreBounds.width} >= 48.dp at ${scale}x", moreBounds.width >= 47.5.dp)
 
             val clicksBefore = balanceClicks
-            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
-            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+            val _ = composeRule.onNodeWithTag("account_hub_balance_button").assertExists()
+            val _ = composeRule.onNodeWithTag("account_hub_balance_button").performScrollTo().performClick()
             composeRule.waitForIdle()
             assertEquals(
-                "Tapping folded topbar_balance_menu_item on LCARS at ${scale}x must invoke onOpenBalance",
+                "Tapping folded account_hub_balance_button on LCARS at ${scale}x must invoke onOpenBalance",
                 clicksBefore + 1,
                 balanceClicks,
             )

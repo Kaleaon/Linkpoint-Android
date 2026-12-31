@@ -693,15 +693,17 @@ internal class AttachmentRlvaGate(
     }
 
     /**
-     * Evaluate whether wearing a wearable in [slot] (with [incomingItemIds] and optional
-     * [replacedItemIds]) is permitted for [origin] by `@addoutfit`, `@remoutfit`, and `#RLV`
-     * folder locks.
+     * Evaluate whether wearing a wearable in [slot] (with [incomingItemIds], optional
+     * [incomingFolderId] for brand-new items not yet created in inventory, and optional
+     * [replacedItemIds]) is permitted for [origin] by `@addoutfit`, `@remoutfit`, `#RLV`
+     * folder locks, and (for [RlvaMutationOrigin.USER] only) `@unsharedwear` / `@unsharedunwear`.
      */
     fun canWearWearable(
         slot: WearableType,
         incomingItemIds: Collection<UUID>,
         replacedItemIds: Collection<UUID> = emptySet(),
         origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
+        incomingFolderId: UUID? = null,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
         val enforceManualGlobalLocks = origin == RlvaMutationOrigin.USER
@@ -724,11 +726,16 @@ internal class AttachmentRlvaGate(
                 typedReason = SessionNoticeReason.RlvaOutfitRestricted,
             )
         }
-        val attachDecision = canAttachSharedFolderItem(incomingItemIds, origin = origin)
-        if (!attachDecision.isAllowed) return attachDecision
-        if (enforceManualGlobalLocks) {
-            val unsharedAttachDecision = canAttachUnsharedItem(incomingItemIds, isWearable = true)
-            if (!unsharedAttachDecision.isAllowed) return unsharedAttachDecision
+        if (incomingItemIds.isEmpty() && incomingFolderId != null) {
+            val folderAttachDecision = canAttachIncomingFolder(incomingFolderId, origin = origin)
+            if (!folderAttachDecision.isAllowed) return folderAttachDecision
+        } else {
+            val attachDecision = canAttachSharedFolderItem(incomingItemIds, origin = origin)
+            if (!attachDecision.isAllowed) return attachDecision
+            if (enforceManualGlobalLocks) {
+                val unsharedAttachDecision = canAttachUnsharedItem(incomingItemIds, isWearable = true)
+                if (!unsharedAttachDecision.isAllowed) return unsharedAttachDecision
+            }
         }
         if (replacedItemIds.isNotEmpty()) {
             val detachDecision = canDetachSharedFolderItem(replacedItemIds, origin = origin)
@@ -737,6 +744,33 @@ internal class AttachmentRlvaGate(
                 val unsharedDetachDecision = canDetachUnsharedItem(replacedItemIds, slot = slot)
                 if (!unsharedDetachDecision.isAllowed) return unsharedDetachDecision
             }
+        }
+        return Decision.Allowed
+    }
+
+    private fun canAttachIncomingFolder(
+        folderId: UUID,
+        origin: RlvaMutationOrigin,
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        val paths = inventoryProvider().rlvSharedFolderIndex.pathsForFolderId(folderId)
+        if (paths.isNotEmpty()) {
+            for (path in paths) {
+                if (!rlva.canAttachSharedFolder(path, origin = origin)) {
+                    val displayPath = if (path.isEmpty()) RlvaEngine.SHARED_ROOT_NAME else "${RlvaEngine.SHARED_ROOT_NAME}/$path"
+                    return Decision.Blocked(
+                        reason = "Attaching from $displayPath is restricted by RLVa",
+                        typedReason = SessionNoticeReason.RlvaAttachSharedFolderRestricted(path),
+                    )
+                }
+            }
+            return Decision.Allowed
+        }
+        if (origin == RlvaMutationOrigin.USER && !rlva.canAttachUnshared()) {
+            return Decision.Blocked(
+                reason = "Wearing items outside #RLV is restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaOutfitRestricted,
+            )
         }
         return Decision.Allowed
     }
