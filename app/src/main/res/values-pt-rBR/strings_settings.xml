@@ -2346,7 +2346,7 @@
     <string name="settings_mcp_confirm_rotate_token_message">Invalida imediatamente o token Bearer atual. Os clientes MCP conectados precisarão do novo token para se reconectar.</string>
     <string name="settings_mcp_confirm_rotate_token_title">Rodar o Token do Portador MCP?</string>
     <string name="settings_mcp_connection_block_http_header">Conexão MCP do Linkpoint - cole todo este bloco em qualquer agente</string>
-    <string name="settings_mcp_connection_block_http_how_to_connect_line">Como conectar: envie POST JSON-RPC 2.0 ao endpoint com o cabeçalho Authorization acima. Envie primeiro uma solicitação MCP initialize (protocolo 2025-03-26) e depois tools/list.</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">Como conectar: envie POST JSON-RPC 2.0 ao endpoint com o cabeçalho Authorization acima. Envie primeiro uma solicitação MCP initialize (protocolo 2025-03-26) e depois tools/list.</string>
     <string name="settings_mcp_connection_block_http_rules_line">Regras: isto só funciona enquanto o MCP estiver ativado no Linkpoint. Permissões de ferramentas e pedidos de aprovação neste dispositivo podem se aplicar; a interrupção de emergência para tudo. Trate o token como uma senha: não compartilhe nem registre.</string>
     <string name="settings_mcp_connection_block_http_token_lifecycle_line">O token Bearer é renovado toda vez que o MCP é ligado; desligar o MCP revoga este bloco.</string>
     <string name="settings_mcp_connection_block_problem_local_only_endpoint">este endpoint só é acessível neste dispositivo ou no Wi-Fi doméstico, não pela internet - selecione o escopo Relay WSS pela Internet (o dispositivo conecta ao relay sem PC) ou um túnel https público</string>
@@ -2894,7 +2894,11 @@
     <string name="settings_parcel_admin_highlight_group_label">Grupo</string>
     <string name="settings_parcel_admin_highlight_others_label">Outros</string>
     <string name="settings_parcel_admin_highlight_selected">Destacar selecionados (%1$d)</string>
-    <string name="settings_parcel_admin_highlight_selected_label">%1$d proprietários</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="one">%1$d proprietários</item>
+        <item quantity="many">%1$d proprietários</item>
+        <item quantity="other">%1$d proprietários</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">Continuar editando</string>
     <string name="settings_parcel_admin_keep_local_edits">Manter edições locais</string>
     <string name="settings_parcel_admin_land_and_parcel">Terreno e parcela</string>
@@ -3427,12 +3431,12 @@
     <string name="settings_voice_shortcuts_just_now">agora mesmo</string>
     <string name="settings_voice_shortcuts_panel_title">Atalhos de voz</string>
     <string name="settings_voice_shortcuts_paused_synced">Ative Sincronizar atalhos dinâmicos para disponibilizar marcos favoritos e rotinas rápidas ao Google Assistente.</string>
-    <string name="settings_voice_shortcuts_phrase_landmark">"Ok Google, ir para %1$s no Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_mute_voice">"Ok Google, silenciar voz no Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_online_friends">"Ok Google, abrir amigos online no Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_routine">"Ok Google, executar %1$s no Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_teleport_home">"Ok Google, teletransportar para casa no Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_upload_texture">"Ok Google, enviar textura no Linkpoint"</string>
+    <string name="settings_voice_shortcuts_phrase_landmark">\"Ok Google, ir para %1$s no Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_mute_voice">\"Ok Google, silenciar voz no Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_online_friends">\"Ok Google, abrir amigos online no Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_routine">\"Ok Google, executar %1$s no Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_teleport_home">\"Ok Google, teletransportar para casa no Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_upload_texture">\"Ok Google, enviar textura no Linkpoint\"</string>
     <string name="settings_voice_shortcuts_section_core">Comandos de voz principais</string>
     <string name="settings_voice_shortcuts_section_synced">Rotinas e marcos sincronizados</string>
     <string name="settings_voice_shortcuts_status_never">Ainda não sincronizado · %1$d comandos estáticos prontos</string>

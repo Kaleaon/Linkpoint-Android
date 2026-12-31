@@ -1271,6 +1271,79 @@ class TerminalShellAndControlsComposeRobolectricTest {
     }
 
     @Test
+    fun terminalSubtleAndDoubleEditorialDividersPreserveWireframeThicknessAndContrastAcrossAllPalettes() {
+        for (palette in Palettes.ALL) {
+            val stdCs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL, stdCs, highContrast = false)
+            val stdLook = LookResolver.resolve(LayoutPacks.TERMINAL, stdCs, stdExtra, highContrast = false)
+            val stdBgRef = stdLook.cardContrastSurface.copy(alpha = 1f)
+
+            val stdSubtle = resolveThemedDividerStyle(stdLook, style = ThemedDividerStyle.SUBTLE)
+            assertEquals(
+                "${palette.key}: Terminal SUBTLE divider must preserve 1.dp floor in standard contrast",
+                1.dp,
+                stdSubtle.thickness,
+            )
+            assertEquals(
+                "${palette.key}: Terminal SUBTLE secondaryThickness must preserve 1.dp floor in standard contrast",
+                1.dp,
+                stdSubtle.secondaryThickness,
+            )
+            val stdSubtleContrast = ColorContrast.contrastRatio(stdSubtle.color, stdBgRef)
+            assertTrue(
+                "${palette.key}: Terminal SUBTLE divider must meet WCAG AA chrome contrast >= 3.0:1, got $stdSubtleContrast",
+                stdSubtleContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+
+            val stdEditorial = resolveThemedDividerStyle(stdLook, style = ThemedDividerStyle.DOUBLE_EDITORIAL)
+            assertEquals(
+                "${palette.key}: Terminal DOUBLE_EDITORIAL secondaryThickness must preserve 1.dp floor in standard contrast",
+                1.dp,
+                stdEditorial.secondaryThickness,
+            )
+            assertEquals(
+                "${palette.key}: Terminal DOUBLE_EDITORIAL gap must stay 2.dp",
+                2.dp,
+                stdEditorial.doubleRuleGap,
+            )
+
+            val hcCs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(LayoutPacks.TERMINAL, hcCs, hcExtra, highContrast = true)
+            val hcBgRef = hcLook.cardContrastSurface.copy(alpha = 1f)
+
+            val hcSubtle = resolveThemedDividerStyle(
+                look = hcLook,
+                style = ThemedDividerStyle.SUBTLE,
+                highContrast = true,
+            )
+            assertTrue(
+                "${palette.key}: High-contrast Terminal SUBTLE divider must be >= 2.dp, got ${hcSubtle.thickness}",
+                hcSubtle.thickness >= 2.dp,
+            )
+            assertTrue(
+                "${palette.key}: High-contrast Terminal SUBTLE secondaryThickness must be >= 2.dp, got ${hcSubtle.secondaryThickness}",
+                hcSubtle.secondaryThickness >= 2.dp,
+            )
+            val hcSubtleContrast = ColorContrast.contrastRatio(hcSubtle.color, hcBgRef)
+            assertTrue(
+                "${palette.key}: High-contrast Terminal SUBTLE divider must meet 4.5:1 contrast, got $hcSubtleContrast",
+                hcSubtleContrast >= 4.5 - 0.01,
+            )
+
+            val hcEditorial = resolveThemedDividerStyle(
+                look = hcLook,
+                style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                highContrast = true,
+            )
+            assertTrue(
+                "${palette.key}: High-contrast Terminal DOUBLE_EDITORIAL secondaryThickness must be >= 2.dp, got ${hcEditorial.secondaryThickness}",
+                hcEditorial.secondaryThickness >= 2.dp,
+            )
+        }
+    }
+
+    @Test
     fun terminalVerticalDividerAndAdaptivePreviewCardHonorPrimaryColorAndHighContrastThickness() {
         var highContrast by mutableStateOf(false)
         var stacked by mutableStateOf(false)
