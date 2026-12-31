@@ -46,6 +46,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Constraints
@@ -107,7 +109,10 @@ fun ThemedTextField(
     accessibilityLabel: String? = null,
 ) {
     val resolvedKeyboardOptions = resolveSingleLineKeyboardOptions(
-        keyboardOptions = keyboardOptions,
+        keyboardOptions = resolveThemedTextFieldKeyboardOptions(
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
+        ),
         singleLine = singleLine,
         enabled = enabled,
         readOnly = readOnly,
@@ -229,7 +234,10 @@ fun ThemedTextField(
     accessibilityLabel: String? = null,
 ) {
     val resolvedKeyboardOptions = resolveSingleLineKeyboardOptions(
-        keyboardOptions = keyboardOptions,
+        keyboardOptions = resolveThemedTextFieldKeyboardOptions(
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
+        ),
         singleLine = singleLine,
         enabled = enabled,
         readOnly = readOnly,
@@ -307,6 +315,31 @@ fun ThemedTextField(
             colors = colors,
         )
     }
+}
+
+internal fun resolveThemedTextFieldKeyboardOptions(
+    visualTransformation: VisualTransformation,
+    keyboardOptions: KeyboardOptions,
+): KeyboardOptions {
+    if (visualTransformation !is PasswordVisualTransformation) return keyboardOptions
+    val resolvedKeyboardType = when (keyboardOptions.keyboardType) {
+        KeyboardType.Unspecified,
+        KeyboardType.Text,
+        -> KeyboardType.Password
+
+        else -> keyboardOptions.keyboardType
+    }
+    val resolvedAutoCorrect = keyboardOptions.autoCorrectEnabled ?: false
+    if (
+        resolvedKeyboardType == keyboardOptions.keyboardType &&
+        resolvedAutoCorrect == keyboardOptions.autoCorrectEnabled
+    ) {
+        return keyboardOptions
+    }
+    return keyboardOptions.copy(
+        keyboardType = resolvedKeyboardType,
+        autoCorrectEnabled = resolvedAutoCorrect,
+    )
 }
 
 internal fun resolveSingleLineKeyboardOptions(

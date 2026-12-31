@@ -34,12 +34,13 @@ internal fun resolveMiniMapPipColor(
     residentColor: Color,
     haloColor: Color,
     colorVisionMode: ColorVisionMode = ColorVisionMode.OFF,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): Color {
     val isLightBackdrop = ColorContrast.relativeLuminance(haloColor) > 0.35
     if (pip.relationship == MiniMapRelationshipKind.BLOCKED) {
         val anchor = ColorVisionPalette.errorAnchor(colorVisionMode, isLight = isLightBackdrop)
         return if (anchor != null) {
-            ColorContrast.ensureMinContrast(anchor, haloColor, ColorContrast.WCAG_AA_CHROME)
+            ColorContrast.ensureMinContrast(anchor, haloColor, chromeFloor)
         } else {
             blockedColor
         }
@@ -64,14 +65,14 @@ internal fun resolveMiniMapPipColor(
         return contrastSafeContactColor(
             colorArgb = effectiveArgb,
             surface = haloColor,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     }
     return when (pip.relationship) {
         MiniMapRelationshipKind.FRIEND -> {
             val anchor = ColorVisionPalette.okAnchor(colorVisionMode, isLight = isLightBackdrop)
             if (anchor != null) {
-                ColorContrast.ensureMinContrast(anchor, haloColor, ColorContrast.WCAG_AA_CHROME)
+                ColorContrast.ensureMinContrast(anchor, haloColor, chromeFloor)
             } else {
                 friendColor
             }
@@ -286,6 +287,7 @@ internal fun DrawScope.drawMiniMapAvatarPips(
     scratchPipHaloPath: Path,
     scratchPipFillPath: Path,
     colorVisionMode: ColorVisionMode = ColorVisionMode.OFF,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ) {
     val w = size.width
     val h = size.height
@@ -308,6 +310,7 @@ internal fun DrawScope.drawMiniMapAvatarPips(
             residentColor = residentColor,
             haloColor = haloColor,
             colorVisionMode = colorVisionMode,
+            chromeFloor = chromeFloor,
         )
         if (selectedId == pip.id) {
             drawCircle(color = haloColor.copy(alpha = 0.72f), radius = 11f, center = pt)

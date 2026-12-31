@@ -555,9 +555,8 @@ class AvatarHealthCoordinator(
         val attemptedIds = HashSet<UUID>()
         repeat(MAX_LIBRARY_STARTER_FETCH_PASSES) {
             val inv = inventoryStateProvider()
-            inv.resolveCharacterTestStarterFolder(gender)?.let { return it }
             val toFetch = inv.unloadedCharacterTestLibraryFolderIds().filter { attemptedIds.add(it) }
-            if (toFetch.isEmpty()) return null
+            if (toFetch.isEmpty()) return inv.resolveCharacterTestStarterFolder(gender)
             try {
                 fetchInventoryFolders(toFetch)
             } catch (e: CancellationException) {
@@ -570,7 +569,7 @@ class AvatarHealthCoordinator(
     }
 
     companion object {
-        private const val MAX_LIBRARY_STARTER_FETCH_PASSES = 4
+        private const val MAX_LIBRARY_STARTER_FETCH_PASSES = 6
 
         internal fun defaultCharacterTestBackupName(nowMs: Long = System.currentTimeMillis()): String {
             val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)

@@ -1005,6 +1005,7 @@ class ThemedControlStatesComposeRobolectricTest {
                             filterClicks++
                         },
                         selected = filterSelected,
+                        role = Role.Tab,
                         label = { Text("Functional Filter") },
                         playInteractionSound = false,
                         modifier = Modifier.testTag("swiss_functional_filter_tab"),
@@ -1019,6 +1020,7 @@ class ThemedControlStatesComposeRobolectricTest {
                     ThemedChip(
                         onClick = { disabledClicks++ },
                         selected = true,
+                        role = Role.Tab,
                         enabled = false,
                         label = { Text("Disabled Tab") },
                         playInteractionSound = false,
@@ -1372,7 +1374,7 @@ class ThemedControlStatesComposeRobolectricTest {
             .performClick()
         assertTrue(hudOptOutSelected)
 
-        // LoginAddCustomGridAction in Swiss Grid renders borderless with Role.Button and >= 48dp target.
+        // LoginAddCustomGridAction in Swiss Grid renders as a framed action chip with Role.Button and >= 48dp target.
         val addCustomNode = composeRule.onNodeWithTag("login_add_custom_grid")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
@@ -1385,7 +1387,7 @@ class ThemedControlStatesComposeRobolectricTest {
                 .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
                 .action?.invoke(addCustomLayouts) == true,
         )
-        assertEquals(FontWeight.Medium, addCustomLayouts.first().layoutInput.style.fontWeight)
+        assertEquals(FontWeight.SemiBold, addCustomLayouts.first().layoutInput.style.fontWeight)
         val _ = composeRule.onNodeWithTag("login_add_custom_grid").performClick()
         assertEquals(1, addCustomClicks)
     }
@@ -2292,6 +2294,7 @@ class ThemedControlStatesComposeRobolectricTest {
                     ThemedChip(
                         onClick = {},
                         selected = true,
+                        role = Role.Tab,
                         enabled = true,
                         interactionSource = enabledChipInteraction,
                         label = { Text("Press Hairline Chip") },
@@ -2301,6 +2304,7 @@ class ThemedControlStatesComposeRobolectricTest {
                     ThemedChip(
                         onClick = {},
                         selected = true,
+                        role = Role.Tab,
                         enabled = false,
                         interactionSource = disabledChipInteraction,
                         label = { Text("Press Disabled Chip") },
