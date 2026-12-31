@@ -43,6 +43,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -609,7 +610,19 @@ fun WorldMinimapOverlay(
                 val highContrast = rememberHighContrastEnabled()
                 val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
                 val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
-                val radarChromeTokens = remember(navChrome, cs, lp, reducedMotion, highContrast, isBrutalist) {
+                val radarProfile = LookResolver.radarChromeProfileFor(navChrome)
+                val isPipBoyScope = radarProfile.perimeterStyle == RadarPerimeterStyle.PIP_BOY_SCOPE
+                val isPipBoyRings = radarProfile.ringStyle == RadarRingStyle.PIP_BOY
+                val radarBackdropColor = if (isPipBoyScope) cs.background else cs.surfaceContainerLow
+                val radarChromeTokens = remember(
+                    navChrome,
+                    cs,
+                    lp,
+                    reducedMotion,
+                    highContrast,
+                    isBrutalist,
+                    radarBackdropColor,
+                ) {
                     resolveMinimapRadarChromeTokens(
                         navChrome = navChrome,
                         colorScheme = cs,
@@ -617,10 +630,9 @@ fun WorldMinimapOverlay(
                         reducedMotion = reducedMotion,
                         highContrast = highContrast,
                         brutalist = isBrutalist,
+                        radarSurfaceColor = radarBackdropColor,
                     )
                 }
-                val isPipBoyScope = radarChromeTokens.radarProfile.perimeterStyle == RadarPerimeterStyle.PIP_BOY_SCOPE
-                val isPipBoyRings = radarChromeTokens.radarProfile.ringStyle == RadarRingStyle.PIP_BOY
                 val maxPanExclusionHeightPx = with(LocalDensity.current) { MINIMAP_PAN_EXCLUSION_MAX_HEIGHT.toPx() }
                 Box(
                     modifier = Modifier
@@ -969,9 +981,9 @@ fun WorldMinimapOverlay(
                         sceneObjectsState = sceneObjectsState,
                         chatRanges = chatRanges,
                         isPipBoyRings = isPipBoyRings,
-                        navChrome = navChrome,
+                        radarChromeTokens = radarChromeTokens,
+                        radarBackdropColor = radarBackdropColor,
                         highContrast = highContrast,
-                        reducedMotion = reducedMotion,
                     )
                 }
 
@@ -1153,9 +1165,9 @@ private fun WorldMinimapRadarCanvas(
     sceneObjectsState: State<List<MiniMapObjectDot>>,
     chatRanges: MiniMapChatRanges,
     isPipBoyRings: Boolean,
-    navChrome: app.linkpoint.viewer.theme.NavChrome,
+    radarChromeTokens: MinimapRadarChromeTokens,
+    radarBackdropColor: Color,
     highContrast: Boolean,
-    reducedMotion: Boolean,
 ) {
     val perfProbe = LocalMinimapPerfProbe.current
     val cs = MaterialTheme.colorScheme
@@ -1166,21 +1178,17 @@ private fun WorldMinimapRadarCanvas(
     val parcelGeometry = remember(parcelOverlay.revision) {
         MiniMapNavigation.buildParcelGeometry(parcelOverlay)
     }
-    val radarChromeTokens = remember(navChrome, cs, lp, reducedMotion, highContrast) {
-        resolveMinimapRadarChromeTokens(
-            navChrome = navChrome,
-            colorScheme = cs,
-            extra = lp,
-            reducedMotion = reducedMotion,
-            highContrast = highContrast,
-        )
-    }
     val haloColor = cs.background
     val colorVisionMode = app.linkpoint.viewer.theme.LocalColorVisionMode.current
     val friendColor = lp.ok
     val blockedColor = if (colorVisionMode.isActive) cs.error else cs.outlineVariant
     val residentColor = cs.secondary
-    val radarColors = rememberMinimapRadarContrastColors(cs, lp, mapPalette)
+    val radarColors = rememberMinimapRadarContrastColors(
+        colorScheme = cs,
+        extra = lp,
+        mapPalette = mapPalette,
+        radarSurfaceColor = radarBackdropColor,
+    )
     val pipBoyShoutRingColor = remember(radarColors, cs.background, highContrast) {
         resolvePipBoyMinimapRingColor(
             ringColor = radarColors.shoutRingColor,
@@ -1386,7 +1394,7 @@ private fun WorldMinimapRadarCanvas(
             trackOutline = lp.trackOutline,
             reticleHalo = lp.reticleHalo,
             specularHighlight = lp.specularHighlight,
-            radarSurfaceColor = cs.surfaceContainerLow,
+            radarSurfaceColor = radarBackdropColor,
         )
 
         // Meter-scaled simulator Whisper, Chat, and Shout rings centered on projected user avatar
