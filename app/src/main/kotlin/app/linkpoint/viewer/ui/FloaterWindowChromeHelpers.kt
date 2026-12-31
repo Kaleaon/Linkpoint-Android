@@ -310,17 +310,20 @@ internal fun resolveCyberpunkFloaterTickColors(
 
 /**
  * Resolves the outer `ThemedSurface` border for [FloaterWindowFrame], omitting [ResolvedFloaterChrome.border]
- * for glossy chrome (which draws its own specular rim), frosted glass chrome (which draws its own
- * AGSL rim), Stargate tactical frames (which draw chamfered corner brackets and chevron notches
- * via `stargateTacticalFrameForSurface`), and Art Deco geometric stepped frames (which draw their
- * own double-rule frame via `artDecoSteppedFrame`).
+ * for glossy chrome (which draws its own specular rim), Stargate tactical frames (which draw chamfered
+ * corner brackets and chevron notches via `stargateTacticalFrameForSurface`), and Art Deco geometric
+ * stepped frames (which draw their own double-rule frame via `artDecoSteppedFrame`).
+ *
+ * Frosted glass chrome preserves [ResolvedFloaterChrome.border] so `ThemedSurfaceBackdropPolicy`
+ * routes its solid active/inactive focus color and stroke width into the single AGSL glass rim
+ * (`frostedRimBorderColor` / `frostedRimBorderWidth`) while keeping `surfaceBorder = null`.
  */
 internal fun resolveFloaterSurfaceBorder(
     chrome: ResolvedFloaterChrome,
     isGlossChrome: Boolean,
     isFrostedChrome: Boolean = false,
     isGeometricSteppedChrome: Boolean = false,
-): BorderStroke? = if (isGlossChrome || isFrostedChrome || chrome.isStargateTacticalFrame || isGeometricSteppedChrome) {
+): BorderStroke? = if (isGlossChrome || chrome.isStargateTacticalFrame || isGeometricSteppedChrome) {
     null
 } else {
     chrome.border

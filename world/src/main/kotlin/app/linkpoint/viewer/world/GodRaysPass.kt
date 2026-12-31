@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.WaterRenderLayers
 import com.google.android.filament.Box
 import com.google.android.filament.Camera
@@ -135,10 +136,13 @@ internal class GodRaysPass(
 
     /** Approximate GPU bytes for the half-resolution color+depth attachments (8 B/px), or 0 when released. */
     val allocatedTargetBytes: Long
-        get() = if (target.isReady && halfWidth > 0 && halfHeight > 0) {
-            halfWidth.toLong() * halfHeight.toLong() * 8L
-        } else {
-            0L
+        get() {
+            val t: OffscreenRenderTarget2D? = target
+            return if (t?.isReady == true && halfWidth > 0 && halfHeight > 0) {
+                halfWidth.toLong() * halfHeight.toLong() * 8L
+            } else {
+                0L
+            }
         }
 
     init {
@@ -301,6 +305,33 @@ internal class GodRaysPass(
         detachCompositeFromMainScene()
         if (target.isReady) {
             target.destroyTarget()
+        }
+    }
+
+    /**
+     * Release the half-resolution target and destroy the offscreen raymarch entity and material
+     * instance when [RenderTierPolicy.MATERIAL_GOD_RAYS] is disabled by [policy] (e.g. on runtime
+     * downgrade to [DeviceTier.CONSTRAINED]) before [Materials.updateDeviceTier] retires
+     * `MATERIAL_GOD_RAYS`.
+     */
+    fun releaseDisabledOptionalMaterials(policy: RenderTierPolicy) {
+        if (!policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_GOD_RAYS)) {
+            releaseTarget()
+            if (raymarchEntity != 0) {
+                if (raymarchInScene) offscreenScene.remove(raymarchEntity)
+                engine.destroyEntity(raymarchEntity)
+                EntityManager.get().destroy(raymarchEntity)
+                raymarchEntity = 0
+            }
+            raymarchInScene = false
+            raymarchMi?.let { mi ->
+                if (safeMaterialNativeObject(mi) != 0L) {
+                    engine.destroyMaterialInstance(mi)
+                }
+            }
+            raymarchMi = null
+            raymarchDepthBound = false
+            boundRaymarchDepthTexture = null
         }
     }
 
