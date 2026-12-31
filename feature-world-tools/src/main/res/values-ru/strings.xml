@@ -1122,6 +1122,7 @@
     <string name="settings_land_experiences_unsupported_title">Впечатления здесь не поддерживаются</string>
     <string name="settings_parcel_admin_auto_return_apply">Применить</string>
     <string name="settings_parcel_admin_auto_return_label">Минуты автовозврата (0 = выкл)</string>
+    <string name="settings_parcel_admin_category_actions_title">Подсветка и возврат по категориям</string>
     <string name="settings_parcel_admin_no_object_owners">На этом участке пока не найдено объектов.</string>
     <string name="settings_parcel_admin_no_object_owners_title">На участке нет объектов</string>
     <string name="settings_parcel_admin_object_owners_title">Владельцы объектов</string>
@@ -1129,6 +1130,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">Группа · Примы: %1$d</string>
     <string name="settings_parcel_admin_refresh_owners">Обновить</string>
     <string name="settings_parcel_admin_return_selected">Вернуть выбранные (%1$d)</string>
+    <string name="settings_parcel_admin_show_owner_category">Показать владельца</string>
     <string name="settings_parcel_bounds_area">Выбранная площадь: %1$s м²</string>
     <string name="settings_parcel_bounds_area_none">Выбранная площадь: —</string>
     <string name="settings_sound_music_stream_summary">Движок Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS и .pls/.m3u</string>

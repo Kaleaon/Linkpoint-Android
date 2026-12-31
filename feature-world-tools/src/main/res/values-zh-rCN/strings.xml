@@ -1065,6 +1065,7 @@
     <string name="settings_land_experiences_unsupported_title">此处不支持体验</string>
     <string name="settings_parcel_admin_auto_return_apply">应用</string>
     <string name="settings_parcel_admin_auto_return_label">自动退回分钟数（0 = 关闭）</string>
+    <string name="settings_parcel_admin_category_actions_title">按类别高亮与退回</string>
     <string name="settings_parcel_admin_no_object_owners">此地块尚未报告任何物体。</string>
     <string name="settings_parcel_admin_no_object_owners_title">地块上暂无物体</string>
     <string name="settings_parcel_admin_object_owners_title">物体所有者</string>
@@ -1072,6 +1073,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">群组 · 图元：%1$d</string>
     <string name="settings_parcel_admin_refresh_owners">刷新</string>
     <string name="settings_parcel_admin_return_selected">退回所选 (%1$d)</string>
+    <string name="settings_parcel_admin_show_owner_category">显示所有者</string>
     <string name="settings_parcel_bounds_area">已选面积：%1$s m²</string>
     <string name="settings_parcel_bounds_area_none">已选面积：—</string>
     <string name="settings_sound_music_stream_summary">Media3 引擎 · 支持 SHOUTcast、Icecast、MP3、AAC+、Ogg、HLS 与 .pls/.m3u</string>

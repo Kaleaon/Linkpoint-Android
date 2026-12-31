@@ -1160,6 +1160,7 @@
     <string name="settings_land_experiences_unsupported_title">التجارب غير مدعومة هنا</string>
     <string name="settings_parcel_admin_auto_return_apply">تطبيق</string>
     <string name="settings_parcel_admin_auto_return_label">دقائق الإرجاع التلقائي (0 = إيقاف)</string>
+    <string name="settings_parcel_admin_category_actions_title">تمييز وإرجاع حسب الفئة</string>
     <string name="settings_parcel_admin_no_object_owners">لم يتم الإبلاغ عن أي كائنات على هذه القطعة بعد.</string>
     <string name="settings_parcel_admin_no_object_owners_title">لا توجد كائنات في القطعة</string>
     <string name="settings_parcel_admin_object_owners_title">مالكو الكائنات</string>
@@ -1167,6 +1168,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">المجموعة · المجسمات: %1$d</string>
     <string name="settings_parcel_admin_refresh_owners">تحديث</string>
     <string name="settings_parcel_admin_return_selected">إرجاع المحدد (%1$d)</string>
+    <string name="settings_parcel_admin_show_owner_category">إظهار المالك</string>
     <string name="settings_parcel_bounds_area">المساحة المحددة: %1$s م²</string>
     <string name="settings_parcel_bounds_area_none">المساحة المحددة: —</string>
     <string name="settings_sound_music_stream_summary">محرّك Media3 · SHOUTcast وIcecast وMP3 وAAC+ وOgg وHLS و.pls/.m3u</string>

@@ -1065,6 +1065,7 @@
     <string name="settings_land_experiences_unsupported_title">여기서는 익스피리언스가 지원되지 않습니다</string>
     <string name="settings_parcel_admin_auto_return_apply">적용</string>
     <string name="settings_parcel_admin_auto_return_label">자동 반환 시간(분, 0 = 끔)</string>
+    <string name="settings_parcel_admin_category_actions_title">카테고리별 강조 표시 및 반환</string>
     <string name="settings_parcel_admin_no_object_owners">이 토지에 아직 보고된 오브젝트가 없습니다.</string>
     <string name="settings_parcel_admin_no_object_owners_title">구획에 오브젝트가 없습니다</string>
     <string name="settings_parcel_admin_object_owners_title">오브젝트 소유자</string>
@@ -1072,6 +1073,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">그룹 · 프림: %1$d</string>
     <string name="settings_parcel_admin_refresh_owners">새로고침</string>
     <string name="settings_parcel_admin_return_selected">선택 항목 반환 (%1$d)</string>
+    <string name="settings_parcel_admin_show_owner_category">소유자 표시</string>
     <string name="settings_parcel_bounds_area">선택 면적: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">선택 면적: —</string>
     <string name="settings_sound_music_stream_summary">Media3 엔진 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS 및 .pls/.m3u 지원</string>

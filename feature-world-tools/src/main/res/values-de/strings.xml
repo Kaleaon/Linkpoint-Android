@@ -1084,6 +1084,7 @@
     <string name="settings_land_experiences_unsupported_title">Erlebnisse werden hier nicht unterstützt</string>
     <string name="settings_parcel_admin_auto_return_apply">Übernehmen</string>
     <string name="settings_parcel_admin_auto_return_label">Auto-Rückgabe in Minuten (0 = aus)</string>
+    <string name="settings_parcel_admin_category_actions_title">Nach Kategorie hervorheben &amp; zurückgeben</string>
     <string name="settings_parcel_admin_no_object_owners">Noch keine Objekte auf dieser Parzelle gemeldet.</string>
     <string name="settings_parcel_admin_no_object_owners_title">Keine Parzellenobjekte</string>
     <string name="settings_parcel_admin_object_owners_title">Objekteigentümer</string>
@@ -1091,6 +1092,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">Gruppe · Prims: %1$d</string>
     <string name="settings_parcel_admin_refresh_owners">Aktualisieren</string>
     <string name="settings_parcel_admin_return_selected">Auswahl zurückgeben (%1$d)</string>
+    <string name="settings_parcel_admin_show_owner_category">Eigentümer anzeigen</string>
     <string name="settings_parcel_bounds_area">Ausgewählte Fläche: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">Ausgewählte Fläche: —</string>
     <string name="settings_sound_music_stream_summary">Media3-Engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS &amp; .pls/.m3u</string>

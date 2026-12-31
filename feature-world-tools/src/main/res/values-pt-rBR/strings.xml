@@ -1103,6 +1103,7 @@
     <string name="settings_land_experiences_unsupported_title">Experiências não suportadas aqui</string>
     <string name="settings_parcel_admin_auto_return_apply">Aplicar</string>
     <string name="settings_parcel_admin_auto_return_label">Minutos de retorno automático (0 = desativado)</string>
+    <string name="settings_parcel_admin_category_actions_title">Destacar e devolver por categoria</string>
     <string name="settings_parcel_admin_no_object_owners">Nenhum objeto reportado neste terreno ainda.</string>
     <string name="settings_parcel_admin_no_object_owners_title">Nenhum objeto no terreno</string>
     <string name="settings_parcel_admin_object_owners_title">Proprietários de objetos</string>
@@ -1110,6 +1111,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">Grupo · Prims: %1$d</string>
     <string name="settings_parcel_admin_refresh_owners">Atualizar</string>
     <string name="settings_parcel_admin_return_selected">Devolver selecionados (%1$d)</string>
+    <string name="settings_parcel_admin_show_owner_category">Mostrar proprietário</string>
     <string name="settings_parcel_bounds_area">Área selecionada: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">Área selecionada: —</string>
     <string name="settings_sound_music_stream_summary">Motor Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS e .pls/.m3u</string>
