@@ -4119,7 +4119,10 @@ jobs:
             out_path = os.path.join(tmp, "candidate.json")
             with mock.patch.dict(
                 os.environ,
-                {"GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567"},
+                {
+                    "GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567",
+                    "GITHUB_REF_NAME": "main",
+                },
                 clear=False,
             ), mock.patch.object(sys, "stdout", io.StringIO()):
                 rc = report_benchmarks.main([
@@ -4133,6 +4136,7 @@ jobs:
             with open(out_path, encoding="utf-8") as fh:
                 doc = json.load(fh)
             self.assertEqual(doc["commit"]["sha"], "0123456789abcdef0123456789abcdef01234567")
+            self.assertEqual(doc["commit"]["ref"], "main")
             self.assertEqual(doc["commit"]["workflow"], "Benchmark Baseline Refresh")
             self.assertEqual(doc["commit"]["runId"], "24681012")
 
@@ -4146,6 +4150,43 @@ jobs:
                     ]),
                     0,
                 )
+
+            # refs/heads/main is also accepted as a main-branch provenance ref.
+            full_ref_doc = json.loads(json.dumps(doc))
+            full_ref_doc["commit"]["ref"] = "refs/heads/main"
+            full_ref_path = os.path.join(tmp, "full_ref.json")
+            _write_json(full_ref_path, full_ref_doc)
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                self.assertEqual(
+                    report_benchmarks.main([
+                        "--validate-baseline", full_ref_path,
+                        "--require-commit",
+                        "--require-run-provenance",
+                        "--require-max-spread",
+                    ]),
+                    0,
+                )
+
+            # Feature-branch, unknown, or missing commit.ref fails --require-run-provenance.
+            for bad_ref in ("stitch/feature-branch", "unknown", "", None):
+                bad_ref_doc = json.loads(json.dumps(doc))
+                if bad_ref is None:
+                    bad_ref_doc["commit"].pop("ref", None)
+                else:
+                    bad_ref_doc["commit"]["ref"] = bad_ref
+                bad_ref_path = os.path.join(tmp, f"bad_ref_{bad_ref or 'missing'}.json".replace("/", "_"))
+                _write_json(bad_ref_path, bad_ref_doc)
+                stderr_buf = io.StringIO()
+                with mock.patch.object(sys, "stderr", stderr_buf):
+                    self.assertEqual(
+                        report_benchmarks.main([
+                            "--validate-baseline", bad_ref_path,
+                            "--require-commit",
+                            "--require-run-provenance",
+                        ]),
+                        1,
+                    )
+                self.assertIn("commit.ref", stderr_buf.getvalue())
 
             # Missing workflow fails --require-run-provenance.
             no_wf = json.loads(json.dumps(doc))
@@ -4986,7 +5027,10 @@ jobs:
             baseline_path = os.path.join(tmp, "baseline.json")
             with mock.patch.dict(
                 os.environ,
-                {"GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567"},
+                {
+                    "GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567",
+                    "GITHUB_REF_NAME": "main",
+                },
                 clear=False,
             ), mock.patch.object(sys, "stdout", io.StringIO()):
                 rc = report_benchmarks.main([
@@ -5347,7 +5391,7 @@ jobs:
                 }]),
             )
 
-            env_patch = {"GITHUB_SHA": commit_sha}
+            env_patch = {"GITHUB_SHA": commit_sha, "GITHUB_REF_NAME": "main"}
             # Pass 1 extracts SuiteFlaky and writes a candidate that fails strict validation.
             with mock.patch.dict(os.environ, env_patch, clear=False), mock.patch.object(sys, "stdout", io.StringIO()):
                 rc_pass1 = report_benchmarks.main([
@@ -5478,7 +5522,11 @@ jobs:
                 }]),
             )
 
-            with mock.patch.dict(os.environ, {"GITHUB_SHA": commit_sha}, clear=False), mock.patch.object(
+            with mock.patch.dict(
+                os.environ,
+                {"GITHUB_SHA": commit_sha, "GITHUB_REF_NAME": "main"},
+                clear=False,
+            ), mock.patch.object(
                 sys, "stdout", io.StringIO()
             ):
                 rc_merge = report_benchmarks.main([
@@ -5515,12 +5563,39 @@ jobs:
         self.assertIn("build/reports/benchmarks-spread-rerun/**/*.json", wf_text)
         self.assertIn("--require-commit", wf_text)
         self.assertIn("--require-run-provenance", wf_text)
-        self.assertIn("--warn-on-spread", wf_text)
+        self.assertIn("--require-max-spread", wf_text)
+        self.assertNotIn("--warn-on-spread", wf_text)
+        self.assertIn("if: ${{ !cancelled() }}", wf_text)
         self.assertIn("-Plinkpoint.enableSpotless=false", wf_text)
         self.assertIn("--rerun", wf_text)
         self.assertNotIn("--rerun-tasks", wf_text)
         self.assertIn("MAX_SPREAD_RERUN_SECONDS=", wf_text)
         self.assertIn("timeout-minutes: 75", wf_text)
+
+    def test_validate_baseline_workflow_alignment_rejects_warn_on_spread_in_jvm_refresh(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        baseline_path = os.path.join(repo_root, "tools", "ci", "benchmark_baseline.json")
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "benchmark-baseline-refresh.yml")
+        baseline_doc = report_benchmarks.load_baseline(baseline_path)
+        assert baseline_doc is not None
+        with open(workflow_path, encoding="utf-8") as fh:
+            wf_text = fh.read()
+        with tempfile.TemporaryDirectory() as tmp:
+            mutated_wf = os.path.join(tmp, "benchmark-baseline-refresh.yml")
+            with open(mutated_wf, "w", encoding="utf-8") as fh:
+                fh.write(
+                    wf_text.replace(
+                        "--require-static-benchmark-metrics",
+                        "--require-static-benchmark-metrics \\\n            --warn-on-spread",
+                        1,
+                    )
+                )
+            with self.assertRaisesRegex(ValueError, "--warn-on-spread"):
+                report_benchmarks.validate_baseline_workflow_alignment(
+                    baseline_doc,
+                    mutated_wf,
+                    baseline_source=baseline_path,
+                )
 
     def test_no_fail_on_regression_exempts_p05_regression_and_downgrades_annotations(self) -> None:
         baseline = {
@@ -5681,7 +5756,11 @@ jobs:
                 }]),
             )
 
-            with mock.patch.dict(os.environ, {"GITHUB_SHA": commit_sha}, clear=False), mock.patch.object(
+            with mock.patch.dict(
+                os.environ,
+                {"GITHUB_SHA": commit_sha, "GITHUB_REF_NAME": "main"},
+                clear=False,
+            ), mock.patch.object(
                 sys, "stdout", io.StringIO()
             ):
                 rc_write = report_benchmarks.main([
@@ -6076,7 +6155,11 @@ jobs:
             _write_json(report_path, payload)
 
             commit_sha = "1234567890abcdef1234567890abcdef12345678"
-            with mock.patch.dict(os.environ, {"GITHUB_SHA": commit_sha}, clear=False), mock.patch.object(
+            with mock.patch.dict(
+                os.environ,
+                {"GITHUB_SHA": commit_sha, "GITHUB_REF_NAME": "main"},
+                clear=False,
+            ), mock.patch.object(
                 sys, "stdout", io.StringIO()
             ):
                 rc = report_benchmarks.main([
@@ -7342,7 +7425,11 @@ jobs:
             }
 
             commit_sha = "1234567890abcdef1234567890abcdef12345678"
-            with mock.patch.dict(os.environ, {"GITHUB_SHA": commit_sha}, clear=False):
+            with mock.patch.dict(
+                os.environ,
+                {"GITHUB_SHA": commit_sha, "GITHUB_REF_NAME": "main"},
+                clear=False,
+            ):
                 candidate_doc = report_benchmarks.build_baseline_document(
                     records,
                     existing_baseline=existing_with_tiers,

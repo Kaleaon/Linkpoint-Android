@@ -450,6 +450,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
                 baseline = fixture / "tools/ci/benchmark_baseline.json"
                 data = json.loads(baseline.read_text(encoding="utf-8"))
+                data["commit"]["ref"] = "main"
                 data["commit"]["workflow"] = "Benchmark Baseline Refresh"
                 data["commit"]["runId"] = "567890123"
                 data["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(data["benchmarks"])
@@ -464,11 +465,31 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn("Baseline validation failed", result.stderr)
                 self.assertIn(missing_field, result.stderr)
 
-        # With both commit.workflow and commit.runId present (plus valid sha & digest),
+        # Feature-branch commit.ref is rejected under strict provenance even when workflow and runId are present.
+        fixture_bad_ref = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline_bad_ref = fixture_bad_ref / "tools/ci/benchmark_baseline.json"
+        data_bad_ref = json.loads(baseline_bad_ref.read_text(encoding="utf-8"))
+        data_bad_ref["commit"]["ref"] = "stitch/feature-branch"
+        data_bad_ref["commit"]["workflow"] = "Benchmark Baseline Refresh"
+        data_bad_ref["commit"]["runId"] = "567890123"
+        data_bad_ref["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(
+            data_bad_ref["benchmarks"]
+        )
+        baseline_bad_ref.write_text(json.dumps(data_bad_ref, indent=2) + "\n", encoding="utf-8")
+        result_bad_ref = self._run_guardrails(
+            fixture_bad_ref,
+            env_overrides={"JVM_BENCHMARK_STRICT": "1"},
+        )
+        self.assertNotEqual(result_bad_ref.returncode, 0)
+        self.assertIn("Baseline validation failed", result_bad_ref.stderr)
+        self.assertIn("commit.ref", result_bad_ref.stderr)
+
+        # With main-branch ref, commit.workflow, commit.runId, sha, and digest present,
         # strict mode passes.
         fixture_valid = self._create_repo_fixture(writable_dirs=("tools/ci",))
         baseline_valid = fixture_valid / "tools/ci/benchmark_baseline.json"
         data_valid = json.loads(baseline_valid.read_text(encoding="utf-8"))
+        data_valid["commit"]["ref"] = "main"
         data_valid["commit"]["workflow"] = "Benchmark Baseline Refresh"
         data_valid["commit"]["runId"] = "567890123"
         data_valid["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(data_valid["benchmarks"])
@@ -495,6 +516,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
                 baseline = fixture / "tools/ci/benchmark_baseline.json"
                 data = json.loads(baseline.read_text(encoding="utf-8"))
+                data["commit"]["ref"] = "main"
                 data["commit"].pop("workflow", None)
                 data["commit"].pop("runId", None)
                 data["commit"][present_field] = present_value
@@ -691,6 +713,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         baseline = fixture / "tools/ci/benchmark_baseline.json"
         data = json.loads(baseline.read_text(encoding="utf-8"))
+        data["commit"]["ref"] = "main"
         data["commit"].pop("workflow", None)
         data["commit"].pop("runId", None)
         data["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(
@@ -705,6 +728,36 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Baseline validation failed", result.stderr)
         self.assertIn("workflow", result.stderr)
+
+        # Even if workflow, runId, AND benchmarksSha256 are all stripped and
+        # JVM_BENCHMARK_STRICT=0, the promoted ratchet enforces --require-run-provenance unconditionally.
+        data["commit"].pop("benchmarksSha256", None)
+        data["commit"]["ref"] = "main"
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        result_stripped = self._run_guardrails(
+            fixture,
+            env_overrides={"JVM_BENCHMARK_STRICT": "0"},
+        )
+        self.assertNotEqual(result_stripped.returncode, 0)
+        self.assertIn("Baseline validation failed", result_stripped.stderr)
+        self.assertIn("workflow", result_stripped.stderr)
+
+    def test_fails_when_benchmark_refresh_workflow_passes_warn_on_spread(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/benchmark-baseline-refresh.yml"
+        content = workflow.read_text(encoding="utf-8")
+        self.assertNotIn("--warn-on-spread", content)
+        workflow.write_text(
+            content.replace(
+                "--require-static-benchmark-metrics",
+                "--require-static-benchmark-metrics \\\n            --warn-on-spread",
+                1,
+            ),
+            encoding="utf-8",
+        )
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--warn-on-spread", result.stderr)
 
     def test_fails_when_benchmark_record_workflow_requests_write_or_writes_baseline(self) -> None:
         fixture_write = self._create_repo_fixture(writable_dirs=(".github",))
