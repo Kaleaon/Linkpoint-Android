@@ -2240,7 +2240,7 @@
     <string name="settings_mcp_confirm_rotate_token_message">즉시 현재 Bearer 토큰을 유효하게합니다. 연결된 MCP 클라이언트는 새로운 토큰을 다시 연결해야 합니다.</string>
     <string name="settings_mcp_confirm_rotate_token_title">MCP Bearer 토큰을 회전?</string>
     <string name="settings_mcp_connection_block_http_header">Linkpoint MCP 연결 - 이 블록 전체를 에이전트에 붙여넣으세요</string>
-    <string name="settings_mcp_connection_block_http_how_to_connect_line">연결 방법: 위의 Authorization 헤더와 함께 엔드포인트로 JSON-RPC 2.0을 POST하세요. 먼저 MCP initialize 요청(프로토콜 2025-03-26)을 보낸 뒤 tools/list를 보내세요.</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">연결 방법: 위의 Authorization 헤더와 함께 엔드포인트로 JSON-RPC 2.0을 POST하세요. 먼저 MCP initialize 요청(프로토콜 2025-03-26)을 보낸 뒤 tools/list를 보내세요.</string>
     <string name="settings_mcp_connection_block_http_rules_line">규칙: Linkpoint에서 MCP가 활성화되어 있을 때만 작동합니다. 이 기기의 도구 권한 및 승인 프롬프트가 적용될 수 있으며, 긴급 중지 스위치가 모든 작업을 중지합니다. 토큰을 비밀번호처럼 취급하고 공유하거나 기록하지 마세요.</string>
     <string name="settings_mcp_connection_block_http_token_lifecycle_line">Bearer 토큰은 MCP를 켤 때마다 새로 발급되며, MCP를 끄면 이 블록은 무효화됩니다.</string>
     <string name="settings_mcp_connection_block_problem_local_only_endpoint">이 엔드포인트는 인터넷이 아니라 이 기기나 홈 Wi-Fi에서만 연결할 수 있습니다 - 인터넷 WSS 릴레이 범위(PC 없이 기기가 릴레이에 연결) 또는 공개 https 터널을 선택하세요</string>
