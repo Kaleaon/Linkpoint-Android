@@ -1454,7 +1454,16 @@ internal fun ViewerSession.setMovementImpl(
     var handledFireOnly = false
     val f = synchronized(autoPilotLock) {
         if (!fromAutoPilot && _autoPilot.value !is AutoPilotState.Idle && !hasDirectionalInput) {
-            fireOnlyChanged = primaryFireState.update(pressed = primaryFire, mouselook = mouselook)
+            val prevFlags = controlFlags
+            val nextFlags = if (mouselook) {
+                prevFlags or AgentControl.MOUSELOOK
+            } else {
+                prevFlags and AgentControl.MOUSELOOK.inv()
+            }
+            controlFlags = nextFlags
+            val mouselookChanged = nextFlags != prevFlags
+            val fireChanged = primaryFireState.update(pressed = primaryFire, mouselook = mouselook)
+            fireOnlyChanged = mouselookChanged || fireChanged
             handledFireOnly = true
             return@synchronized 0L
         }
