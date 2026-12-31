@@ -633,6 +633,8 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" is no-copy. Moving it into this object will remove it from your Inventory.</string>
     <string name="world_build_studio_move_no_copy_confirm">Move to Object</string>
     <string name="world_build_studio_move_no_copy_title">Move no-copy item?</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_body">\"%1$s\" is no-copy. Moving it to your Inventory will remove it from this object.</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_confirm">Move to Inventory</string>
     <string name="world_build_studio_multi_select">Multi-select</string>
     <string name="world_build_studio_new_script">New Script</string>
     <string name="world_build_studio_next_part">Next part</string>

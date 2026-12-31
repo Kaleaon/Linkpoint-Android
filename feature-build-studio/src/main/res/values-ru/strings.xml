@@ -636,6 +636,8 @@
     <string name="world_build_studio_move_no_copy_body">«%1$s» нельзя копировать. Перемещение в этот объект удалит его из вашего Инвентаря.</string>
     <string name="world_build_studio_move_no_copy_confirm">Переместить в объект</string>
     <string name="world_build_studio_move_no_copy_title">Переместить некопируемый предмет?</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_body">«%1$s» нельзя копировать. Перемещение в ваш Инвентарь удалит его из этого объекта.</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_confirm">Переместить в Инвентарь</string>
     <string name="world_build_studio_multi_select">Мультивыбор</string>
     <string name="world_build_studio_new_script">Новый скрипт</string>
     <string name="world_build_studio_next_part">Следующая часть</string>

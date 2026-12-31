@@ -627,6 +627,8 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\"은(는) 복사 불가 항목입니다. 이 오브젝트로 이동하면 인벤토리에서 제거됩니다.</string>
     <string name="world_build_studio_move_no_copy_confirm">오브젝트로 이동</string>
     <string name="world_build_studio_move_no_copy_title">복사 불가 항목을 이동하시겠습니까?</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_body">\"%1$s\"은(는) 복사 불가 항목입니다. 인벤토리로 이동하면 이 오브젝트에서 제거됩니다.</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_confirm">인벤토리로 이동</string>
     <string name="world_build_studio_multi_select">멀티 선택</string>
     <string name="world_build_studio_new_script">새로운 스크립트</string>
     <string name="world_build_studio_next_part">다음 파트</string>

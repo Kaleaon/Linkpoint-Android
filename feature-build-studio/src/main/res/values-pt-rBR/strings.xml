@@ -633,6 +633,8 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" não permite cópia. Movê-lo para este objeto o removerá do seu inventário.</string>
     <string name="world_build_studio_move_no_copy_confirm">Mover para o objeto</string>
     <string name="world_build_studio_move_no_copy_title">Mover item sem cópia?</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_body">\"%1$s\" não permite cópia. Movê-lo para o seu inventário o removerá deste objeto.</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_confirm">Mover para o inventário</string>
     <string name="world_build_studio_multi_select">Multi-selecionado</string>
     <string name="world_build_studio_new_script">Novo script</string>
     <string name="world_build_studio_next_part">Próxima parte</string>
