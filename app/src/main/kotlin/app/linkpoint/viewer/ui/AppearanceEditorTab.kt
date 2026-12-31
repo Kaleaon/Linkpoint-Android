@@ -23,13 +23,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -47,11 +43,9 @@ import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
-import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
-import app.linkpoint.core.scene.WearableTextureSlotSpec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -70,22 +64,21 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
-import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.poseStandControlItem
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 
@@ -173,15 +166,17 @@ internal fun AppearanceEditorTab(
             baseSlots + wornClothing
         }
 
-    var selectedSlot by rememberSaveable { mutableStateOf(WearableType.SHAPE) }
+    val shapeCategories = remember { VisualParams.SHAPE_CATEGORIES }
+    val uiState = rememberAppearanceEditorUiState(shapeCategories)
+    val selectedSlot = uiState.selectedSlot
     LaunchedEffect(focusShapeSlotNonce) {
         if (focusShapeSlotNonce > 0) {
-            selectedSlot = WearableType.SHAPE
+            uiState.selectedSlot = WearableType.SHAPE
         }
     }
     LaunchedEffect(availableSlots) {
-        if (selectedSlot !in availableSlots) {
-            selectedSlot = WearableType.SHAPE
+        if (uiState.selectedSlot !in availableSlots) {
+            uiState.selectedSlot = WearableType.SHAPE
         }
     }
 
@@ -195,36 +190,12 @@ internal fun AppearanceEditorTab(
     }
     val params = editorState.params
     val isMale = editorState.isMale
-    val shapeCategories = remember { VisualParams.SHAPE_CATEGORIES }
-    var selectedShapeCategory by rememberSaveable { mutableStateOf(shapeCategories.first()) }
-    var shapeSearchQuery by rememberSaveable { mutableStateOf("") }
-    var physicsSearchQuery by rememberSaveable { mutableStateOf("") }
-    var expandedPhysicsGroups by rememberSaveable {
-        mutableStateOf(
-            setOf(
-                VisualParams.PHYSICS_CAT_BREAST_BOUNCE,
-                VisualParams.PHYSICS_CAT_BELLY_BOUNCE,
-            ),
-        )
-    }
 
-    var loadRetryNonce by remember { mutableIntStateOf(0) }
-    var savingWearable by remember { mutableStateOf(false) }
-    var statusMessage by remember { mutableStateOf<String?>(null) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var lastFailedWearableSave by remember { mutableStateOf<FailedWearableSaveIntent?>(null) }
     LaunchedEffect(syncState) {
         if (syncState is AppearanceSyncState.Succeeded || syncState.isActive) {
-            errorMessage = null
+            uiState.errorMessage = null
         }
     }
-    var showSaveCopyDialog by remember { mutableStateOf(false) }
-    var showSaveAsDialog by remember { mutableStateOf(false) }
-    var copyNameDraft by remember { mutableStateOf("") }
-    var pickingTextureSlot by remember { mutableStateOf<WearableTextureSlotSpec?>(null) }
-    var manualTextureUuid by remember { mutableStateOf("") }
-    var showTintPickerDialog by remember { mutableStateOf(false) }
-    var alphaBodyMapOpen by remember { mutableStateOf(false) }
 
     val wornShapeItem = remember(inv, wornWearables) { host.session.wornShapeInventoryItem(inv) }
     val defaultShapeFallback = stringResource(R.string.settings_outfits_default_shape_name)
@@ -235,17 +206,16 @@ internal fun AppearanceEditorTab(
     }
     val defaultNewShapeName = stringResource(R.string.settings_outfits_edited_shape_name, baseShapeName).take(63)
 
-    var selectedLayerIds by remember { mutableStateOf<Map<WearableType, UUID>>(emptyMap()) }
     LaunchedEffect(pendingWearableEdit) {
         val request = pendingWearableEdit ?: return@LaunchedEffect
-        val resolved = resolvePendingWearableEditTarget(request, availableSlots, wornWearables, selectedLayerIds)
-        selectedSlot = resolved.selectedSlot
-        selectedLayerIds = resolved.selectedLayerIds
+        val resolved = resolvePendingWearableEditTarget(request, availableSlots, wornWearables, uiState.selectedLayerIds)
+        uiState.selectedSlot = resolved.selectedSlot
+        uiState.selectedLayerIds = resolved.selectedLayerIds
         host.consumeWearableEdit(request.requestId)
     }
     val slotLayers = wornWearables[selectedSlot].orEmpty()
     val slotLayerIds = remember(slotLayers) { slotLayers.map { it.itemId } }
-    val selectedLayerId = selectedLayerIds[selectedSlot]
+    val selectedLayerId = uiState.selectedLayerIds[selectedSlot]
     val wornEntry = slotLayers.firstOrNull { it.itemId == selectedLayerId } ?: slotLayers.lastOrNull()
     val wornItemId = wornEntry?.itemId
     val wornAssetId = wornEntry?.assetId
@@ -260,8 +230,8 @@ internal fun AppearanceEditorTab(
         }
     }
     LaunchedEffect(selectedSlot, wornItemId) {
-        lastFailedWearableSave = null
-        showTintPickerDialog = false
+        uiState.lastFailedWearableSave = null
+        uiState.showTintPickerDialog = false
     }
     LaunchedEffect(selectedSlot, wornItemId, slotLayerIds) {
         if (selectedSlot.allowsMultipleLayers) {
@@ -291,15 +261,15 @@ internal fun AppearanceEditorTab(
         wornItemId = wornItemId,
         wornAssetId = wornAssetId,
         layerOrder = slotLayerIds,
-        loadRetryNonce = loadRetryNonce,
+        loadRetryNonce = uiState.loadRetryNonce,
         fetchWornWearableAction = fetchWornWearableAction,
-        onClearError = { errorMessage = null },
+        onClearError = { uiState.errorMessage = null },
     )
     LaunchedEffect(editorState.wearableInvalidationRevision, selectedSlot, wornItemId) {
         if (editorState.wearableInvalidationRevision > 0L &&
             host.appearanceDraft.state.value.loadStateFor(selectedSlot, wornItemId) == null
         ) {
-            loadRetryNonce++
+            uiState.loadRetryNonce++
         }
     }
 
@@ -326,14 +296,14 @@ internal fun AppearanceEditorTab(
                     canSaveWearableInPlaceOverride?.invoke(selectedSlot, wornItemId)
                         ?: host.session.canSaveWearableInPlace(selectedSlot, wornItemId)
                     ),
-            saving = savingWearable,
+            saving = uiState.savingWearable,
             syncActive = isSyncActive,
         )
     val canEditSliders =
         BodyShapeEditorLogic.canEditWearableSliders(
             loadState = slotLoadState,
             hasActiveWearable = activeWearable != null,
-            saving = savingWearable,
+            saving = uiState.savingWearable,
             syncActive = isSyncActive,
         )
     val canSaveAsCopy =
@@ -342,20 +312,20 @@ internal fun AppearanceEditorTab(
             selectedSlot = selectedSlot,
             hasActiveWearable = activeWearable != null,
             loading = loadingWearable,
-            saving = savingWearable,
+            saving = uiState.savingWearable,
             syncActive = isSyncActive,
         )
     val canConfirmCopySave =
         BodyShapeEditorLogic.canConfirmWearableCopySave(
             isConnected = isConnected,
             hasActiveWearable = activeWearable != null,
-            saving = savingWearable,
+            saving = uiState.savingWearable,
             syncActive = isSyncActive,
         )
     val canEditTextures =
         BodyShapeEditorLogic.canEditWearableTextures(
             hasActiveWearable = activeWearable != null,
-            saving = savingWearable,
+            saving = uiState.savingWearable,
             syncActive = isSyncActive,
         )
 
@@ -365,8 +335,8 @@ internal fun AppearanceEditorTab(
         editedSpec: ShapeSliderSpec? = null,
     ) {
         val updatedState = host.appearanceDraft.onWearableEdited(selectedSlot, nextWearable, nextParams, wornItemId)
-        statusMessage = null
-        errorMessage = null
+        uiState.statusMessage = null
+        uiState.errorMessage = null
         applyShapePreviewToScene(
             host = host,
             selfId = selfId,
@@ -386,11 +356,11 @@ internal fun AppearanceEditorTab(
         saveAsNew: Boolean,
         newName: String? = null,
     ) {
-        if (isSyncActive || savingWearable || host.session.appearanceSaveActive.value) return
+        if (isSyncActive || uiState.savingWearable || host.session.appearanceSaveActive.value) return
         if (!saveAsNew && slotLoadState !is WearableLoadState.Loaded) return
-        statusMessage = null
-        errorMessage = null
-        savingWearable = true
+        uiState.statusMessage = null
+        uiState.errorMessage = null
+        uiState.savingWearable = true
         launchAppearanceTabShapeSync(
             host = host,
             context = ctx,
@@ -404,13 +374,13 @@ internal fun AppearanceEditorTab(
             saveAsNew = saveAsNew,
             newName = newName,
             saveAndSyncShapeAction = saveAndSyncShapeAction,
-            onError = { errorMessage = it },
-            onFinished = { savingWearable = false },
+            onError = { uiState.errorMessage = it },
+            onFinished = { uiState.savingWearable = false },
         )
     }
 
     fun discardCurrentSlot() {
-        lastFailedWearableSave = null
+        uiState.lastFailedWearableSave = null
         discardAppearanceEditorSlot(
             host = host,
             context = ctx,
@@ -419,8 +389,8 @@ internal fun AppearanceEditorTab(
             itemId = wornItemId,
             scope = scope,
             snack = snack,
-            onStatus = { statusMessage = it },
-            onClearError = { errorMessage = null },
+            onStatus = { uiState.statusMessage = it },
+            onClearError = { uiState.errorMessage = null },
         )
     }
 
@@ -430,12 +400,12 @@ internal fun AppearanceEditorTab(
         }
     val shapeSliderCount = remember(groupedSliders) { groupedSliders.values.sumOf { it.size } }
     val configuration = LocalConfiguration.current
-    val trimmedShapeQuery = shapeSearchQuery.trim()
+    val trimmedShapeQuery = uiState.shapeSearchQuery.trim()
     val visibleShapeSliders =
-        remember(selectedSlot, selectedShapeCategory, trimmedShapeQuery, isMale, configuration) {
+        remember(selectedSlot, uiState.selectedShapeCategory, trimmedShapeQuery, isMale, configuration) {
             BodyShapeEditorLogic.visibleSliders(
                 slot = selectedSlot,
-                selectedCategory = selectedShapeCategory,
+                selectedCategory = uiState.selectedShapeCategory,
                 query = trimmedShapeQuery,
                 isMale = isMale,
                 labelResolver = { visualParamLabel(ctx, it) },
@@ -493,11 +463,11 @@ internal fun AppearanceEditorTab(
             ?: selectedSlotLabel
 
     fun launchWearableInPlaceSave() {
-        if (savingWearable || isSyncActive || host.session.appearanceSaveActive.value) return
+        if (uiState.savingWearable || isSyncActive || host.session.appearanceSaveActive.value) return
         val wearableToSave = activeWearable ?: return
-        savingWearable = true
-        errorMessage = null
-        statusMessage = null
+        uiState.savingWearable = true
+        uiState.errorMessage = null
+        uiState.statusMessage = null
         launchAppearanceTabWearableInPlaceSave(
             host = host,
             context = ctx,
@@ -509,19 +479,19 @@ internal fun AppearanceEditorTab(
             itemIdToSave = wornItemId,
             displayNameToSave = wearableDisplayName,
             saveWearableInPlaceAction = saveWearableInPlaceAction,
-            onStatus = { statusMessage = it },
-            onError = { errorMessage = it },
-            onFailedIntent = { lastFailedWearableSave = it },
-            onFinished = { savingWearable = false },
+            onStatus = { uiState.statusMessage = it },
+            onError = { uiState.errorMessage = it },
+            onFailedIntent = { uiState.lastFailedWearableSave = it },
+            onFinished = { uiState.savingWearable = false },
         )
     }
 
     fun launchWearableCopySave(chosenName: String) {
-        if (savingWearable || isSyncActive || host.session.appearanceSaveActive.value) return
+        if (uiState.savingWearable || isSyncActive || host.session.appearanceSaveActive.value) return
         val wearableToCopy = activeWearable ?: return
-        savingWearable = true
-        errorMessage = null
-        statusMessage = null
+        uiState.savingWearable = true
+        uiState.errorMessage = null
+        uiState.statusMessage = null
         launchAppearanceTabWearableCopySave(
             host = host,
             context = ctx,
@@ -534,12 +504,12 @@ internal fun AppearanceEditorTab(
             itemIdToCopy = wornItemId,
             saveWearableAsCopyAction = saveWearableAsCopyAction,
             onSelectNewLayer = { slot, newItemId ->
-                selectedLayerIds = selectedLayerIds + (slot to newItemId)
+                uiState.selectedLayerIds = uiState.selectedLayerIds + (slot to newItemId)
             },
-            onStatus = { statusMessage = it },
-            onError = { errorMessage = it },
-            onFailedIntent = { lastFailedWearableSave = it },
-            onFinished = { savingWearable = false },
+            onStatus = { uiState.statusMessage = it },
+            onError = { uiState.errorMessage = it },
+            onFailedIntent = { uiState.lastFailedWearableSave = it },
+            onFinished = { uiState.savingWearable = false },
         )
     }
     val cardTitleRes =
@@ -547,7 +517,7 @@ internal fun AppearanceEditorTab(
     val cardTitle = stringResource(cardTitleRes, wearableDisplayName)
     val subtitleText =
         when {
-            savingWearable || isSyncActive -> {
+            uiState.savingWearable || isSyncActive -> {
                 stringResource(R.string.settings_outfits_appearance_saving_wearable)
             }
 
@@ -555,16 +525,16 @@ internal fun AppearanceEditorTab(
                 stringResource(R.string.settings_outfits_appearance_loading_wearable)
             }
 
-            errorMessage != null -> {
-                errorMessage!!
+            uiState.errorMessage != null -> {
+                uiState.errorMessage!!
             }
 
             isSlotDirty -> {
                 stringResource(R.string.settings_outfits_appearance_unsaved_changes)
             }
 
-            statusMessage != null -> {
-                statusMessage!!
+            uiState.statusMessage != null -> {
+                uiState.statusMessage!!
             }
 
             !canModify -> {
@@ -584,120 +554,33 @@ internal fun AppearanceEditorTab(
             contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding.withShellOverlayBottom(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
-            // 1. Horizontal Wearable Slot Chips
             item(key = "appearance_slot_chips") {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    contentPadding = PaddingValues(horizontal = 2.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("appearance_slot_chips"),
-                ) {
-                    items(availableSlots, key = { it.code }) { slot ->
-                        val isSelected = slot == selectedSlot
-                        val chipHasDirty = editorState.hasDirtyLayerInSlot(slot)
-                        val layerCount = wornWearables[slot].orEmpty().size
-                        val slotTitle = stringResource(slot.labelRes()).let { lbl ->
-                            if (slot.allowsMultipleLayers && layerCount > 1) "$lbl ($layerCount)" else lbl
-                        }
-                        ThemedClickableSurface(
-                            onClick = { selectedSlot = slot },
-                            enabled = !savingWearable && !isSyncActive,
-                            shape = LocalLinkpointLook.current.chipShape,
-                            color = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
-                            contentColor = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            borderColor = if (isSelected) null else null,
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("appearance_slot_${slot.name.lowercase()}"),
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                            ) {
-                                Text(
-                                    text = if (chipHasDirty) "$slotTitle •" else slotTitle,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                )
-                            }
-                        }
-                    }
-                }
+                AppearanceSlotChipsRow(
+                    availableSlots = availableSlots,
+                    selectedSlot = selectedSlot,
+                    editorState = editorState,
+                    wornWearables = wornWearables,
+                    enabled = !uiState.savingWearable && !isSyncActive,
+                    onSelectSlot = { uiState.selectedSlot = it },
+                )
             }
 
-            // 1b. Inline Stacked Layer Selector Chips (shown for multi-layer BoM/clothing slots)
             if (selectedSlot.allowsMultipleLayers && slotLayers.size > 1) {
                 item(key = "appearance_layer_chips_${selectedSlot.code}") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_outfits_appearance_layers_header),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = cs.onSurfaceVariant,
-                            )
-                            Text(
-                                text =
-                                pluralStringResource(
-                                    R.plurals.settings_outfits_appearance_layers_active_count,
-                                    slotLayers.size,
-                                    slotLayers.size,
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            contentPadding = PaddingValues(horizontal = 2.dp),
-                            modifier = Modifier.fillMaxWidth().testTag("appearance_layer_chips"),
-                        ) {
-                            itemsIndexed(slotLayers, key = { _, layer -> layer.itemId }) { index, layer ->
-                                val isLayerSelected = layer.itemId == wornItemId
-                                val isLayerDirty = editorState.isSlotDirty(selectedSlot, layer.itemId)
-                                val layerName = layer.name.ifBlank { selectedSlotLabel }
-                                val chipLabel = "${index + 1}. $layerName"
-                                ThemedChip(
-                                    selected = isLayerSelected,
-                                    enabled = !savingWearable && !isSyncActive,
-                                    onClick = {
-                                        selectedLayerIds = selectedLayerIds + (selectedSlot to layer.itemId)
-                                        val nextState = host.appearanceDraft.onActiveLayerSelected(
-                                            slot = selectedSlot,
-                                            itemId = layer.itemId,
-                                            layerOrder = slotLayerIds,
-                                        )
-                                        if (nextState.activeWearableFor(selectedSlot, layer.itemId) != null) {
-                                            applyShapePreviewToScene(
-                                                host = host,
-                                                selfId = selfId,
-                                                nextParams = nextState.previewParams,
-                                                authoritative = false,
-                                            )
-                                        }
-                                    },
-                                    label = {
-                                        Text(
-                                            text = if (isLayerDirty) "$chipLabel •" else chipLabel,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("appearance_layer_${selectedSlot.name.lowercase()}_$index"),
-                                )
-                            }
-                        }
-                    }
+                    AppearanceLayerChipsSection(
+                        host = host,
+                        selfId = selfId,
+                        selectedSlot = selectedSlot,
+                        selectedSlotLabel = selectedSlotLabel,
+                        slotLayers = slotLayers,
+                        slotLayerIds = slotLayerIds,
+                        wornItemId = wornItemId,
+                        editorState = editorState,
+                        enabled = !uiState.savingWearable && !isSyncActive,
+                        onSelectLayer = { layerId ->
+                            uiState.selectedLayerIds = uiState.selectedLayerIds + (selectedSlot to layerId)
+                        },
+                    )
                 }
             }
 
@@ -705,7 +588,7 @@ internal fun AppearanceEditorTab(
             item(key = "appearance_alpha_body_map_button") {
                 ThemedButton(
                     variant = ThemedButtonVariant.OUTLINED,
-                    onClick = { alphaBodyMapOpen = true },
+                    onClick = { uiState.alphaBodyMapOpen = true },
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -716,339 +599,64 @@ internal fun AppearanceEditorTab(
                     Text(stringResource(R.string.bom_layer_alpha_body_map), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-            // 2. Compact Action Card (Title, Unsaved Status, Discard, Save, Save As Copy)
+
             item(key = "appearance_action_card") {
-                ThemedSurface(
-                    shape = LocalLinkpointLook.current.tileShape,
-                    containerColor = cs.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth().testTag("appearance_action_card"),
-                ) {
-                    val contentCs = MaterialTheme.colorScheme
-                    Column(
-                        modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.screenPadding),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                            ) {
-                                Text(
-                                    text = cardTitle,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = contentCs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = subtitleText,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color =
-                                    when {
-                                        errorMessage != null -> contentCs.error
-                                        isSlotDirty -> contentCs.primary
-                                        else -> contentCs.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.linkpointPoliteStatus().testTag("appearance_status_text"),
-                                )
-                            }
-                            ThemedButton(
-                                enabled = isSlotDirty && !savingWearable && !isSyncActive,
-                                variant = ThemedButtonVariant.TEXT,
-                                onClick = { discardCurrentSlot() },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("appearance_discard"),
-                            ) {
-                                Text(stringResource(R.string.settings_outfits_appearance_discard))
-                            }
-                        }
-                        if (wearableLoadFailed) {
-                            ThemedInlineStatusBanner(
-                                message = stringResource(R.string.settings_outfits_appearance_wearable_load_failed),
-                                tone = StatusBadgeTone.ERROR,
-                                icon = LinkpointIcons.Status.ErrorOutline,
-                                modifier = Modifier.testTag("appearance_load_error_banner"),
-                                trailingAction = {
-                                    ThemedButton(
-                                        onClick = { loadRetryNonce++ },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("appearance_load_retry_button"),
-                                        variant = ThemedButtonVariant.TEXT,
-                                    ) {
-                                        Text(stringResource(R.string.settings_outfits_appearance_retry))
-                                    }
-                                },
-                            )
-                        }
-                        AppearanceEditorSyncStatusBanner(
-                            syncState = syncState,
-                            errorMessage = errorMessage,
-                            isConnected = isConnected,
-                            selectedSlot = selectedSlot,
-                            onSaveAsNewShape = { showSaveAsDialog = true },
-                            onRetry = {
-                                when (
-                                    val action =
-                                        resolveAppearanceEditorRetryAction(
-                                            selectedSlot = selectedSlot,
-                                            wornItemId = wornItemId,
-                                            syncState = syncState,
-                                            lastFailedWearableSave = lastFailedWearableSave,
-                                            canModify = canModify,
-                                            hasActiveWearable = activeWearable != null,
-                                            savingWearable = savingWearable,
-                                            isSyncActive = isSyncActive,
-                                            shapeSyncRetryRequest = host.appearanceDraft.state.value.shapeSyncRetryRequest,
-                                        )
-                                ) {
-                                    AppearanceEditorRetryAction.Ignore -> Unit
-
-                                    AppearanceEditorRetryAction.Rebake -> {
-                                        errorMessage = null
-                                        statusMessage = null
-                                        executeRebakeAction(
-                                            isConnected = isConnected,
-                                            disconnectedError = disconnectedMessage,
-                                            fallbackError = ctx.getString(R.string.bom_layer_error_rebake_unavailable),
-                                            context = ctx,
-                                        ) { rebakeAction() }?.let {
-                                            errorMessage = it
-                                        }
-                                    }
-
-                                    AppearanceEditorRetryAction.RetryShapeInPlace -> {
-                                        errorMessage = null
-                                        statusMessage = null
-                                        launchShapeSync(saveAsNew = false)
-                                    }
-
-                                    is AppearanceEditorRetryAction.RetryShapeSaveAsNew -> {
-                                        errorMessage = null
-                                        statusMessage = null
-                                        launchShapeSync(
-                                            saveAsNew = true,
-                                            newName = action.newShapeName,
-                                        )
-                                    }
-
-                                    AppearanceEditorRetryAction.RetryWearableInPlace -> {
-                                        launchWearableInPlaceSave()
-                                    }
-
-                                    is AppearanceEditorRetryAction.RetryWearableCopy -> {
-                                        launchWearableCopySave(action.chosenName)
-                                    }
-
-                                    AppearanceEditorRetryAction.OpenSaveCopyDialog -> {
-                                        copyNameDraft =
-                                            ctx.getString(
-                                                R.string.settings_outfits_appearance_wearable_copy_name,
-                                                wearableDisplayName,
-                                            ).take(63)
-                                        showSaveCopyDialog = true
-                                    }
-                                }
-                            },
-                        )
-                        AdaptiveCardActionBar(
-                            actions = listOf(
-                                AdaptiveCardButtonAction(
-                                    label = stringResource(R.string.settings_outfits_appearance_save),
-                                    onClick = { launchWearableInPlaceSave() },
-                                    enabled = canSaveInPlace,
-                                    testTag = "appearance_save",
-                                ),
-                                AdaptiveCardButtonAction(
-                                    label = if (selectedSlot == WearableType.SHAPE) {
-                                        stringResource(R.string.settings_outfits_appearance_save_as_new_shape)
-                                    } else {
-                                        stringResource(R.string.settings_outfits_appearance_save_as_copy)
-                                    },
-                                    onClick = {
-                                        if (selectedSlot == WearableType.SHAPE) {
-                                            showSaveAsDialog = true
-                                        } else {
-                                            copyNameDraft =
-                                                ctx.getString(
-                                                    R.string.settings_outfits_appearance_wearable_copy_name,
-                                                    wearableDisplayName,
-                                                ).take(63)
-                                            showSaveCopyDialog = true
-                                        }
-                                    },
-                                    enabled = canSaveAsCopy,
-                                    variant = if (!canModify && !loadingWearable && wornEntry != null) {
-                                        ThemedButtonVariant.PRIMARY
-                                    } else {
-                                        ThemedButtonVariant.OUTLINED
-                                    },
-                                    icon = LinkpointIcons.Action.Copy,
-                                    testTag = if (selectedSlot == WearableType.SHAPE) {
-                                        "shape_save_as_new"
-                                    } else {
-                                        "appearance_save_as_copy"
-                                    },
-                                ),
-                            ),
-                            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
-                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
-                            verticalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
-                        )
-                        if (selectedSlot == WearableType.SHAPE || selectedSlot == WearableType.PHYSICS) {
-                            ThemedChip(
-                                label = stringResource(R.string.settings_outfits_appearance_live_3d_preview),
-                                icon = LinkpointIcons.World.Object3d,
-                                active = true,
-                                onClick = {
-                                    host.requestAppNavigation(
-                                        tab = "WORLD",
-                                        worldTool = "BODY_SHAPE",
-                                        zenMode = false,
-                                    )
-                                },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag(
-                                        if (selectedSlot == WearableType.SHAPE) {
-                                            "shape_open_live_preview"
-                                        } else {
-                                            "physics_open_live_preview"
-                                        },
-                                    ),
-                            )
-                        }
-                    }
-                }
+                AppearanceActionCard(
+                    host = host,
+                    uiState = uiState,
+                    selectedSlot = selectedSlot,
+                    wornEntry = wornEntry,
+                    wornItemId = wornItemId,
+                    wearableDisplayName = wearableDisplayName,
+                    cardTitle = cardTitle,
+                    subtitleText = subtitleText,
+                    isSlotDirty = isSlotDirty,
+                    isConnected = isConnected,
+                    isSyncActive = isSyncActive,
+                    loadingWearable = loadingWearable,
+                    wearableLoadFailed = wearableLoadFailed,
+                    canModify = canModify,
+                    canSaveInPlace = canSaveInPlace,
+                    canSaveAsCopy = canSaveAsCopy,
+                    hasActiveWearable = activeWearable != null,
+                    syncState = syncState,
+                    disconnectedMessage = disconnectedMessage,
+                    rebakeAction = rebakeAction,
+                    onDiscard = ::discardCurrentSlot,
+                    onLaunchShapeSync = ::launchShapeSync,
+                    onLaunchWearableInPlaceSave = ::launchWearableInPlaceSave,
+                    onLaunchWearableCopySave = ::launchWearableCopySave,
+                )
             }
 
-            // 3. Curated Parameter Sliders Grouped by Category (with search + category filter for 83 Shape params)
             if (selectedSlot == WearableType.SHAPE) {
                 item(key = "shape_hover_height") {
-                    ThemedToolPanel(
-                        title = stringResource(R.string.appearance_grid_hover_title),
-                        subtitle = stringResource(R.string.appearance_grid_hover_subtitle),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = LocaleFormatters.formatSignedMeters(hoverHeight, locale = activeLocale),
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = cs.primary,
-                                modifier = Modifier.testTag("shape_hover_value"),
-                            )
-                            ThemedButton(
-                                onClick = { host.setLocalHoverHeight(0f, syncImmediately = true) },
-                                enabled = abs(hoverHeight) > 0.004f,
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("shape_hover_reset"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Text(stringResource(R.string.world_quick_prefs_reset_0_00m))
-                            }
-                        }
-                        ThemedLabeledSlider(
-                            label = stringResource(R.string.appearance_grid_hover_title),
-                            value = hoverHeight.coerceIn(-2.0f, 2.0f),
-                            onValueChange = { next ->
-                                val snapped = if (abs(next) < 0.015f) 0f else next
-                                host.setLocalHoverHeight(snapped)
-                            },
-                            valueRange = -2.0f..2.0f,
-                            unit = SliderValueUnit.METERS,
-                            valueFormatter = { LocaleFormatters.formatSignedMeters(it, locale = activeLocale) },
-                            showHeader = false,
-                            sliderModifier = Modifier.testTag("shape_hover_slider"),
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.appearance_grid_hover_min),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                            Text(
-                                text = stringResource(R.string.appearance_grid_hover_max),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                        AdaptiveActionButtonGroup(
-                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) { buttonModifier ->
-                            ThemedButton(
-                                onClick = {
-                                    host.setLocalHoverHeight(hoverHeight - 0.01f, syncImmediately = true)
-                                },
-                                modifier = buttonModifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("shape_hover_minus"),
-                                variant = ThemedButtonVariant.TONAL,
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Decrease,
-                                    contentDescription = stringResource(R.string.hover_height_decrease_cd),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.appearance_grid_hover_step_minus))
-                            }
-                            ThemedButton(
-                                onClick = {
-                                    host.setLocalHoverHeight(hoverHeight + 0.01f, syncImmediately = true)
-                                },
-                                modifier = buttonModifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("shape_hover_plus"),
-                                variant = ThemedButtonVariant.TONAL,
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Add,
-                                    contentDescription = stringResource(R.string.hover_height_increase_cd),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.appearance_grid_hover_step_plus))
-                            }
-                        }
-                    }
+                    AppearanceShapeHoverHeightPanel(
+                        host = host,
+                        hoverHeight = hoverHeight,
+                        activeLocale = activeLocale,
+                    )
                 }
                 item(key = "shape_history_bar_item") {
                     BodyShapeHistoryBar(
                         editorState = editorState,
-                        isSyncInProgress = savingWearable || isSyncActive,
+                        isSyncInProgress = uiState.savingWearable || isSyncActive,
                         onUndo = {
                             val nextState = host.appearanceDraft.onUndo()
                             applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.previewParams)
-                            errorMessage = null
-                            statusMessage = ctx.getString(R.string.settings_outfits_appearance_undid_edit)
+                            uiState.errorMessage = null
+                            uiState.statusMessage = ctx.getString(R.string.settings_outfits_appearance_undid_edit)
                         },
                         onRedo = {
                             val nextState = host.appearanceDraft.onRedo()
                             applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.previewParams)
-                            errorMessage = null
-                            statusMessage = ctx.getString(R.string.settings_outfits_appearance_redid_edit)
+                            uiState.errorMessage = null
+                            uiState.statusMessage = ctx.getString(R.string.settings_outfits_appearance_redid_edit)
                         },
                         onToggleCompare = {
                             val nextState = host.appearanceDraft.onToggleCompareBaseline()
                             applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.previewParams)
-                            statusMessage = ctx.getString(
+                            uiState.statusMessage = ctx.getString(
                                 if (nextState.comparingBaseline) {
                                     R.string.settings_outfits_appearance_comparing_baseline
                                 } else {
@@ -1059,134 +667,40 @@ internal fun AppearanceEditorTab(
                     )
                 }
                 item(key = "shape_search_box") {
-                    ThemedSearchTextField(
-                        value = shapeSearchQuery,
-                        onValueChange = { shapeSearchQuery = it },
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(
-                                host.worldInput,
-                            ).testTag("appearance_shape_search"),
-                        singleLine = true,
-                        accessibilityLabel = stringResource(R.string.settings_outfits_appearance_shape_search_label),
-                        placeholder = {
-                            Text(
-                                pluralStringResource(
-                                    R.plurals.settings_outfits_appearance_shape_search_placeholder,
-                                    shapeSliderCount,
-                                    shapeSliderCount,
-                                ),
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                LinkpointIcons.Action.Search,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        trailingIcon =
-                        if (shapeSearchQuery.isNotEmpty()) {
-                            {
-                                ThemedIconButton(onClick = { shapeSearchQuery = "" }) {
-                                    Icon(
-                                        LinkpointIcons.Action.Close,
-                                        contentDescription =
-                                        stringResource(
-                                            R.string.settings_outfits_appearance_shape_search_clear_cd,
-                                        ),
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                        } else {
-                            null
-                        },
+                    AppearanceShapeSearchBox(
+                        host = host,
+                        query = uiState.shapeSearchQuery,
+                        shapeSliderCount = shapeSliderCount,
+                        onQueryChange = { uiState.shapeSearchQuery = it },
                     )
                 }
                 item(key = "shape_category_chips") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth().testTag("appearance_shape_category_row"),
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            items(shapeCategories, key = { it }) { category ->
-                                val count = groupedSliders[category]?.size ?: 0
-                                ThemedChip(
-                                    selected = trimmedShapeQuery.isEmpty() && selectedShapeCategory == category,
-                                    onClick = {
-                                        selectedShapeCategory = category
-                                        if (shapeSearchQuery.isNotEmpty()) shapeSearchQuery = ""
-                                    },
-                                    label = { Text("${shapeCategoryLabel(category)} ($count)") },
-                                    modifier = Modifier.testTag("appearance_shape_cat_chip_$category"),
-                                )
-                            }
-                        }
-                        Text(
-                            text = stringResource(BodyShapeEditorLogic.sexFilterCaptionRes(isMale)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.testTag("appearance_sex_filter_caption"),
-                        )
-                    }
+                    AppearanceShapeCategoryChips(
+                        shapeCategories = shapeCategories,
+                        groupedSliders = groupedSliders,
+                        selectedShapeCategory = uiState.selectedShapeCategory,
+                        trimmedShapeQuery = trimmedShapeQuery,
+                        isMale = isMale,
+                        onSelectCategory = { category ->
+                            uiState.selectedShapeCategory = category
+                            if (uiState.shapeSearchQuery.isNotEmpty()) uiState.shapeSearchQuery = ""
+                        },
+                    )
                 }
                 item(key = "shape_cat_title") {
-                    val heading =
-                        if (trimmedShapeQuery.isNotEmpty()) {
-                            stringResource(
-                                R.string.settings_outfits_appearance_shape_matches_heading,
-                                visibleShapeSliders.size,
-                            )
-                        } else {
-                            "${shapeCategoryLabel(selectedShapeCategory)} (${visibleShapeSliders.size})"
-                        }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedSectionTitle(heading)
-                        ThemedButton(
-                            onClick = {
-                                val itemId = wornItemId
-                                val current = host.appearanceDraft.state.value
-                                val previousWearable = current.activeWearableFor(WearableType.SHAPE, itemId)
-                                val previousParams = current.params.copyOf()
-                                val wasSlotDirty = current.isSlotDirty(WearableType.SHAPE, itemId)
-                                val nextState = host.appearanceDraft.onResetNeutral(itemId)
-                                statusMessage = ctx.getString(R.string.social_outfits_status_reset_sliders)
-                                errorMessage = null
-                                applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
-                                val msg = ctx.getString(R.string.settings_outfits_reset_shape_undo)
-                                val undoLabel = ctx.getString(R.string.shell_undo_action)
-                                scope.launch {
-                                    val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                                        val restored =
-                                            host.appearanceDraft.restoreSlotSnapshot(
-                                                slot = WearableType.SHAPE,
-                                                previousWearable = previousWearable,
-                                                previousParams = previousParams,
-                                                wasSlotDirty = wasSlotDirty,
-                                                itemId = itemId,
-                                            )
-                                        statusMessage = ctx.getString(R.string.social_outfits_status_restored_sliders)
-                                        errorMessage = null
-                                        applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
-                                    }
-                                }
-                            },
-                            enabled = canEditSliders,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("shape_reset_defaults"),
-                        ) {
-                            Text(stringResource(R.string.settings_outfits_appearance_reset_neutral))
-                        }
-                    }
+                    AppearanceShapeCategoryHeadingRow(
+                        host = host,
+                        selfId = selfId,
+                        wornItemId = wornItemId,
+                        selectedShapeCategory = uiState.selectedShapeCategory,
+                        trimmedShapeQuery = trimmedShapeQuery,
+                        visibleSliderCount = visibleShapeSliders.size,
+                        canEditSliders = canEditSliders,
+                        scope = scope,
+                        snack = snack,
+                        onStatusChanged = { uiState.statusMessage = it },
+                        onErrorCleared = { uiState.errorMessage = null },
+                    )
                 }
                 if (visibleShapeSliders.isEmpty()) {
                     item(key = "shape_empty_search") {
@@ -1202,53 +716,25 @@ internal fun AppearanceEditorTab(
                         )
                     }
                 } else {
-                    item(key = "appearance_shape_group_${selectedShapeCategory}_$trimmedShapeQuery") {
-                        ThemedSurface(
-                            shape = LocalLinkpointLook.current.tileShape,
-                            containerColor = cs.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            ) {
-                                for (spec in visibleShapeSliders) {
-                                    val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
-                                    val baseLabel = visualParamLabel(spec)
-                                    AppearanceVisualParamSlider(
-                                        host = host,
-                                        selfId = selfId,
-                                        selectedSlot = selectedSlot,
-                                        wornItemId = wornItemId,
-                                        editorState = editorState,
-                                        activeWearable = activeWearable,
-                                        params = params,
-                                        spec = spec,
-                                        enabled = canEditSliders,
-                                        label =
-                                        if (trimmedShapeQuery.isNotEmpty()) {
-                                            "$baseLabel (${shapeCategoryLabel(spec.category)})"
-                                        } else {
-                                            baseLabel
-                                        },
-                                        resetStatusLabel = baseLabel,
-                                        summary =
-                                        if (isWearableHover) {
-                                            stringResource(R.string.appearance_wearable_shape_hover_summary)
-                                        } else {
-                                            BodyShapeEditorLogic.sliderSummaryRes(spec)?.let { stringResource(it) }
-                                        },
-                                        isWearableHover = isWearableHover,
-                                        onStatusChanged = { statusMessage = it },
-                                        onErrorCleared = { errorMessage = null },
-                                    )
-                                }
-                            }
-                        }
+                    item(key = "appearance_shape_group_${uiState.selectedShapeCategory}_$trimmedShapeQuery") {
+                        AppearanceShapeSlidersCard(
+                            host = host,
+                            selfId = selfId,
+                            selectedSlot = selectedSlot,
+                            wornItemId = wornItemId,
+                            editorState = editorState,
+                            activeWearable = activeWearable,
+                            params = params,
+                            visibleShapeSliders = visibleShapeSliders,
+                            trimmedShapeQuery = trimmedShapeQuery,
+                            canEditSliders = canEditSliders,
+                            onStatusChanged = { uiState.statusMessage = it },
+                            onErrorCleared = { uiState.errorMessage = null },
+                        )
                     }
                 }
             } else if (selectedSlot == WearableType.PHYSICS) {
-                val trimmedPhysicsQuery = physicsSearchQuery.trim()
+                val trimmedPhysicsQuery = uiState.physicsSearchQuery.trim()
                 val filteredPhysicsGroups =
                     if (trimmedPhysicsQuery.isEmpty()) {
                         groupedSliders
@@ -1269,116 +755,29 @@ internal fun AppearanceEditorTab(
                             }
                             .filterValues { it.isNotEmpty() }
                     }
-                val totalPhysicsSliders = shapeSliderCount
 
                 item(key = "physics_search_box") {
-                    ThemedSearchTextField(
-                        value = physicsSearchQuery,
-                        onValueChange = { physicsSearchQuery = it },
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("appearance_physics_search"),
-                        singleLine = true,
-                        accessibilityLabel = stringResource(R.string.settings_outfits_appearance_physics_search_label),
-                        placeholder = {
-                            Text(
-                                pluralStringResource(
-                                    R.plurals.settings_outfits_appearance_physics_search_placeholder,
-                                    totalPhysicsSliders,
-                                    totalPhysicsSliders,
-                                ),
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                LinkpointIcons.Action.Search,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        trailingIcon =
-                        if (physicsSearchQuery.isNotEmpty()) {
-                            {
-                                ThemedIconButton(onClick = { physicsSearchQuery = "" }) {
-                                    Icon(
-                                        LinkpointIcons.Action.Close,
-                                        contentDescription =
-                                        stringResource(
-                                            R.string.settings_outfits_appearance_shape_search_clear_cd,
-                                        ),
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                        } else {
-                            null
-                        },
+                    AppearancePhysicsSearchBox(
+                        host = host,
+                        query = uiState.physicsSearchQuery,
+                        totalPhysicsSliders = shapeSliderCount,
+                        onQueryChange = { uiState.physicsSearchQuery = it },
                     )
                 }
 
                 item(key = "physics_header_row") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(BodyShapeEditorLogic.sexFilterCaptionRes(isMale)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = LocalLinkpointDensity.current.listSpacing)
-                                .testTag("appearance_physics_sex_filter_caption"),
-                        )
-                        ThemedButton(
-                            onClick = {
-                                val itemId = wornItemId
-                                val current = host.appearanceDraft.state.value
-                                val previousWearable = current.activeWearableFor(WearableType.PHYSICS, itemId)
-                                val previousParams = current.params.copyOf()
-                                val wasSlotDirty = current.isSlotDirty(WearableType.PHYSICS, itemId)
-                                val resetParams = VisualParams.resetWearableSlotToDefaults(previousParams, WearableType.PHYSICS)
-                                var resetWearable = previousWearable
-                                if (resetWearable != null) {
-                                    for (spec in VisualParams.slidersFor(WearableType.PHYSICS)) {
-                                        resetWearable = resetWearable?.withSliderNormalized(
-                                            spec,
-                                            VisualParams.readSlider(resetParams, spec),
-                                        )
-                                    }
-                                }
-                                applyPreview(resetWearable, resetParams)
-                                statusMessage = ctx.getString(R.string.settings_outfits_appearance_physics_reset_status)
-                                val msg = ctx.getString(R.string.settings_outfits_appearance_physics_reset_undo)
-                                val undoLabel = ctx.getString(R.string.shell_undo_action)
-                                scope.launch {
-                                    val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                                        val restored =
-                                            host.appearanceDraft.restoreSlotSnapshot(
-                                                slot = WearableType.PHYSICS,
-                                                previousWearable = previousWearable,
-                                                previousParams = previousParams,
-                                                wasSlotDirty = wasSlotDirty,
-                                                itemId = itemId,
-                                            )
-                                        statusMessage = ctx.getString(R.string.social_outfits_status_restored_sliders)
-                                        errorMessage = null
-                                        applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
-                                    }
-                                }
-                            },
-                            enabled = canEditSliders,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("physics_reset_defaults"),
-                        ) {
-                            Text(stringResource(R.string.settings_outfits_appearance_reset_neutral))
-                        }
-                    }
+                    AppearancePhysicsHeaderRow(
+                        host = host,
+                        selfId = selfId,
+                        wornItemId = wornItemId,
+                        isMale = isMale,
+                        canEditSliders = canEditSliders,
+                        scope = scope,
+                        snack = snack,
+                        onApplyPreview = { wearable, nextParams -> applyPreview(wearable, nextParams) },
+                        onStatusChanged = { uiState.statusMessage = it },
+                        onErrorCleared = { uiState.errorMessage = null },
+                    )
                 }
 
                 if (filteredPhysicsGroups.isEmpty()) {
@@ -1395,114 +794,30 @@ internal fun AppearanceEditorTab(
                     }
                 } else {
                     for ((category, sliders) in filteredPhysicsGroups) {
-                        val isExpanded = trimmedPhysicsQuery.isNotEmpty() || category in expandedPhysicsGroups
+                        val isExpanded = trimmedPhysicsQuery.isNotEmpty() || category in uiState.expandedPhysicsGroups
                         item(key = "appearance_physics_group_$category") {
-                            ThemedSurface(
-                                shape = LocalLinkpointLook.current.tileShape,
-                                containerColor = cs.surfaceContainer,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("appearance_physics_group_$category"),
-                            ) {
-                                val frostedCs = MaterialTheme.colorScheme
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    ThemedClickableSurface(
-                                        onClick = {
-                                            expandedPhysicsGroups = if (category in expandedPhysicsGroups) {
-                                                expandedPhysicsGroups - category
-                                            } else {
-                                                expandedPhysicsGroups + category
-                                            }
-                                        },
-                                        shape = LocalLinkpointLook.current.tileShape,
-                                        color = frostedCs.surfaceContainer,
-                                        contentColor = frostedCs.onSurface,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("appearance_physics_group_header_$category"),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(
-                                                    horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                                                    vertical = LocalLinkpointDensity.current.rowVerticalPadding,
-                                                ),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.weight(1f),
-                                                verticalArrangement = Arrangement.spacedBy(
-                                                    LocalLinkpointLook.current.densityTokens.microSpacing,
-                                                ),
-                                            ) {
-                                                Text(
-                                                    text = shapeCategoryLabel(category),
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = frostedCs.onSurface,
-                                                )
-                                                Text(
-                                                    text = pluralStringResource(
-                                                        R.plurals.settings_outfits_appearance_physics_slider_count,
-                                                        sliders.size,
-                                                        sliders.size,
-                                                    ),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = frostedCs.onSurfaceVariant,
-                                                )
-                                            }
-                                            Icon(
-                                                imageVector = if (isExpanded) {
-                                                    LinkpointIcons.Nav.ChevronUp
-                                                } else {
-                                                    LinkpointIcons.Nav.ChevronDown
-                                                },
-                                                contentDescription = stringResource(
-                                                    if (isExpanded) {
-                                                        R.string.settings_outfits_appearance_physics_collapse_cd
-                                                    } else {
-                                                        R.string.settings_outfits_appearance_physics_expand_cd
-                                                    },
-                                                    shapeCategoryLabel(category),
-                                                ),
-                                                tint = frostedCs.onSurfaceVariant,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
+                            AppearancePhysicsGroupCard(
+                                host = host,
+                                selfId = selfId,
+                                selectedSlot = selectedSlot,
+                                wornItemId = wornItemId,
+                                editorState = editorState,
+                                activeWearable = activeWearable,
+                                params = params,
+                                category = category,
+                                sliders = sliders,
+                                isExpanded = isExpanded,
+                                canEditSliders = canEditSliders,
+                                onToggleExpand = {
+                                    uiState.expandedPhysicsGroups = if (category in uiState.expandedPhysicsGroups) {
+                                        uiState.expandedPhysicsGroups - category
+                                    } else {
+                                        uiState.expandedPhysicsGroups + category
                                     }
-                                    if (isExpanded) {
-                                        ThemedHorizontalDivider()
-                                        Column(
-                                            modifier = Modifier.padding(
-                                                horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                                                vertical = LocalLinkpointDensity.current.rowVerticalPadding,
-                                            ),
-                                            verticalArrangement = Arrangement.spacedBy(
-                                                LocalLinkpointLook.current.densityTokens.listSpacing,
-                                            ),
-                                        ) {
-                                            for (spec in sliders) {
-                                                AppearanceVisualParamSlider(
-                                                    host = host,
-                                                    selfId = selfId,
-                                                    selectedSlot = selectedSlot,
-                                                    wornItemId = wornItemId,
-                                                    editorState = editorState,
-                                                    activeWearable = activeWearable,
-                                                    params = params,
-                                                    spec = spec,
-                                                    enabled = canEditSliders,
-                                                    onStatusChanged = { statusMessage = it },
-                                                    onErrorCleared = { errorMessage = null },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                                },
+                                onStatusChanged = { uiState.statusMessage = it },
+                                onErrorCleared = { uiState.errorMessage = null },
+                            )
                         }
                     }
                 }
@@ -1512,74 +827,21 @@ internal fun AppearanceEditorTab(
                         ThemedSectionTitle(stringResource(R.string.settings_outfits_appearance_tint_section))
                     }
                     item(key = "appearance_tint_card_${selectedSlot.code}") {
-                        WearableColorTintCard(
-                            tint = activeTint,
-                            enabled = canEditSliders,
-                            canReset = canResetTint,
-                            onPickColor = { showTintPickerDialog = true },
-                            onResetTint = {
-                                val slot = selectedSlot
-                                val itemId = wornItemId
-                                val current = host.appearanceDraft.state.value
-                                val previousWearable = current.activeWearableFor(slot, itemId)
-                                val previousParams = current.params.copyOf()
-                                val wasSlotDirty = current.isSlotDirty(slot, itemId)
-                                val nextState = host.appearanceDraft.onResetWearableTint(slot, itemId)
-                                statusMessage = ctx.getString(
-                                    R.string.settings_outfits_appearance_tint_reset_status,
-                                    selectedSlotLabel,
-                                )
-                                errorMessage = null
-                                if (tintSpec.hasWireParams) {
-                                    applyShapePreviewToScene(
-                                        host = host,
-                                        selfId = selfId,
-                                        nextParams = nextState.previewParams,
-                                        authoritative = false,
-                                    )
-                                }
-                                syncWearableTintBomPreview(
-                                    host = host,
-                                    state = nextState,
-                                    slot = slot,
-                                    itemId = itemId,
-                                )
-                                val msg = ctx.getString(
-                                    R.string.settings_outfits_appearance_tint_reset_undo,
-                                    selectedSlotLabel,
-                                )
-                                val undoLabel = ctx.getString(R.string.shell_undo_action)
-                                scope.launch {
-                                    val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                                        val restored = host.appearanceDraft.restoreSlotSnapshot(
-                                            slot = slot,
-                                            previousWearable = previousWearable,
-                                            previousParams = previousParams,
-                                            wasSlotDirty = wasSlotDirty,
-                                            itemId = itemId,
-                                        )
-                                        statusMessage = ctx.getString(
-                                            R.string.settings_outfits_appearance_tint_restored_status,
-                                            selectedSlotLabel,
-                                        )
-                                        errorMessage = null
-                                        if (tintSpec.hasWireParams) {
-                                            applyShapePreviewToScene(
-                                                host = host,
-                                                selfId = selfId,
-                                                nextParams = restored.previewParams,
-                                                authoritative = false,
-                                            )
-                                        }
-                                        syncWearableTintBomPreview(
-                                            host = host,
-                                            state = restored,
-                                            slot = slot,
-                                            itemId = itemId,
-                                        )
-                                    }
-                                }
-                            },
+                        AppearanceWearableTintSection(
+                            host = host,
+                            selfId = selfId,
+                            selectedSlot = selectedSlot,
+                            selectedSlotLabel = selectedSlotLabel,
+                            wornItemId = wornItemId,
+                            tintSpec = tintSpec,
+                            activeTint = activeTint,
+                            canEditSliders = canEditSliders,
+                            canResetTint = canResetTint,
+                            scope = scope,
+                            snack = snack,
+                            onPickColor = { uiState.showTintPickerDialog = true },
+                            onStatusChanged = { uiState.statusMessage = it },
+                            onErrorCleared = { uiState.errorMessage = null },
                         )
                     }
                 }
@@ -1588,37 +850,23 @@ internal fun AppearanceEditorTab(
                         ThemedSectionTitle(shapeCategoryLabel(category))
                     }
                     item(key = "appearance_group_${selectedSlot.code}_$category") {
-                        ThemedSurface(
-                            shape = LocalLinkpointLook.current.tileShape,
-                            containerColor = cs.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            ) {
-                                for (spec in sliders) {
-                                    AppearanceVisualParamSlider(
-                                        host = host,
-                                        selfId = selfId,
-                                        selectedSlot = selectedSlot,
-                                        wornItemId = wornItemId,
-                                        editorState = editorState,
-                                        activeWearable = activeWearable,
-                                        params = params,
-                                        spec = spec,
-                                        enabled = canEditSliders,
-                                        onStatusChanged = { statusMessage = it },
-                                        onErrorCleared = { errorMessage = null },
-                                    )
-                                }
-                            }
-                        }
+                        AppearanceWearableCategorySlidersCard(
+                            host = host,
+                            selfId = selfId,
+                            selectedSlot = selectedSlot,
+                            wornItemId = wornItemId,
+                            editorState = editorState,
+                            activeWearable = activeWearable,
+                            params = params,
+                            sliders = sliders,
+                            canEditSliders = canEditSliders,
+                            onStatusChanged = { uiState.statusMessage = it },
+                            onErrorCleared = { uiState.errorMessage = null },
+                        )
                     }
                 }
             }
 
-            // 4. Wearable Texture Slots (Skin, Hair, Eyes, Clothing, Tattoo, Alpha, Universal)
             if (textureSlots.isNotEmpty()) {
                 item(key = "appearance_tex_title_${selectedSlot.code}") {
                     ThemedSectionTitle(
@@ -1626,79 +874,18 @@ internal fun AppearanceEditorTab(
                     )
                 }
                 item(key = "appearance_tex_card_${selectedSlot.code}") {
-                    ThemedSurface(
-                        shape = LocalLinkpointLook.current.tileShape,
-                        containerColor = cs.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth().testTag("appearance_textures_card"),
-                    ) {
-                        val innerCs = MaterialTheme.colorScheme
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            textureSlots.forEachIndexed { index, slotSpec ->
-                                if (index > 0) {
-                                    ThemedHorizontalDivider()
-                                }
-                                val currentTexId = activeWearable?.textures?.get(slotSpec.teIndex)
-                                val hasTex = currentTexId != null && !AvatarTextureSlots.isUnsetTexture(currentTexId)
-                                val currentTexLabel =
-                                    if (hasTex) {
-                                        textureNameByAssetId[currentTexId] ?: currentTexId.toString().take(8)
-                                    } else {
-                                        "—"
-                                    }
-                                Row(
-                                    modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 72.dp)
-                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-                                ) {
-                                    WearableTextureThumbnail(
-                                        host = host,
-                                        textureId = currentTexId,
-                                        contentDescription = null,
-                                        previewSize = 48.dp,
-                                        isLoadingComposite = slotSpec.teIndex in loadingPreviewSlots,
-                                        imageTestTag = "appearance_texture_thumbnail_image_${slotSpec.teIndex}",
-                                        placeholderTestTag = "appearance_texture_thumbnail_placeholder_${slotSpec.teIndex}",
-                                        loadingTestTag = "appearance_texture_loading_${slotSpec.teIndex}",
-                                        modifier = Modifier.testTag("appearance_texture_thumbnail_${slotSpec.teIndex}"),
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = wearableTextureSlotLabel(slotSpec),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = innerCs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = currentTexLabel,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = innerCs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    ThemedButton(
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                        enabled = canEditTextures,
-                                        onClick = {
-                                            manualTextureUuid = if (hasTex) currentTexId.toString() else ""
-                                            pickingTextureSlot = slotSpec
-                                        },
-                                        modifier =
-                                        Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("appearance_pick_texture_${slotSpec.teIndex}"),
-                                    ) {
-                                        Text(stringResource(R.string.settings_outfits_appearance_pick))
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    AppearanceTextureSlotsCard(
+                        host = host,
+                        textureSlots = textureSlots,
+                        activeWearable = activeWearable,
+                        textureNameByAssetId = textureNameByAssetId,
+                        loadingPreviewSlots = loadingPreviewSlots,
+                        canEditTextures = canEditTextures,
+                        onPickTexture = { slotSpec, initialUuid ->
+                            uiState.manualTextureUuid = initialUuid
+                            uiState.pickingTextureSlot = slotSpec
+                        },
+                    )
                 }
             }
         }
@@ -1710,128 +897,720 @@ internal fun AppearanceEditorTab(
         }
     }
 
-    if (showSaveAsDialog) {
-        SaveShapeAsDialog(
-            host = host,
-            initialName = defaultNewShapeName,
-            onDismiss = { showSaveAsDialog = false },
-            onSave = { chosenName ->
-                showSaveAsDialog = false
-                launchShapeSync(saveAsNew = true, newName = chosenName)
-            },
-        )
-    }
+    AppearanceEditorDialogs(
+        host = host,
+        selfId = selfId,
+        uiState = uiState,
+        selectedSlot = selectedSlot,
+        selectedSlotLabel = selectedSlotLabel,
+        wornItemId = wornItemId,
+        wearableDisplayName = wearableDisplayName,
+        defaultNewShapeName = defaultNewShapeName,
+        activeWearable = activeWearable,
+        params = params,
+        canConfirmCopySave = canConfirmCopySave,
+        canEditTextures = canEditTextures,
+        inventoryTextures = inventoryTextures,
+        tintSpec = tintSpec,
+        activeTint = activeTint,
+        onLaunchShapeSync = ::launchShapeSync,
+        onLaunchWearableCopySave = ::launchWearableCopySave,
+        onApplyPreview = { wearable, nextParams -> applyPreview(wearable, nextParams) },
+    )
+}
 
-    if (showSaveCopyDialog) {
-        ThemedDialog(
-            title = stringResource(R.string.settings_outfits_appearance_save_copy_dialog_title, selectedSlotLabel),
-            onDismissRequest = { showSaveCopyDialog = false },
-            confirmButton = {
-                ThemedButton(
-                    enabled = canConfirmCopySave,
+@Composable
+private fun AppearanceSlotChipsRow(
+    availableSlots: List<WearableType>,
+    selectedSlot: WearableType,
+    editorState: BodyShapeEditorState,
+    wornWearables: Map<WearableType, List<WornWearable>>,
+    enabled: Boolean,
+    onSelectSlot: (WearableType) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        contentPadding = PaddingValues(horizontal = 2.dp),
+        modifier = Modifier.fillMaxWidth().testTag("appearance_slot_chips"),
+    ) {
+        items(availableSlots, key = { it.code }) { slot ->
+            val isSelected = slot == selectedSlot
+            val chipHasDirty = editorState.hasDirtyLayerInSlot(slot)
+            val layerCount = wornWearables[slot].orEmpty().size
+            val slotTitle = stringResource(slot.labelRes()).let { lbl ->
+                if (slot.allowsMultipleLayers && layerCount > 1) "$lbl ($layerCount)" else lbl
+            }
+            ThemedClickableSurface(
+                onClick = { onSelectSlot(slot) },
+                enabled = enabled,
+                shape = LocalLinkpointLook.current.chipShape,
+                color = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
+                contentColor = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                borderColor = null,
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("appearance_slot_${slot.name.lowercase()}"),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                ) {
+                    Text(
+                        text = if (chipHasDirty) "$slotTitle •" else slotTitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppearanceLayerChipsSection(
+    host: ViewerHost,
+    selfId: UUID?,
+    selectedSlot: WearableType,
+    selectedSlotLabel: String,
+    slotLayers: List<WornWearable>,
+    slotLayerIds: List<UUID>,
+    wornItemId: UUID?,
+    editorState: BodyShapeEditorState,
+    enabled: Boolean,
+    onSelectLayer: (UUID) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.settings_outfits_appearance_layers_header),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurfaceVariant,
+            )
+            Text(
+                text =
+                pluralStringResource(
+                    R.plurals.settings_outfits_appearance_layers_active_count,
+                    slotLayers.size,
+                    slotLayers.size,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            contentPadding = PaddingValues(horizontal = 2.dp),
+            modifier = Modifier.fillMaxWidth().testTag("appearance_layer_chips"),
+        ) {
+            itemsIndexed(slotLayers, key = { _, layer -> layer.itemId }) { index, layer ->
+                val isLayerSelected = layer.itemId == wornItemId
+                val isLayerDirty = editorState.isSlotDirty(selectedSlot, layer.itemId)
+                val layerName = layer.name.ifBlank { selectedSlotLabel }
+                val chipLabel = "${index + 1}. $layerName"
+                ThemedChip(
+                    selected = isLayerSelected,
+                    enabled = enabled,
                     onClick = {
-                        if (activeWearable == null) return@ThemedButton
-                        val chosenName =
-                            copyNameDraft.trim().ifBlank {
+                        onSelectLayer(layer.itemId)
+                        val nextState = host.appearanceDraft.onActiveLayerSelected(
+                            slot = selectedSlot,
+                            itemId = layer.itemId,
+                            layerOrder = slotLayerIds,
+                        )
+                        if (nextState.activeWearableFor(selectedSlot, layer.itemId) != null) {
+                            applyShapePreviewToScene(
+                                host = host,
+                                selfId = selfId,
+                                nextParams = nextState.previewParams,
+                                authoritative = false,
+                            )
+                        }
+                    },
+                    label = {
+                        Text(
+                            text = if (isLayerDirty) "$chipLabel •" else chipLabel,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("appearance_layer_${selectedSlot.name.lowercase()}_$index"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppearanceActionCard(
+    host: ViewerHost,
+    uiState: AppearanceEditorUiState,
+    selectedSlot: WearableType,
+    wornEntry: WornWearable?,
+    wornItemId: UUID?,
+    wearableDisplayName: String,
+    cardTitle: String,
+    subtitleText: String,
+    isSlotDirty: Boolean,
+    isConnected: Boolean,
+    isSyncActive: Boolean,
+    loadingWearable: Boolean,
+    wearableLoadFailed: Boolean,
+    canModify: Boolean,
+    canSaveInPlace: Boolean,
+    canSaveAsCopy: Boolean,
+    hasActiveWearable: Boolean,
+    syncState: AppearanceSyncState,
+    disconnectedMessage: String,
+    rebakeAction: () -> Unit,
+    onDiscard: () -> Unit,
+    onLaunchShapeSync: (Boolean, String?) -> Unit,
+    onLaunchWearableInPlaceSave: () -> Unit,
+    onLaunchWearableCopySave: (String) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        shape = LocalLinkpointLook.current.tileShape,
+        containerColor = cs.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().testTag("appearance_action_card"),
+    ) {
+        val contentCs = MaterialTheme.colorScheme
+        Column(
+            modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.screenPadding),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                ) {
+                    Text(
+                        text = cardTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = contentCs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitleText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color =
+                        when {
+                            uiState.errorMessage != null -> contentCs.error
+                            isSlotDirty -> contentCs.primary
+                            else -> contentCs.onSurfaceVariant
+                        },
+                        modifier = Modifier.linkpointPoliteStatus().testTag("appearance_status_text"),
+                    )
+                }
+                ThemedButton(
+                    enabled = isSlotDirty && !uiState.savingWearable && !isSyncActive,
+                    variant = ThemedButtonVariant.TEXT,
+                    onClick = onDiscard,
+                    modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("appearance_discard"),
+                ) {
+                    Text(stringResource(R.string.settings_outfits_appearance_discard))
+                }
+            }
+            if (wearableLoadFailed) {
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.settings_outfits_appearance_wearable_load_failed),
+                    tone = StatusBadgeTone.ERROR,
+                    icon = LinkpointIcons.Status.ErrorOutline,
+                    modifier = Modifier.testTag("appearance_load_error_banner"),
+                    trailingAction = {
+                        ThemedButton(
+                            onClick = { uiState.loadRetryNonce++ },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("appearance_load_retry_button"),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) {
+                            Text(stringResource(R.string.settings_outfits_appearance_retry))
+                        }
+                    },
+                )
+            }
+            AppearanceEditorSyncStatusBanner(
+                syncState = syncState,
+                errorMessage = uiState.errorMessage,
+                isConnected = isConnected,
+                selectedSlot = selectedSlot,
+                onSaveAsNewShape = { uiState.showSaveAsDialog = true },
+                onRetry = {
+                    when (
+                        val action =
+                            resolveAppearanceEditorRetryAction(
+                                selectedSlot = selectedSlot,
+                                wornItemId = wornItemId,
+                                syncState = syncState,
+                                lastFailedWearableSave = uiState.lastFailedWearableSave,
+                                canModify = canModify,
+                                hasActiveWearable = hasActiveWearable,
+                                savingWearable = uiState.savingWearable,
+                                isSyncActive = isSyncActive,
+                                shapeSyncRetryRequest = host.appearanceDraft.state.value.shapeSyncRetryRequest,
+                            )
+                    ) {
+                        AppearanceEditorRetryAction.Ignore -> Unit
+
+                        AppearanceEditorRetryAction.Rebake -> {
+                            uiState.errorMessage = null
+                            uiState.statusMessage = null
+                            executeRebakeAction(
+                                isConnected = isConnected,
+                                disconnectedError = disconnectedMessage,
+                                fallbackError = ctx.getString(R.string.bom_layer_error_rebake_unavailable),
+                                context = ctx,
+                            ) { rebakeAction() }?.let {
+                                uiState.errorMessage = it
+                            }
+                        }
+
+                        AppearanceEditorRetryAction.RetryShapeInPlace -> {
+                            uiState.errorMessage = null
+                            uiState.statusMessage = null
+                            onLaunchShapeSync(false, null)
+                        }
+
+                        is AppearanceEditorRetryAction.RetryShapeSaveAsNew -> {
+                            uiState.errorMessage = null
+                            uiState.statusMessage = null
+                            onLaunchShapeSync(true, action.newShapeName)
+                        }
+
+                        AppearanceEditorRetryAction.RetryWearableInPlace -> {
+                            onLaunchWearableInPlaceSave()
+                        }
+
+                        is AppearanceEditorRetryAction.RetryWearableCopy -> {
+                            onLaunchWearableCopySave(action.chosenName)
+                        }
+
+                        AppearanceEditorRetryAction.OpenSaveCopyDialog -> {
+                            uiState.copyNameDraft =
                                 ctx.getString(
                                     R.string.settings_outfits_appearance_wearable_copy_name,
                                     wearableDisplayName,
                                 ).take(63)
-                            }
-                        showSaveCopyDialog = false
-                        launchWearableCopySave(chosenName)
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("appearance_confirm_save_copy"),
-                ) {
-                    Text(stringResource(R.string.settings_outfits_appearance_save_as_copy))
-                }
-            },
-            dismissButton = {
-                ThemedButton(
-                    variant = ThemedButtonVariant.TEXT,
-                    onClick = { showSaveCopyDialog = false },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Text(stringResource(R.string.settings_cache_settings_cancel))
-                }
-            },
-        ) {
-            ThemedTextField(
-                value = copyNameDraft,
-                onValueChange = { copyNameDraft = it.take(63) },
-                label = { Text(stringResource(R.string.settings_outfits_appearance_wearable_name_label)) },
-                singleLine = true,
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("appearance_copy_name_input"),
+                            uiState.showSaveCopyDialog = true
+                        }
+                    }
+                },
             )
+            AdaptiveCardActionBar(
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.settings_outfits_appearance_save),
+                        onClick = onLaunchWearableInPlaceSave,
+                        enabled = canSaveInPlace,
+                        testTag = "appearance_save",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = if (selectedSlot == WearableType.SHAPE) {
+                            stringResource(R.string.settings_outfits_appearance_save_as_new_shape)
+                        } else {
+                            stringResource(R.string.settings_outfits_appearance_save_as_copy)
+                        },
+                        onClick = {
+                            if (selectedSlot == WearableType.SHAPE) {
+                                uiState.showSaveAsDialog = true
+                            } else {
+                                uiState.copyNameDraft =
+                                    ctx.getString(
+                                        R.string.settings_outfits_appearance_wearable_copy_name,
+                                        wearableDisplayName,
+                                    ).take(63)
+                                uiState.showSaveCopyDialog = true
+                            }
+                        },
+                        enabled = canSaveAsCopy,
+                        variant = if (!canModify && !loadingWearable && wornEntry != null) {
+                            ThemedButtonVariant.PRIMARY
+                        } else {
+                            ThemedButtonVariant.OUTLINED
+                        },
+                        icon = LinkpointIcons.Action.Copy,
+                        testTag = if (selectedSlot == WearableType.SHAPE) {
+                            "shape_save_as_new"
+                        } else {
+                            "appearance_save_as_copy"
+                        },
+                    ),
+                ),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
+            )
+            if (selectedSlot == WearableType.SHAPE || selectedSlot == WearableType.PHYSICS) {
+                ThemedChip(
+                    label = stringResource(R.string.settings_outfits_appearance_live_3d_preview),
+                    icon = LinkpointIcons.World.Object3d,
+                    active = true,
+                    onClick = {
+                        host.requestAppNavigation(
+                            tab = "WORLD",
+                            worldTool = "BODY_SHAPE",
+                            zenMode = false,
+                        )
+                    },
+                    modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag(
+                            if (selectedSlot == WearableType.SHAPE) {
+                                "shape_open_live_preview"
+                            } else {
+                                "physics_open_live_preview"
+                            },
+                        ),
+                )
+            }
         }
     }
+}
 
-    val activeTextureSlot = pickingTextureSlot
-    if (activeTextureSlot != null) {
-        AppearanceTexturePickerDialog(
-            host = host,
-            activeTextureSlot = activeTextureSlot,
-            canEditTextures = canEditTextures,
-            manualTextureUuid = manualTextureUuid,
-            onManualTextureUuidChange = { manualTextureUuid = it },
-            inventoryTextures = inventoryTextures,
-            onApplyTexture = { textureUuid ->
-                val wearable = activeWearable ?: return@AppearanceTexturePickerDialog
-                applyPreview(wearable.withTexture(activeTextureSlot.teIndex, textureUuid), params)
-                host.appearanceBomPreview.previewTextureSlotEdit(activeTextureSlot.teIndex)
-                pickingTextureSlot = null
+@Composable
+private fun AppearanceShapeHoverHeightPanel(
+    host: ViewerHost,
+    hoverHeight: Float,
+    activeLocale: Locale,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedToolPanel(
+        title = stringResource(R.string.appearance_grid_hover_title),
+        subtitle = stringResource(R.string.appearance_grid_hover_subtitle),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = LocaleFormatters.formatSignedMeters(hoverHeight, locale = activeLocale),
+                style = MaterialTheme.typography.headlineSmall,
+                color = cs.primary,
+                modifier = Modifier.testTag("shape_hover_value"),
+            )
+            ThemedButton(
+                onClick = { host.setLocalHoverHeight(0f, syncImmediately = true) },
+                enabled = abs(hoverHeight) > 0.004f,
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("shape_hover_reset"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Text(stringResource(R.string.world_quick_prefs_reset_0_00m))
+            }
+        }
+        ThemedLabeledSlider(
+            label = stringResource(R.string.appearance_grid_hover_title),
+            value = hoverHeight.coerceIn(-2.0f, 2.0f),
+            onValueChange = { next ->
+                val snapped = if (abs(next) < 0.015f) 0f else next
+                host.setLocalHoverHeight(snapped)
             },
-            onDismiss = { pickingTextureSlot = null },
+            valueRange = -2.0f..2.0f,
+            unit = SliderValueUnit.METERS,
+            valueFormatter = { LocaleFormatters.formatSignedMeters(it, locale = activeLocale) },
+            showHeader = false,
+            sliderModifier = Modifier.testTag("shape_hover_slider"),
         )
-    }
-
-    if (showTintPickerDialog && tintSpec != null) {
-        WearableColorTintPickerDialog(
-            slotLabel = selectedSlotLabel,
-            initialTint = activeTint,
-            onConfirm = { r, g, b ->
-                val nextState = host.appearanceDraft.onWearableTintChanged(
-                    slot = selectedSlot,
-                    red = r,
-                    green = g,
-                    blue = b,
-                    itemId = wornItemId,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.appearance_grid_hover_min),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.appearance_grid_hover_max),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
+        AdaptiveActionButtonGroup(
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
+            verticalAlignment = Alignment.CenterVertically,
+        ) { buttonModifier ->
+            ThemedButton(
+                onClick = {
+                    host.setLocalHoverHeight(hoverHeight - 0.01f, syncImmediately = true)
+                },
+                modifier = buttonModifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("shape_hover_minus"),
+                variant = ThemedButtonVariant.TONAL,
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Decrease,
+                    contentDescription = stringResource(R.string.hover_height_decrease_cd),
+                    modifier = Modifier.size(18.dp),
                 )
-                statusMessage = null
-                errorMessage = null
-                if (tintSpec.hasWireParams) {
-                    applyShapePreviewToScene(
-                        host = host,
-                        selfId = selfId,
-                        nextParams = nextState.previewParams,
-                        authoritative = false,
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.appearance_grid_hover_step_minus))
+            }
+            ThemedButton(
+                onClick = {
+                    host.setLocalHoverHeight(hoverHeight + 0.01f, syncImmediately = true)
+                },
+                modifier = buttonModifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("shape_hover_plus"),
+                variant = ThemedButtonVariant.TONAL,
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Add,
+                    contentDescription = stringResource(R.string.hover_height_increase_cd),
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.appearance_grid_hover_step_plus))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppearanceShapeSearchBox(
+    host: ViewerHost,
+    query: String,
+    shapeSliderCount: Int,
+    onQueryChange: (String) -> Unit,
+) {
+    ThemedSearchTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .worldTextInputFocus(
+                host.worldInput,
+            ).testTag("appearance_shape_search"),
+        singleLine = true,
+        accessibilityLabel = stringResource(R.string.settings_outfits_appearance_shape_search_label),
+        placeholder = {
+            Text(
+                pluralStringResource(
+                    R.plurals.settings_outfits_appearance_shape_search_placeholder,
+                    shapeSliderCount,
+                    shapeSliderCount,
+                ),
+            )
+        },
+        leadingIcon = {
+            Icon(
+                LinkpointIcons.Action.Search,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+        },
+        trailingIcon =
+        if (query.isNotEmpty()) {
+            {
+                ThemedIconButton(onClick = { onQueryChange("") }) {
+                    Icon(
+                        LinkpointIcons.Action.Close,
+                        contentDescription =
+                        stringResource(
+                            R.string.settings_outfits_appearance_shape_search_clear_cd,
+                        ),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
-                syncWearableTintBomPreview(
-                    host = host,
-                    state = nextState,
-                    slot = selectedSlot,
-                    itemId = wornItemId,
+            }
+        } else {
+            null
+        },
+    )
+}
+
+@Composable
+private fun AppearanceShapeCategoryChips(
+    shapeCategories: List<String>,
+    groupedSliders: Map<String, List<ShapeSliderSpec>>,
+    selectedShapeCategory: String,
+    trimmedShapeQuery: String,
+    isMale: Boolean,
+    onSelectCategory: (String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().testTag("appearance_shape_category_row"),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            items(shapeCategories, key = { it }) { category ->
+                val count = groupedSliders[category]?.size ?: 0
+                ThemedChip(
+                    selected = trimmedShapeQuery.isEmpty() && selectedShapeCategory == category,
+                    onClick = { onSelectCategory(category) },
+                    label = { Text("${shapeCategoryLabel(category)} ($count)") },
+                    modifier = Modifier.testTag("appearance_shape_cat_chip_$category"),
                 )
-                showTintPickerDialog = false
-            },
-            onDismiss = { showTintPickerDialog = false },
-            textInputModifier = Modifier.worldTextInputFocus(host.worldInput),
+            }
+        }
+        Text(
+            text = stringResource(BodyShapeEditorLogic.sexFilterCaptionRes(isMale)),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("appearance_sex_filter_caption"),
         )
     }
+}
 
-    if (alphaBodyMapOpen) {
-        AlphaBodyMapSheet(
-            host = host,
-            onDismiss = { alphaBodyMapOpen = false },
-            onSaved = { savedName ->
-                errorMessage = null
-                statusMessage = ctx.getString(R.string.alpha_body_map_saved_status, savedName)
+@Composable
+private fun AppearanceShapeCategoryHeadingRow(
+    host: ViewerHost,
+    selfId: UUID?,
+    wornItemId: UUID?,
+    selectedShapeCategory: String,
+    trimmedShapeQuery: String,
+    visibleSliderCount: Int,
+    canEditSliders: Boolean,
+    scope: CoroutineScope,
+    snack: SnackbarHostState,
+    onStatusChanged: (String?) -> Unit,
+    onErrorCleared: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val heading =
+        if (trimmedShapeQuery.isNotEmpty()) {
+            stringResource(
+                R.string.settings_outfits_appearance_shape_matches_heading,
+                visibleSliderCount,
+            )
+        } else {
+            "${shapeCategoryLabel(selectedShapeCategory)} ($visibleSliderCount)"
+        }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedSectionTitle(heading)
+        ThemedButton(
+            onClick = {
+                val itemId = wornItemId
+                val current = host.appearanceDraft.state.value
+                val previousWearable = current.activeWearableFor(WearableType.SHAPE, itemId)
+                val previousParams = current.params.copyOf()
+                val wasSlotDirty = current.isSlotDirty(WearableType.SHAPE, itemId)
+                val nextState = host.appearanceDraft.onResetNeutral(itemId)
+                onStatusChanged(ctx.getString(R.string.social_outfits_status_reset_sliders))
+                onErrorCleared()
+                applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
+                val msg = ctx.getString(R.string.settings_outfits_reset_shape_undo)
+                val undoLabel = ctx.getString(R.string.shell_undo_action)
+                scope.launch {
+                    val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                        val restored =
+                            host.appearanceDraft.restoreSlotSnapshot(
+                                slot = WearableType.SHAPE,
+                                previousWearable = previousWearable,
+                                previousParams = previousParams,
+                                wasSlotDirty = wasSlotDirty,
+                                itemId = itemId,
+                            )
+                        onStatusChanged(ctx.getString(R.string.social_outfits_status_restored_sliders))
+                        onErrorCleared()
+                        applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
+                    }
+                }
             },
-        )
+            enabled = canEditSliders,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("shape_reset_defaults"),
+        ) {
+            Text(stringResource(R.string.settings_outfits_appearance_reset_neutral))
+        }
+    }
+}
+
+@Composable
+private fun AppearanceShapeSlidersCard(
+    host: ViewerHost,
+    selfId: UUID?,
+    selectedSlot: WearableType,
+    wornItemId: UUID?,
+    editorState: BodyShapeEditorState,
+    activeWearable: LLWearable?,
+    params: ByteArray,
+    visibleShapeSliders: List<ShapeSliderSpec>,
+    trimmedShapeQuery: String,
+    canEditSliders: Boolean,
+    onStatusChanged: (String?) -> Unit,
+    onErrorCleared: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        shape = LocalLinkpointLook.current.tileShape,
+        containerColor = cs.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            for (spec in visibleShapeSliders) {
+                val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
+                val baseLabel = visualParamLabel(spec)
+                AppearanceVisualParamSlider(
+                    host = host,
+                    selfId = selfId,
+                    selectedSlot = selectedSlot,
+                    wornItemId = wornItemId,
+                    editorState = editorState,
+                    activeWearable = activeWearable,
+                    params = params,
+                    spec = spec,
+                    enabled = canEditSliders,
+                    label =
+                    if (trimmedShapeQuery.isNotEmpty()) {
+                        "$baseLabel (${shapeCategoryLabel(spec.category)})"
+                    } else {
+                        baseLabel
+                    },
+                    resetStatusLabel = baseLabel,
+                    summary =
+                    if (isWearableHover) {
+                        stringResource(R.string.appearance_wearable_shape_hover_summary)
+                    } else {
+                        BodyShapeEditorLogic.sliderSummaryRes(spec)?.let { stringResource(it) }
+                    },
+                    isWearableHover = isWearableHover,
+                    onStatusChanged = onStatusChanged,
+                    onErrorCleared = onErrorCleared,
+                )
+            }
+        }
     }
 }
