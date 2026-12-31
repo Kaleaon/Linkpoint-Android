@@ -122,6 +122,69 @@ internal fun WorldRenderer.createOrmRepackGpuCache(): FilamentOrmRepackCache = F
     }
 }
 
+internal fun WorldRenderer.createSplitClearcoatGpuCache(): FilamentSplitClearcoatCache = FilamentSplitClearcoatCache(
+    engine = engine,
+    textureDestroyer = textureDestroyer,
+    maxEntries = lastResolvedBudget.gpuSplitClearcoatCacheEntries,
+    maxBytes = lastResolvedBudget.gpuSplitClearcoatCacheBytes,
+    stagingPool = sharedPool.textureStagingPool,
+).also { cache ->
+    cache.onBeforeDestroyTexture = { oldTexture ->
+        materials.onBeforeDestroyTexture(
+            oldTexture = oldTexture,
+            replacement = null,
+            replacementRequiresShaderSrgbDecode = false,
+            replacementIsRg8 = false,
+        )
+        for (d in drawn.values) {
+            var cleared = false
+            for (i in d.appliedClearcoatPacked.indices) {
+                if (d.appliedClearcoatPacked[i]) {
+                    d.appliedClearcoatPacked[i] = false
+                    d.appliedClearcoatChannelMask[i] = 0f
+                    cleared = true
+                }
+            }
+            if (cleared) {
+                d.staticSingletonSynced = false
+            }
+        }
+        forceSync = true
+    }
+}
+
+internal fun WorldRenderer.createSplitSheenGpuCache(): FilamentSplitSheenCache = FilamentSplitSheenCache(
+    engine = engine,
+    supportsSrgb8A8 = gpuTextures.supportsSrgb8A8,
+    textureDestroyer = textureDestroyer,
+    maxEntries = lastResolvedBudget.gpuSplitSheenCacheEntries,
+    maxBytes = lastResolvedBudget.gpuSplitSheenCacheBytes,
+    stagingPool = sharedPool.textureStagingPool,
+).also { cache ->
+    cache.onBeforeDestroyTexture = { oldTexture ->
+        materials.onBeforeDestroyTexture(
+            oldTexture = oldTexture,
+            replacement = null,
+            replacementRequiresShaderSrgbDecode = false,
+            replacementIsRg8 = false,
+        )
+        for (d in drawn.values) {
+            var cleared = false
+            for (i in d.appliedSheenPacked.indices) {
+                if (d.appliedSheenPacked[i]) {
+                    d.appliedSheenPacked[i] = false
+                    d.appliedSheenChannelMask[i] = 0f
+                    cleared = true
+                }
+            }
+            if (cleared) {
+                d.staticSingletonSynced = false
+            }
+        }
+        forceSync = true
+    }
+}
+
 internal fun WorldRenderer.createClearcoatIridescenceGpuCache(): FilamentClearcoatIridescenceCache = FilamentClearcoatIridescenceCache(
     engine = engine,
     textureDestroyer = textureDestroyer,
