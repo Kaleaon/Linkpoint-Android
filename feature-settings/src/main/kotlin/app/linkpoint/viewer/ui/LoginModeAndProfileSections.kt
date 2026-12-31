@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,6 +59,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 const val LOGIN_MODE_GRID = "grid"
 const val LOGIN_MODE_OFFLINE = "offline"
@@ -144,7 +146,7 @@ fun LoginModeToggleBar(
     isOfflineMode: Boolean,
     onSelectLoginMode: (String) -> Unit,
 ) {
-    val gridModeLabel = viewerStringResource("shell_login_mode_grid", "Grid Login")
+    val gridModeLabel = stringResource(FeatureSettingsR.string.shell_login_mode_grid)
     val offlineModeLabel = viewerStringResource("shell_login_mode_offline", "Offline")
     val modeEntries = remember(gridModeLabel, offlineModeLabel) {
         listOf(
@@ -182,7 +184,7 @@ fun LoginOfflineWorldsSelector(
         for (world in Grid.OFFLINE_PRESETS) {
             ThemedChip(
                 label = world.label,
-                stateDescription = viewerStringResource("shell_login_world_seed", "World · seed %1\$d", world.worldSeed),
+                stateDescription = stringResource(FeatureSettingsR.string.shell_login_world_seed, world.worldSeed),
                 selected = world.key.equals(grid.key, ignoreCase = true),
                 role = Role.Tab,
                 enabled = !working,
@@ -196,7 +198,7 @@ fun LoginOfflineWorldsSelector(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ThemedChip(
                     label = world.label,
-                    stateDescription = viewerStringResource("shell_login_world_seed", "World · seed %1\$d", world.worldSeed),
+                    stateDescription = stringResource(FeatureSettingsR.string.shell_login_world_seed, world.worldSeed),
                     selected = world.key.equals(grid.key, ignoreCase = true),
                     role = Role.Tab,
                     enabled = !working,
@@ -212,7 +214,7 @@ fun LoginOfflineWorldsSelector(
                 ) {
                     Icon(
                         LinkpointIcons.Action.Trash,
-                        contentDescription = viewerStringResource("shell_login_delete_grid_cd", "Delete %1\$s", world.label),
+                        contentDescription = stringResource(FeatureSettingsR.string.shell_login_delete_grid_cd, world.label),
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
@@ -244,7 +246,7 @@ fun LoginOfflineBrowseButton(
             modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.listSpacing))
-        Text(viewerStringResource("shell_login_browse_offline", "Browse Offline"))
+        Text(stringResource(FeatureSettingsR.string.shell_login_browse_offline))
     }
 }
 
@@ -270,7 +272,7 @@ fun ColumnScope.LoginSavedAccountsSection(
             profile = account,
         )
     }
-    val customProfileLabel = viewerStringResource("shell_login_custom_profile", "— Custom Profile —")
+    val customProfileLabel = stringResource(FeatureSettingsR.string.shell_login_custom_profile)
     val activeGridLabel = activeAccount?.let { Grid.byKey(it.gridKey, customGrids).label }
     val displayValue = if (activeAccount != null && activeGridLabel != null) {
         "${activeAccount.residentName} · $activeGridLabel"
@@ -294,7 +296,7 @@ fun ColumnScope.LoginSavedAccountsSection(
                 readOnly = true,
                 enabled = !working,
                 singleLine = true,
-                label = { Text(viewerStringResource("shell_login_saved_accounts", "Saved Accounts")) },
+                label = { Text(stringResource(FeatureSettingsR.string.shell_login_saved_accounts)) },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
                 modifier = Modifier
                     .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -345,11 +347,7 @@ fun ColumnScope.LoginSavedAccountsSection(
             }
         }
         if (activeAccount != null && activeGridLabel != null) {
-            val removeAccountCd = viewerStringResource(
-                "shell_login_remove_account_cd",
-                "Remove saved account %1\$s",
-                activeAccount.residentName,
-            )
+            val removeAccountCd = stringResource(FeatureSettingsR.string.shell_login_remove_account_cd, activeAccount.residentName)
             ThemedButton(
                 onClick = { onRequestRemoveAccount(activeAccount, activeGridLabel) },
                 enabled = !working,
@@ -359,7 +357,7 @@ fun ColumnScope.LoginSavedAccountsSection(
                     .semantics { contentDescription = removeAccountCd }
                     .testTag("login_remove_account_${activeAccount.gridKey}_${activeAccount.residentName}"),
             ) {
-                Text(viewerStringResource("shell_login_remove_profile", "Remove"))
+                Text(stringResource(FeatureSettingsR.string.shell_login_remove_profile))
             }
         }
     }
@@ -372,8 +370,8 @@ fun LoginAddCustomGridAction(
     modifier: Modifier = Modifier,
 ) {
     val resolvedLook = LocalLinkpointLook.current
-    val tileLabel = viewerStringResource("shell_login_add_custom_tile", "+ Custom")
-    val addCustomCd = viewerStringResource("shell_login_add_custom_grid", "Add custom grid")
+    val tileLabel = stringResource(FeatureSettingsR.string.shell_login_add_custom_tile)
+    val addCustomCd = stringResource(FeatureSettingsR.string.shell_login_add_custom_grid)
     if (!resolvedLook.chipsEnabled) {
         ThemedChip(
             onClick = onClick,

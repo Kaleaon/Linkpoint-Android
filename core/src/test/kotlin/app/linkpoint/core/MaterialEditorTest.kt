@@ -6,7 +6,6 @@ import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.EditorField
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialEdit
-import app.linkpoint.core.scene.MaterialEditorState
 import app.linkpoint.core.scene.MaterialFaceState
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.TextureSlot

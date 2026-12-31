@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="enum_corner_profile_pilled">ピル型</string>
+    <string name="enum_corner_profile_rounded">角丸</string>
+    <string name="enum_corner_profile_sharp">シャープ</string>
+    <string name="enum_density_profile_comfortable">ゆったり</string>
+    <string name="enum_palette_family_all">すべて</string>
+    <string name="enum_palette_family_console_amber">コンソール＆アンバー</string>
+    <string name="enum_shadow_policy_bevel">ベベル</string>
+    <string name="enum_shadow_policy_elevated">浮き上がり</string>
+    <string name="enum_shadow_policy_none">なし</string>
+    <string name="theme_studio_contrast_ink2_bg">背景上の控えめなテキスト</string>
+    <string name="theme_studio_contrast_ink2_surf2">浮き出しサーフェス上の控えめなテキスト</string>
+    <string name="theme_studio_contrast_ink_bg">背景上のテキスト</string>
+    <string name="theme_studio_contrast_ink_surf">サーフェス上のテキスト</string>
+    <string name="theme_studio_contrast_ink_surf2">浮き出しサーフェス上のテキスト</string>
+    <string name="theme_studio_contrast_muted_bg">背景上のタイムスタンプ文字</string>
+    <string name="theme_studio_contrast_muted_surf">サーフェス上のタイムスタンプ文字</string>
+    <string name="theme_studio_contrast_muted_surf2">浮き出しサーフェス上のタイムスタンプ文字</string>
+    <string name="theme_studio_contrast_onerr_err">危険背景上の危険テキスト</string>
+    <string name="theme_studio_contrast_onok_ok">成功背景上の成功テキスト</string>
+    <string name="theme_studio_contrast_pri_bg">背景上のプライマリ</string>
+    <string name="theme_studio_contrast_pri_surf">サーフェス上のプライマリ</string>
+    <string name="theme_studio_contrast_sec2_bg">背景上のアクセント</string>
+    <string name="theme_studio_contrast_sec2_surf">サーフェス上のアクセント</string>
+    <string name="theme_studio_contrast_sec_bg">背景上のセカンダリ</string>
+    <string name="theme_studio_contrast_sec_surf">サーフェス上のセカンダリ</string>
+</resources>

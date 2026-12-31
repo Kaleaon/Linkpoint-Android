@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.data
 
-import android.content.SharedPreferences
 import java.util.UUID
 
 // VRAM, texture, avatar complexity, graphics presets, camera bookmarks/rails, XR, and haptics preferences.

@@ -91,6 +91,7 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 private const val DEFAULT_EXPORT_FILENAME = "autoreplace.xml"
 
@@ -172,13 +173,13 @@ fun AutoReplaceSettingsScreen(
 
                     is SafDocumentReadResult.TooLarge -> {
                         statusIsError = true
-                        statusBanner = ctx.getString(ViewerResourceBridge.stringResByName("settings_auto_replace_import_too_large", "Selected file is too large to import."))
+                        statusBanner = ctx.getString(FeatureSettingsR.string.settings_auto_replace_import_too_large)
                     }
 
                     is SafDocumentReadResult.Unreadable -> {
                         statusIsError = true
                         statusBanner = ctx.getString(
-                            ViewerResourceBridge.stringResByName("settings_auto_replace_import_read_error", "Could not read file: %1\$s"),
+                            FeatureSettingsR.string.settings_auto_replace_import_read_error,
                             readResult.message,
                         )
                     }
@@ -199,12 +200,12 @@ fun AutoReplaceSettingsScreen(
                 writeOutcome.fold(
                     onSuccess = {
                         statusIsError = false
-                        statusBanner = ctx.getString(ViewerResourceBridge.stringResByName("settings_auto_replace_export_success", "Exported auto-replace lists to LLSD XML."))
+                        statusBanner = ctx.getString(FeatureSettingsR.string.settings_auto_replace_export_success)
                     },
                     onFailure = { err ->
                         statusIsError = true
                         statusBanner = ctx.getString(
-                            ViewerResourceBridge.stringResByName("settings_auto_replace_export_failed", "Could not export lists: %1\$s"),
+                            FeatureSettingsR.string.settings_auto_replace_export_failed,
                             err.toUserFacingError(
                                 context = ctx,
                                 fallbackResId = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
@@ -274,7 +275,7 @@ fun AutoReplaceSettingsScreen(
                                 ) {
                                     Icon(
                                         imageVector = LinkpointIcons.Nav.Back,
-                                        contentDescription = viewerStringResource("settings_auto_replace_back_cd", "Back"),
+                                        contentDescription = stringResource(FeatureSettingsR.string.settings_auto_replace_back_cd),
                                     )
                                 }
                                 val topBarTitleStyle = if (isEditorialHeader) {
@@ -321,7 +322,7 @@ fun AutoReplaceSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(densityTokens.cardPadding),
                         ) {
-                            val enableTitle = viewerStringResource("settings_auto_replace_enable_title", "Enable Auto-Replace")
+                            val enableTitle = stringResource(FeatureSettingsR.string.settings_auto_replace_enable_title)
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = enableTitle,
@@ -329,7 +330,7 @@ fun AutoReplaceSettingsScreen(
                                     color = frostedCs.onSurface,
                                 )
                                 Text(
-                                    text = viewerStringResource("settings_auto_replace_enable_subtitle", "Expand chat keywords automatically as you type"),
+                                    text = stringResource(FeatureSettingsR.string.settings_auto_replace_enable_subtitle),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = frostedCs.onSurfaceVariant,
                                     modifier = Modifier.padding(top = 2.dp),
@@ -379,7 +380,7 @@ fun AutoReplaceSettingsScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(densityTokens.itemSpacing))
-                                Text(viewerStringResource("settings_auto_replace_import_list", "Import List"))
+                                Text(stringResource(FeatureSettingsR.string.settings_auto_replace_import_list))
                             }
                         },
                         secondaryAction = { actionModifier ->
@@ -401,7 +402,7 @@ fun AutoReplaceSettingsScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(densityTokens.itemSpacing))
-                                Text(viewerStringResource("settings_auto_replace_export_list", "Export List"))
+                                Text(stringResource(FeatureSettingsR.string.settings_auto_replace_export_list))
                             }
                         },
                     )
@@ -443,7 +444,7 @@ fun AutoReplaceSettingsScreen(
                             ),
                         title = {
                             ThemedSectionTitle(
-                                title = viewerStringResource("settings_auto_replace_lists_header", "Replacement Lists (Priority Order)"),
+                                title = stringResource(FeatureSettingsR.string.settings_auto_replace_lists_header),
                             )
                         },
                         trailing = {
@@ -464,7 +465,7 @@ fun AutoReplaceSettingsScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(densityTokens.microSpacing))
-                                Text(viewerStringResource("settings_auto_replace_new_list", "New List"))
+                                Text(stringResource(FeatureSettingsR.string.settings_auto_replace_new_list))
                             }
                         },
                     )
@@ -478,7 +479,7 @@ fun AutoReplaceSettingsScreen(
                         ) {
                             val innerCs = MaterialTheme.colorScheme
                             Text(
-                                text = viewerStringResource("settings_auto_replace_no_lists", "No replacement lists configured. Tap New List or Import List to add one."),
+                                text = stringResource(FeatureSettingsR.string.settings_auto_replace_no_lists),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = innerCs.onSurfaceVariant,
                             )
@@ -508,9 +509,8 @@ fun AutoReplaceSettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             ThemedSectionTitle(
-                                title = viewerStringResource(
-                                    "settings_auto_replace_entries_in_list",
-                                    "Entries in %1\$s",
+                                title = stringResource(
+                                    FeatureSettingsR.string.settings_auto_replace_entries_in_list,
                                     selectedList.name,
                                 ),
                                 modifier = Modifier.weight(1f),
@@ -534,7 +534,7 @@ fun AutoReplaceSettingsScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(densityTokens.microSpacing))
-                                Text(viewerStringResource("settings_auto_replace_add_entry", "Add Entry"))
+                                Text(stringResource(FeatureSettingsR.string.settings_auto_replace_add_entry))
                             }
                         }
                     }
@@ -676,9 +676,8 @@ private fun AutoReplaceListCard(
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Nav.ArrowUpward,
-                    contentDescription = viewerStringResource(
-                        "settings_auto_replace_move_up_cd",
-                        "Move %1\$s up",
+                    contentDescription = stringResource(
+                        FeatureSettingsR.string.settings_auto_replace_move_up_cd,
                         list.name,
                     ),
                 )
@@ -692,9 +691,8 @@ private fun AutoReplaceListCard(
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Nav.ArrowDownward,
-                    contentDescription = viewerStringResource(
-                        "settings_auto_replace_move_down_cd",
-                        "Move %1\$s down",
+                    contentDescription = stringResource(
+                        FeatureSettingsR.string.settings_auto_replace_move_down_cd,
                         list.name,
                     ),
                 )
@@ -707,9 +705,8 @@ private fun AutoReplaceListCard(
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.Trash,
-                    contentDescription = viewerStringResource(
-                        "settings_auto_replace_delete_list_cd",
-                        "Delete %1\$s",
+                    contentDescription = stringResource(
+                        FeatureSettingsR.string.settings_auto_replace_delete_list_cd,
                         list.name,
                     ),
                 )
@@ -735,8 +732,8 @@ private fun AutoReplaceEntriesCard(
                 kind = StateBlockKind.EMPTY,
                 surface = StateBlockSurface.INLINE,
                 icon = LinkpointIcons.System.Typography,
-                title = viewerStringResource("settings_auto_replace_no_entries_title", "No replacement entries"),
-                message = viewerStringResource("settings_auto_replace_no_entries", "No entries yet. Tap Add Entry to create a keyword replacement."),
+                title = stringResource(FeatureSettingsR.string.settings_auto_replace_no_entries_title),
+                message = stringResource(FeatureSettingsR.string.settings_auto_replace_no_entries),
                 scrollable = false,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -804,9 +801,8 @@ private fun AutoReplaceEntriesCard(
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.Action.Edit,
-                                contentDescription = viewerStringResource(
-                                    "settings_auto_replace_edit_entry_cd",
-                                    "Edit %1\$s",
+                                contentDescription = stringResource(
+                                    FeatureSettingsR.string.settings_auto_replace_edit_entry_cd,
                                     keyword,
                                 ),
                             )
@@ -826,12 +822,11 @@ private fun AutoReplaceDeleteListDialog(
 ) {
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(viewerStringResource("settings_auto_replace_delete_list_title", "Delete Replacement List")) },
+        title = { Text(stringResource(FeatureSettingsR.string.settings_auto_replace_delete_list_title)) },
         text = {
             Text(
-                viewerStringResource(
-                    "settings_auto_replace_delete_list_message",
-                    "Delete “%1\$s” and all of its entries?",
+                stringResource(
+                    FeatureSettingsR.string.settings_auto_replace_delete_list_message,
                     candidate.name,
                 ),
             )
@@ -844,7 +839,7 @@ private fun AutoReplaceDeleteListDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("auto_replace_confirm_delete_list"),
             ) {
-                Text(viewerStringResource("settings_auto_replace_delete_confirm", "Delete"))
+                Text(stringResource(FeatureSettingsR.string.settings_auto_replace_delete_confirm))
             }
         },
         dismissButton = {
@@ -853,7 +848,7 @@ private fun AutoReplaceDeleteListDialog(
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
-                Text(viewerStringResource("settings_auto_replace_cancel", "Cancel"))
+                Text(stringResource(FeatureSettingsR.string.settings_auto_replace_cancel))
             }
         },
     )
@@ -867,12 +862,12 @@ private fun NewAutoReplaceListDialog(
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
-    val emptyError = viewerStringResource("settings_auto_replace_list_name_empty_error", "List name cannot be empty.")
-    val duplicateError = viewerStringResource("settings_auto_replace_list_name_duplicate_error", "A list with that name already exists.")
+    val emptyError = stringResource(FeatureSettingsR.string.settings_auto_replace_list_name_empty_error)
+    val duplicateError = stringResource(FeatureSettingsR.string.settings_auto_replace_list_name_duplicate_error)
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(viewerStringResource("settings_auto_replace_new_list_dialog_title", "New Replacement List")) },
+        title = { Text(stringResource(FeatureSettingsR.string.settings_auto_replace_new_list_dialog_title)) },
         text = {
             ThemedTextField(
                 value = name,
@@ -880,7 +875,7 @@ private fun NewAutoReplaceListDialog(
                     name = it
                     errorMsg = null
                 },
-                label = { Text(viewerStringResource("settings_auto_replace_list_name_label", "List Name")) },
+                label = { Text(stringResource(FeatureSettingsR.string.settings_auto_replace_list_name_label)) },
                 singleLine = true,
                 errorMessage = errorMsg,
                 modifier = Modifier
@@ -903,7 +898,7 @@ private fun NewAutoReplaceListDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("auto_replace_create_list_confirm"),
             ) {
-                Text(viewerStringResource("settings_auto_replace_create", "Create"))
+                Text(stringResource(FeatureSettingsR.string.settings_auto_replace_create))
             }
         },
         dismissButton = {
@@ -912,7 +907,7 @@ private fun NewAutoReplaceListDialog(
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
-                Text(viewerStringResource("settings_auto_replace_cancel", "Cancel"))
+                Text(stringResource(FeatureSettingsR.string.settings_auto_replace_cancel))
             }
         },
     )
@@ -930,8 +925,8 @@ private fun AutoReplaceEntryEditorDialog(
     var keywordError by remember { mutableStateOf<String?>(null) }
     var replacementError by remember { mutableStateOf<String?>(null) }
 
-    val keywordEmptyErr = viewerStringResource("settings_auto_replace_keyword_empty_error", "Keyword cannot be empty.")
-    val replacementEmptyErr = viewerStringResource("settings_auto_replace_replacement_empty_error", "Replacement text cannot be empty.")
+    val keywordEmptyErr = stringResource(FeatureSettingsR.string.settings_auto_replace_keyword_empty_error)
+    val replacementEmptyErr = stringResource(FeatureSettingsR.string.settings_auto_replace_replacement_empty_error)
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
@@ -939,9 +934,9 @@ private fun AutoReplaceEntryEditorDialog(
             Text(
                 stringResource(
                     if (request.originalKeyword == null) {
-                        ViewerResourceBridge.stringResByName("settings_auto_replace_add_entry_dialog_title", "Add Auto-Replace Entry")
+                        FeatureSettingsR.string.settings_auto_replace_add_entry_dialog_title
                     } else {
-                        ViewerResourceBridge.stringResByName("settings_auto_replace_edit_entry_dialog_title", "Edit Auto-Replace Entry")
+                        FeatureSettingsR.string.settings_auto_replace_edit_entry_dialog_title
                     },
                 ),
             )
@@ -957,7 +952,7 @@ private fun AutoReplaceEntryEditorDialog(
                         keyword = it
                         keywordError = null
                     },
-                    label = { Text(viewerStringResource("settings_auto_replace_keyword_label", "Keyword")) },
+                    label = { Text(stringResource(FeatureSettingsR.string.settings_auto_replace_keyword_label)) },
                     singleLine = true,
                     errorMessage = keywordError,
                     modifier = Modifier
@@ -970,7 +965,7 @@ private fun AutoReplaceEntryEditorDialog(
                         replacement = it
                         replacementError = null
                     },
-                    label = { Text(viewerStringResource("settings_auto_replace_replacement_label", "Replacement")) },
+                    label = { Text(stringResource(FeatureSettingsR.string.settings_auto_replace_replacement_label)) },
                     singleLine = false,
                     maxLines = 3,
                     errorMessage = replacementError,
@@ -993,7 +988,7 @@ private fun AutoReplaceEntryEditorDialog(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.itemSpacing))
-                        Text(viewerStringResource("settings_auto_replace_delete_entry", "Delete Entry"))
+                        Text(stringResource(FeatureSettingsR.string.settings_auto_replace_delete_entry))
                     }
                 }
             }
@@ -1017,7 +1012,7 @@ private fun AutoReplaceEntryEditorDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("auto_replace_save_entry_button"),
             ) {
-                Text(viewerStringResource("settings_auto_replace_save", "Save"))
+                Text(stringResource(FeatureSettingsR.string.settings_auto_replace_save))
             }
         },
         dismissButton = {
@@ -1026,7 +1021,7 @@ private fun AutoReplaceEntryEditorDialog(
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
-                Text(viewerStringResource("settings_auto_replace_cancel", "Cancel"))
+                Text(stringResource(FeatureSettingsR.string.settings_auto_replace_cancel))
             }
         },
     )

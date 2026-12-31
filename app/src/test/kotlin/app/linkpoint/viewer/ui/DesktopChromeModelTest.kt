@@ -57,6 +57,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import kotlin.math.sqrt
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 class DesktopChromeModelTest {
     @get:Rule
@@ -379,6 +380,112 @@ class DesktopChromeModelTest {
         assertNull(res.state.openMenu)
         assertEquals(2, res.state.restoreFocusToMenuIndex)
         assertFalse(res.releaseFocus)
+    }
+
+    @Test
+    fun waiAriaMenuNavigationRtlReversesHorizontalArrowsWhilePreservingHomeEndAndVerticalKeys() {
+        val floaters = defaultDesktopFloaters()
+        val lastMenuIndex = DesktopMenuId.entries.lastIndex
+        val lastMenuId = DesktopMenuId.entries[lastMenuIndex]
+
+        // Default isRtl = false preserves LTR direction for both closed headers and open dropdowns.
+        val defaultClosedRight = DesktopMenuNavigationReducer.onKeyDown(
+            DesktopMenuNavigationState(focusedMenuIndex = 0),
+            Key.DirectionRight,
+            floaters,
+        )
+        assertEquals(1, defaultClosedRight.state.focusedMenuIndex)
+        val defaultOpenRight = DesktopMenuNavigationReducer.onKeyDown(
+            DesktopMenuNavigationReducer.openMenu(0, floaters),
+            Key.DirectionRight,
+            floaters,
+        )
+        assertEquals(DesktopMenuId.EDIT, defaultOpenRight.state.openMenu)
+        assertEquals(1, defaultOpenRight.state.focusedMenuIndex)
+
+        // Closed header traversal in RTL: DirectionLeft advances logically (+1), DirectionRight retreats (-1).
+        var nav = DesktopMenuNavigationState()
+        var res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionLeft, floaters, isRtl = true)
+        assertTrue(res.consumed)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(1, nav.focusedMenuIndex)
+        assertNull(nav.openMenu)
+
+        // MoveEnd still targets logical lastIndex (visual end in RTL).
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveEnd, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(lastMenuIndex, nav.focusedMenuIndex)
+
+        // DirectionLeft at lastIndex wraps to 0.
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionLeft, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(0, nav.focusedMenuIndex)
+
+        // DirectionRight at 0 wraps to lastIndex, and another DirectionRight retreats to lastIndex - 1.
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionRight, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(lastMenuIndex, nav.focusedMenuIndex)
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionRight, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(lastMenuIndex - 1, nav.focusedMenuIndex)
+
+        // MoveHome still targets logical index 0 (visual start in RTL).
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveHome, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(0, nav.focusedMenuIndex)
+
+        // Vertical keys and MoveHome/MoveEnd inside dropdown are unchanged in RTL.
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionDown, floaters, isRtl = true)
+        nav = res.state
+        assertEquals(DesktopMenuId.FILE, nav.openMenu)
+        assertEquals(0, nav.activeItemIndex)
+
+        val fileItems = buildDesktopMenuItems(DesktopMenuId.FILE, floaters)
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionDown, floaters, isRtl = true)
+        nav = res.state
+        assertEquals(1, nav.activeItemIndex)
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveEnd, floaters, isRtl = true)
+        nav = res.state
+        assertEquals("file_logout", fileItems[nav.activeItemIndex].id)
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveHome, floaters, isRtl = true)
+        nav = res.state
+        assertEquals("file_upload", fileItems[nav.activeItemIndex].id)
+
+        // Open dropdown switching in RTL: DirectionLeft opens next menu (+1), DirectionRight opens previous (-1).
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionLeft, floaters, isRtl = true)
+        assertTrue(res.consumed)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+        assertEquals(DesktopMenuId.EDIT, nav.openMenu)
+        assertEquals(1, nav.focusedMenuIndex)
+        assertEquals(0, nav.activeItemIndex)
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionRight, floaters, isRtl = true)
+        assertTrue(res.consumed)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+        assertEquals(DesktopMenuId.FILE, nav.openMenu)
+        assertEquals(0, nav.focusedMenuIndex)
+
+        // Wraparound while dropdown is open: DirectionRight from 0 -> lastIndex, DirectionLeft from lastIndex -> 0.
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionRight, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+        assertEquals(lastMenuId, nav.openMenu)
+        assertEquals(lastMenuIndex, nav.focusedMenuIndex)
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionLeft, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+        assertEquals(DesktopMenuId.FILE, nav.openMenu)
+        assertEquals(0, nav.focusedMenuIndex)
     }
 
     @Test
@@ -988,7 +1095,7 @@ class DesktopChromeModelTest {
             )?.labelRes,
         )
         assertEquals(
-            R.string.shell_desktop_shortcut_command_palette,
+            UiStateR.string.shell_desktop_shortcut_command_palette,
             DesktopShortcutCatalog.findConflict(
                 app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_K, ctrl = true),

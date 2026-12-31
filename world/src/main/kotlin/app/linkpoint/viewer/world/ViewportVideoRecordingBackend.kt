@@ -14,7 +14,6 @@ import com.google.android.filament.SwapChainFlags
 import com.google.android.filament.View
 import java.io.File
 import java.nio.ByteBuffer
-import java.time.Instant
 import kotlin.math.atan
 import kotlin.math.tan
 

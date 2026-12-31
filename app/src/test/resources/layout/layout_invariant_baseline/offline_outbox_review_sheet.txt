@@ -1,2 +1,1 @@
 offline_outbox_review_sheet|overlay_catalog_font_scale_1.5x|text_mid_word_wrap|text='11/14/23, 10:13 PM'
-offline_outbox_review_sheet|overlay_matrix_font_scale_2.0x_320dp|collapsed_node|tag='offline_outbox_review_list'

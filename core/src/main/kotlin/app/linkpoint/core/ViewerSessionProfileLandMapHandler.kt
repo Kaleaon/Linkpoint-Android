@@ -2,7 +2,6 @@ package app.linkpoint.core
 
 import app.linkpoint.core.ViewerSession.Companion.FT_LANDMARK
 import app.linkpoint.core.ViewerSession.Companion.sortRegionSearchResults
-import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*

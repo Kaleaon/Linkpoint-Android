@@ -25,7 +25,6 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.ToneMapperCurve
-import app.linkpoint.viewer.PhototoolsSkyState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.UnifiedPresetClampReason

@@ -10,7 +10,6 @@ import app.linkpoint.core.tools.RlvaDebugSettingAllowlist
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.drawDistanceMeters
 import app.linkpoint.viewer.data.dynamicResolutionEnabled
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
