@@ -194,7 +194,7 @@ def _build_valid_pss_soak_candidate(
             "runId": run_id,
         },
         "workloadContract": baseline_common.build_baseline_workload_contract(
-            (report_pss_soak.EXPECTED_WORKLOAD_TIER_ID,)
+            report_pss_soak.REQUIRED_BASELINE_WORKLOAD_TIERS
         ),
         "defaults": {
             "softThresholdPct": 15.0 if physical else 20.0,
@@ -1339,10 +1339,13 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
 
             pending_pss = _build_valid_pss_soak_candidate(physical=physical)
             pending_pss["workloadContract"]["manifestSha256"] = "0" * 64
-            pending_pss["workloadContract"]["tierFingerprints"]["teleport-churn"] = "1" * 64
+            pending_pss["workloadContract"]["tierFingerprints"] = {"teleport-churn": "1" * 64}
             pending_pss["workloadContract"]["pendingCalibration"] = {
                 "targetManifestSha256": canonical_manifest_sha,
-                "targetTierFingerprints": {"teleport-churn": canonical_fps["teleport-churn"]},
+                "targetTierFingerprints": {
+                    "teleport-churn": canonical_fps["teleport-churn"],
+                    "region-crossing": canonical_fps["region-crossing"],
+                },
                 "reason": "Pending PSS soak recalibration.",
             }
             pending_pss_path = self._write_candidate(
@@ -1385,6 +1388,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
                 "targetTierFingerprints": {
                     "teleport-churn": canonical_fps["teleport-churn"],
                     "dense-pbr": canonical_fps["dense-pbr"],
+                    "region-crossing": canonical_fps["region-crossing"],
                 },
                 "reason": "Pending thermal recalibration.",
             }
@@ -1398,6 +1402,64 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
                     pending_thermal_path, repo_root=self.root, artifact_key=artifact_key
                 )
             self.assertIn("pendingCalibration", str(ctx.exception))
+
+    def test_enforces_region_crossing_tier_for_pss_soak_and_thermal_candidates(self) -> None:
+        for artifact_key, physical in (("pss_soak", False), ("physical_pss_soak", True)):
+            missing_rc = _build_valid_pss_soak_candidate(physical=physical)
+            del missing_rc["workloadContract"]["tierFingerprints"]["region-crossing"]
+            bad_path = self._write_candidate(
+                f"missing-rc-{artifact_key}",
+                f"{artifact_key}_candidate.json",
+                missing_rc,
+            )
+            with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                promote_device_baselines.validate_pss_soak_candidate(
+                    bad_path, repo_root=self.root, artifact_key=artifact_key
+                )
+            self.assertIn("region-crossing", str(ctx.exception))
+
+            valid_rc = _build_valid_pss_soak_candidate(physical=physical)
+            valid_rc["backends"]["filament::region-crossing"] = dict(valid_rc["backends"]["filament"])
+            ok_path = self._write_candidate(
+                f"valid-rc-{artifact_key}",
+                f"{artifact_key}_candidate.json",
+                valid_rc,
+            )
+            validated = promote_device_baselines.validate_pss_soak_candidate(
+                ok_path, repo_root=self.root, artifact_key=artifact_key
+            )
+            self.assertIn("filament::region-crossing", validated.detail)
+
+        for artifact_key, physical in (
+            ("thermal_stability", False),
+            ("physical_thermal_stability", True),
+        ):
+            missing_rc = _build_valid_thermal_candidate(physical=physical)
+            del missing_rc["workloadContract"]["tierFingerprints"]["region-crossing"]
+            bad_path = self._write_candidate(
+                f"missing-rc-{artifact_key}",
+                f"{artifact_key}_candidate.json",
+                missing_rc,
+            )
+            with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                promote_device_baselines.validate_thermal_stability_candidate(
+                    bad_path, repo_root=self.root, artifact_key=artifact_key
+                )
+            self.assertIn("region-crossing", str(ctx.exception))
+
+            valid_rc = _build_valid_thermal_candidate(physical=physical)
+            valid_rc["backends"]["filament::region-crossing"] = copy.deepcopy(
+                valid_rc["backends"]["filament"]
+            )
+            ok_path = self._write_candidate(
+                f"valid-rc-{artifact_key}",
+                f"{artifact_key}_candidate.json",
+                valid_rc,
+            )
+            validated = promote_device_baselines.validate_thermal_stability_candidate(
+                ok_path, repo_root=self.root, artifact_key=artifact_key
+            )
+            self.assertIn("filament::region-crossing", validated.detail)
 
     def test_rejects_opensim_live_latency_hardcoded_2500ms_login_placeholder_cluster(self) -> None:
         candidate = _build_valid_opensim_live_latency_candidate()
