@@ -88,7 +88,7 @@ internal data class InventoryShareCandidateEvaluation(
 /** Validation result for a candidate inventory item inside [GroupNoticeAttachmentPickerSheet]. */
 internal data class GroupNoticeAttachmentEvaluation(
     val canAttach: Boolean,
-    val blockedReason: String?,
+    val blockedReason: GroupNoticeAttachmentBlockedReason?,
 )
 
 /** Row-level item eligibility projection for the shared [InventoryPickerBrowserContent]. */
@@ -500,6 +500,7 @@ internal fun GroupNoticeAttachmentPickerSheetContent(
     onRlvaDisable: () -> Unit = {},
     showHeader: Boolean = true,
 ) {
+    val context = LocalContext.current
     var inlineFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     val title = stringResource(R.string.group_notice_attachment_picker_title)
     val closeCd = stringResource(R.string.group_notice_attachment_picker_close_cd)
@@ -529,7 +530,11 @@ internal fun GroupNoticeAttachmentPickerSheetContent(
             )
             InventoryPickerItemPresentation(
                 isEligible = eval.canAttach,
-                blockedReason = if (!rlvaAllowsShare) rlvaBlockedMsg else eval.blockedReason,
+                blockedReason = if (!rlvaAllowsShare) {
+                    rlvaBlockedMsg
+                } else {
+                    eval.blockedReason?.let { context.getString(it.messageResId) }
+                },
             )
         },
         onItemClick = { item ->
@@ -547,7 +552,7 @@ internal fun GroupNoticeAttachmentPickerSheetContent(
                     if (!rlvaAllowsShare) {
                         rlvaBlockedMsg
                     } else {
-                        eval.blockedReason ?: copyTransferRequiredMsg
+                        eval.blockedReason?.let { context.getString(it.messageResId) } ?: copyTransferRequiredMsg
                     },
                 )
             }

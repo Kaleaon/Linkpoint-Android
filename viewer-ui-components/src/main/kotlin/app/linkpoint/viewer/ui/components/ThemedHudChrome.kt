@@ -71,6 +71,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -869,12 +870,14 @@ fun ThemedHudSurface(
         suppressTonalElevation = style.suppressTonalElevation,
     )
 
-    val isFrostedHost = resolveChromeSurfaceDecorationKind(
+    val decorationKind = resolveChromeSurfaceDecorationKind(
         pack = pack,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
-    ) == ChromeSurfaceDecorationKind.FROSTED
+    )
+    val isFrostedHost = decorationKind == ChromeSurfaceDecorationKind.FROSTED
+    val isAeroGlossHost = decorationKind == ChromeSurfaceDecorationKind.GLOSS
 
     ThemedSurface(
         modifier = surfaceModifier,
@@ -889,30 +892,32 @@ fun ThemedHudSurface(
         applySurfaceTreatment = false,
         allowSurfaceTreatment = false,
     ) {
-        FrostedBackdropScope(
-            active = isFrostedHost,
-            containerTint = containerColorOverride ?: cs.surfaceContainerHigh,
-            rawContentColor = contentColor,
-            glassAlpha = 0.82f,
-            refractionStrength = 0.95f,
-        ) {
-            if (showTopStrip && style.topStripHeight > 0.dp) {
-                val topStripBg = if (effectiveContainerColor.alpha > 0f) {
-                    effectiveContainerColor
+        CompositionLocalProvider(LocalAeroGlossHost provides isAeroGlossHost) {
+            FrostedBackdropScope(
+                active = isFrostedHost,
+                containerTint = containerColorOverride ?: cs.surfaceContainerHigh,
+                rawContentColor = contentColor,
+                glassAlpha = 0.82f,
+                refractionStrength = 0.95f,
+            ) {
+                if (showTopStrip && style.topStripHeight > 0.dp) {
+                    val topStripBg = if (effectiveContainerColor.alpha > 0f) {
+                        effectiveContainerColor
+                    } else {
+                        containerColorOverride ?: style.containerColor
+                    }
+                    val clampedTopStripColor = resolveHudSurfaceTopStripColor(
+                        accentColor = accentColor,
+                        surfaceBackground = topStripBg,
+                        chromeFloor = resolvedLook.chromeFloor,
+                    )
+                    Column {
+                        Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(clampedTopStripColor))
+                        content()
+                    }
                 } else {
-                    containerColorOverride ?: style.containerColor
-                }
-                val clampedTopStripColor = resolveHudSurfaceTopStripColor(
-                    accentColor = accentColor,
-                    surfaceBackground = topStripBg,
-                    chromeFloor = resolvedLook.chromeFloor,
-                )
-                Column {
-                    Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(clampedTopStripColor))
                     content()
                 }
-            } else {
-                content()
             }
         }
     }
@@ -1546,6 +1551,7 @@ fun ThemedHudChip(
         )
     }
     val macAquaChipGel = if (!recessed && pack.navChrome == NavChrome.MAC_AQUA && isActive) {
+        val macAquaCornerRadius = resolveMacAquaHudChipCornerRadius(resolvedShape)
         resolveMacAquaHudChipGel(
             accent = accent,
             preferredForeground = fg,
@@ -1553,6 +1559,8 @@ fun ThemedHudChip(
             specularHighlight = lp.specularHighlight,
             enabled = enabled,
             highContrast = highContrast,
+            glassEnabled = glassEnabled,
+            cornerRadius = macAquaCornerRadius,
         )
     } else {
         null
@@ -1648,11 +1656,14 @@ fun ThemedHudChip(
                 )
         }
 
-        macAquaChipGel != null -> Modifier.macAquaGel(
-            base = macAquaChipGel.base,
-            highlight = macAquaChipGel.highlight,
-            cornerRadius = macAquaChipGel.cornerRadius,
-        )
+        macAquaChipGel != null ->
+            Modifier
+                .clip(resolvedShape)
+                .macAquaGel(
+                    base = macAquaChipGel.base,
+                    highlight = macAquaChipGel.highlight,
+                    cornerRadius = macAquaChipGel.cornerRadius,
+                )
 
         else -> Modifier
     }

@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
@@ -161,6 +162,7 @@ internal fun InventoryContextualActionSheetHost(
         activeSheetTarget?.let { target ->
             val clipboard = LocalClipboard.current
             val ctx = LocalContext.current
+            val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
             val itemActionController = rememberInventoryItemActionController(host)
             val slurlCopiedMsg = stringResource(R.string.world_places_slurl_copied)
             val unresolvedLandmarkMsg = stringResource(R.string.world_places_landmark_unresolved)
@@ -170,6 +172,7 @@ internal fun InventoryContextualActionSheetHost(
                 inv = inv,
                 host = host,
                 mutationBusy = mutationBusy,
+                isCrowdDietActive = crowdDietState.active,
                 otherPaneTarget = otherPaneTarget,
                 onMoveToOtherPane = onMoveTargetToOtherPane?.let { handler ->
                     { targetToMove, dest ->
@@ -411,6 +414,10 @@ internal fun InventoryContextualActionSheetHost(
                     }
                 },
                 onTryOnFolderOutfit = { folder ->
+                    if (host.crowdDietState.value.active) {
+                        showOutfitError(ctx.getString(R.string.try_on_notice_crowd_diet_active))
+                        return@InventoryActionBottomSheet
+                    }
                     if (!InventoryActionLogic.canMutateOutfit(
                             isConnected = host.session.state.value == ConnectionState.CONNECTED,
                             isOutfitMutationBusy = isOutfitSwapBusy,
@@ -508,7 +515,9 @@ internal fun InventoryContextualActionSheetHost(
                     }
                 },
                 onUnpackAndTryOnBox = { item ->
-                    if (host.unpackProgress.value !is UnpackProgressState.Working) {
+                    if (host.crowdDietState.value.active) {
+                        showOutfitError(ctx.getString(R.string.try_on_notice_crowd_diet_active))
+                    } else if (host.unpackProgress.value !is UnpackProgressState.Working) {
                         activeSheetTarget = null
                         host.unpackBoxItem(item, alsoTryOn = true)
                     }
@@ -572,8 +581,12 @@ internal fun InventoryContextualActionSheetHost(
                     if (host.session.state.value != ConnectionState.CONNECTED) {
                         outfitNotice = disconnectedMsg
                     } else {
-                        runMutation(ctx.getString(R.string.inventory_copied_to_suitcase_notice, LocaleFormatters.isolateBidi(item.name))) {
+                        runMutation("copy to My Suitcase") {
                             val _ = host.session.copyInventoryItemAsync(item.id, suitcaseId)
+                            outfitNotice = ctx.getString(
+                                R.string.inventory_copied_to_suitcase_notice,
+                                LocaleFormatters.isolateBidi(item.name),
+                            )
                         }
                     }
                 },
@@ -582,8 +595,42 @@ internal fun InventoryContextualActionSheetHost(
                     if (host.session.state.value != ConnectionState.CONNECTED) {
                         outfitNotice = disconnectedMsg
                     } else {
-                        runMutation(ctx.getString(R.string.inventory_moved_to_suitcase_notice, LocaleFormatters.isolateBidi(item.name))) {
-                            host.session.moveInventoryItemAsync(item.id, suitcaseId)
+                        val noticeMessage = ctx.getString(
+                            R.string.inventory_moved_to_suitcase_notice,
+                            LocaleFormatters.isolateBidi(item.name),
+                        )
+                        val canUndoMove = item.parentId != suitcaseId && inv.isValidDestinationFolder(
+                            destinationFolderId = item.parentId,
+                            movingFolderId = null,
+                            allowTrash = false,
+                        )
+                        if (canUndoMove) {
+                            val destinationName = inv.folders[suitcaseId]?.name
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "My Suitcase"
+                            runReversibleMutation(
+                                "move to My Suitcase",
+                                InventoryUndoCommand.Move(
+                                    entries = listOf(
+                                        InventoryUndoCommand.MovedEntry(
+                                            id = item.id,
+                                            isFolder = false,
+                                            name = item.name,
+                                            previousParentId = item.parentId,
+                                        ),
+                                    ),
+                                    destinationFolderId = suitcaseId,
+                                    destinationName = destinationName,
+                                ),
+                                noticeMessage,
+                            ) {
+                                host.session.moveInventoryItemAsync(item.id, suitcaseId)
+                            }
+                        } else {
+                            runMutation("move to My Suitcase") {
+                                host.session.moveInventoryItemAsync(item.id, suitcaseId)
+                                outfitNotice = noticeMessage
+                            }
                         }
                     }
                 },

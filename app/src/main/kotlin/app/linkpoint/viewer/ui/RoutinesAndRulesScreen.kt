@@ -716,15 +716,17 @@ fun RoutinesAndRulesContent(
                     },
                 )
             } else if (bannerState != null) {
+                val bannerMessage = localizedAutomationBannerMessage(bannerState.event)
+                val bannerActionLabel = localizedAutomationBannerActionLabel(bannerState)
                 ThemedInlineStatusBanner(
-                    message = bannerState.message,
+                    message = bannerMessage,
                     tone = StatusBadgeTone.PRIMARY,
                     icon = null,
                     textStyle = MaterialTheme.typography.bodyMedium,
-                    liveRegionAnnouncement = bannerState.message,
+                    liveRegionAnnouncement = bannerMessage,
                     modifier = Modifier.testTag("routines_studio_undo_banner"),
                     trailingAction = {
-                        if (bannerState.canUndo) {
+                        if (bannerState.canUndo && bannerActionLabel != null) {
                             ThemedButton(
                                 onClick = onUndoBanner,
                                 variant = ThemedButtonVariant.TEXT,
@@ -734,7 +736,7 @@ fun RoutinesAndRulesContent(
                                     .testTag("routines_studio_undo_button"),
                             ) {
                                 Text(
-                                    text = stringResource(R.string.automation_undo_button),
+                                    text = bannerActionLabel,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
@@ -1562,12 +1564,7 @@ internal fun MaturityTierPicker(
 }
 
 @Composable
-internal fun maturityTierLabel(tier: RegionRatingKind): String = when (tier) {
-    RegionRatingKind.GENERAL -> stringResource(R.string.automation_maturity_general)
-    RegionRatingKind.MODERATE -> stringResource(R.string.automation_maturity_moderate)
-    RegionRatingKind.ADULT -> stringResource(R.string.automation_maturity_adult)
-    else -> tier.label
-}
+internal fun maturityTierLabel(tier: RegionRatingKind): String = LocalizedAutomationBanner.localizedRegionMaturity(LocalContext.current, tier)
 
 @Composable
 internal fun dayOfWeekShortLabel(isoDay: Int): String = when (isoDay) {

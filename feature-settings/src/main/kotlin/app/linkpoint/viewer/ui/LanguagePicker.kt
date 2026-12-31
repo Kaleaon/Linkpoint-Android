@@ -178,7 +178,10 @@ fun LanguagePickerSheet(
                     .fillMaxWidth()
                     .then(if (unifiedScroll) Modifier else Modifier.weight(1f))
                     .selectableGroup(),
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                contentPadding = PaddingValues(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = LocalLinkpointDensity.current.microSpacing,
+                ),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 key = { entry ->
                     when (entry) {

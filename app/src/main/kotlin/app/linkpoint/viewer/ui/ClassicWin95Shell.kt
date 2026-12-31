@@ -43,8 +43,10 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
+import app.linkpoint.viewer.ui.components.resolveSharpBevelFrameInset
 import app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.retroBevelChrome
+import app.linkpoint.viewer.ui.components.sharpBevelFrameInset
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 
 internal const val WIN95_LARGE_FONT_COMPACT_HEADER_THRESHOLD: Float = 1.5f
@@ -80,6 +82,10 @@ internal fun Win95ClassicShell(
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val showCompactRail = compactPolicy.isCompactHeight && compactPolicy.useStartRail
+    val sharpBevelInset = resolveSharpBevelFrameInset(
+        look = state.look,
+        layout = state.layout,
+    )
 
     Row(
         modifier = Modifier
@@ -227,7 +233,7 @@ internal fun Win95ClassicShell(
                                 }
                             },
                             modifier = Modifier
-                                .padding(3.dp)
+                                .sharpBevelFrameInset(look = state.look, layout = state.layout)
                                 .background(Brush.horizontalGradient(listOf(titlebarColors.start, titlebarColors.end)))
                                 .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = LocalLinkpointDensity.current.microSpacing),
                         )
@@ -237,20 +243,21 @@ internal fun Win95ClassicShell(
                             isWide = state.isWide,
                         )
                         val menuBarItemSpacing = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
-                        val menuBarHorizontalPadding = if (!state.isWide) {
-                            LocalLinkpointDensity.current.microSpacing
-                        } else {
+                        val menuBarExtraHorizontalPadding = if (state.isWide) {
                             LocalLinkpointDensity.current.compactSpacing
+                        } else {
+                            0.dp
                         }
                         val menuBarReservedLeadingWidthDp = maxOf(
                             WIN95_MENU_BAR_MIN_RESERVED_LEADING_WIDTH_DP,
                             48.dp * Win95MenuSection.entries.size +
                                 menuBarItemSpacing * (Win95MenuSection.entries.size - 1) +
-                                menuBarHorizontalPadding * 2,
+                                (menuBarExtraHorizontalPadding + sharpBevelInset) * 2,
                         )
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .sharpBevelFrameInset(look = state.look, layout = state.layout)
                                 .then(
                                     if (compactLargeFontHeader) {
                                         Modifier
@@ -263,10 +270,6 @@ internal fun Win95ClassicShell(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(
-                                        horizontal = 3.dp,
-                                        vertical = if (compactLargeFontHeader) 1.dp else 3.dp,
-                                    )
                                     .background(Brush.horizontalGradient(listOf(titlebarColors.start, titlebarColors.end)))
                                     .padding(
                                         start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
@@ -310,9 +313,13 @@ internal fun Win95ClassicShell(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(cs.surface)
-                                    .padding(
-                                        horizontal = menuBarHorizontalPadding,
-                                        vertical = if (compactLargeFontHeader) 1.dp else 2.dp,
+                                    .padding(vertical = if (compactLargeFontHeader) 1.dp else 2.dp)
+                                    .then(
+                                        if (menuBarExtraHorizontalPadding > 0.dp) {
+                                            Modifier.padding(horizontal = menuBarExtraHorizontalPadding)
+                                        } else {
+                                            Modifier
+                                        },
                                     ),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -397,8 +404,14 @@ internal fun Win95ClassicShell(
                             selectedItem = selectedTaskbarItem,
                             forceScroll = state.isWide,
                             contentPadding = PaddingValues(
-                                horizontal = (spacingUnit * 0.4f).coerceIn(LocalLinkpointDensity.current.microSpacing, LocalLinkpointDensity.current.compactSpacing),
-                                vertical = (spacingUnit * 0.4f).coerceIn(LocalLinkpointDensity.current.microSpacing, LocalLinkpointDensity.current.compactSpacing),
+                                horizontal = maxOf(
+                                    sharpBevelInset,
+                                    (spacingUnit * 0.4f).coerceIn(LocalLinkpointDensity.current.microSpacing, LocalLinkpointDensity.current.compactSpacing),
+                                ),
+                                vertical = maxOf(
+                                    sharpBevelInset,
+                                    (spacingUnit * 0.4f).coerceIn(LocalLinkpointDensity.current.microSpacing, LocalLinkpointDensity.current.compactSpacing),
+                                ),
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),

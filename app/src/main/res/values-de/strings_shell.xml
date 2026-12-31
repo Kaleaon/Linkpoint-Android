@@ -357,6 +357,8 @@
         <item quantity="other">+%1$d in Warteschlange</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">Not-Aus</string>
+    <string name="mcp_bridge_error_background_start">MCP-Bridge kann nicht im Hintergrund gestartet werden; öffne Linkpoint und versuche es erneut.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Vordergrunddienst der MCP-Bridge konnte nicht gestartet werden.</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">Keine WLAN-IPv4-Adresse gefunden. Verbinde dich mit WLAN oder nutze Nur Gerät / WSS-Relay.</string>
     <string name="mcp_bridge_error_session_not_initialized">Die Viewer-Sitzung ist noch nicht initialisiert.</string>
     <string name="mcp_bridge_error_start_failed">MCP-Server konnte nicht gestartet werden</string>

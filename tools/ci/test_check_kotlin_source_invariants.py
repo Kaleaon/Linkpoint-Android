@@ -44,6 +44,7 @@ from check_kotlin_source_invariants import (
     find_local_config_screen_dimension_violations,
     find_material_icon_family_and_direction_violations,
     find_nested_perform_ui_audio_violations,
+    find_non_ui_root_composable_violations,
     find_obsolete_compose_opt_in_violations,
     find_raw_compose_dialog_violations,
     find_raw_enum_label_or_routine_copy_violations,
@@ -63,6 +64,9 @@ from check_kotlin_source_invariants import (
     mask_kotlin_strings_and_comments,
     raw_material_icons_allowlist_shard_name,
     should_enable_strict_manifest_checks,
+)
+from kotlin_lexing_helpers import (  # noqa: E402
+    strip_kotlin_comments_preserving_strings,
 )
 
 
@@ -2327,9 +2331,8 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
             kotlin_src_rel = Path(module_dir_name) / "src/main/kotlin"
             if not build_file.is_file() or not (repo_root / kotlin_src_rel).is_dir():
                 continue
-            build_masked = mask_kotlin_strings_and_comments(
-                build_file.read_text(encoding="utf-8")
-            )
+            build_text = build_file.read_text(encoding="utf-8")
+            build_masked = mask_kotlin_strings_and_comments(build_text)
             is_android_library = bool(
                 re.search(
                     r"\b(?:libs\.plugins\.android\.library|com\.android\.library)\b",
@@ -2347,6 +2350,13 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
                     r"\b(?:libs\.plugins\.kotlin\.compose|org\.jetbrains\.kotlin\.plugin\.compose)\b"
                     r"|\bcompose\s*=\s*true\b",
                     build_masked,
+                )
+                # linkpoint.android-compose-library applies the Compose
+                # compiler plugin itself; its id is a string literal, so
+                # match it on comment-stripped, string-preserving text.
+                or re.search(
+                    r'(?<![A-Za-z0-9_])id\s*\(\s*"linkpoint\.android-compose-library"\s*\)',
+                    strip_kotlin_comments_preserving_strings(build_text),
                 )
             )
             if is_android_library and not uses_compose:
@@ -6218,7 +6228,129 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             [],
         )
 
-    # --- Invariant 27: Robolectric layout-invariant suites must use native GraphicsMode ---
+    def test_non_ui_root_composable_guardrail_rejects_unlisted_allows_allowlisted_and_flags_stale_entries(
+        self,
+    ) -> None:
+        ui_roots = ("app/src/main/kotlin/app/linkpoint/viewer/ui",)
+        allowlist = frozenset(
+            {
+                "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/update/DeletedOldScreen.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/update/UpdateGate.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/host/NonComposableHelper.kt",
+            }
+        )
+        main_sources = {
+            # Inside ui_kotlin_source_roots -> always allowed (and stale if listed in allowlist)
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/update/UpdateGate.kt": (
+                "package app.linkpoint.viewer.ui.update\n@Composable\nfun UpdateGate() {}\n"
+            ),
+            # Under wear/ -> always excluded from Material 3 phone UI rules
+            "wear/src/main/kotlin/app/linkpoint/wear/ui/WearHome.kt": (
+                "package app.linkpoint.wear.ui\n@Composable\nfun WearHome() {}\n"
+            ),
+            # Allowlisted non-UI-root composable -> allowed
+            "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt": (
+                "package app.linkpoint.viewer.widgets\n@Composable\nfun PresenceWidget() {}\n"
+            ),
+            # Unlisted non-UI-root composable -> must fail
+            "app/src/main/kotlin/app/linkpoint/viewer/update/RogueDialog.kt": (
+                "package app.linkpoint.viewer.update\n\n@Composable\nfun RogueDialog() {}\n"
+            ),
+            # Comments and strings mentioning @Composable outside UI roots -> ignored
+            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateController.kt": (
+                'package app.linkpoint.viewer.update\n// @Composable note\nval s = "@Composable"\n'
+            ),
+            # Listed in allowlist but no longer declares @Composable -> stale
+            "app/src/main/kotlin/app/linkpoint/viewer/host/NonComposableHelper.kt": (
+                "package app.linkpoint.viewer.host\nfun helper() = Unit\n"
+            ),
+        }
+
+        violations = find_non_ui_root_composable_violations(
+            main_sources,
+            ui_roots,
+            allowlist,
+            check_stale_allowlist=True,
+        )
+        self.assertEqual(len(violations), 4)
+        self.assertTrue(
+            any(
+                "app/src/main/kotlin/app/linkpoint/viewer/update/RogueDialog.kt:3:" in v
+                and "outside ui_kotlin_source_roots" in v
+                for v in violations
+            ),
+            violations,
+        )
+        self.assertTrue(
+            any(
+                "stale non_ui_root_composable_allowlist entry" in v
+                and "DeletedOldScreen.kt" in v
+                for v in violations
+            ),
+            violations,
+        )
+        self.assertTrue(
+            any(
+                "stale non_ui_root_composable_allowlist entry" in v
+                and "ui/update/UpdateGate.kt" in v
+                for v in violations
+            ),
+            violations,
+        )
+        self.assertTrue(
+            any(
+                "stale non_ui_root_composable_allowlist entry" in v
+                and "NonComposableHelper.kt" in v
+                for v in violations
+            ),
+            violations,
+        )
+
+        # When only active allowlisted files remain and rogue file is removed, zero violations.
+        clean_sources = {
+            k: v
+            for k, v in main_sources.items()
+            if k != "app/src/main/kotlin/app/linkpoint/viewer/update/RogueDialog.kt"
+        }
+        clean_allowlist = frozenset(
+            {"app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt"}
+        )
+        self.assertEqual(
+            find_non_ui_root_composable_violations(
+                clean_sources,
+                ui_roots,
+                clean_allowlist,
+                check_stale_allowlist=True,
+            ),
+            [],
+        )
+
+    def test_check_repo_rejects_new_unlisted_composable_outside_ui_source_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_root = Path(tmp)
+            ui_file = repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/HomeScreen.kt"
+            ui_file.parent.mkdir(parents=True, exist_ok=True)
+            ui_file.write_text("package app.linkpoint.viewer.ui\n@Composable\nfun HomeScreen() {}\n", encoding="utf-8")
+
+            rogue_file = repo_root / "app/src/main/kotlin/app/linkpoint/viewer/update/UnlistedPopup.kt"
+            rogue_file.parent.mkdir(parents=True, exist_ok=True)
+            rogue_file.write_text(
+                "package app.linkpoint.viewer.update\n@Composable\nfun UnlistedPopup() {}\n",
+                encoding="utf-8",
+            )
+
+            violations, _, _ = check_repo(repo_root)
+            self.assertTrue(
+                any(
+                    "app/src/main/kotlin/app/linkpoint/viewer/update/UnlistedPopup.kt:2:" in v
+                    and "@Composable declaration outside ui_kotlin_source_roots" in v
+                    for v in violations
+                ),
+                violations,
+            )
+
+    # --- Invariant 28: Robolectric layout-invariant suites must use native GraphicsMode ---
 
     def test_robolectric_layout_invariant_native_graphics_accepts_compliant_and_unrelated_suites(
         self,
