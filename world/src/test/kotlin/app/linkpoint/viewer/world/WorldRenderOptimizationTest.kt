@@ -681,6 +681,288 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `isTransparentShadowCastingEnabled gates off CONSTRAINED, CONSERVE, and Battery Saver`() {
+        assertTrue(
+            WorldRenderOptimization.isTransparentShadowCastingEnabled(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = false,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.isTransparentShadowCastingEnabled(
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                batterySaverEnabled = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isTransparentShadowCastingEnabled(
+                deviceTier = DeviceTier.CONSTRAINED,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isTransparentShadowCastingEnabled(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                batterySaverEnabled = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isTransparentShadowCastingEnabled(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldCastShadows skips clear refractive glass and admits translucent or partially transmissive prims when enabled`() {
+        val opaqueFace = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
+        val sheerCurtainFace = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 0.25f), 1f, 1f, 0f)
+        val nearClearFace = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 0.10f), 1f, 1f, 0f)
+        val matA = java.util.UUID(0L, 101L)
+        val matB = java.util.UUID(0L, 102L)
+
+        val refractivePrim = SimObject(
+            localId = 30L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(opaqueFace, emptyMap()),
+            materialIds = listOf(matA),
+        )
+        // Clear refractive glass (transmissionFactor >= 0.95) skips shadows even when transparent shadows are enabled.
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                refractivePrim,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrShadowInfoForFace = {
+                    WorldRenderOptimization.PbrFaceShadowInfo(
+                        alphaMode = AlphaMode.OPAQUE,
+                        transmissionFactor = 0.95f,
+                    )
+                },
+                transparentShadowsEnabled = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                refractivePrim,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrShadowInfoForFace = {
+                    WorldRenderOptimization.PbrFaceShadowInfo(
+                        alphaMode = AlphaMode.OPAQUE,
+                        transmissionFactor = 1.0f,
+                    )
+                },
+                transparentShadowsEnabled = false,
+            ),
+        )
+        // Partially transmissive refractive glass (stained/tinted glass) casts shadows.
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                refractivePrim,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrShadowInfoForFace = {
+                    WorldRenderOptimization.PbrFaceShadowInfo(
+                        alphaMode = AlphaMode.OPAQUE,
+                        transmissionFactor = 0.60f,
+                    )
+                },
+                transparentShadowsEnabled = true,
+            ),
+        )
+        // Textured transmission map can have opaque regions even with transmissionFactor = 1.0, so retain shadow casting.
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                refractivePrim,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrShadowInfoForFace = {
+                    WorldRenderOptimization.PbrFaceShadowInfo(
+                        alphaMode = AlphaMode.OPAQUE,
+                        transmissionFactor = 1.0f,
+                        hasTransmissionMap = true,
+                    )
+                },
+                transparentShadowsEnabled = true,
+            ),
+        )
+
+        // Mixed clear refractive pane + opaque window frame still casts shadows for the frame.
+        val framedWindow = SimObject(
+            localId = 31L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(opaqueFace, emptyMap()),
+            materialIds = listOf(matA, matB),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                framedWindow,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrShadowInfoForFace = { idx ->
+                    if (idx == 0) {
+                        WorldRenderOptimization.PbrFaceShadowInfo(alphaMode = AlphaMode.OPAQUE, transmissionFactor = 1.0f)
+                    } else {
+                        WorldRenderOptimization.PbrFaceShadowInfo(alphaMode = AlphaMode.OPAQUE, transmissionFactor = 0f)
+                    }
+                },
+                transparentShadowsEnabled = true,
+            ),
+        )
+
+        // PBR AlphaMode.BLEND casts transparent shadows when enabled and opacity >= 0.20, but skips low alpha or disabled tier.
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                refractivePrim,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrShadowInfoForFace = {
+                    WorldRenderOptimization.PbrFaceShadowInfo(
+                        alphaMode = AlphaMode.BLEND,
+                        baseColorAlpha = 0.45f,
+                    )
+                },
+                transparentShadowsEnabled = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                refractivePrim,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrShadowInfoForFace = {
+                    WorldRenderOptimization.PbrFaceShadowInfo(
+                        alphaMode = AlphaMode.BLEND,
+                        baseColorAlpha = 0.45f,
+                    )
+                },
+                transparentShadowsEnabled = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                refractivePrim,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrShadowInfoForFace = {
+                    WorldRenderOptimization.PbrFaceShadowInfo(
+                        alphaMode = AlphaMode.BLEND,
+                        baseColorAlpha = 0.10f,
+                    )
+                },
+                transparentShadowsEnabled = true,
+            ),
+        )
+
+        // Legacy translucent prims (0.20 <= alpha < 0.35) cast shadows when transparentShadowsEnabled is true,
+        // and skip when disabled; very low alpha (< 0.20) always skips.
+        val sheerCurtainPrim = SimObject(localId = 32L, pcode = PCode.PRIM, textures = TextureEntry(sheerCurtainFace, emptyMap()))
+        val nearClearPrim = SimObject(localId = 33L, pcode = PCode.PRIM, textures = TextureEntry(nearClearFace, emptyMap()))
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                sheerCurtainPrim,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                transparentShadowsEnabled = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                sheerCurtainPrim,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                transparentShadowsEnabled = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                nearClearPrim,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                transparentShadowsEnabled = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `SplitRenderableLifecycle enables castShadows on companion blend and all-blend primary when transparentShadowsEnabled is true`() {
+        assertTrue(
+            WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                isCompanionBlendEntity = true,
+                objectCastShadows = true,
+                transparentShadowsEnabled = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                isCompanionBlendEntity = true,
+                objectCastShadows = false,
+                transparentShadowsEnabled = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                isCompanionBlendEntity = true,
+                objectCastShadows = true,
+                transparentShadowsEnabled = false,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                isCompanionBlendEntity = false,
+                objectCastShadows = true,
+                allFacesPbrBlend = true,
+                transparentShadowsEnabled = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                isCompanionBlendEntity = false,
+                objectCastShadows = true,
+                allFacesPbrBlend = true,
+                transparentShadowsEnabled = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                isCompanionBlendEntity = false,
+                objectCastShadows = false,
+                allFacesPbrBlend = true,
+                transparentShadowsEnabled = true,
+            ),
+        )
+    }
+
+    @Test
     fun `dynamicResolutionMinScale adapts to graphics budget tiers`() {
         assertEquals(0.60f, WorldRenderOptimization.dynamicResolutionMinScale(64f, 500), 0.001f)
         assertEquals(0.70f, WorldRenderOptimization.dynamicResolutionMinScale(160f, 1300), 0.001f)

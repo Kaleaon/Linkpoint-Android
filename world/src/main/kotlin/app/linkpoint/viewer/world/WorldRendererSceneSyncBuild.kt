@@ -507,6 +507,8 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                         staticExtPlan.clearcoatNormalId?.let { referencedTextures += it }
                         staticExtPlan.sheenId?.let { referencedTextures += it }
                         staticExtPlan.anisotropyId?.let { referencedTextures += it }
+                        staticExtPlan.iridescenceId?.let { referencedTextures += it }
+                        staticExtPlan.iridescenceThicknessId?.let { referencedTextures += it }
                         val _ = fetchExtendedPbrTextures(
                             plan = staticExtPlan,
                             prioritize = false,
@@ -572,7 +574,7 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                         packedTexture = staticPackedEntry?.let { FilamentSpecularBinding(it.texture, it.requiresShaderSrgbDecode, false) },
                         packedTransform = staticPackedEntry?.outputTransform,
                     )
-                    val liveStaticExtPbr = peekResidentExtendedPbrTextures(staticExtPlan)
+                    val liveStaticExtPbr = peekResidentExtendedPbrTextures(staticExtPlan, secondaryTargetMaxDimension)
                     val staticOrmSel = resolveOrmRepackForFace(
                         pbr = pbr,
                         wantsExtendedPbr = staticExtPlan.hasAnyId,
@@ -862,6 +864,11 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
         val cullingLocalHalfExtents = cullingLocalHalfExtentsFromBox(rawLocalHalfExtents, localBoundingBox)
         // Spot/sun shadows: HUD prims never cast/receive; distant/tiny/alpha prims skip shadow casting.
         val effectiveCastShadows = !hud && castShadows && shadowsSupported
+        val transparentShadowsEnabled = !hud && WorldRenderOptimization.isTransparentShadowCastingEnabled(
+            deviceTier = deviceTier,
+            budgetTier = currentBudget.tier,
+            batterySaverEnabled = effectiveBatterySaver,
+        )
         val isMirror = !hud && o.reflectionProbe?.isMirror == true
         val splitPlan = WorldRenderOptimization.resolveSplitRenderablePlan(
             shaderPaths = initialShaderPaths,
@@ -1046,7 +1053,13 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
             bb.boundingBox(localBoundingBox)
                 .priority(splitPlan.blendPriority ?: FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
                 .culling(true)
-                .castShadows(false)
+                .castShadows(
+                    WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                        isCompanionBlendEntity = true,
+                        objectCastShadows = effectiveCastShadows,
+                        transparentShadowsEnabled = transparentShadowsEnabled,
+                    ),
+                )
                 .receiveShadows(!hud && shadowsSupported)
             if (!hud && mouselookSelfHidden) {
                 bb.layerMask(
@@ -1089,6 +1102,7 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
             morphTargetBuffer = effectiveMorphTargetBuffer,
             activeJointIndices = activeJointIndices,
             appliedCastShadows = effectiveCastShadows,
+            appliedTransparentShadows = transparentShadowsEnabled,
             isSelfAvatar = isSelfAvatar,
             isBodyAttachment = isBodyAttachment,
             isSelfAttachment = isSelfAttachment,

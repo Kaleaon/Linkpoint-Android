@@ -123,6 +123,12 @@ internal fun PipBoyConsoleShell(
     var floatingTelemetryHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val effectiveFontScale = currentEffectiveFontScale()
+    val railLabelLineHeight = currentRailLabelLineHeight()
+    val pipBoyPrimaryItemMinHeight = resolveVerticalRailItemMinHeight(
+        fontScale = effectiveFontScale,
+        labelLineHeight = railLabelLineHeight,
+        iconHeight = 16.dp,
+    )
     val labelSmallLineHeight = MaterialTheme.typography.labelSmall.lineHeight
     val telemetryLineHeight = if (labelSmallLineHeight.isSp) {
         with(density) {
@@ -164,6 +170,8 @@ internal fun PipBoyConsoleShell(
                     dividerThickness = chromeRuleWidth,
                     fontScale = effectiveFontScale,
                     itemCount = state.navLayout.wideItems.size,
+                    primaryItemMinHeight = pipBoyPrimaryItemMinHeight,
+                    labelLineHeight = railLabelLineHeight,
                     telemetryLineHeight = telemetryLineHeight,
                     telemetrySpacing = telemetrySpacing,
                 )
@@ -199,8 +207,10 @@ internal fun PipBoyConsoleShell(
                     itemCount = state.navLayout.wideItems.size,
                     baseItemHeight = PIPBOY_RAIL_BASE_ITEM_HEIGHT,
                     baseHeaderHeight = railBudget.baseHeaderHeight,
+                    primaryItemMinHeight = pipBoyPrimaryItemMinHeight,
                     minHeaderHeight = railBudget.minHeaderHeight,
                     extraFixedHeight = railBudget.extraFixedHeight,
+                    labelLineHeight = railLabelLineHeight,
                     overflowFadeColor = cs.surface,
                 ) {
                     val isCompressed = fitMetrics.compressionPass > 0
@@ -242,7 +252,7 @@ internal fun PipBoyConsoleShell(
                                 .padding(
                                     horizontal = LocalLinkpointDensity.current.compactSpacing,
                                     vertical = if (isCompressed) {
-                                        LocalLinkpointDensity.current.microSpacing
+                                        2.dp
                                     } else {
                                         LocalLinkpointDensity.current.compactSpacing
                                     },
