@@ -52,6 +52,7 @@ class StudioPlanRezCoordinator(
     private val assetBatchConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
     private val pngCodec: LocalTexturePngCodec = MinimalRgbaPngCodec,
     private val transcodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val localMeshRegistry: LocalMeshRegistry? = session.localMeshes,
 ) {
     private val primCorrelator = RezzedPrimCorrelator(
         session = session,
@@ -112,6 +113,7 @@ class StudioPlanRezCoordinator(
         targetParcelBudget: Int? = null,
         rlvaAllowsRez: Boolean = session.rlvaAllowsRez,
         rlvaAllowsEdit: Boolean = session.rlvaAllowsEdit,
+        deletionPolicy: StudioBuildDeletionPolicy = StudioBuildDeletionPolicy.UNTRACK_ONLY,
     ): StudioPlanPreflightResult {
         val verifiedManifest = (manifest ?: loadManifest(project, provenance))?.takeIf { it.matchesProvenance(provenance) }
         val reconcilePlan = if (verifiedManifest != null) {
@@ -120,7 +122,7 @@ class StudioPlanRezCoordinator(
             null
         }
         val requiredNewPrims = reconcilePlan?.primsToRezCount ?: project.prims.size
-        val existingLiveLandImpact = reconcilePlan?.let { estimateExistingLiveLandImpact(it) }
+        val existingLiveLandImpact = reconcilePlan?.let { estimateExistingLiveLandImpact(it, deletionPolicy = deletionPolicy) }
         return evaluateStudioProjectPreflight(
             connectionState = session.state.value,
             parcel = session.parcel.value,
@@ -138,27 +140,54 @@ class StudioPlanRezCoordinator(
             hasObjectMediaCapability = session.hasObjectMediaCapability,
             promotedTextureIds = verifiedManifest?.promotedTextureUuids()?.keys.orEmpty(),
             existingLiveLandImpact = existingLiveLandImpact,
+            localMeshRegistry = localMeshRegistry,
         )
     }
 
-    private fun estimateExistingLiveLandImpact(reconcilePlan: StudioBuildReconcilePlan): Int? {
+    private fun estimateExistingLiveLandImpact(
+        reconcilePlan: StudioBuildReconcilePlan,
+        deletionPolicy: StudioBuildDeletionPolicy = StudioBuildDeletionPolicy.UNTRACK_ONLY,
+    ): Int? {
         val liveObjects = ArrayList<SimObject>()
+        val seenLocalIds = HashSet<Long>()
         val scriptCountsByLocalId = HashMap<Long, Int>()
+        val cachedTaskInventories = session.taskInventories.value
+
+        fun addLiveObject(liveObj: SimObject) {
+            if (!seenLocalIds.add(liveObj.localId)) return
+            val _ = liveObjects.add(liveObj)
+            val scriptCount = liveObj.fullId
+                ?.let { cachedTaskInventories[it] }
+                ?.count { it.isScript }
+                ?: 0
+            if (scriptCount > 0) {
+                scriptCountsByLocalId[liveObj.localId] = scriptCount
+            }
+        }
+
         for (item in reconcilePlan.items) {
             if (item.kind == StudioBuildReconcileActionKind.REZ_NEW) continue
             val liveObj = item.existingFullId?.let { session.scene.findByFullId(it) }
                 ?: item.existingLocalId?.let { session.scene.get(it) }
                 ?: continue
-            val _ = liveObjects.add(liveObj)
-            val scriptCount = item.prim.taskInventory.count { it.isScript }
-            if (scriptCount > 0) {
-                scriptCountsByLocalId[liveObj.localId] = scriptCount
+            addLiveObject(liveObj)
+        }
+        if (deletionPolicy == StudioBuildDeletionPolicy.DELETE_REMOTE) {
+            for (removed in reconcilePlan.removedItems) {
+                if (!removed.isLiveInScene) continue
+                val liveObj = removed.existingFullId?.let { session.scene.findByFullId(it) }
+                    ?: removed.existingLocalId?.let { session.scene.get(it) }
+                    ?: continue
+                addLiveObject(liveObj)
             }
         }
         if (liveObjects.isEmpty()) return null
         return OfflineLandImpactEstimator.estimateScene(
             objects = liveObjects,
             scriptCountsByLocalId = scriptCountsByLocalId,
+            hasPbrOverride = { obj -> session.scene.overridesFor(obj.localId)?.isNotEmpty() == true },
+            hasLegacyMaterialOverride = { obj -> session.scene.localLegacyMaterialsFor(obj.localId)?.isNotEmpty() == true },
+            meshGeometryProvider = OfflineLandImpactEstimator.meshGeometryProvider(localMeshRegistry),
         ).landImpact
     }
 
@@ -189,6 +218,7 @@ class StudioPlanRezCoordinator(
         for (prim in project.prims) {
             primsByLocalId[prim.localId] = prim
         }
+        val targetTopologyByProjectPrim = resolveProjectLinksetTopologies(project.prims)
         val rootIdx = project.rootPrimIndex()
         val rootOrigin = if (relativeToRoot && project.prims.isNotEmpty()) {
             resolveLocalScenePrimWorldTransform(project.prims[rootIdx], primsByLocalId).position
@@ -201,12 +231,15 @@ class StudioPlanRezCoordinator(
             val worldTransform = resolveLocalScenePrimWorldTransform(prim, primsByLocalId)
             val targetPos = computeTargetPosition(anchor, rootOrigin, worldTransform.position)
             val targetRot = worldTransform.rotation
+            val primTopology = targetTopologyByProjectPrim.getValue(prim.localId)
             val projectHash = computeProjectPrimHash(
                 prim = prim,
                 targetPosition = targetPos,
                 targetRotation = targetRot,
                 promotedTextures = effectivePromotedTextures,
                 promotedMaterials = effectivePromotedMaterials,
+                linksetRootProjectId = primTopology.rootProjectId,
+                linkOrderIndex = primTopology.childOrderIndex,
             )
             val record = verifiedManifest?.prims?.get(prim.localId)
             val fullUuid = record?.gridFullUuidOrNull()
@@ -373,6 +406,7 @@ class StudioPlanRezCoordinator(
                 hasRenderMaterialsCapability = session.hasRenderMaterialsCapability,
                 hasObjectMediaCapability = session.hasObjectMediaCapability,
                 promotedTextureIds = initialPromotedTextures.keys,
+                localMeshRegistry = localMeshRegistry,
             ),
         )
 
@@ -391,7 +425,8 @@ class StudioPlanRezCoordinator(
             hasRenderMaterialsCapability = session.hasRenderMaterialsCapability,
             hasObjectMediaCapability = session.hasObjectMediaCapability,
             promotedTextureIds = initialPromotedTextures.keys,
-            existingLiveLandImpact = estimateExistingLiveLandImpact(initialPlan),
+            existingLiveLandImpact = estimateExistingLiveLandImpact(initialPlan, deletionPolicy = deletionPolicy),
+            localMeshRegistry = localMeshRegistry,
         )
         if (!preflight.canRez) {
             return StudioPlanRezOutcome.Blocked(preflight)
@@ -452,6 +487,40 @@ class StudioPlanRezCoordinator(
             )
         }
 
+        // Fail closed before Phase 1: if promoting queued bundled/local assets will cause any
+        // previously synced prim to require an in-place update, require explicit approval before
+        // spending L$ upload fees.
+        if (initialManifest != null &&
+            !approveInPlaceUpdates &&
+            (textureUploadQueue.isNotEmpty() || materialUploadQueue.isNotEmpty())
+        ) {
+            val predictedPromotedTextures = LinkedHashMap<UUID, UUID>(initialPromotedTextures)
+            for (texture in textureUploadQueue) {
+                predictedPromotedTextures[texture.localTextureId] = syntheticPredictedAssetUuid(texture.localTextureId)
+            }
+            val predictedPromotedMaterials = LinkedHashMap<UUID, UUID>(initialPromotedMaterials)
+            for (materialId in materialUploadQueue) {
+                predictedPromotedMaterials[materialId] = syntheticPredictedAssetUuid(materialId)
+            }
+            val predictedPlan = planReconciliation(
+                project = project,
+                manifest = initialManifest,
+                provenance = manifestProvenance,
+                anchorOverride = initialPlan.anchorPosition,
+                promotedTextures = predictedPromotedTextures,
+                promotedMaterials = predictedPromotedMaterials,
+                relativeToRoot = relativeToRoot,
+            )
+            if (predictedPlan != null && predictedPlan.updateCount > 0) {
+                return StudioPlanRezOutcome.Blocked(
+                    preflight.copy(
+                        blockers = preflight.blockers +
+                            StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired(predictedPlan.updateCount),
+                    ),
+                )
+            }
+        }
+
         val primActionsCount = initialPlan.items.count { item ->
             item.kind == StudioBuildReconcileActionKind.REZ_NEW ||
                 item.kind == StudioBuildReconcileActionKind.UPDATE_IN_PLACE ||
@@ -460,7 +529,11 @@ class StudioPlanRezCoordinator(
                         conflictResolution == StudioBuildConflictResolution.OVERWRITE_REMOTE
                     )
         }
-        val willNeedLink = project.prims.size >= 2 && initialPlan.primsToRezCount > 0
+        val willNeedLink = linksetReconciler.hasPlannedPhase4LinkWork(
+            prims = project.prims,
+            initialPlan = initialPlan,
+            syncedRecordsByProjectPrim = initialManifest?.prims.orEmpty(),
+        )
         val totalSteps = (textureUploadQueue.size + materialUploadQueue.size + primActionsCount + if (willNeedLink) 1 else 0)
             .coerceAtLeast(1)
 
@@ -619,6 +692,15 @@ class StudioPlanRezCoordinator(
                 initialPlan
             }
 
+            if (reconcilePlan.updateCount > 0 && !approveInPlaceUpdates) {
+                return StudioPlanRezOutcome.Blocked(
+                    preflight.copy(
+                        blockers = preflight.blockers +
+                            StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired(reconcilePlan.updateCount),
+                    ),
+                )
+            }
+
             if (reconcilePlan.hasConflicts && conflictResolution == StudioBuildConflictResolution.PAUSE_ON_CONFLICT) {
                 return StudioPlanRezOutcome.ConflictDetected(
                     conflicts = reconcilePlan.conflictedItems,
@@ -629,6 +711,7 @@ class StudioPlanRezCoordinator(
             }
 
             val projectPrimsById = project.prims.associateBy { it.localId }
+            val targetTopologyByProjectPrim = resolveProjectLinksetTopologies(project.prims)
 
             val knownLocalIds = HashSet<Long>()
             session.scene.forEachObject { obj -> val _ = knownLocalIds.add(obj.localId) }
@@ -636,6 +719,8 @@ class StudioPlanRezCoordinator(
             // Phase 3: Sequential prim rez / in-place reconciliation.
             val pendingMaterials = PendingMaterialBatches()
             val deferredSyncHashTargets = LinkedHashMap<Long, String>()
+            val pendingPhase4SyncHashTargets = LinkedHashMap<Long, String>()
+            val phase4DeferredTopologyPrimIds = HashSet<Long>()
             val updatedLiveWorldTransforms = HashMap<Long, Pair<Vec3, Quat>>()
             val movedOrRotatedLiveParentIds = HashSet<Long>()
             val compensatedUnchangedLocalIds = HashSet<Long>()
@@ -827,13 +912,38 @@ class StudioPlanRezCoordinator(
                             prim = prim,
                             cachedProps = session.objectProperties.value[resolvedFullId],
                         )
-                        val syncedHash = if (applyResult.immediatePropertiesApplied && !applyResult.hasDeferredMaterials) {
+                        val priorRecord = manifestPrims[prim.localId]
+                        val targetTopo = targetTopologyByProjectPrim.getValue(prim.localId)
+                        val topologyChanged = priorRecord == null ||
+                            priorRecord.lastSyncedLinksetRootProjectId != targetTopo.rootProjectId ||
+                            priorRecord.lastSyncedLinkOrderIndex != targetTopo.childOrderIndex
+                        val targetRootLiveId = if (targetTopo.isRoot) {
+                            existingLocalId
+                        } else {
+                            liveLocalIdsByProjectPrim[targetTopo.rootProjectId]
+                                ?: reconcilePlan.items.firstOrNull { it.prim.localId == targetTopo.rootProjectId }?.existingLocalId
+                        }
+                        val liveLinkMismatch = updatedLiveObj != null && (
+                            (targetTopo.isRoot && updatedLiveObj.parentId != 0L) ||
+                                (!targetTopo.isRoot && (targetRootLiveId == null || updatedLiveObj.parentId != targetRootLiveId))
+                            )
+                        val deferTopologyCommit = topologyChanged || liveLinkMismatch
+                        val syncedHash = if (deferTopologyCommit) {
+                            priorRecord?.lastSyncedPropertyHash.orEmpty()
+                        } else if (applyResult.immediatePropertiesApplied && !applyResult.hasDeferredMaterials) {
                             item.projectPropertyHash
                         } else {
                             ""
                         }
-                        if (applyResult.immediatePropertiesApplied && applyResult.hasDeferredMaterials) {
-                            deferredSyncHashTargets[prim.localId] = item.projectPropertyHash
+                        if (applyResult.immediatePropertiesApplied) {
+                            if (applyResult.hasDeferredMaterials) {
+                                deferredSyncHashTargets[prim.localId] = item.projectPropertyHash
+                                if (deferTopologyCommit) {
+                                    val _ = phase4DeferredTopologyPrimIds.add(prim.localId)
+                                }
+                            } else if (deferTopologyCommit) {
+                                pendingPhase4SyncHashTargets[prim.localId] = item.projectPropertyHash
+                            }
                         }
                         manifestPrims[prim.localId] = StudioBuildSyncPrimRecord(
                             localPrimId = prim.localId,
@@ -843,8 +953,22 @@ class StudioPlanRezCoordinator(
                             lastLivePropertyHash = updatedLiveObj?.let {
                                 computeLiveObjectHash(it, session.scene, updatedProps)
                             },
-                            isLinksetRoot = isRoot,
+                            isLinksetRoot = if (deferTopologyCommit && priorRecord != null) {
+                                priorRecord.isLinksetRoot
+                            } else {
+                                targetTopo.isRoot
+                            },
                             updatedAtUtc = Instant.now().toString(),
+                            lastSyncedLinksetRootProjectId = if (deferTopologyCommit) {
+                                priorRecord?.lastSyncedLinksetRootProjectId
+                            } else {
+                                targetTopo.rootProjectId
+                            },
+                            lastSyncedLinkOrderIndex = if (deferTopologyCommit) {
+                                priorRecord?.lastSyncedLinkOrderIndex
+                            } else {
+                                targetTopo.childOrderIndex
+                            },
                         )
                         manifestDirty = true
                         persistManifestSnapshot()
@@ -987,13 +1111,24 @@ class StudioPlanRezCoordinator(
                             prim = prim,
                             cachedProps = session.objectProperties.value[confirmedFullId],
                         )
-                        val syncedHash = if (applyResult.immediatePropertiesApplied && !applyResult.hasDeferredMaterials) {
+                        val targetTopo = targetTopologyByProjectPrim.getValue(prim.localId)
+                        val deferTopologyCommit = !targetTopo.isRoot
+                        val syncedHash = if (deferTopologyCommit) {
+                            ""
+                        } else if (applyResult.immediatePropertiesApplied && !applyResult.hasDeferredMaterials) {
                             item.projectPropertyHash
                         } else {
                             ""
                         }
-                        if (applyResult.immediatePropertiesApplied && applyResult.hasDeferredMaterials) {
-                            deferredSyncHashTargets[prim.localId] = item.projectPropertyHash
+                        if (applyResult.immediatePropertiesApplied) {
+                            if (applyResult.hasDeferredMaterials) {
+                                deferredSyncHashTargets[prim.localId] = item.projectPropertyHash
+                                if (deferTopologyCommit) {
+                                    val _ = phase4DeferredTopologyPrimIds.add(prim.localId)
+                                }
+                            } else if (deferTopologyCommit) {
+                                pendingPhase4SyncHashTargets[prim.localId] = item.projectPropertyHash
+                            }
                         }
                         manifestPrims[prim.localId] = StudioBuildSyncPrimRecord(
                             localPrimId = prim.localId,
@@ -1003,8 +1138,10 @@ class StudioPlanRezCoordinator(
                             lastLivePropertyHash = liveAfterApply?.let {
                                 computeLiveObjectHash(it, session.scene, confirmedProps)
                             },
-                            isLinksetRoot = isRoot,
+                            isLinksetRoot = targetTopo.isRoot,
                             updatedAtUtc = Instant.now().toString(),
+                            lastSyncedLinksetRootProjectId = if (deferTopologyCommit) null else targetTopo.rootProjectId,
+                            lastSyncedLinkOrderIndex = if (deferTopologyCommit) null else targetTopo.childOrderIndex,
                         )
                         manifestDirty = true
                         persistManifestSnapshot()
@@ -1072,13 +1209,23 @@ class StudioPlanRezCoordinator(
                                 prim = projectPrimsById[projectPrimId],
                                 cachedProps = cachedProps,
                             )
-                            manifestPrims[projectPrimId] = existingRecord.copy(
-                                lastSyncedPropertyHash = targetHash,
-                                lastLivePropertyHash = liveObj?.let {
-                                    computeLiveObjectHash(it, session.scene, refreshedProps)
-                                } ?: existingRecord.lastLivePropertyHash,
-                                updatedAtUtc = Instant.now().toString(),
-                            )
+                            if (projectPrimId in phase4DeferredTopologyPrimIds) {
+                                pendingPhase4SyncHashTargets[projectPrimId] = targetHash
+                                manifestPrims[projectPrimId] = existingRecord.copy(
+                                    lastLivePropertyHash = liveObj?.let {
+                                        computeLiveObjectHash(it, session.scene, refreshedProps)
+                                    } ?: existingRecord.lastLivePropertyHash,
+                                    updatedAtUtc = Instant.now().toString(),
+                                )
+                            } else {
+                                manifestPrims[projectPrimId] = existingRecord.copy(
+                                    lastSyncedPropertyHash = targetHash,
+                                    lastLivePropertyHash = liveObj?.let {
+                                        computeLiveObjectHash(it, session.scene, refreshedProps)
+                                    } ?: existingRecord.lastLivePropertyHash,
+                                    updatedAtUtc = Instant.now().toString(),
+                                )
+                            }
                             manifestDirty = true
                         }
                         if (manifestDirty) {
@@ -1175,7 +1322,19 @@ class StudioPlanRezCoordinator(
                     ?.takeUnless { it == UUID(0L, 0L) }
                     ?.let { liveId to it }
             }.toMap()
-            val delinkIds = linksetReconciler.collectDelinkIds(project.prims, liveLocalIdsByProjectPrim, expectedPhase4Ids)
+            val orderDivergentRoots = linksetReconciler.findOrderDivergentLinksetRoots(
+                prims = project.prims,
+                liveLocalIdsByProjectPrim = liveLocalIdsByProjectPrim,
+                expectedIds = expectedPhase4Ids,
+                syncedRecordsByProjectPrim = manifestPrims,
+            )
+            val orderDivergentRootLiveIds = orderDivergentRoots.mapNotNull { liveLocalIdsByProjectPrim[it] }.toSet()
+            val delinkIds = linksetReconciler.collectDelinkIds(
+                prims = project.prims,
+                liveLocalIdsByProjectPrim = liveLocalIdsByProjectPrim,
+                expectedIds = expectedPhase4Ids,
+                syncedRecordsByProjectPrim = manifestPrims,
+            )
             val delinkedLocalIds = HashSet<Long>(delinkIds.size)
             val unconfirmedDelinkLocalIds = HashSet<Long>()
             var emittedLinkingProgress = false
@@ -1238,14 +1397,16 @@ class StudioPlanRezCoordinator(
             val linksetGroups = linksetReconciler.buildLinksetGroups(project.prims, liveLocalIdsByProjectPrim)
             val linksetsNeedingLink = linksetGroups.filter { group ->
                 val rootLiveId = group.first()
-                group.any { it in newlyRezzedLocalIds || it in delinkedLocalIds } ||
+                rootLiveId in orderDivergentRootLiveIds ||
+                    group.any { it in newlyRezzedLocalIds || it in delinkedLocalIds } ||
                     group.drop(1).any { childLiveId ->
                         val liveChild = session.scene.get(childLiveId)
                         liveChild == null || liveChild.parentId != rootLiveId
                     }
             }
             val eligibleLinksetsNeedingLink = linksetsNeedingLink.filterNot { group ->
-                linksetReconciler.hasUnavailableLinksetMember(group, expectedPhase4Ids)
+                group.any { it in unconfirmedDelinkLocalIds } ||
+                    linksetReconciler.hasUnavailableLinksetMember(group, expectedPhase4Ids)
             }
             val skippedLinksetCount = linksetsNeedingLink.size - eligibleLinksetsNeedingLink.size
             val confirmedLinkedLocalIds = HashSet<Long>()
@@ -1362,14 +1523,16 @@ class StudioPlanRezCoordinator(
                 val _ = appliedFlagFinalizedLocalIds.add(localId)
             }
 
-            // Capture final canonical world-space live hashes after Phase 4 delinking/linking and
-            // Phase 5 deferred flag finalization complete, persisting only if any record changed.
+            // Capture final canonical world-space live hashes and commit confirmed Phase 4
+            // linkset topology after Phase 4 delinking/linking and Phase 5 deferred flag
+            // finalization complete, persisting only if any record changed.
             if (syncedProjectPrimIds.isNotEmpty() ||
                 compensatedUnchangedLocalIds.isNotEmpty() ||
                 confirmedLinkedLocalIds.isNotEmpty() ||
                 delinkedLocalIds.isNotEmpty() ||
                 appliedFlagFinalizedLocalIds.isNotEmpty() ||
-                skippedFlagFinalizationLocalIds.isNotEmpty()
+                skippedFlagFinalizationLocalIds.isNotEmpty() ||
+                pendingPhase4SyncHashTargets.isNotEmpty()
             ) {
                 val flagFinalizedLocalIds = appliedFlagFinalizedLocalIds
                 for ((projectPrimId, liveLocalId) in liveLocalIdsByProjectPrim) {
@@ -1388,6 +1551,7 @@ class StudioPlanRezCoordinator(
                         continue
                     }
                     val shouldRefresh = projectPrimId in syncedProjectPrimIds ||
+                        projectPrimId in pendingPhase4SyncHashTargets ||
                         liveLocalId in compensatedUnchangedLocalIds ||
                         liveLocalId in confirmedLinkedLocalIds ||
                         liveLocalId in delinkedLocalIds ||
@@ -1408,9 +1572,49 @@ class StudioPlanRezCoordinator(
                         cachedProps
                     }
                     val finalLiveHash = computeLiveObjectHash(liveObj, session.scene, finalProps)
-                    if (existingRecord.lastLivePropertyHash != finalLiveHash) {
+                    val targetTopo = targetTopologyByProjectPrim[projectPrimId]
+                    val liveTopologyConfirmed = targetTopo != null && if (targetTopo.isRoot) {
+                        liveObj.parentId == 0L
+                    } else {
+                        val targetRootLiveId = liveLocalIdsByProjectPrim[targetTopo.rootProjectId]
+                        targetRootLiveId != null && liveObj.parentId == targetRootLiveId
+                    }
+                    val nextSyncedHash = if (liveTopologyConfirmed &&
+                        projectPrimId in pendingPhase4SyncHashTargets &&
+                        projectPrimId !in failedMaterialPrimIds &&
+                        projectPrimId !in failedMediaPrimIds
+                    ) {
+                        pendingPhase4SyncHashTargets.getValue(projectPrimId)
+                    } else {
+                        existingRecord.lastSyncedPropertyHash
+                    }
+                    val nextRootProjectId = if (liveTopologyConfirmed) {
+                        targetTopo.rootProjectId
+                    } else {
+                        existingRecord.lastSyncedLinksetRootProjectId
+                    }
+                    val nextOrderIndex = if (liveTopologyConfirmed) {
+                        targetTopo.childOrderIndex
+                    } else {
+                        existingRecord.lastSyncedLinkOrderIndex
+                    }
+                    val nextIsRoot = if (liveTopologyConfirmed) {
+                        targetTopo.isRoot
+                    } else {
+                        existingRecord.isLinksetRoot
+                    }
+                    if (existingRecord.lastLivePropertyHash != finalLiveHash ||
+                        existingRecord.lastSyncedPropertyHash != nextSyncedHash ||
+                        existingRecord.lastSyncedLinksetRootProjectId != nextRootProjectId ||
+                        existingRecord.lastSyncedLinkOrderIndex != nextOrderIndex ||
+                        existingRecord.isLinksetRoot != nextIsRoot
+                    ) {
                         manifestPrims[projectPrimId] = existingRecord.copy(
+                            lastSyncedPropertyHash = nextSyncedHash,
                             lastLivePropertyHash = finalLiveHash,
+                            isLinksetRoot = nextIsRoot,
+                            lastSyncedLinksetRootProjectId = nextRootProjectId,
+                            lastSyncedLinkOrderIndex = nextOrderIndex,
                             updatedAtUtc = Instant.now().toString(),
                         )
                         manifestDirty = true
@@ -1570,6 +1774,11 @@ class StudioPlanRezCoordinator(
             z = (anchor.z + (worldPosition.z - rootOrigin.z)).coerceIn(0f, MAX_REGION_Z),
         )
     }
+
+    private fun syntheticPredictedAssetUuid(localId: UUID): UUID = UUID(
+        localId.mostSignificantBits xor -1L,
+        localId.leastSignificantBits xor -1L,
+    )
 
     companion object {
         const val DEFAULT_REZ_OBJECT_TIMEOUT_MS: Long = RezzedPrimCorrelator.DEFAULT_REZ_OBJECT_TIMEOUT_MS

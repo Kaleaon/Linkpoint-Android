@@ -242,35 +242,39 @@ fun CommerceLedgerBreakdownCard(
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (currentBalanceTrailingAction != null) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = currentBalanceLabel,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = contentCs.onSurfaceVariant,
-                        )
-                        Text(
-                            text = currentBalanceValue,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = if (currentBalanceIsError) contentCs.error else contentCs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = if (currentBalanceTestTag != null) {
-                                Modifier.testTag(currentBalanceTestTag)
-                            } else {
-                                Modifier
-                            },
-                        )
-                    }
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                    currentBalanceTrailingAction()
-                } else {
+            if (currentBalanceTrailingAction != null) {
+                ThemedSectionHeaderRow(
+                    titleContent = {
+                        Column {
+                            Text(
+                                text = currentBalanceLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = contentCs.onSurfaceVariant,
+                            )
+                            Text(
+                                text = currentBalanceValue,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = if (currentBalanceIsError) contentCs.error else contentCs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = if (currentBalanceTestTag != null) {
+                                    Modifier.testTag(currentBalanceTestTag)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                        }
+                    },
+                    horizontalSpacing = LocalLinkpointDensity.current.itemSpacing,
+                    trailingAction = currentBalanceTrailingAction,
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         text = currentBalanceLabel,
                         style = MaterialTheme.typography.bodyMedium,

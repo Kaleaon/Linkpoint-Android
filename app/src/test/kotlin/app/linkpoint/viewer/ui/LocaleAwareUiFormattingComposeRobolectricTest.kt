@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -216,6 +217,13 @@ class LocaleAwareUiFormattingComposeRobolectricTest {
                 }
             }
         }
+
+        // Declutter: panel starts collapsed; expand it before scrolling to its controls.
+        val _ = composeRule.onNodeWithTag("sound_mixer_list")
+            .performScrollToNode(hasTestTag("sound_panel_toggle_spoken_readout"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_panel_toggle_spoken_readout").performClick()
+        composeRule.waitForIdle()
 
         val list = composeRule.onNodeWithTag("sound_mixer_list")
         val _ = list.performScrollToNode(hasTestTag("sound_spoken_readout_rate_slider"))

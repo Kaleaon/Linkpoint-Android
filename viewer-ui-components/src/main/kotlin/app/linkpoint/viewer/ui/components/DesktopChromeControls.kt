@@ -64,6 +64,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -91,12 +92,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.StargateChevronLockBar
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 /**
  * Android minimum touch target size (48dp x 48dp) for desktop chrome controls
  * (top menu bar headers, telemetry triggers, inline chat input/submit, and taskbar buttons).
@@ -801,8 +804,8 @@ fun DesktopInlineChatInput(
     val performUiAudio = LocalUiAudioFeedback.current
     var wasInputFocused by remember { mutableStateOf(false) }
     val isSayPressed = enabled && sayInteractionSource.collectIsPressedAsState().value
-    val chatInputLabel = viewerStringResource("shell_desktop_nearby_chat_label", "Nearby chat message")
-    val sayButtonDescription = viewerStringResource("shell_desktop_send_nearby_chat_cd", "Send nearby chat")
+    val chatInputLabel = stringResource(UiComponentsR.string.shell_desktop_nearby_chat_label)
+    val sayButtonDescription = stringResource(UiComponentsR.string.shell_desktop_send_nearby_chat_cd)
     val offlinePlaceholder = viewerStringResource("quick_reply_error_offline", "Offline — reconnect to send.")
     val hasCustomFrameModifier = frameModifier != null
     val isSharpBevel = LookResolver.isSharpBevel(layout)
@@ -1064,7 +1067,7 @@ fun DesktopInlineChatInput(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = viewerStringResource("shell_desktop_say_button", "SAY"),
+                text = stringResource(UiComponentsR.string.shell_desktop_say_button),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = if (enabled) {
@@ -1315,8 +1318,9 @@ fun resolveDesktopTaskbarBackdropColor(
     surfaceTreatment: SurfaceTreatment,
     isSharpBevel: Boolean,
     glassEnabled: Boolean = false,
+    isPressEditorial: Boolean = false,
 ): Color = when {
-    isSharpBevel -> colorScheme.surface
+    isSharpBevel || isPressEditorial -> colorScheme.surface
 
     surfaceTreatment == SurfaceTreatment.GLOSS ||
         surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
@@ -1494,6 +1498,7 @@ fun DesktopTaskbarWindowPill(
         surfaceTreatment = look.surfaceTreatment,
         isSharpBevel = isSharpBevel,
         glassEnabled = glassEnabled,
+        isPressEditorial = layout.navChrome == NavChrome.BOTTOM_EDITORIAL,
     )
     val resolvedPillChrome = resolveDesktopTaskbarControlBorderColors(
         colorScheme = cs,
@@ -1543,9 +1548,9 @@ fun DesktopTaskbarWindowPill(
     val pillBorderWidth = resolveDesktopTaskbarControlBorderWidth(look = look, isActive = isFocused)
     val focusIndicatorShape = resolveDesktopTaskbarFocusIndicatorShape(look)
     val windowStateLabel = when {
-        isFocused -> viewerStringResource("shell_desktop_window_state_active", "Active window")
-        isMinimized -> viewerStringResource("shell_desktop_window_state_minimized", "Minimized")
-        else -> viewerStringResource("shell_desktop_window_state_open", "Open")
+        isFocused -> stringResource(UiComponentsR.string.shell_desktop_window_state_active)
+        isMinimized -> stringResource(UiComponentsR.string.shell_desktop_window_state_minimized)
+        else -> stringResource(UiComponentsR.string.shell_desktop_window_state_open)
     }
 
     val effectiveTargetHeight = maxOf(height, DESKTOP_MIN_TARGET_SIZE)
@@ -1761,6 +1766,7 @@ fun DesktopTaskbarToggleButton(
         surfaceTreatment = look.surfaceTreatment,
         isSharpBevel = isSharpBevel,
         glassEnabled = glassEnabled,
+        isPressEditorial = layout.navChrome == NavChrome.BOTTOM_EDITORIAL,
     )
     val resolvedToggleChrome = resolveDesktopTaskbarControlBorderColors(
         colorScheme = cs,

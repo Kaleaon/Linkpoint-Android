@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -2238,6 +2239,58 @@ class PressChromeAlignmentRobolectricTest {
         val _ = composeRule.onNodeWithTag("auto_replace_settings_screen").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("auto_replace_back_button").assertIsDisplayed()
         composeRule.onNodeWithTag("auto_replace_settings_modal_frame").assertDoesNotExist()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressEditorialShellWrapsLongSubtitleWithin46ChCapAndHidesInCompactHeight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val longSubtitle =
+            "Caledon Oxbridge University · Victorian Reading Room, Broadsheet Plaza & Grand Municipal Conservatory · 128,128"
+        var compactHeight by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                LinkpointNavChromeShell(
+                    navChrome = NavChrome.BOTTOM_EDITORIAL,
+                    state = makePressShellState(
+                        host = app.host,
+                        isWide = true,
+                        selected = NavDestination.CHAT,
+                    ).copy(
+                        subtitle = longSubtitle,
+                        isCompactHeight = compactHeight,
+                    ),
+                ) {
+                    Text("Body")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val subtitleNode = composeRule.onNodeWithText(longSubtitle)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val layoutResults = extractTextLayoutResults(subtitleNode)
+        assertTrue("Expected subtitle text layout results", layoutResults.isNotEmpty())
+        val layout = layoutResults.first()
+        assertTrue(
+            "PressEditorialShell subtitle must wrap across multiple lines, got lineCount=${layout.lineCount}",
+            layout.lineCount >= 2,
+        )
+        assertEquals(12.sp, layout.layoutInput.style.fontSize)
+        assertEquals(0.sp, layout.layoutInput.style.letterSpacing)
+
+        val subtitleBounds = composeRule.onNodeWithText(longSubtitle).getUnclippedBoundsInRoot()
+        assertTrue(
+            "PressEditorialShell subtitle width (${subtitleBounds.width}) must stay within 46ch-equivalent cap (<= 305.dp)",
+            subtitleBounds.width <= 305.dp,
+        )
+
+        composeRule.runOnIdle { compactHeight = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(longSubtitle).assertDoesNotExist()
     }
 
     @Test
