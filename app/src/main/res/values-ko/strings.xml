@@ -1124,6 +1124,13 @@
     <string name="qs_tile_voice_off">음성 꺼짐</string>
     <string name="quick_reply_channel_conference_im">컨퍼런스</string>
     <string name="quick_reply_error_offline">오프라인 — 다시 연결한 후 전송하세요.</string>
+    <string name="radar_alert_age_desc">새 계정이 리전에 입장하면 경고합니다</string>
+    <string name="radar_alert_age_threshold_apply">적용</string>
+    <string name="radar_alert_age_threshold_custom">사용자 지정</string>
+    <string name="radar_alert_age_threshold_custom_days">사용자 지정 (%1$d일)</string>
+    <string name="radar_alert_age_threshold_days_label">일</string>
+    <string name="radar_alert_age_threshold_title">알림 기준</string>
+    <string name="radar_alert_age_title">신규 아바타 알림</string>
     <string name="radar_alert_anonymous_resident">누군가</string>
     <string name="radar_alert_background_desc">소음을 줄이기 위해 기본 꺼짐</string>
     <string name="radar_alert_background_title">백그라운드 알림</string>
@@ -1148,6 +1155,8 @@
     <string name="radar_alert_sound_title">포그라운드 알림음</string>
     <string name="radar_alert_toast_title">플로팅 토스트</string>
     <string name="radar_alert_unknown_resident">거주민</string>
+    <string name="radar_alert_young_avatar">%1$s님은 가입 %2$d일 차입니다</string>
+    <string name="radar_alert_young_avatar_singular">%1$s님은 가입 1일 차입니다</string>
     <string name="radar_alerts_chip_label">알림</string>
     <string name="radar_alerts_sheet_title">레이더 감지 알림</string>
     <string name="region_tracker_add_confirm">추적</string>

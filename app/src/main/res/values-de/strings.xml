@@ -1172,6 +1172,13 @@
     <string name="qs_tile_voice_off">Sprache aus</string>
     <string name="quick_reply_channel_conference_im">Konferenz</string>
     <string name="quick_reply_error_offline">Offline — zum Senden erneut verbinden.</string>
+    <string name="radar_alert_age_desc">Warnen, wenn ein neues Konto die Region betritt</string>
+    <string name="radar_alert_age_threshold_apply">Anwenden</string>
+    <string name="radar_alert_age_threshold_custom">Benutzerdefiniert</string>
+    <string name="radar_alert_age_threshold_custom_days">Benutzerdefiniert (%1$dT)</string>
+    <string name="radar_alert_age_threshold_days_label">Tage</string>
+    <string name="radar_alert_age_threshold_title">Warnschwelle</string>
+    <string name="radar_alert_age_title">Warnungen für junge Avatare</string>
     <string name="radar_alert_anonymous_resident">Jemand</string>
     <string name="radar_alert_background_desc">Standardmäßig aus, um Störungen zu reduzieren</string>
     <string name="radar_alert_background_title">Hintergrundbenachrichtigungen</string>
@@ -1196,6 +1203,8 @@
     <string name="radar_alert_sound_title">Vordergrund-Hinweiston</string>
     <string name="radar_alert_toast_title">Schwebende Hinweise</string>
     <string name="radar_alert_unknown_resident">Ein Einwohner</string>
+    <string name="radar_alert_young_avatar">%1$s ist %2$d Tage alt</string>
+    <string name="radar_alert_young_avatar_singular">%1$s ist 1 Tag alt</string>
     <string name="radar_alerts_chip_label">Hinweise</string>
     <string name="radar_alerts_sheet_title">Radar-Präsenzhinweise</string>
     <string name="region_tracker_add_confirm">Verfolgen</string>

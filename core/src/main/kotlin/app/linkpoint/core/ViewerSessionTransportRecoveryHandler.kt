@@ -118,13 +118,13 @@ internal suspend fun ViewerSession.enterSimulator(
             _terrainVersion.value = heightmap.version
             clearParcelOverlayState()
             clearLocalTypingPeers()
+            radarPresenceTracker.reset()
             if (promotedWorldEntry != null) {
                 coarse = promotedWorldEntry.coarseLocations
-                rebuildAggregatedNearby(detectTransitions = false)
+                rebuildAggregatedNearby(detectTransitions = true)
             } else {
                 _nearby.value = emptyList()
                 coarse = null
-                radarPresenceTracker.reset()
             }
             lastFetchedMediaVersion.clear()
             mediaFetchJobs.values.forEach { it.cancel() }

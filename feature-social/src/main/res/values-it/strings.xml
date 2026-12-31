@@ -394,6 +394,7 @@
     <string name="pocket_mode_voice_route_hearing_aid">Apparecchio acustico</string>
     <string name="pocket_mode_voice_route_speaker">Altoparlante</string>
     <string name="pocket_mode_voice_standby">Voce in standby</string>
+    <string name="radar_alerts_section_age">Avvisi età</string>
     <string name="radar_alerts_section_delivery">Recapito</string>
     <string name="radar_alerts_section_zones">Zone di avviso</string>
     <string name="radar_elevation_level">STESSO LIVELLO</string>

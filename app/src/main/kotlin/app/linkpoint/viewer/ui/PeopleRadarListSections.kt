@@ -696,6 +696,9 @@ internal fun ColumnScope.RadarAvatarListSection(
     nearbyComplexity: Map<UUID, AvatarComplexityReport>,
     avatarOverrides: Map<UUID, AvatarRenderOverride>,
     maxAvatarComplexity: Int,
+    nowMs: Long = System.currentTimeMillis(),
+    ageAlertEnabled: Boolean = false,
+    ageAlertDays: Int = 7,
     headerContent: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -821,6 +824,9 @@ internal fun ColumnScope.RadarAvatarListSection(
                         complexityReport = nearbyComplexity[a.id],
                         avatarOverride = avatarOverrides[a.id] ?: AvatarRenderOverride.AUTO,
                         maxAvatarComplexity = maxAvatarComplexity,
+                        nowMs = nowMs,
+                        ageAlertEnabled = ageAlertEnabled,
+                        ageAlertDays = ageAlertDays,
                     )
                 }
             }
@@ -852,6 +858,9 @@ private fun RadarAvatarCard(
     complexityReport: AvatarComplexityReport?,
     avatarOverride: AvatarRenderOverride,
     maxAvatarComplexity: Int,
+    nowMs: Long = System.currentTimeMillis(),
+    ageAlertEnabled: Boolean = false,
+    ageAlertDays: Int = 7,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -911,6 +920,15 @@ private fun RadarAvatarCard(
         val avatarZDelta = RadarElevationLogic.computeElevationDeltaMeters(a.z.toFloat(), refPos.z)
         val isTrackingThis = activeBeacon?.label == residentDisplayName &&
             activeBeacon.localId == null
+        val visibleAccountAgeDays = if (hideNames) null else a.accountAgeDays
+        val isYoungAvatar = RadarFilterSortLogic.isYoungAvatar(
+            ageDays = visibleAccountAgeDays,
+            ageAlertEnabled = ageAlertEnabled,
+            thresholdDays = ageAlertDays,
+        )
+        val ageShort = RadarFilterSortLogic.formatAccountAgeShort(visibleAccountAgeDays)
+        val seenShort = RadarFilterSortLogic.formatTimeInRegionShort(a.firstSeenMs, nowMs)
+        val ageSeenTelemetry = stringResource(R.string.radar_row_age_seen, ageShort, seenShort)
 
         val avatarBorderStyle = resolveRadarCardBorderStyle(
             look = LocalLinkpointLook.current,
@@ -1022,21 +1040,44 @@ private fun RadarAvatarCard(
                             }
                         },
                         headlineContent = {
-                            Text(
-                                text = residentDisplayName,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            if (isYoungAvatar && visibleAccountAgeDays != null) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                ) {
+                                    Text(
+                                        text = residentDisplayName,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    val youngLabel = RadarFilterSortLogic.formatYoungAvatarBadge(visibleAccountAgeDays)
+                                    ThemedStatusBadge(
+                                        label = youngLabel,
+                                        tone = StatusBadgeTone.WARNING,
+                                        stateDescriptionText = youngLabel,
+                                        modifier = Modifier.testTagForPersonId("radar_young_avatar_badge", a.id),
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = residentDisplayName,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         },
                         supportingContent = {
                             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                 Text(
-                                    text = detail,
+                                    text = "$ageSeenTelemetry · $detail",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTagForPersonId("radar_age_seen_telemetry", a.id),
                                 )
                                 if (hasStatusBadges && !stackStatusBadgesBelow) {
                                     statusBadgesRow()

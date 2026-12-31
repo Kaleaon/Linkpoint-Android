@@ -27,6 +27,8 @@ data class RadarAlertStrings(
     val leftDrawDistance: (name: String) -> String = { name -> "$name left draw distance" },
     val enteredRegion: (name: String) -> String = { name -> "$name entered the region" },
     val leftRegion: (name: String) -> String = { name -> "$name left the region" },
+    val youngAvatar: (name: String, days: Int) -> String = { name, d -> "$name is $d days old" },
+    val youngAvatarSingular: (name: String) -> String = { name -> "$name is 1 day old" },
 ) {
     companion object {
         fun fromContext(context: Context): RadarAlertStrings {
@@ -65,6 +67,12 @@ data class RadarAlertStrings(
                 leftRegion = { name ->
                     MediaAudioHostBridge.getString(localized, MediaAudioStringKey.RADAR_ALERT_LEFT_REGION, name)
                 },
+                youngAvatar = { name, days ->
+                    MediaAudioHostBridge.getString(localized, MediaAudioStringKey.RADAR_ALERT_YOUNG_AVATAR, name, days)
+                },
+                youngAvatarSingular = { name ->
+                    MediaAudioHostBridge.getString(localized, MediaAudioStringKey.RADAR_ALERT_YOUNG_AVATAR_SINGULAR, name)
+                },
             )
         }
     }
@@ -76,15 +84,19 @@ data class RadarAlertStrings(
  */
 object RadarAlertFormatter {
 
+    const val DEFAULT_AGE_ALERT_THRESHOLD_DAYS = 7
+
     fun isZoneEnabled(
         zone: RadarPresenceZone,
         chatRangeEnabled: Boolean,
         drawDistanceEnabled: Boolean,
         regionEnabled: Boolean,
+        ageAlertEnabled: Boolean = false,
     ): Boolean = when (zone) {
         RadarPresenceZone.CHAT_RANGE -> chatRangeEnabled
         RadarPresenceZone.DRAW_DISTANCE -> drawDistanceEnabled
         RadarPresenceZone.REGION -> regionEnabled
+        RadarPresenceZone.YOUNG_AVATAR -> ageAlertEnabled
     }
 
     fun shouldSuppress(
@@ -93,14 +105,27 @@ object RadarAlertFormatter {
         chatRangeEnabled: Boolean,
         drawDistanceEnabled: Boolean,
         regionEnabled: Boolean,
+        ageAlertEnabled: Boolean = false,
+        ageAlertThresholdDays: Int = DEFAULT_AGE_ALERT_THRESHOLD_DAYS,
     ): Boolean {
         if (event.avatarId in mutedIds) return true
-        return !isZoneEnabled(
-            zone = event.zone,
-            chatRangeEnabled = chatRangeEnabled,
-            drawDistanceEnabled = drawDistanceEnabled,
-            regionEnabled = regionEnabled,
-        )
+        if (!isZoneEnabled(
+                zone = event.zone,
+                chatRangeEnabled = chatRangeEnabled,
+                drawDistanceEnabled = drawDistanceEnabled,
+                regionEnabled = regionEnabled,
+                ageAlertEnabled = ageAlertEnabled,
+            )
+        ) {
+            return true
+        }
+        if (event.zone == RadarPresenceZone.YOUNG_AVATAR) {
+            val ageDays = event.accountAgeDays ?: return true
+            if (ageDays < 0 || ageAlertThresholdDays <= 0 || ageDays > ageAlertThresholdDays) {
+                return true
+            }
+        }
+        return false
     }
 
     fun formatMessage(
@@ -151,6 +176,15 @@ object RadarAlertFormatter {
             RadarPresenceZone.REGION -> when (event.transition) {
                 RadarPresenceTransition.ENTER -> strings.enteredRegion(displayLabel)
                 RadarPresenceTransition.LEAVE -> strings.leftRegion(displayLabel)
+            }
+
+            RadarPresenceZone.YOUNG_AVATAR -> {
+                val days = (event.accountAgeDays ?: 0).coerceAtLeast(0)
+                if (days == 1) {
+                    strings.youngAvatarSingular(displayLabel)
+                } else {
+                    strings.youngAvatar(displayLabel, days)
+                }
             }
         }
     }

@@ -187,6 +187,13 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "qr_summary_login_url" -> R.string.qr_summary_login_url
     "quick_reply_channel_conference_im" -> R.string.quick_reply_channel_conference_im
     "quick_reply_error_offline" -> R.string.quick_reply_error_offline
+    "radar_alert_age_desc" -> R.string.radar_alert_age_desc
+    "radar_alert_age_threshold_apply" -> R.string.radar_alert_age_threshold_apply
+    "radar_alert_age_threshold_custom" -> R.string.radar_alert_age_threshold_custom
+    "radar_alert_age_threshold_custom_days" -> R.string.radar_alert_age_threshold_custom_days
+    "radar_alert_age_threshold_days_label" -> R.string.radar_alert_age_threshold_days_label
+    "radar_alert_age_threshold_title" -> R.string.radar_alert_age_threshold_title
+    "radar_alert_age_title" -> R.string.radar_alert_age_title
     "radar_alert_background_desc" -> R.string.radar_alert_background_desc
     "radar_alert_background_title" -> R.string.radar_alert_background_title
     "radar_alert_chat_range_desc" -> R.string.radar_alert_chat_range_desc

@@ -24,6 +24,9 @@ class RadarPresenceTracker {
         var lastDistanceMeters: Double?,
         var inChatRange: Boolean,
         var inDrawDistance: Boolean,
+        val firstSeenMs: Long,
+        val fromInitialSeed: Boolean,
+        var ageAlertEmitted: Boolean = false,
         var missingPackets: Int = 0,
     )
 
@@ -40,6 +43,44 @@ class RadarPresenceTracker {
             tracked.clear()
             seeded = false
         }
+    }
+
+    /**
+     * Returns the epoch-millisecond timestamp when [avatarId] was first seen in the current region,
+     * or `null` if the avatar is not currently tracked.
+     */
+    fun firstSeenMs(avatarId: UUID): Long? = synchronized(lock) {
+        tracked[avatarId]?.firstSeenMs
+    }
+
+    /**
+     * Evaluates whether a young-avatar age alert should fire for [avatarId] during the current
+     * region visit.
+     *
+     * Suppresses alerts for avatars present in the initial silent region seed, enforces at most
+     * one alert per avatar per region visit, and requires `0 <= accountAgeDays <= thresholdDays`.
+     */
+    fun evaluateAgeAlert(
+        avatarId: UUID,
+        accountAgeDays: Int,
+        thresholdDays: Int,
+        timestampMs: Long,
+    ): RadarPresenceEvent? = synchronized(lock) {
+        val state = tracked[avatarId] ?: return@synchronized null
+        if (state.fromInitialSeed || state.ageAlertEmitted) return@synchronized null
+        if (accountAgeDays < 0 || thresholdDays <= 0 || accountAgeDays > thresholdDays) {
+            return@synchronized null
+        }
+        state.ageAlertEmitted = true
+        RadarPresenceEvent(
+            avatarId = avatarId,
+            displayName = state.displayName,
+            zone = RadarPresenceZone.YOUNG_AVATAR,
+            transition = RadarPresenceTransition.ENTER,
+            distanceMeters = state.lastDistanceMeters,
+            timestampMs = timestampMs,
+            accountAgeDays = accountAgeDays,
+        )
     }
 
     /**
@@ -94,6 +135,8 @@ class RadarPresenceTracker {
                     lastDistanceMeters = dist,
                     inChatRange = dist != null && dist <= SAY_RANGE_METERS,
                     inDrawDistance = effectiveDrawDistance != null && dist != null && dist <= effectiveDrawDistance,
+                    firstSeenMs = timestampMs,
+                    fromInitialSeed = true,
                 )
             }
             seeded = true
@@ -116,6 +159,8 @@ class RadarPresenceTracker {
                     lastDistanceMeters = dist,
                     inChatRange = inChat,
                     inDrawDistance = inDraw,
+                    firstSeenMs = timestampMs,
+                    fromInitialSeed = false,
                 )
                 events += RadarPresenceEvent(
                     avatarId = av.id,

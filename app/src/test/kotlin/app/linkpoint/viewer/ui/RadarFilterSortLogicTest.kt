@@ -373,4 +373,82 @@ class RadarFilterSortLogicTest {
         // idA is 7m away, idB is 27m away -> idA first.
         assertEquals(listOf(idA, idB), tied.map { it.id })
     }
+
+    @Test
+    fun avatarSortByAgeOrdersYoungestFirstWithUnknownLastAndRespectsHideNames() {
+        val avatars = listOf(
+            NearbyAvatar(idA, "Veteran", x = 135, y = 128, z = 25, distance = 7.0, accountAgeDays = 800),
+            NearbyAvatar(idB, "UnknownAge", x = 130, y = 128, z = 25, distance = 2.0, accountAgeDays = null),
+            NearbyAvatar(idC, "Rookie", x = 148, y = 128, z = 25, distance = 20.0, accountAgeDays = 3),
+            NearbyAvatar(idD, "MonthOld", x = 140, y = 128, z = 25, distance = 12.0, accountAgeDays = 45),
+        )
+
+        val sorted = RadarFilterSortLogic.filterAndSortAvatars(
+            avatars = avatars,
+            query = "",
+            filter = RadarAvatarFilter.ALL,
+            sort = RadarAvatarSort.AGE,
+            friendIds = emptySet(),
+            selfX = 128f,
+            selfY = 128f,
+            selfZ = 25f,
+            hideNames = false,
+            hideLocation = false,
+        )
+        assertEquals(listOf(idC, idD, idA, idB), sorted.map { it.id })
+
+        // Under RLVa hideNames, AGE falls back to DISTANCE
+        assertEquals(
+            RadarAvatarSort.DISTANCE,
+            RadarFilterSortLogic.effectiveAvatarSort(RadarAvatarSort.AGE, hideNames = true, hideLocation = false),
+        )
+    }
+
+    @Test
+    fun avatarSortByTimeInRegionOrdersMostRecentArrivalFirstWithUnknownLast() {
+        val avatars = listOf(
+            NearbyAvatar(idA, "Early", x = 135, y = 128, z = 25, distance = 7.0, firstSeenMs = 10_000L),
+            NearbyAvatar(idB, "UnknownSeen", x = 130, y = 128, z = 25, distance = 2.0, firstSeenMs = null),
+            NearbyAvatar(idC, "Newest", x = 148, y = 128, z = 25, distance = 20.0, firstSeenMs = 90_000L),
+            NearbyAvatar(idD, "Mid", x = 140, y = 128, z = 25, distance = 12.0, firstSeenMs = 50_000L),
+        )
+
+        val sorted = RadarFilterSortLogic.filterAndSortAvatars(
+            avatars = avatars,
+            query = "",
+            filter = RadarAvatarFilter.ALL,
+            sort = RadarAvatarSort.TIME_IN_REGION,
+            friendIds = emptySet(),
+            selfX = 128f,
+            selfY = 128f,
+            selfZ = 25f,
+            hideNames = false,
+            hideLocation = false,
+        )
+        assertEquals(listOf(idC, idD, idA, idB), sorted.map { it.id })
+    }
+
+    @Test
+    fun formatAccountAgeShortYoungBadgeAndTimeInRegionShortCoverRangesAndUnknowns() {
+        assertEquals("—", RadarFilterSortLogic.formatAccountAgeShort(null))
+        assertEquals("—", RadarFilterSortLogic.formatAccountAgeShort(-1))
+        assertEquals("0d", RadarFilterSortLogic.formatAccountAgeShort(0))
+        assertEquals("3d", RadarFilterSortLogic.formatAccountAgeShort(3))
+        assertEquals("45d", RadarFilterSortLogic.formatAccountAgeShort(45))
+        assertEquals("1.0y", RadarFilterSortLogic.formatAccountAgeShort(365))
+        assertEquals("4.2y", RadarFilterSortLogic.formatAccountAgeShort(1533))
+
+        assertEquals("3d old", RadarFilterSortLogic.formatYoungAvatarBadge(3))
+        assertTrue(RadarFilterSortLogic.isYoungAvatar(ageDays = 3, ageAlertEnabled = true, thresholdDays = 7))
+        assertFalse(RadarFilterSortLogic.isYoungAvatar(ageDays = 8, ageAlertEnabled = true, thresholdDays = 7))
+        assertFalse(RadarFilterSortLogic.isYoungAvatar(ageDays = 3, ageAlertEnabled = false, thresholdDays = 7))
+        assertFalse(RadarFilterSortLogic.isYoungAvatar(ageDays = null, ageAlertEnabled = true, thresholdDays = 7))
+
+        val nowMs = 10_000_000L
+        assertEquals("—", RadarFilterSortLogic.formatTimeInRegionShort(null, nowMs))
+        assertEquals("<1m", RadarFilterSortLogic.formatTimeInRegionShort(nowMs - 30_000L, nowMs))
+        assertEquals("12m", RadarFilterSortLogic.formatTimeInRegionShort(nowMs - 12 * 60_000L, nowMs))
+        assertEquals("2h 5m", RadarFilterSortLogic.formatTimeInRegionShort(nowMs - (2 * 60 + 5) * 60_000L, nowMs))
+        assertEquals("1h", RadarFilterSortLogic.formatTimeInRegionShort(nowMs - 60 * 60_000L, nowMs))
+    }
 }

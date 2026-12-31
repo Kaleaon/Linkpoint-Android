@@ -201,6 +201,8 @@ data class NearbyAvatar(
     val z: Int,
     val distance: Double?,
     val regionHandle: Long = 0L,
+    val firstSeenMs: Long? = null,
+    val accountAgeDays: Int? = null,
 )
 
 data class RegionInfo(

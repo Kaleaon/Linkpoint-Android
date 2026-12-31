@@ -377,9 +377,31 @@ internal fun ViewerSession.rebuildAggregatedNearby(detectTransitions: Boolean = 
         }
     }
 
-    val sorted = out.sortedBy { it.distance ?: Double.MAX_VALUE }
-    _nearby.value = sorted
     val nowMs = clock()
+    val transitions = if (detectTransitions) {
+        radarPresenceTracker.update(
+            nearby = out,
+            drawDistanceMeters = configuredDrawDistanceMeters.toDouble(),
+            timestampMs = nowMs,
+        )
+    } else {
+        radarPresenceTracker.updateKnownNames { id -> names[id] }
+        emptyList()
+    }
+
+    val sorted = out
+        .map { av ->
+            val firstSeen = radarPresenceTracker.firstSeenMs(av.id)
+            val ageDays = avatarAgeCache.getAgeDays(av.id)
+            if (firstSeen != av.firstSeenMs || ageDays != av.accountAgeDays) {
+                av.copy(firstSeenMs = firstSeen, accountAgeDays = ageDays)
+            } else {
+                av
+            }
+        }
+        .sortedBy { it.distance ?: Double.MAX_VALUE }
+    _nearby.value = sorted
+
     var recentSnapshot = recentPeopleTracker.recordNearby(
         nearby = sorted,
         timestampMs = nowMs,
@@ -387,24 +409,59 @@ internal fun ViewerSession.rebuildAggregatedNearby(detectTransitions: Boolean = 
         knownNameLookup = { id -> names[id] },
     )
     if (detectTransitions) {
-        val transitions = radarPresenceTracker.update(
-            nearby = sorted,
-            drawDistanceMeters = configuredDrawDistanceMeters.toDouble(),
-            timestampMs = nowMs,
-        )
         for (event in transitions) {
             val _ = _radarPresenceEvents.tryEmit(event)
+        }
+        if (radarAgeAlertEnabled) {
+            val threshold = radarAgeAlertThresholdDays
+            for (av in sorted) {
+                val ageDays = av.accountAgeDays ?: continue
+                radarPresenceTracker.evaluateAgeAlert(
+                    avatarId = av.id,
+                    accountAgeDays = ageDays,
+                    thresholdDays = threshold,
+                    timestampMs = nowMs,
+                )?.let { ageEvent ->
+                    val _ = _radarPresenceEvents.tryEmit(ageEvent)
+                }
+            }
         }
         recentPeopleTracker.recordRadarPresenceEvents(
             events = transitions,
             selfId = self,
             knownNameLookup = { id -> names[id] },
         )?.let { recentSnapshot = it }
-    } else {
-        radarPresenceTracker.updateKnownNames { id -> names[id] }
     }
     recentSnapshot?.let { _recentPeople.value = it }
     requestNames(missing)
+    if (_state.value == ConnectionState.CONNECTED && circuit != null) {
+        avatarAgeCache.enqueue(
+            avatars = sorted,
+            scope = scope,
+            fetchBornOn = { id -> fetchAvatarBornOn(id) },
+            onResolved = { id, ageDays -> onAvatarAgeResolved(id, ageDays) },
+        )
+    }
+}
+
+internal fun ViewerSession.onAvatarAgeResolved(avatarId: UUID, ageDays: Int) {
+    _nearby.updateIfChanged { av ->
+        if (av.id == avatarId && av.accountAgeDays != ageDays) {
+            av.copy(accountAgeDays = ageDays)
+        } else {
+            av
+        }
+    }
+    if (radarAgeAlertEnabled) {
+        radarPresenceTracker.evaluateAgeAlert(
+            avatarId = avatarId,
+            accountAgeDays = ageDays,
+            thresholdDays = radarAgeAlertThresholdDays,
+            timestampMs = clock(),
+        )?.let { ageEvent ->
+            val _ = _radarPresenceEvents.tryEmit(ageEvent)
+        }
+    }
 }
 
 /** Update the active display name format preference and immediately recompute [knownNames]. */

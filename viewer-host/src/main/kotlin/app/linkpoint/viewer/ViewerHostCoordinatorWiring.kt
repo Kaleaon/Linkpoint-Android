@@ -181,6 +181,8 @@ internal fun createViewerHostForegroundAlertRouter(runtime: ViewerHostRuntime, d
                         chatRangeEnabled = radarAlertChatRange.value,
                         drawDistanceEnabled = radarAlertDrawDistance.value,
                         regionEnabled = radarAlertRegion.value,
+                        ageAlertEnabled = radarAlertAgeEnabled.value,
+                        ageAlertThresholdDays = radarAlertAgeDays.value,
                     )
                 }
             },
@@ -204,6 +206,8 @@ internal fun createViewerHostForegroundAlertRouter(runtime: ViewerHostRuntime, d
                         chatRangeEnabled = radarAlertChatRange.value,
                         drawDistanceEnabled = radarAlertDrawDistance.value,
                         regionEnabled = radarAlertRegion.value,
+                        ageAlertEnabled = radarAlertAgeEnabled.value,
+                        ageAlertThresholdDays = radarAlertAgeDays.value,
                     )
                 }
             },

@@ -1220,6 +1220,13 @@
     <string name="qs_tile_voice_off">Voz desactivada</string>
     <string name="quick_reply_channel_conference_im">Conferencia</string>
     <string name="quick_reply_error_offline">Sin conexión — vuelve a conectarte para enviar.</string>
+    <string name="radar_alert_age_desc">Avisar cuando una cuenta nueva entra en la región</string>
+    <string name="radar_alert_age_threshold_apply">Aplicar</string>
+    <string name="radar_alert_age_threshold_custom">Personalizado</string>
+    <string name="radar_alert_age_threshold_custom_days">Personalizado (%1$dd)</string>
+    <string name="radar_alert_age_threshold_days_label">Días</string>
+    <string name="radar_alert_age_threshold_title">Umbral de alerta</string>
+    <string name="radar_alert_age_title">Alertas de avatares nuevos</string>
     <string name="radar_alert_anonymous_resident">Alguien</string>
     <string name="radar_alert_background_desc">Desactivado por defecto para reducir ruido</string>
     <string name="radar_alert_background_title">Notificaciones en segundo plano</string>
@@ -1244,6 +1251,8 @@
     <string name="radar_alert_sound_title">Sonido en primer plano</string>
     <string name="radar_alert_toast_title">Avisos flotantes</string>
     <string name="radar_alert_unknown_resident">Un residente</string>
+    <string name="radar_alert_young_avatar">%1$s tiene %2$d días</string>
+    <string name="radar_alert_young_avatar_singular">%1$s tiene 1 día</string>
     <string name="radar_alerts_chip_label">Alertas</string>
     <string name="radar_alerts_sheet_title">Alertas de presencia del radar</string>
     <string name="region_tracker_add_confirm">Seguir</string>

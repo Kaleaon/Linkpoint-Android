@@ -1268,6 +1268,13 @@
     <string name="qs_tile_voice_off">Голос выкл.</string>
     <string name="quick_reply_channel_conference_im">Конференция</string>
     <string name="quick_reply_error_offline">Не в сети — переподключитесь для отправки.</string>
+    <string name="radar_alert_age_desc">Предупреждать, когда новый аккаунт входит в регион</string>
+    <string name="radar_alert_age_threshold_apply">Применить</string>
+    <string name="radar_alert_age_threshold_custom">Свой</string>
+    <string name="radar_alert_age_threshold_custom_days">Свой (%1$d дн.)</string>
+    <string name="radar_alert_age_threshold_days_label">Дни</string>
+    <string name="radar_alert_age_threshold_title">Порог предупреждения</string>
+    <string name="radar_alert_age_title">Уведомления о новых аватарах</string>
     <string name="radar_alert_anonymous_resident">Кто-то</string>
     <string name="radar_alert_background_desc">По умолчанию выключено для снижения шума</string>
     <string name="radar_alert_background_title">Фоновые уведомления</string>
@@ -1292,6 +1299,8 @@
     <string name="radar_alert_sound_title">Звуковой сигнал</string>
     <string name="radar_alert_toast_title">Всплывающие уведомления</string>
     <string name="radar_alert_unknown_resident">Житель</string>
+    <string name="radar_alert_young_avatar">Возраст %1$s — %2$d дн.</string>
+    <string name="radar_alert_young_avatar_singular">Возраст %1$s — 1 день</string>
     <string name="radar_alerts_chip_label">Оповещения</string>
     <string name="radar_alerts_sheet_title">Оповещения радара</string>
     <string name="region_tracker_add_confirm">Отслеживать</string>

@@ -174,6 +174,22 @@ var Prefs.radarAlertRegion: Boolean
     get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_REGION, true)
     set(v) = editPrefs { putBoolean(Prefs.KEY_RADAR_ALERT_REGION, v) }
 
+/** Emit radar alerts when a newly arrived resident's account age is at or below [radarAlertAgeDays]. */
+var Prefs.radarAlertAgeEnabled: Boolean
+    get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_AGE_ENABLED, false)
+    set(v) = editPrefs { putBoolean(Prefs.KEY_RADAR_ALERT_AGE_ENABLED, v) }
+
+/** Maximum account age in days that triggers young-avatar radar alerts and row warning badges. */
+var Prefs.radarAlertAgeDays: Int
+    get() = sp.getInt(Prefs.KEY_RADAR_ALERT_AGE_DAYS, Prefs.DEFAULT_RADAR_ALERT_AGE_DAYS)
+        .coerceIn(Prefs.MIN_RADAR_ALERT_AGE_DAYS, Prefs.MAX_RADAR_ALERT_AGE_DAYS)
+    set(v) = editPrefs {
+        putInt(
+            Prefs.KEY_RADAR_ALERT_AGE_DAYS,
+            v.coerceIn(Prefs.MIN_RADAR_ALERT_AGE_DAYS, Prefs.MAX_RADAR_ALERT_AGE_DAYS),
+        )
+    }
+
 /** Log radar presence alerts as system notices in Local Chat. */
 var Prefs.radarAlertLocalChat: Boolean
     get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_LOCAL_CHAT, true)

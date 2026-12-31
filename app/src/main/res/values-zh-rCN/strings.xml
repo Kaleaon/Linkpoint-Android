@@ -1124,6 +1124,13 @@
     <string name="qs_tile_voice_off">语音关闭</string>
     <string name="quick_reply_channel_conference_im">会议</string>
     <string name="quick_reply_error_offline">离线 — 重新连接后即可发送。</string>
+    <string name="radar_alert_age_desc">当新账号进入区域时发出提醒</string>
+    <string name="radar_alert_age_threshold_apply">应用</string>
+    <string name="radar_alert_age_threshold_custom">自定义</string>
+    <string name="radar_alert_age_threshold_custom_days">自定义 (%1$d天)</string>
+    <string name="radar_alert_age_threshold_days_label">天数</string>
+    <string name="radar_alert_age_threshold_title">提醒阈值</string>
+    <string name="radar_alert_age_title">新账号提醒</string>
     <string name="radar_alert_anonymous_resident">某人</string>
     <string name="radar_alert_background_desc">默认关闭以减少打扰</string>
     <string name="radar_alert_background_title">后台通知</string>
@@ -1148,6 +1155,8 @@
     <string name="radar_alert_sound_title">前台提示音</string>
     <string name="radar_alert_toast_title">浮动提示</string>
     <string name="radar_alert_unknown_resident">一位居民</string>
+    <string name="radar_alert_young_avatar">%1$s 仅注册 %2$d 天</string>
+    <string name="radar_alert_young_avatar_singular">%1$s 仅注册 1 天</string>
     <string name="radar_alerts_chip_label">提醒</string>
     <string name="radar_alerts_sheet_title">雷达出现提醒</string>
     <string name="region_tracker_add_confirm">追踪</string>

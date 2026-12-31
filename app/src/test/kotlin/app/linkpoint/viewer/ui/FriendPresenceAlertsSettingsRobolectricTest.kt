@@ -238,13 +238,13 @@ class FriendPresenceAlertsSettingsRobolectricTest {
         // RadarPresenceAlertsBottomSheet also reflects the same suppression hint and switch state.
         mode = "radar_sheet"
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("radar_alert_sound_switch").assertIsOn()
-        val _ = composeRule.onNodeWithText("Silent notification tone").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_alert_sound_switch").performScrollTo().assertIsOn()
+        val _ = composeRule.onNodeWithText("Silent notification tone").performScrollTo().assertIsDisplayed()
 
         // Disabling worldEventSoundsOn shows parent-muted suppression hint.
         host.setAudio { it.copy(worldEventSoundsOn = false) }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("Muted by category").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Muted by category").performScrollTo().assertIsDisplayed()
 
         mode = "notifications"
         composeRule.waitForIdle()

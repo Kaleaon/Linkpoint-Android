@@ -12,6 +12,9 @@ enum class RadarPresenceZone {
 
     /** Simulator region presence. */
     REGION,
+
+    /** Newly arrived resident whose account age is at or below the configured day threshold. */
+    YOUNG_AVATAR,
 }
 
 /** Direction of a radar presence zone transition. */
@@ -30,4 +33,5 @@ data class RadarPresenceEvent(
     val transition: RadarPresenceTransition,
     val distanceMeters: Double?,
     val timestampMs: Long,
+    val accountAgeDays: Int? = null,
 )

@@ -42,6 +42,8 @@ enum class RadarAvatarSort {
     ALTITUDE,
     FRIENDS_FIRST,
     COMPLEXITY,
+    AGE,
+    TIME_IN_REGION,
 }
 
 enum class RadarObjectFilter {
@@ -78,7 +80,7 @@ object RadarFilterSortLogic {
         hideNames: Boolean,
         hideLocation: Boolean,
     ): RadarAvatarSort = when {
-        hideNames && sort == RadarAvatarSort.NAME -> RadarAvatarSort.DISTANCE
+        hideNames && (sort == RadarAvatarSort.NAME || sort == RadarAvatarSort.AGE) -> RadarAvatarSort.DISTANCE
         hideLocation && sort == RadarAvatarSort.ALTITUDE -> RadarAvatarSort.DISTANCE
         else -> sort
     }
@@ -214,6 +216,47 @@ object RadarFilterSortLogic {
                 if (distCmp != 0) return@Comparator distCmp
                 a.id.toString().compareTo(b.id.toString())
             }
+
+            RadarAvatarSort.AGE -> Comparator<NearbyAvatar> { a, b ->
+                val ageA = a.accountAgeDays?.takeIf { it >= 0 }
+                val ageB = b.accountAgeDays?.takeIf { it >= 0 }
+                val ageCmp = when {
+                    ageA == null && ageB == null -> 0
+                    ageA == null -> 1
+                    ageB == null -> -1
+                    else -> ageA.compareTo(ageB)
+                }
+                if (ageCmp != 0) return@Comparator ageCmp
+                val distCmp = avatarDistanceMeters(a, selfX, selfY)
+                    .compareTo(avatarDistanceMeters(b, selfX, selfY))
+                if (distCmp != 0) return@Comparator distCmp
+                if (!hideNames) {
+                    val nameCmp = compareNullableNames(a.name, b.name, nameComparator)
+                    if (nameCmp != 0) return@Comparator nameCmp
+                }
+                a.id.toString().compareTo(b.id.toString())
+            }
+
+            RadarAvatarSort.TIME_IN_REGION -> Comparator<NearbyAvatar> { a, b ->
+                val seenA = a.firstSeenMs
+                val seenB = b.firstSeenMs
+                // Most recent arrival first (largest firstSeenMs = shortest time in region); unknown last.
+                val seenCmp = when {
+                    seenA == null && seenB == null -> 0
+                    seenA == null -> 1
+                    seenB == null -> -1
+                    else -> seenB.compareTo(seenA)
+                }
+                if (seenCmp != 0) return@Comparator seenCmp
+                val distCmp = avatarDistanceMeters(a, selfX, selfY)
+                    .compareTo(avatarDistanceMeters(b, selfX, selfY))
+                if (distCmp != 0) return@Comparator distCmp
+                if (!hideNames) {
+                    val nameCmp = compareNullableNames(a.name, b.name, nameComparator)
+                    if (nameCmp != 0) return@Comparator nameCmp
+                }
+                a.id.toString().compareTo(b.id.toString())
+            }
         }
 
         return filtered.sortedWith(comparator)
@@ -288,6 +331,48 @@ object RadarFilterSortLogic {
         b: String?,
         nameComparator: Comparator<String?>,
     ): Int = nameComparator.compare(a, b)
+
+    /**
+     * Compact account-age readout (`4.2y`, `3d`, or neutral pending dash `—` when unknown).
+     */
+    fun formatAccountAgeShort(ageDays: Int?): String = when {
+        ageDays == null || ageDays < 0 -> "—"
+        ageDays >= 365 -> String.format(Locale.US, "%.1fy", ageDays / 365.0)
+        else -> "${ageDays}d"
+    }
+
+    /**
+     * Compact warning pill readout (`3d old`) for avatars at or below the configured age alert threshold.
+     */
+    fun formatYoungAvatarBadge(ageDays: Int): String = "${ageDays.coerceAtLeast(0)}d old"
+
+    /**
+     * Compact time-in-region duration readout (`<1m`, `2m`, `1h 15m`, or `—` when unknown).
+     */
+    fun formatTimeInRegionShort(firstSeenMs: Long?, nowMs: Long): String {
+        if (firstSeenMs == null) return "—"
+        val elapsedSeconds = ((nowMs - firstSeenMs).coerceAtLeast(0L)) / 1_000L
+        return when {
+            elapsedSeconds < 60L -> "<1m"
+
+            elapsedSeconds < 3_600L -> "${elapsedSeconds / 60L}m"
+
+            else -> {
+                val hours = elapsedSeconds / 3_600L
+                val minutes = (elapsedSeconds % 3_600L) / 60L
+                if (minutes == 0L) "${hours}h" else "${hours}h ${minutes}m"
+            }
+        }
+    }
+
+    /**
+     * Returns true when [ageDays] is resolved and triggers the active young-avatar threshold.
+     */
+    fun isYoungAvatar(
+        ageDays: Int?,
+        ageAlertEnabled: Boolean,
+        thresholdDays: Int,
+    ): Boolean = ageAlertEnabled && ageDays != null && thresholdDays > 0 && ageDays in 0..thresholdDays
 }
 
 @Immutable

@@ -233,6 +233,28 @@ internal suspend fun ViewerSession.requestProfileImpl(avatarId: UUID): AvatarPro
     )
 }
 
+/**
+ * Lightweight background lookup used by [AvatarAgeCache] to fetch a resident's `bornOn` string
+ * via `AvatarPropertiesRequest`, deduplicating against any concurrent `requestProfile` call.
+ */
+internal suspend fun ViewerSession.fetchAvatarBornOn(avatarId: UUID): String? {
+    val activeCircuit = circuit ?: return null
+    if (_state.value != ConnectionState.CONNECTED) return null
+    val created = CompletableDeferred<Incoming.AvatarProperties>()
+    val existing = profileWaits.putIfAbsent(avatarId, created)
+    val wait = existing ?: created
+    if (existing == null) {
+        activeCircuit.send(Messages.avatarPropertiesRequest(agentId, sessionId, avatarId))
+    }
+    return try {
+        wait.await().bornOn
+    } finally {
+        if (!wait.isCompleted) {
+            val _ = profileWaits.remove(avatarId, wait)
+        }
+    }
+}
+
 internal fun ViewerSession.acceptAutoTeleportLure(offer: PendingOffer.Lure) = acceptAutoTeleportLureOffer(this, offer)
 
 internal fun ViewerSession.acceptOfferImpl(offer: PendingOffer) {

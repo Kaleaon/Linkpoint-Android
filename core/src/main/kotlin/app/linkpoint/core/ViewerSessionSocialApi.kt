@@ -53,6 +53,9 @@ interface ViewerSessionSocialApi {
     /** Live enter/leave transitions for nearby avatars across chat range, draw distance, and region. */
     val radarPresenceEvents: SharedFlow<RadarPresenceEvent>
 
+    /** Updates young-avatar radar alert configuration synchronized from viewer preferences. */
+    fun configureRadarAgeAlert(enabled: Boolean, thresholdDays: Int)
+
     /** Incoming `ACCEPT_LURE` and `DENY_LURE` responses to outgoing teleport offers. */
     val lureReplyEvents: SharedFlow<LureReplyEvent>
 

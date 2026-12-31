@@ -385,6 +385,11 @@ class Prefs private constructor(
         const val KEY_RADAR_ALERT_CHAT_RANGE = "radar_alert_chat_range"
         const val KEY_RADAR_ALERT_DRAW_DISTANCE = "radar_alert_draw_distance"
         const val KEY_RADAR_ALERT_REGION = "radar_alert_region"
+        const val KEY_RADAR_ALERT_AGE_ENABLED = "radar_alert_age_enabled"
+        const val KEY_RADAR_ALERT_AGE_DAYS = "radar_alert_age_days"
+        const val DEFAULT_RADAR_ALERT_AGE_DAYS = 7
+        const val MIN_RADAR_ALERT_AGE_DAYS = 1
+        const val MAX_RADAR_ALERT_AGE_DAYS = 3650
         const val KEY_RADAR_ALERT_LOCAL_CHAT = "radar_alert_local_chat"
         const val KEY_RADAR_ALERT_TOAST = "radar_alert_toast"
         const val KEY_RADAR_ALERT_SOUND = "radar_alert_sound"

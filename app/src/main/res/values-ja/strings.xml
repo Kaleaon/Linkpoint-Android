@@ -1124,6 +1124,13 @@
     <string name="qs_tile_voice_off">ボイスオフ</string>
     <string name="quick_reply_channel_conference_im">カンファレンス</string>
     <string name="quick_reply_error_offline">オフライン — 再接続してから送信してください。</string>
+    <string name="radar_alert_age_desc">新しいアカウントがリージョンに入ったときに警告する</string>
+    <string name="radar_alert_age_threshold_apply">適用</string>
+    <string name="radar_alert_age_threshold_custom">カスタム</string>
+    <string name="radar_alert_age_threshold_custom_days">カスタム (%1$d日)</string>
+    <string name="radar_alert_age_threshold_days_label">日数</string>
+    <string name="radar_alert_age_threshold_title">警告しきい値</string>
+    <string name="radar_alert_age_title">新規アバター警告</string>
     <string name="radar_alert_anonymous_resident">誰か</string>
     <string name="radar_alert_background_desc">通知過多を防ぐため既定でオフ</string>
     <string name="radar_alert_background_title">バックグラウンド通知</string>
@@ -1148,6 +1155,8 @@
     <string name="radar_alert_sound_title">フォアグラウンド通知音</string>
     <string name="radar_alert_toast_title">フローティングトースト</string>
     <string name="radar_alert_unknown_resident">住人</string>
+    <string name="radar_alert_young_avatar">%1$s は作成から %2$d 日です</string>
+    <string name="radar_alert_young_avatar_singular">%1$s は作成から 1 日です</string>
     <string name="radar_alerts_chip_label">アラート</string>
     <string name="radar_alerts_sheet_title">レーダー在席アラート</string>
     <string name="region_tracker_add_confirm">追跡</string>

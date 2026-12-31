@@ -436,6 +436,7 @@
     <string name="pocket_mode_voice_route_hearing_aid">سماعة طبية</string>
     <string name="pocket_mode_voice_route_speaker">مكبر الصوت</string>
     <string name="pocket_mode_voice_standby">الصوت في وضع الاستعداد</string>
+    <string name="radar_alerts_section_age">تنبيهات العمر</string>
     <string name="radar_alerts_section_delivery">التوصيل</string>
     <string name="radar_alerts_section_zones">مناطق التنبيه</string>
     <string name="radar_elevation_level">نفس المستوى</string>

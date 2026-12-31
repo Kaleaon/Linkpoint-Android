@@ -69,6 +69,11 @@ internal class ViewerSessionSocialState(
     val _friends = MutableStateFlow<List<Friend>>(emptyList())
     val _outgoingFriendRequests = MutableStateFlow<Set<UUID>>(emptySet())
     val radarPresenceTracker = RadarPresenceTracker()
+    val avatarAgeCache = AvatarAgeCache(clock = { session.clock() })
+
+    @Volatile var radarAgeAlertEnabled: Boolean = false
+
+    @Volatile var radarAgeAlertThresholdDays: Int = AvatarAgeCache.DEFAULT_AGE_ALERT_DAYS
     val _radarPresenceEvents = MutableSharedFlow<RadarPresenceEvent>(extraBufferCapacity = 64)
     val recentPeopleTracker = RecentPeopleTracker { session._region.value?.name to session._parcel.value?.name }
     val _recentPeople = MutableStateFlow<List<RecentPerson>>(emptyList())
@@ -299,6 +304,17 @@ internal val ViewerSession._unreadImCounts get() = socialState._unreadImCounts
 internal val ViewerSession._unreadGroupCounts get() = socialState._unreadGroupCounts
 internal val ViewerSession._unreadConferenceCounts get() = socialState._unreadConferenceCounts
 internal val ViewerSession.radarPresenceTracker get() = socialState.radarPresenceTracker
+internal val ViewerSession.avatarAgeCache get() = socialState.avatarAgeCache
+internal var ViewerSession.radarAgeAlertEnabled: Boolean
+    get() = socialState.radarAgeAlertEnabled
+    set(value) {
+        socialState.radarAgeAlertEnabled = value
+    }
+internal var ViewerSession.radarAgeAlertThresholdDays: Int
+    get() = socialState.radarAgeAlertThresholdDays
+    set(value) {
+        socialState.radarAgeAlertThresholdDays = value
+    }
 internal val ViewerSession._radarPresenceEvents get() = socialState._radarPresenceEvents
 internal val ViewerSession.recentPeopleTracker get() = socialState.recentPeopleTracker
 internal val ViewerSession._recentPeople get() = socialState._recentPeople

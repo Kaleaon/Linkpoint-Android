@@ -95,6 +95,8 @@ interface ViewerHostNotificationsDomain {
     val notifyScheduledGroupNotices: MutableStateFlow<Boolean>
     val radarAlertChatRange: MutableStateFlow<Boolean>
     val radarAlertRegion: MutableStateFlow<Boolean>
+    val radarAlertAgeEnabled: MutableStateFlow<Boolean>
+    val radarAlertAgeDays: MutableStateFlow<Int>
     val radarAlertLocalChat: MutableStateFlow<Boolean>
     val radarAlertToast: MutableStateFlow<Boolean>
     val friendPresenceToast: MutableStateFlow<Boolean>
@@ -181,6 +183,8 @@ interface ViewerHostNotificationsDomain {
     fun setNotifyScheduledGroupNotices(on: Boolean)
     fun setRadarAlertChatRange(on: Boolean)
     fun setRadarAlertRegion(on: Boolean)
+    fun setRadarAlertAgeEnabled(on: Boolean)
+    fun setRadarAlertAgeDays(days: Int)
     fun setRadarAlertLocalChat(on: Boolean)
     fun setRadarAlertToast(on: Boolean)
     fun setFriendPresenceToast(on: Boolean)
@@ -573,6 +577,10 @@ internal class ViewerHostNotificationsDomainImpl(
 
     override val radarAlertRegion = MutableStateFlow(prefs.radarAlertRegion)
 
+    override val radarAlertAgeEnabled = MutableStateFlow(prefs.radarAlertAgeEnabled)
+
+    override val radarAlertAgeDays = MutableStateFlow(prefs.radarAlertAgeDays)
+
     override val radarAlertLocalChat = MutableStateFlow(prefs.radarAlertLocalChat)
 
     override val radarAlertToast = MutableStateFlow(prefs.radarAlertToast)
@@ -932,6 +940,10 @@ internal class ViewerHostNotificationsDomainImpl(
      */
     internal fun startRadarPresenceAlertRouting() {
         with(host) {
+            session.configureRadarAgeAlert(
+                enabled = radarAlertAgeEnabled.value,
+                thresholdDays = radarAlertAgeDays.value,
+            )
             val _ = scope.launch {
                 session.radarPresenceEvents.collect { event ->
                     if (RadarAlertFormatter.shouldSuppress(
@@ -940,6 +952,8 @@ internal class ViewerHostNotificationsDomainImpl(
                             chatRangeEnabled = radarAlertChatRange.value,
                             drawDistanceEnabled = radarAlertDrawDistance.value,
                             regionEnabled = radarAlertRegion.value,
+                            ageAlertEnabled = radarAlertAgeEnabled.value,
+                            ageAlertThresholdDays = radarAlertAgeDays.value,
                         )
                     ) {
                         return@collect
@@ -1279,6 +1293,29 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.radarAlertRegion = on
             radarAlertRegion.value = on
+        }
+    }
+
+    override fun setRadarAlertAgeEnabled(on: Boolean) {
+        with(host) {
+            prefs.radarAlertAgeEnabled = on
+            radarAlertAgeEnabled.value = on
+            session.configureRadarAgeAlert(
+                enabled = on,
+                thresholdDays = radarAlertAgeDays.value,
+            )
+        }
+    }
+
+    override fun setRadarAlertAgeDays(days: Int) {
+        with(host) {
+            val clamped = days.coerceIn(Prefs.MIN_RADAR_ALERT_AGE_DAYS, Prefs.MAX_RADAR_ALERT_AGE_DAYS)
+            prefs.radarAlertAgeDays = clamped
+            radarAlertAgeDays.value = clamped
+            session.configureRadarAgeAlert(
+                enabled = radarAlertAgeEnabled.value,
+                thresholdDays = clamped,
+            )
         }
     }
 

@@ -268,8 +268,16 @@ internal fun RadarScreenContent(
         val radarAlertChatRange by host.radarAlertChatRange.collectAsStateWithLifecycle()
         val radarAlertDrawDistance by host.radarAlertDrawDistance.collectAsStateWithLifecycle()
         val radarAlertRegion by host.radarAlertRegion.collectAsStateWithLifecycle()
+        val radarAlertAgeEnabled by host.radarAlertAgeEnabled.collectAsStateWithLifecycle()
+        val radarAlertAgeDays by host.radarAlertAgeDays.collectAsStateWithLifecycle()
         val radarAlertLocalChat by host.radarAlertLocalChat.collectAsStateWithLifecycle()
         val radarAlertToast by host.radarAlertToast.collectAsStateWithLifecycle()
+        val radarNowMs by produceState(initialValue = System.currentTimeMillis()) {
+            while (true) {
+                delay(15_000L)
+                value = System.currentTimeMillis()
+            }
+        }
         val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
         val notificationToneUris by host.notificationToneUris.collectAsStateWithLifecycle()
         val notifyRadarAlerts by host.notifyRadarAlerts.collectAsStateWithLifecycle()
@@ -286,7 +294,7 @@ internal fun RadarScreenContent(
             UiSoundEffectiveSource.SILENT_NOTIFICATION_TONE -> stringResource(R.string.sound_ui_source_silent_notification_tone)
             else -> null
         }
-        val radarAlertsActive = (radarAlertChatRange || radarAlertDrawDistance || radarAlertRegion) &&
+        val radarAlertsActive = (radarAlertChatRange || radarAlertDrawDistance || radarAlertRegion || radarAlertAgeEnabled) &&
             (radarAlertLocalChat || radarAlertToast || radarChimeState.canPlayForeground || notifyRadarAlerts)
         LaunchedEffect(isObjectMode) {
             if (lastObjectMode != isObjectMode) {
@@ -681,6 +689,9 @@ internal fun RadarScreenContent(
                             nearbyComplexity = nearbyComplexity,
                             avatarOverrides = avatarOverrides,
                             maxAvatarComplexity = maxAvatarComplexity,
+                            nowMs = radarNowMs,
+                            ageAlertEnabled = radarAlertAgeEnabled,
+                            ageAlertDays = radarAlertAgeDays,
                             headerContent = if (scrollableHeader) filterHeader else null,
                         )
                     }
@@ -909,6 +920,10 @@ internal fun RadarScreenContent(
                 onBackgroundChange = host::setNotifyRadarAlerts,
                 onDismiss = { showAlertsSheet = false },
                 soundSummary = radarChimeSummary,
+                ageAlertEnabled = radarAlertAgeEnabled,
+                onAgeAlertEnabledChange = host::setRadarAlertAgeEnabled,
+                ageAlertDays = radarAlertAgeDays,
+                onAgeAlertDaysChange = host::setRadarAlertAgeDays,
             )
         }
     }
@@ -1206,6 +1221,8 @@ private fun RadarNearbyFilterHeader(
                     RadarAvatarSort.ALTITUDE -> stringResource(R.string.radar_sort_altitude)
                     RadarAvatarSort.FRIENDS_FIRST -> stringResource(R.string.radar_sort_friends_first)
                     RadarAvatarSort.COMPLEXITY -> stringResource(R.string.radar_sort_complexity)
+                    RadarAvatarSort.AGE -> stringResource(R.string.radar_sort_age)
+                    RadarAvatarSort.TIME_IN_REGION -> stringResource(R.string.radar_sort_time_in_region)
                 }
                 listOf(
                     {

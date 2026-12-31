@@ -809,7 +809,12 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             }
         } catch (_: IllegalArgumentException) { /* a damaged layer packet: keep what we have */ }
 
-        is Incoming.AvatarProperties -> profileWaits.remove(m.avatarId)?.complete(m)
+        is Incoming.AvatarProperties -> {
+            val _ = profileWaits.remove(m.avatarId)?.complete(m)
+            avatarAgeCache.recordBornOn(m.avatarId, m.bornOn)?.let { ageDays ->
+                onAvatarAgeResolved(m.avatarId, ageDays)
+            }
+        }
 
         is Incoming.AvatarGroupsReply -> {
             if (m.groups.isNotEmpty()) {

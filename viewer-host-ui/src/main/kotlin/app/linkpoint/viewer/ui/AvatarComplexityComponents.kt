@@ -785,6 +785,8 @@ fun RadarAvatarSortDropdown(
                 Triple(RadarAvatarSort.ALTITUDE, ViewerResourceBridge.stringResByName("radar_sort_altitude"), "radar_sort_option_altitude" to !hideLocation),
                 Triple(RadarAvatarSort.FRIENDS_FIRST, ViewerResourceBridge.stringResByName("radar_sort_friends_first"), "radar_sort_option_friends_first" to true),
                 Triple(RadarAvatarSort.COMPLEXITY, ViewerResourceBridge.stringResByName("radar_sort_complexity"), "radar_sort_option_complexity" to true),
+                Triple(RadarAvatarSort.AGE, ViewerResourceBridge.stringResByName("radar_sort_age"), "radar_sort_option_age" to !hideNames),
+                Triple(RadarAvatarSort.TIME_IN_REGION, ViewerResourceBridge.stringResByName("radar_sort_time_in_region"), "radar_sort_option_time_in_region" to true),
             )
             for ((sort, labelRes, tagAndEnabled) in options) {
                 val (tag, enabled) = tagAndEnabled

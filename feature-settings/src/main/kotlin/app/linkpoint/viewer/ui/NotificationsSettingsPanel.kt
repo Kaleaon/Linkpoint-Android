@@ -11,10 +11,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,11 +27,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,9 +71,12 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -121,6 +128,8 @@ fun NotificationsSettingsPanel(
     val radarAlertChatRange by host.radarAlertChatRange.collectAsStateWithLifecycle()
     val radarAlertDrawDistance by host.radarAlertDrawDistance.collectAsStateWithLifecycle()
     val radarAlertRegion by host.radarAlertRegion.collectAsStateWithLifecycle()
+    val radarAlertAgeEnabled by host.radarAlertAgeEnabled.collectAsStateWithLifecycle()
+    val radarAlertAgeDays by host.radarAlertAgeDays.collectAsStateWithLifecycle()
     val radarAlertLocalChat by host.radarAlertLocalChat.collectAsStateWithLifecycle()
     val radarAlertToast by host.radarAlertToast.collectAsStateWithLifecycle()
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
@@ -402,6 +411,94 @@ fun NotificationsSettingsPanel(
             fontWeight = FontWeight.SemiBold,
             color = cs.primary,
         )
+        val settingsAgePresets = remember { listOf(7, 14, 30) }
+        var settingsCustomAgeExpanded by remember { mutableStateOf(false) }
+        var settingsCustomAgeInput by remember(radarAlertAgeDays) { mutableStateOf(radarAlertAgeDays.toString()) }
+        val isSettingsCustomAge = radarAlertAgeDays !in settingsAgePresets
+        ThemedSwitchRow(
+            title = viewerStringResource("radar_alert_age_title", "Young avatar alerts"),
+            summary = viewerStringResource("radar_alert_age_desc", "Warn when a new account enters the region"),
+            checked = radarAlertAgeEnabled,
+            onCheckedChange = { host.setRadarAlertAgeEnabled(it) },
+            modifier = Modifier.testTag("settings_radar_alert_age_toggle"),
+        )
+        Text(
+            text = viewerStringResource("radar_alert_age_threshold_title", "Alert threshold"),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedFlowActionRow(
+            horizontalSpacing = 8.dp,
+            verticalSpacing = 6.dp,
+        ) {
+            settingsAgePresets.forEach { presetDays ->
+                ThemedChip(
+                    selected = radarAlertAgeDays == presetDays && !settingsCustomAgeExpanded,
+                    onClick = {
+                        settingsCustomAgeExpanded = false
+                        host.setRadarAlertAgeDays(presetDays)
+                    },
+                    label = { Text("${presetDays}d") },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_radar_alert_age_threshold_$presetDays"),
+                )
+            }
+            val customLabel = if (isSettingsCustomAge) {
+                viewerStringResource("radar_alert_age_threshold_custom_days", "Custom (%1\$dd)", radarAlertAgeDays)
+            } else {
+                viewerStringResource("radar_alert_age_threshold_custom", "Custom")
+            }
+            ThemedChip(
+                selected = isSettingsCustomAge || settingsCustomAgeExpanded,
+                onClick = {
+                    settingsCustomAgeInput = radarAlertAgeDays.toString()
+                    settingsCustomAgeExpanded = !settingsCustomAgeExpanded
+                },
+                label = { Text(customLabel) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_radar_alert_age_threshold_custom"),
+            )
+        }
+        if (settingsCustomAgeExpanded) {
+            val parsedDays = settingsCustomAgeInput.trim().toIntOrNull()
+            val isValidCustom = parsedDays != null && parsedDays in 1..3650
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+            ) {
+                ThemedTextField(
+                    value = settingsCustomAgeInput,
+                    onValueChange = { input ->
+                        if (input.length <= 4 && input.all { it.isDigit() }) {
+                            settingsCustomAgeInput = input
+                        }
+                    },
+                    singleLine = true,
+                    label = { Text(viewerStringResource("radar_alert_age_threshold_days_label", "Days")) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("settings_radar_alert_age_threshold_custom_input"),
+                )
+                ThemedButton(
+                    onClick = {
+                        if (parsedDays != null && isValidCustom) {
+                            host.setRadarAlertAgeDays(parsedDays)
+                            settingsCustomAgeExpanded = false
+                        }
+                    },
+                    enabled = isValidCustom,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_radar_alert_age_threshold_custom_apply"),
+                ) {
+                    Text(viewerStringResource("radar_alert_age_threshold_apply", "Apply"))
+                }
+            }
+        }
         ThemedSwitchRow(
             title = viewerStringResource("radar_alert_chat_range_title", "Chat range (20m)"),
             summary = viewerStringResource("radar_alert_chat_range_desc", "Notify when avatars enter or leave Say range"),
