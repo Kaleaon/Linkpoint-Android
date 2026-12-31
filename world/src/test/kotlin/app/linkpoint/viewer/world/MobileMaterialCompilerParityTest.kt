@@ -369,4 +369,63 @@ class MobileMaterialCompilerParityTest {
         assertTrue("avatar_skin_sss_mask.mat must enable specularAntiAliasing", masked.specularAntiAliasing)
         assertEquals("transparent", masked.postLightingBlending)
     }
+
+    @Test
+    fun blendedAndRefractivePrimShadersDeclareTransparentShadowAndNonPrimShadersOmitIt() {
+        val expectedTransparentShadowMaterials = listOf(
+            "prim_lit_refract.mat",
+            "prim_lit_refract_thin.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+            "prim_lit_blend_instanced.mat",
+            "prim_lit_blend_2pass_instanced.mat",
+            "prim_lit_ext_blend.mat",
+            "prim_lit_ext_blend_2pass.mat",
+            "prim_lit_ext_fl2_blend.mat",
+            "prim_lit_ext_fl2_blend_2pass.mat",
+            "prim_lit_ext_probe_blend.mat",
+            "prim_lit_ext_probe_blend_2pass.mat",
+            "prim_lit_ext_proj_blend.mat",
+            "prim_lit_ext_proj_blend_2pass.mat",
+            "prim_blend.mat",
+            "prim_blend_2pass.mat",
+            "prim_blend_instanced.mat",
+            "prim_blend_2pass_instanced.mat",
+        )
+        assertEquals(18, expectedTransparentShadowMaterials.size)
+
+        for (fileName in expectedTransparentShadowMaterials) {
+            val parsed = MatFileParser.parse(expandedMat(fileName))
+            assertTrue("$fileName must declare transparentShadow : true", parsed.transparentShadow)
+        }
+
+        // Preserve baseColor.a opacity and transmission writes required by Filament's stochastic transparent shadow pass.
+        val refractExpanded = expandedMat("prim_lit_refract.mat")
+        assertTrue(refractExpanded.contains("material.baseColor = vec4(c.rgb, c.a);"))
+        assertTrue(refractExpanded.contains("material.transmission = clamp(transmission, 0.0, 1.0);"))
+        val litBlendExpanded = expandedMat("prim_lit_blend.mat")
+        assertTrue(litBlendExpanded.contains("material.baseColor = vec4(c.rgb * c.a, c.a);"))
+        val unlitBlendExpanded = expandedMat("prim_blend.mat")
+        assertTrue(unlitBlendExpanded.contains("material.baseColor = vec4(outColor * c.a, c.a);"))
+
+        // Non-prim / non-shadow-casting shaders must keep transparentShadow disabled.
+        val nonTargetMaterials = listOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim.mat",
+            "prim_mask.mat",
+            "prim_mirror.mat",
+            "flat.mat",
+            "particle.mat",
+            "particle_add.mat",
+            "sky.mat",
+            "clouds.mat",
+            "water.mat",
+            "water_lit.mat",
+        )
+        for (fileName in nonTargetMaterials) {
+            val parsed = MatFileParser.parse(expandedMat(fileName))
+            assertFalse("$fileName must not enable transparentShadow", parsed.transparentShadow)
+        }
+    }
 }
