@@ -2302,6 +2302,7 @@ class SystemDialogAndCsubTest {
             "ViewportGizmoOverlay.kt",
             "WorldCamFlyActionCluster.kt",
             "WorldHudTopOverlay.kt",
+            "WorldHudWayfindingChips.kt",
             "WorldInlineSubViewOverlay.kt",
             "WorldMinimapControlsAndCallouts.kt",
             "WorldMinimapOverlay.kt",
