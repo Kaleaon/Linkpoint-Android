@@ -68,11 +68,8 @@ import app.linkpoint.viewer.NfcAvailabilityChecker
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.HeadStyle
-import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
@@ -95,6 +92,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedScreenHeader
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -414,34 +412,19 @@ fun RoutinesAndRulesContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 if (showTopBar) {
-                    Row(
+                    ThemedScreenHeader(
+                        title = stringResource(ViewerResourceBridge.stringResByName("automation_studio_title")),
+                        onBack = onBack,
+                        backContentDescription = stringResource(UiComponentsR.string.automation_back_cd),
+                        backButtonTestTag = "routines_rules_back_button",
                         modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        ThemedIconButton(
-                            onClick = onBack,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("routines_rules_back_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Nav.Back,
-                                contentDescription = stringResource(UiComponentsR.string.automation_back_cd),
-                            )
-                        }
-                        val studioTitleStyle = if (LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL) {
-                            LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
-                        } else {
-                            MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                        }
-                        Text(
-                            text = stringResource(ViewerResourceBridge.stringResByName("automation_studio_title")),
-                            style = studioTitleStyle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                        applyDefaultContentPadding = false,
+                        minHeight = 48.dp,
+                        showContainerBackground = false,
+                        showDivider = false,
+                        showHeadDecorators = false,
+                        compactOnNarrowOrLargeFont = false,
+                    )
                 } else {
                     Text(
                         text = stringResource(
