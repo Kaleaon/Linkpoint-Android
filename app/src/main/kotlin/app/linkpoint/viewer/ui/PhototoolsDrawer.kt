@@ -874,6 +874,7 @@ internal fun captureCameraBookmark(
     focusTarget = cameraRig.focusTarget?.fallbackPosition,
     freeOffset = cameraRig.freeOffset,
     rollDegrees = cameraRig.rollDegrees,
+    flycamEyePosition = if (cameraRig.mode == CameraMode.FLYCAM) cameraRig.flycamEyePosition else null,
 )
 
 internal fun formatSignedPercent(value: Float): String {

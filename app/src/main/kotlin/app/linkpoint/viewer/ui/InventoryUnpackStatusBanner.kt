@@ -56,12 +56,13 @@ fun InventoryUnpackStatusBanner(
 
     val unconfirmedState = state as? UnpackProgressState.Unconfirmed
     val doneState = state as? UnpackProgressState.Done
+    val doneDestFolderId = doneState?.destFolderId
     var confirmDeleteUnpackedBox by remember(unconfirmedState) { mutableStateOf(false) }
-    var showTriageSheet by remember(doneState?.destFolderId) { mutableStateOf(false) }
-    var triageSheetOpenKey by remember(doneState?.destFolderId) { mutableIntStateOf(0) }
-    var lastTriageResult by remember(doneState?.destFolderId) { mutableStateOf<TriageBatchExecutionResult?>(null) }
-    var undoBusy by remember(doneState?.destFolderId) { mutableStateOf(false) }
-    var undoFeedback by remember(doneState?.destFolderId) { mutableStateOf<String?>(null) }
+    var showTriageSheet by remember(doneDestFolderId) { mutableStateOf(false) }
+    var triageSheetOpenKey by remember(doneDestFolderId) { mutableIntStateOf(0) }
+    var lastTriageResult by remember(doneDestFolderId) { mutableStateOf<TriageBatchExecutionResult?>(null) }
+    var undoBusy by remember(doneDestFolderId) { mutableStateOf(false) }
+    var undoFeedback by remember(doneDestFolderId) { mutableStateOf<String?>(null) }
     val bannerScope = rememberCoroutineScope()
     val undoExecutor = remember(host.session) { ViewerSessionInventoryUndoExecutor(host.session) }
     val undoState by host.inventoryUndoCoordinator.state.collectAsStateWithLifecycle()

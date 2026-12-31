@@ -116,7 +116,7 @@ def _stub_polling_guardrail_test(module_name: str, package_name: str) -> str:
         "\n"
         "class NoWallClockPollingGuardrailTest {\n"
         "    fun verifyGuardrails() {\n"
-        f'        WallClockPollingScanner.verifyModuleAgainstBaseline("{module_name}")\n'
+        f'        WallClockPollingScanner.verifyNoWallClockPolling("{module_name}")\n'
         f'        WallClockPollingScanner.verifyRealDispatcherBaseline("{module_name}")\n'
         "    }\n"
         "}\n"
@@ -245,12 +245,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
             allowlist_path = root / "tools/ci/source_scraping_test_allowlist.txt"
             allowlist_path.write_text(STUB_ALLOWLIST_HEADER, encoding="utf-8")
-
-            kotlin_file_size_allowlist_path = root / "tools/ci/kotlin_file_size_allowlist.txt"
-            kotlin_file_size_allowlist_path.write_text(
-                "# Stub kotlin file size allowlist for fixture tests.\n",
-                encoding="utf-8",
-            )
 
             ime_branch_swaps_allowlist_path = root / "tools/ci/ime_branch_swaps_allowlist.txt"
             ime_branch_swaps_allowlist_path.write_text(
@@ -8640,22 +8634,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_aggregates_multiple_python_guardrail_failures_before_exiting(self) -> None:
         with self.subTest(case="two-guardrail-scripts-fail"):
             fixture = self._create_repo_fixture(
-                writable_dirs=("app/src/main/kotlin", "tools/ci"),
+                writable_dirs=("app/src/main/kotlin",),
             )
             stub_rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/AggregationStub.kt"
             stub_path = fixture / stub_rel
             stub_path.parent.mkdir(parents=True, exist_ok=True)
+            padding_lines = "\n".join(f"// padding {i}" for i in range(1, 2006))
             stub_path.write_text(
                 "package app.linkpoint.viewer.ui\n"
                 "\n"
                 "import java.util.UUID\n"
                 "\n"
-                "internal fun aggregationStub(): Int = 1\n",
-                encoding="utf-8",
-            )
-            allowlist_path = fixture / "tools/ci/kotlin_file_size_allowlist.txt"
-            allowlist_path.write_text(
-                allowlist_path.read_text(encoding="utf-8") + f"{stub_rel} 2100\n",
+                "internal fun aggregationStub(): Int = 1\n"
+                f"{padding_lines}\n",
                 encoding="utf-8",
             )
 
@@ -8798,7 +8789,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("check_polling_guardrail_coverage error", result.stderr)
         self.assertIn(
             "Module 'app' (app/src/test/kotlin) is missing "
-            "WallClockPollingScanner.verifyModuleAgainstBaseline coverage.",
+            "WallClockPollingScanner.verifyNoWallClockPolling coverage.",
             result.stderr,
         )
         self.assertIn(
@@ -8912,21 +8903,24 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             fixture = self._create_repo_fixture(writable_dirs=(".github",))
             workflow = fixture / ".github/workflows/pss-soak-baseline-refresh.yml"
             content = workflow.read_text(encoding="utf-8")
-            fixed_open = "          {\n            OVERALL_RC=0\n"
-            fixed_close = '            exit "$OVERALL_RC"\n          } 2>&1 | tee build/reports/pss-soak-gradle.log\n'
-            self.assertIn(fixed_open, content)
-            self.assertIn(fixed_close, content)
-            regressed = content.replace(fixed_open, "          OVERALL_RC=0\n          {\n", 1).replace(
-                fixed_close,
-                '          } 2>&1 | tee build/reports/pss-soak-gradle.log\n\n          exit "$OVERALL_RC"\n',
-                1,
+            marker = "      - name: Print ccache statistics\n"
+            self.assertIn(marker, content)
+            bad_step = (
+                "      - name: Bad piped subshell step\n"
+                "        run: |\n"
+                "          set -euo pipefail\n"
+                "          OVERALL_RC=0\n"
+                "          {\n"
+                "            false || OVERALL_RC=$?\n"
+                "          } 2>&1 | tee build/reports/pss-soak-gradle.log\n"
+                '          exit "$OVERALL_RC"\n\n'
             )
-            workflow.write_text(regressed, encoding="utf-8")
+            workflow.write_text(content.replace(marker, bad_step + marker, 1), encoding="utf-8")
 
             result = self._run_guardrails(fixture, "--docs-only")
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(
-                '.github/workflows/pss-soak-baseline-refresh.yml (job refresh-pss-soak-baseline, "Run canonical multi-teleport PSS soak instrumentation suite"): `{ ... } | tee` piped subshell assigns OVERALL_RC inside the subshell and references it in the parent shell after the pipe',
+                '.github/workflows/pss-soak-baseline-refresh.yml (job refresh-pss-soak-baseline, "Bad piped subshell step"): `{ ... } | tee` piped subshell assigns OVERALL_RC inside the subshell and references it in the parent shell after the pipe',
                 result.stderr,
             )
 
@@ -8991,7 +8985,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "  refresh-pss-soak-baseline:\n"
                 "    name: Generate Candidate PSS Soak Baseline\n"
                 "    runs-on: ubuntu-latest\n"
-                "    timeout-minutes: 75\n"
+                "    timeout-minutes: 110\n"
                 "    permissions:\n"
                 "      contents: read\n"
             )
@@ -8999,7 +8993,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "  refresh-pss-soak-baseline:\n"
                 "    name: Generate Candidate PSS Soak Baseline\n"
                 "    runs-on: ubuntu-latest\n"
-                "    timeout-minutes: 75\n"
+                "    timeout-minutes: 110\n"
                 "    permissions:\n"
                 "      contents: write\n"
             )

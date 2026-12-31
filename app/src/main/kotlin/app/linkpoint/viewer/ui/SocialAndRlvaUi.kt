@@ -351,7 +351,7 @@ fun RlvaAuditSheet(
                     fallbackMaxHeight = 280.dp,
                 )
                 .testTag("rlva_hub_scroll_list"),
-            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
             when (selectedTab) {
                 RlvaHubTab.ACTIVE_LOCKS -> rlvaActiveLocksTabItems(

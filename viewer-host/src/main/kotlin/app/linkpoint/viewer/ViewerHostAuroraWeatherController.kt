@@ -497,6 +497,7 @@ class ViewerHostAuroraWeatherController(
         focusTarget = if (cameraRig.mode == CameraMode.FOCUS) cameraRig.focusTarget?.fallbackPosition else null,
         freeOffset = if (cameraRig.mode == CameraMode.FREE_PAN) cameraRig.freeOffset else Vec3.ZERO,
         rollDegrees = cameraRig.rollDegrees,
+        flycamEyePosition = if (cameraRig.mode == CameraMode.FLYCAM) cameraRig.flycamEyePosition else null,
     )
 }
 
