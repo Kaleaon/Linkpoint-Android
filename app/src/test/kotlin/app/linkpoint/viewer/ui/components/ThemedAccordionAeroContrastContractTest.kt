@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -198,6 +199,224 @@ class ThemedAccordionAeroContrastContractTest {
 
         assertTrue(
             "Accordion Aero gloss & high-contrast contract failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun accordionHeadersPassFrostedGlassAndHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals("Expected 64 canonical palettes", 64, Palettes.ALL.size)
+        val frostedPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.FROSTED
+        }
+        assertTrue("Expected at least one FROSTED layout pack", frostedPacks.isNotEmpty())
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (pack in frostedPacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+                val extra = buildLinkpointExtraColors(palette, pack, cs)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = false)
+                val highlight = ColorContrast.specularHighlightFor(cs, extra)
+                assertEquals(
+                    "${palette.key}×${pack.key} must resolve SurfaceTreatment.FROSTED",
+                    SurfaceTreatment.FROSTED,
+                    look.surfaceTreatment,
+                )
+
+                for (isDanger in listOf(false, true)) {
+                    val tag = "${palette.key}×${pack.key}(std,danger=$isDanger)"
+                    val headerColors = resolveThemedAccordionHeaderColors(
+                        look = look,
+                        colorScheme = cs,
+                        isDanger = isDanger,
+                        highContrast = false,
+                        specularHighlight = highlight,
+                    )
+                    val surfaceContainer = resolveThemedAccordionHeaderSurfaceContainerColor(
+                        look = look,
+                        colorScheme = cs,
+                        isDanger = isDanger,
+                        highContrast = false,
+                    )
+                    val borderColor = resolveThemedAccordionHeaderBorderColor(
+                        isDanger = isDanger,
+                        colorScheme = cs,
+                    )
+                    if (isDanger) {
+                        assertEquals("$tag danger header must pass error borderColor", cs.error, borderColor)
+                    } else {
+                        assertNull("$tag normal header must omit neutral borderColor so frosted rim stays default", borderColor)
+                    }
+                    assertEquals("$tag frosted surface container must be opaque", 1f, surfaceContainer.alpha, 0.0001f)
+
+                    val (_, policy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.CARD,
+                        shape = resolveThemedAccordionHeaderShape(look, look.tileShape),
+                        containerColor = surfaceContainer,
+                        borderColor = borderColor,
+                    )
+                    assertTrue("$tag must activate FROSTED shader backdrop", policy.useShaderBackdrop)
+                    assertNull("$tag must clear flat surfaceBorder when frosted shader owns the rim", policy.surfaceBorder)
+                    assertNull("$tag frosted surface must leave glossRimBorderColor null", policy.glossRimBorderColor)
+                    if (isDanger) {
+                        assertEquals(
+                            "$tag danger header must route error border into frostedRimBorderColor",
+                            cs.error,
+                            policy.frostedRimBorderColor,
+                        )
+                    }
+
+                    val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+                    val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+                    val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+                    val frostedIsLight = ColorContrast.isLightSurface(surfaceContainer)
+                    val runtimeEnvelope = resolveFrostedSurfaceTreatment(
+                        resolvedContainer = surfaceContainer,
+                        isLight = frostedIsLight,
+                        colorScheme = cs,
+                        frostedRimBorderColor = policy.frostedRimBorderColor,
+                        overlayColor = overlayColor,
+                        overlayOpacity = overlayOpacity,
+                        overlayBlendMode = overlayBlendMode,
+                        minTextContrast = look.textFloor,
+                        minChromeContrast = look.chromeFloor,
+                    ).compositeEnvelope
+                    val controlEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                        baseSurface = surfaceContainer,
+                        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                        highlight = highlight,
+                        isLight = frostedIsLight,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                        overlayColor = overlayColor,
+                        overlayOpacity = overlayOpacity,
+                        overlayBlendMode = overlayBlendMode,
+                        minTextContrast = look.textFloor,
+                    )
+                    val frostedBackgrounds = buildList {
+                        add("base" to surfaceContainer)
+                        runtimeEnvelope.forEachIndexed { idx, bg -> add("runtimeEnvelope[$idx]" to bg) }
+                        controlEnvelope.forEachIndexed { idx, bg -> add("controlEnvelope[$idx]" to bg) }
+                        if (!isDanger) {
+                            look.frostedCardEnvelope.forEachIndexed { idx, bg -> add("frostedCardEnvelope[$idx]" to bg) }
+                        }
+                    }
+
+                    for ((bgLabel, bg) in frostedBackgrounds) {
+                        for ((slot, fg) in listOf(
+                            "title" to headerColors.titleColor,
+                            "summary" to headerColors.summaryColor,
+                        )) {
+                            val ratio = ColorContrast.contrastRatio(fg, bg)
+                            if (ratio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                                failures += "$tag $slot vs $bgLabel ${"%.2f".format(ratio)}:1 < 4.5:1"
+                            }
+                        }
+                        for ((slot, fg) in listOf(
+                            "accentIcon" to headerColors.accentTint,
+                            "chevron" to headerColors.chevronTint,
+                        )) {
+                            val ratio = ColorContrast.contrastRatio(fg, bg)
+                            if (ratio < ColorContrast.WCAG_AA_CHROME - epsilon) {
+                                failures += "$tag $slot vs $bgLabel ${"%.2f".format(ratio)}:1 < 3.0:1"
+                            }
+                        }
+                    }
+
+                    // Nested accordion badges must remain non-frosted.
+                    val badgeColors = resolveThemedAccordionCountBadgeColors(
+                        look = look,
+                        colorScheme = cs,
+                        isDanger = isDanger,
+                    )
+                    val (_, badgePolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.badgeShape,
+                        containerColor = badgeColors.containerColor,
+                        contentColor = badgeColors.contentColor,
+                        allowSurfaceTreatment = false,
+                    )
+                    assertFalse("$tag badge must disable nested frosted shader", badgePolicy.useShaderBackdrop)
+                }
+
+                // High-contrast mode: opaque fill, solid >= 2.dp border, 7.0:1 text, 4.5:1 chrome
+                val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, pack, hcCs)
+                val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, highContrast = true)
+                assertEquals(SurfaceTreatment.STANDARD, hcLook.surfaceTreatment)
+
+                for (isDanger in listOf(false, true)) {
+                    val tag = "${palette.key}×${pack.key}(hc,danger=$isDanger)"
+                    val headerColors = resolveThemedAccordionHeaderColors(
+                        look = hcLook,
+                        colorScheme = hcCs,
+                        isDanger = isDanger,
+                        highContrast = true,
+                        specularHighlight = hcExtra.specularHighlight,
+                    )
+                    val surfaceContainer = resolveThemedAccordionHeaderSurfaceContainerColor(
+                        look = hcLook,
+                        colorScheme = hcCs,
+                        isDanger = isDanger,
+                        highContrast = true,
+                    )
+                    val borderColor = resolveThemedAccordionHeaderBorderColor(
+                        isDanger = isDanger,
+                        colorScheme = hcCs,
+                    )
+                    val (_, hcPolicy) = resolveThemedSurfacePolicy(
+                        look = hcLook,
+                        colorScheme = hcCs,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.CARD,
+                        shape = resolveThemedAccordionHeaderShape(hcLook, hcLook.tileShape),
+                        containerColor = surfaceContainer,
+                        borderColor = borderColor,
+                    )
+                    assertFalse("$tag high-contrast must not activate shader backdrop", hcPolicy.useShaderBackdrop)
+                    assertNotNull("$tag high-contrast must keep solid surfaceBorder", hcPolicy.surfaceBorder)
+                    assertTrue(
+                        "$tag high-contrast border width must be >= 2.dp",
+                        (hcPolicy.surfaceBorder?.width ?: 0.dp) >= 2.dp,
+                    )
+
+                    val opaqueBase = if (surfaceContainer.alpha < 1f) {
+                        ColorContrast.compositeOver(surfaceContainer, hcCs.surfaceContainerHigh)
+                    } else {
+                        surfaceContainer.copy(alpha = 1f)
+                    }
+                    for ((slot, fg) in listOf(
+                        "title" to headerColors.titleColor,
+                        "summary" to headerColors.summaryColor,
+                    )) {
+                        val ratio = ColorContrast.contrastRatio(fg, opaqueBase)
+                        if (ratio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                            failures += "$tag $slot vs opaqueBase ${"%.2f".format(ratio)}:1 < 7.0:1"
+                        }
+                    }
+                    for ((slot, fg) in listOf(
+                        "accentIcon" to headerColors.accentTint,
+                        "chevron" to headerColors.chevronTint,
+                    )) {
+                        val ratio = ColorContrast.contrastRatio(fg, opaqueBase)
+                        if (ratio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME - epsilon) {
+                            failures += "$tag $slot vs opaqueBase ${"%.2f".format(ratio)}:1 < 4.5:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Accordion frosted glass & high-contrast contract failures (${failures.size}):\n" +
                 failures.take(40).joinToString("\n"),
             failures.isEmpty(),
         )

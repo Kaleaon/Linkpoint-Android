@@ -115,6 +115,7 @@ internal class ViewerSessionBuildStudioDelegate(
     ): UploadedAssetResult = with(session) { uploadScriptAssetImpl(name, scriptBytes, description, targetFolderId, nextOwnerMask, quote) }
     override fun rezPrim(preset: PrimPreset): Boolean = with(session) { rezPrim(preset = preset, addFlags = 0L) != null }
     override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? = with(session) { rezPrimImpl(preset, addFlags) }
+    override fun rezPlatform(widthMeters: Float, addFlags: Long): Vec3? = with(session) { rezPlatformImpl(widthMeters, addFlags) }
     override fun duplicateObject(localId: Long, offset: Vec3): Boolean = with(session) { duplicateObjectImpl(localId, offset) }
     override fun linkObjects(localIds: List<Long>) = with(session) { linkObjectsImpl(localIds) }
     override fun delinkObjects(localIds: List<Long>) = with(session) { delinkObjectsImpl(localIds) }
