@@ -21,7 +21,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -168,10 +167,10 @@ class RezPlatformTest {
         agentPos: Vec3 = Vec3(128f, 128f, 3000f),
         defaultPermissions: DefaultCreationPermissions = DefaultCreationPermissions(),
     ): Pair<ViewerSession, CoroutineScope> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val session = ViewerSession(
-            scope = scope,
+        val scope = liveIoTestScope()
+        val session = createTestViewerSession(
             http = StubHttp(),
+            scope = scope,
             defaultCreationPermissions = { defaultPermissions },
         )
         val circuit = Circuit(
@@ -292,8 +291,8 @@ class RezPlatformTest {
 
     @Test(expected = IllegalStateException::class)
     fun rezPlatformThrowsWhenDisconnected() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val session = ViewerSession(scope = scope, http = StubHttp())
+        val scope = liveIoTestScope()
+        val session = createTestViewerSession(http = StubHttp(), scope = scope)
         try {
             val _ = session.rezPlatform(10f)
         } finally {
