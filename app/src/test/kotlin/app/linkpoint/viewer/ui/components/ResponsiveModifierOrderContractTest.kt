@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.ui.DevicePostureKind
@@ -949,12 +950,29 @@ class ResponsiveModifierOrderContractTest {
                     "${pack.key} TRAILING_SIDE_SHEET bottomStart must be >= 0.dp",
                     cornerShape.bottomStart.toPx(probeSize, density) >= 0f,
                 )
-                if (pack.look.card == CardStyle.CAP || pack.look.card == CardStyle.CHAMFER) {
-                    assertTrue(
-                        "${pack.key} TRAILING_SIDE_SHEET leading corners must be > 0.dp",
-                        cornerShape.topStart.toPx(probeSize, density) > 0f &&
-                            cornerShape.bottomStart.toPx(probeSize, density) > 0f,
-                    )
+                when {
+                    pack.chamferMode == ChamferMode.ASYMMETRIC_TWO_CORNER -> {
+                        assertEquals(
+                            "${pack.key} TRAILING_SIDE_SHEET topStart must be 0.dp",
+                            0f,
+                            cornerShape.topStart.toPx(probeSize, density),
+                            0.01f,
+                        )
+                        assertEquals(
+                            "${pack.key} TRAILING_SIDE_SHEET bottomStart must be 8.dp",
+                            8f,
+                            cornerShape.bottomStart.toPx(probeSize, density),
+                            0.01f,
+                        )
+                    }
+
+                    pack.look.card == CardStyle.CAP || pack.look.card == CardStyle.CHAMFER -> {
+                        assertTrue(
+                            "${pack.key} TRAILING_SIDE_SHEET leading corners must be > 0.dp",
+                            cornerShape.topStart.toPx(probeSize, density) > 0f &&
+                                cornerShape.bottomStart.toPx(probeSize, density) > 0f,
+                        )
+                    }
                 }
             }
         }
