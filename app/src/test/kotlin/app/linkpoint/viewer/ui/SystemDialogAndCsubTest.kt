@@ -1017,6 +1017,10 @@ class SystemDialogAndCsubTest {
             "DIAGNOSTICS",
             "OFFLINE_GRID",
             "GRID_CONSOLE",
+            "CALENDAR",
+            "SOUND",
+            "ASSET_BLACKLIST",
+            "DESTINATIONS",
         )
         val mappedKeys = buildSet {
             for (dest in NavDestination.entries) {
@@ -1030,13 +1034,14 @@ class SystemDialogAndCsubTest {
                 resolveSubViewKey(NavDestination.MORE, sub, null, null)?.let(::add)
             }
         }
-        // SCREEN_PEOPLE and SCREEN_CONTACTS are hosted directly inside FriendsScreen and
-        // ContactsScreen below the parent PeopleHubTab bar.
+        // SCREEN_PEOPLE, SCREEN_CONTACTS, and SCREEN_ROUTINES_AND_RULES are hosted directly inside
+        // their own parent containers (PeopleHubScreen / RoutinesAndRulesDialog) rather than top-level shell routes.
         val expectedShellMappedKeys = ScreenSubViewRegistry.LIVE_SHELL_SCREENS - setOf(
             ScreenSubViewRegistry.SCREEN_PEOPLE,
             ScreenSubViewRegistry.SCREEN_CONTACTS,
+            ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES,
         )
-        assertEquals(19, mappedKeys.size)
+        assertEquals(23, mappedKeys.size)
         assertEquals(expectedShellMappedKeys, mappedKeys)
 
         val consumerFilesByKey = mapOf(
@@ -1061,6 +1066,11 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_DIAGNOSTICS to "app/linkpoint/viewer/ui/MoreUtilityScreens.kt",
             ScreenSubViewRegistry.SCREEN_OFFLINE_GRID to "app/linkpoint/viewer/ui/OfflineGridScreen.kt",
             ScreenSubViewRegistry.SCREEN_GRID_CONSOLE to "app/linkpoint/viewer/ui/GridConsoleScreen.kt",
+            ScreenSubViewRegistry.SCREEN_CALENDAR to "app/linkpoint/viewer/ui/CalendarScreen.kt",
+            ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST to "app/linkpoint/viewer/ui/AssetBlacklistScreen.kt",
+            ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES to "app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
+            ScreenSubViewRegistry.SCREEN_SOUND to "app/linkpoint/viewer/ui/SoundScreen.kt",
+            ScreenSubViewRegistry.SCREEN_DESTINATIONS to "app/linkpoint/viewer/ui/PlacesDestinationsTab.kt",
         )
 
         val sourceCache = mutableMapOf<String, String>()
@@ -1170,6 +1180,11 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_DIAGNOSTICS,
             ScreenSubViewRegistry.SCREEN_OFFLINE_GRID,
             ScreenSubViewRegistry.SCREEN_GRID_CONSOLE,
+            ScreenSubViewRegistry.SCREEN_CALENDAR,
+            ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST,
+            ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES,
+            ScreenSubViewRegistry.SCREEN_SOUND,
+            ScreenSubViewRegistry.SCREEN_DESTINATIONS,
         )
         assertEquals(expectedLive, ScreenSubViewRegistry.LIVE_SHELL_SCREENS)
 
@@ -1230,11 +1245,14 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_PARCEL,
             resolveSplitCockpitSubViewKey(SplitCockpitPane.PARCEL),
         )
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_SOUND,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.SOUND),
+        )
 
         val nonLivePanes = listOf(
             SplitCockpitPane.PEOPLE,
             SplitCockpitPane.VOICE,
-            SplitCockpitPane.SOUND,
         )
         for (pane in nonLivePanes) {
             val resolved = resolveSplitCockpitSubViewKey(pane)
@@ -1251,6 +1269,7 @@ class SystemDialogAndCsubTest {
             SplitCockpitPane.OUTFITS,
             SplitCockpitPane.OBJECTS,
             SplitCockpitPane.PARCEL,
+            SplitCockpitPane.SOUND,
         )) {
             val resolved = resolveSplitCockpitSubViewKey(pane)
             assertTrue("Pane $pane must resolve a live consumer key", ScreenSubViewRegistry.hasLiveShellConsumer(resolved))

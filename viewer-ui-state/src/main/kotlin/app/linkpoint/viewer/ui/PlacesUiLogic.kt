@@ -25,6 +25,21 @@ import java.util.UUID
 object PlacesUiLogic {
     fun destinationsUrlForGrid(grid: Grid): String = selectHttpsSplashUrl(grid.destinationsUrl)
 
+    fun destinationsUrlForSubView(
+        baseUrl: String,
+        subViewId: String,
+    ): String {
+        val trimmed = baseUrl.trim()
+        if (trimmed.isEmpty()) return ""
+        if (subViewId != "categories") return trimmed
+        val normalized = trimmed.trimEnd('/')
+        return if (normalized.equals("https://secondlife.com/destinations", ignoreCase = true)) {
+            "$normalized/categories"
+        } else {
+            trimmed
+        }
+    }
+
     fun availableTabs(
         @Suppress("UNUSED_PARAMETER") destinationsUrl: String = "",
     ): List<PlacesTab> = listOf(PlacesTab.FAVORITES, PlacesTab.LANDMARKS, PlacesTab.HISTORY, PlacesTab.DESTINATIONS)

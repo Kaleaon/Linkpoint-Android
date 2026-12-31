@@ -2267,6 +2267,8 @@
     <string name="shell_subview_chat_local_short">МЕСТ</string>
     <string name="shell_subview_contacts_blocked_short">БЛК</string>
     <string name="shell_subview_contacts_friends_short">ДРЗ</string>
+    <string name="shell_subview_destinations_categories">Категории</string>
+    <string name="shell_subview_destinations_featured">Рекомендуемое</string>
     <string name="shell_subview_grid_console_errors">Ошибки</string>
     <string name="shell_subview_groups_short">ГРУП</string>
     <string name="shell_subview_inventory_library_short">БИБЛ</string>

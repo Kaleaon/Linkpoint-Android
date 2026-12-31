@@ -33,7 +33,11 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READING_LOCAL -> R.string.auto_media_commute_briefing_reading_local
         ViewerHostStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READING_REDACTED -> R.string.auto_media_commute_briefing_reading_redacted
         ViewerHostStringKey.AUTOMATION_STEP_GRAPHICS -> R.string.automation_step_graphics
+        ViewerHostStringKey.AUTOMATION_TAB_AUTO_RULES -> R.string.automation_tab_auto_rules
+        ViewerHostStringKey.AUTOMATION_TAB_ROUTINES -> R.string.automation_tab_routines
         ViewerHostStringKey.BLACKLIST_FILTER_ALL -> R.string.blacklist_filter_all
+        ViewerHostStringKey.BLACKLIST_FILTER_PERMANENT -> R.string.blacklist_filter_permanent
+        ViewerHostStringKey.BLACKLIST_FILTER_TEMPORARY -> R.string.blacklist_filter_temporary
         ViewerHostStringKey.CALENDAR_TAB_EVENTS -> R.string.calendar_tab_events
         ViewerHostStringKey.CALENDAR_TAB_LAND_WATCHDOG -> R.string.calendar_tab_land_watchdog
         ViewerHostStringKey.CALENDAR_TAB_LAND_WATCHDOG_SHORT -> R.string.calendar_tab_land_watchdog_short
@@ -385,6 +389,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.OUTFITS_ITEM_ADDED -> R.string.outfits_item_added
         ViewerHostStringKey.OUTFITS_ITEM_WEARING -> R.string.outfits_item_wearing
         ViewerHostStringKey.PARCEL_ACTION_LANDMARK -> R.string.parcel_action_landmark
+        ViewerHostStringKey.PARCEL_PRIM_BREAKDOWN_TEMP -> R.string.parcel_prim_breakdown_temp
         ViewerHostStringKey.PERFORMANCE_DECK_CUE_NEXT_DJ_LABEL -> R.string.performance_deck_cue_next_dj_label
         ViewerHostStringKey.PERFORMANCE_DECK_CUE_NEXT_DJ_MESSAGE -> R.string.performance_deck_cue_next_dj_message
         ViewerHostStringKey.PERFORMANCE_DECK_CUE_REQUESTS_LABEL -> R.string.performance_deck_cue_requests_label
@@ -651,6 +656,8 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SHELL_SUBVIEW_CHAT_LOCAL_SHORT -> R.string.shell_subview_chat_local_short
         ViewerHostStringKey.SHELL_SUBVIEW_CONTACTS_BLOCKED_SHORT -> R.string.shell_subview_contacts_blocked_short
         ViewerHostStringKey.SHELL_SUBVIEW_CONTACTS_FRIENDS_SHORT -> R.string.shell_subview_contacts_friends_short
+        ViewerHostStringKey.SHELL_SUBVIEW_DESTINATIONS_CATEGORIES -> R.string.shell_subview_destinations_categories
+        ViewerHostStringKey.SHELL_SUBVIEW_DESTINATIONS_FEATURED -> R.string.shell_subview_destinations_featured
         ViewerHostStringKey.SHELL_SUBVIEW_DIAGNOSTICS_ADITI -> R.string.shell_subview_diagnostics_aditi
         ViewerHostStringKey.SHELL_SUBVIEW_DIAGNOSTICS_AGNI -> R.string.shell_subview_diagnostics_agni
         ViewerHostStringKey.SHELL_SUBVIEW_GRID_CONSOLE_ERRORS -> R.string.shell_subview_grid_console_errors
@@ -739,6 +746,9 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SOCIAL_PROFILE_ACTION_IM -> R.string.social_profile_action_im
         ViewerHostStringKey.SOCIAL_PROFILE_CARD_SECOND_LIFE -> R.string.social_profile_card_second_life
         ViewerHostStringKey.SOCIAL_PROFILE_TAB_PICKS -> R.string.social_profile_tab_picks
+        ViewerHostStringKey.SOUND_TAB_ALERTS -> R.string.sound_tab_alerts
+        ViewerHostStringKey.SOUND_TAB_MIXER -> R.string.sound_tab_mixer
+        ViewerHostStringKey.SOUND_TAB_UI_SOUNDS -> R.string.sound_tab_ui_sounds
         ViewerHostStringKey.TAB_CHAT -> R.string.tab_chat
         ViewerHostStringKey.TAB_FRIENDS -> R.string.tab_friends
         ViewerHostStringKey.TAB_INVENTORY -> R.string.tab_inventory

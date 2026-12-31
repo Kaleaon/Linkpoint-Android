@@ -141,6 +141,16 @@ class LcarsSubViewBarVisibilityRobolectricTest {
             else -> "outfits_tab_appearance"
         }
 
+        ScreenSubViewRegistry.SCREEN_CALENDAR -> "calendar_tab_$entryId"
+
+        ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST -> "blacklist_scope_$entryId"
+
+        ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES -> "automation_tab_$entryId"
+
+        ScreenSubViewRegistry.SCREEN_SOUND -> "sound_screen_tab_$entryId"
+
+        ScreenSubViewRegistry.SCREEN_DESTINATIONS -> "destinations_tab_$entryId"
+
         else -> "subview_tab_${screenKey.lowercase()}_$entryId"
     }
 
@@ -148,7 +158,7 @@ class LcarsSubViewBarVisibilityRobolectricTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun compactLcarsRendersSubViewBarForAll19LiveShellScreensWithAccessibleTouchTargets() {
         val host = testHost()
-        assertEquals(21, ScreenSubViewRegistry.LIVE_SHELL_SCREENS.size)
+        assertEquals(26, ScreenSubViewRegistry.LIVE_SHELL_SCREENS.size)
 
         var activeScreenKey by mutableStateOf(ScreenSubViewRegistry.LIVE_SHELL_SCREENS.first())
 

@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -62,10 +63,15 @@ import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
 
-private enum class BlacklistScopeFilter {
-    ALL,
-    TEMPORARY,
-    PERMANENT,
+private enum class BlacklistScopeFilter(val subViewId: String) {
+    ALL("all"),
+    TEMPORARY("temporary"),
+    PERMANENT("permanent"),
+    ;
+
+    companion object {
+        fun fromSubViewId(id: String?): BlacklistScopeFilter = entries.firstOrNull { it.subViewId == id } ?: ALL
+    }
 }
 
 internal data class BlacklistDisplayRow(
@@ -100,9 +106,11 @@ internal fun AssetBlacklistScreen(
     modifier: Modifier = Modifier,
 ) {
     val snapshot by host.assetBlacklist.collectAsStateWithLifecycle()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val previewingSoundId by host.inventorySoundPreview.playingSoundId.collectAsStateWithLifecycle()
     ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
-    var scopeFilter by rememberSaveable { mutableStateOf(BlacklistScopeFilter.ALL) }
+    val scopeFilter = BlacklistScopeFilter.fromSubViewId(subViewSelections[ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST])
+    val hostedInShell = LocalShellHostedSubViewKey.current == ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST
     var typeFilter by rememberSaveable { mutableStateOf<AssetBlacklistType?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
 
@@ -247,35 +255,52 @@ internal fun AssetBlacklistScreen(
                                 }
                             }
                         }
-                        ThemedFlowActionRow(
-                            modifier = Modifier.selectableGroup(),
-                            horizontalSpacing = density.listSpacing,
-                            verticalSpacing = density.listSpacing,
-                        ) {
-                            ThemedChip(
-                                selected = scopeFilter == BlacklistScopeFilter.ALL,
-                                onClick = { scopeFilter = BlacklistScopeFilter.ALL },
-                                label = { Text(stringResource(R.string.blacklist_filter_all)) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("blacklist_scope_all"),
-                            )
-                            ThemedChip(
-                                selected = scopeFilter == BlacklistScopeFilter.TEMPORARY,
-                                onClick = { scopeFilter = BlacklistScopeFilter.TEMPORARY },
-                                label = { Text(stringResource(R.string.blacklist_filter_temporary)) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("blacklist_scope_temporary"),
-                            )
-                            ThemedChip(
-                                selected = scopeFilter == BlacklistScopeFilter.PERMANENT,
-                                onClick = { scopeFilter = BlacklistScopeFilter.PERMANENT },
-                                label = { Text(stringResource(R.string.blacklist_filter_permanent)) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("blacklist_scope_permanent"),
-                            )
+                        if (!hostedInShell) {
+                            ThemedFlowActionRow(
+                                modifier = Modifier.selectableGroup(),
+                                horizontalSpacing = density.listSpacing,
+                                verticalSpacing = density.listSpacing,
+                            ) {
+                                ThemedChip(
+                                    selected = scopeFilter == BlacklistScopeFilter.ALL,
+                                    onClick = {
+                                        host.subViews.select(
+                                            ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST,
+                                            BlacklistScopeFilter.ALL.subViewId,
+                                        )
+                                    },
+                                    label = { Text(stringResource(R.string.blacklist_filter_all)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("blacklist_scope_all"),
+                                )
+                                ThemedChip(
+                                    selected = scopeFilter == BlacklistScopeFilter.TEMPORARY,
+                                    onClick = {
+                                        host.subViews.select(
+                                            ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST,
+                                            BlacklistScopeFilter.TEMPORARY.subViewId,
+                                        )
+                                    },
+                                    label = { Text(stringResource(R.string.blacklist_filter_temporary)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("blacklist_scope_temporary"),
+                                )
+                                ThemedChip(
+                                    selected = scopeFilter == BlacklistScopeFilter.PERMANENT,
+                                    onClick = {
+                                        host.subViews.select(
+                                            ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST,
+                                            BlacklistScopeFilter.PERMANENT.subViewId,
+                                        )
+                                    },
+                                    label = { Text(stringResource(R.string.blacklist_filter_permanent)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("blacklist_scope_permanent"),
+                                )
+                            }
                         }
                         FlowRow(
                             modifier = Modifier.fillMaxWidth().selectableGroup(),
