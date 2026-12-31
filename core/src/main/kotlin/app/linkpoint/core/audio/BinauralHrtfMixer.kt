@@ -323,6 +323,19 @@ class BinauralHrtfMixer(
         }
     }
 
+    fun setSourceLoop(channel: Int, loop: Boolean): Boolean {
+        synchronized(lock) {
+            for (i in 0 until activeSourceLimit) {
+                val s = slots[i]
+                if (s.active && s.channel == channel) {
+                    s.loop = loop
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     fun stopSource(channel: Int) {
         synchronized(lock) {
             for (i in 0 until activeSourceLimit) {
