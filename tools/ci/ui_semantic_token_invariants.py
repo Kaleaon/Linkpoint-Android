@@ -413,7 +413,6 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "ChatEmojiPickerSheet.kt",
                 "ChatIntelligenceUi.kt",
                 "ChatTranslationComponents.kt",
-                "DesktopOverflowStrip.kt",
                 "EventReminderDialog.kt",
                 "ExperiencesScreen.kt",
                 "FloaterWindowFrame.kt",
