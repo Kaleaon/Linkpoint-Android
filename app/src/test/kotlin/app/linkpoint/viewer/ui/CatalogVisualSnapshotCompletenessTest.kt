@@ -473,25 +473,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val primaryBuckets = CatalogOverlayVisualSnapshotSpec.REQUIRED_FORM_FACTOR_BUCKETS +
             CatalogOverlayVisualSnapshotSpec.STRESS_BUCKETS
 
-        val iconOnlyFontScaleExemptSurfaces = setOf(
-            "world_movement_pad_overlay",
-            "world_theater_and_snapshot_overlays",
-            "sound_radar_overlay",
-        )
-        val radiallySymmetricRtlExemptSurfaces = setOf(
-            "sound_radar_overlay",
-        )
-        val fontScaleBuckets = setOf(
-            CatalogOverlayVisualSnapshotSpec.BUCKET_FONT_SCALE_1_5X,
-            CatalogOverlayVisualSnapshotSpec.BUCKET_FONT_SCALE_2_0X,
-        )
-
         for (surfaceId in CatalogOverlayVisualSnapshotSpec.PRIMARY_SNAPSHOT_SURFACE_IDS) {
-            val bucketsToCheck = primaryBuckets.filterNot { bucket ->
-                (surfaceId in iconOnlyFontScaleExemptSurfaces && bucket in fontScaleBuckets) ||
-                    (surfaceId in radiallySymmetricRtlExemptSurfaces && bucket == CatalogOverlayVisualSnapshotSpec.BUCKET_RTL_360DP)
-            }
-            val bucketFiles = bucketsToCheck.map { bucket ->
+            val bucketFiles = primaryBuckets.map { bucket ->
                 bucket to File(
                     snapshotsDir,
                     CatalogOverlayVisualSnapshotSpec.snapshotFileName(
@@ -772,6 +755,24 @@ class CatalogVisualSnapshotCompletenessTest {
             if (flipHash == compactHash) {
                 identicalPairs += "flipPhone320dpShellChrome matches compactPhone320dp (sha256=${flipHash.take(12)}): $flipName == $compactName"
             }
+        }
+
+        val fontScaleBucketsToCompare = listOf(
+            PhoneCatalogVisualSnapshotSpec.BUCKET_STANDARD_PHONE_412DP_FONT_SCALE_1_5X,
+            PhoneCatalogVisualSnapshotSpec.BUCKET_STANDARD_PHONE_412DP_FONT_SCALE_2_0X,
+        )
+        for (screenId in PhoneCatalogVisualSnapshotSpec.REPRESENTATIVE_PHONE_SCREEN_IDS) {
+            val labeled = (listOf(PhoneCatalogVisualSnapshotSpec.BUCKET_STANDARD_PHONE_412DP) + fontScaleBucketsToCompare)
+                .map { bucket ->
+                    bucket to File(
+                        snapshotsDir,
+                        PhoneCatalogVisualSnapshotSpec.snapshotFileName(bucket = bucket, screenId = screenId),
+                    )
+                }
+            identicalPairs += findDuplicatePngHashes(
+                scopeLabel = "phoneCatalogFontScale=$screenId",
+                labeledFiles = labeled,
+            )
         }
 
         assertTrue(

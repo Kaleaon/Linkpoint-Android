@@ -27,7 +27,6 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesDrawItem
-import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesTextureCache

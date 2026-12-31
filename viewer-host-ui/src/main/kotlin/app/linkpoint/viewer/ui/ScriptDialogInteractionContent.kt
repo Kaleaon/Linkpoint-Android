@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -371,6 +372,7 @@ fun ScriptDialogInteractionContent(
                                             .clip(look.buttonShape),
                                     ) {
                                         val contentCs = MaterialTheme.colorScheme
+                                        val stateTokens = rememberThemedControlStateTokens()
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -427,7 +429,7 @@ fun ScriptDialogInteractionContent(
                                                     imageVector = LinkpointIcons.Action.Pin,
                                                     contentDescription = longClickLabel,
                                                     tint = when {
-                                                        !isConnected -> contentCs.onSurface.copy(alpha = 0.38f)
+                                                        !isConnected -> stateTokens.iconButtonDisabledContentColor
                                                         isPinned -> contentCs.primary
                                                         else -> contentCs.onSurfaceVariant
                                                     },

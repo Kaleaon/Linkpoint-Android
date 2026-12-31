@@ -2,11 +2,9 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.model.WearableType
-import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarPhysicsSolver
 import app.linkpoint.core.scene.AvatarPoseWorkspace
 import app.linkpoint.core.scene.AvatarRenderOverride
-import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject

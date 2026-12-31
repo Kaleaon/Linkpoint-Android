@@ -818,6 +818,7 @@ fun ScriptDebugConsoleSheet(
 
             // Pinned Saved Macro Strip (above bottom command bar)
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            val stateTokens = rememberThemedControlStateTokens()
             val macroSendActionLabel = stringResource(FeatureWorldToolsR.string.world_script_debug_macro_send_action)
             val macroDeleteActionLabel = stringResource(FeatureWorldToolsR.string.world_script_debug_macro_delete_action)
             LazyRow(
@@ -887,7 +888,7 @@ fun ScriptDebugConsoleSheet(
                             Icon(
                                 imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = macroDeleteActionLabel,
-                                tint = if (canSendCommands) cs.onSurfaceVariant else cs.onSurface.copy(alpha = 0.38f),
+                                tint = if (canSendCommands) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                                 modifier = Modifier.size(16.dp),
                             )
                         }
@@ -919,7 +920,6 @@ fun ScriptDebugConsoleSheet(
 
             // Bottom Docked LSL Command Composer
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            val stateTokens = rememberThemedControlStateTokens()
             val hasHistory = channelHistory.isNotEmpty()
             val chatTypeLabel = when (activeChatType) {
                 ChatType.WHISPER -> stringResource(FeatureWorldToolsR.string.world_script_debug_chat_type_whisper)

@@ -34,6 +34,7 @@ if _TOOLS_CI_DIR not in sys.path:
 from kotlin_lexing_helpers import (  # noqa: E402
     mask_kotlin_strings_and_comments_fast,
     skip_balanced_parens,
+    skip_fun_declaration,
 )
 from kotlin_source_roots import discover_production_kotlin_roots  # noqa: E402
 
@@ -62,6 +63,12 @@ _FAST_CONDITION_SUBSTRINGS: tuple[str, ...] = (
     "SoftKeyBar",
     "unifiedScroll",
     "UnifiedScroll",
+    "unifiedChromeScroll",
+    "UnifiedChromeScroll",
+    "unifiedCompact",
+    "UnifiedCompact",
+    "nonLazyCompact",
+    "NonLazyCompact",
     "compactScroll",
     "CompactScroll",
     "compactHeight",
@@ -76,6 +83,13 @@ _FAST_CONDITION_SUBSTRINGS: tuple[str, ...] = (
     "FoldingFeature",
 )
 
+_FAST_FILE_SCAN_SUBSTRINGS: tuple[str, ...] = (
+    *_FAST_CONDITION_SUBSTRINGS,
+    "movableContentOf",
+    "rememberMovableSlot",
+    "TextField",
+)
+
 # Condition identifiers tied to IME visibility, soft-key bars, compact unified scroll,
 # compact height, chrome unpinning, or foldable posture state.
 BRANCH_SWAP_CONDITION_RE = re.compile(
@@ -83,6 +97,9 @@ BRANCH_SWAP_CONDITION_RE = re.compile(
     r"imeVisible|ImeVisible|"
     r"softKeyBar|SoftKeyBar|"
     r"unifiedScroll|UnifiedScroll|"
+    r"unifiedChromeScroll|UnifiedChromeScroll|"
+    r"unifiedCompact|UnifiedCompact|"
+    r"nonLazyCompact|NonLazyCompact|"
     r"compactScroll|CompactScroll|"
     r"compactHeight|CompactHeight|"
     r"shouldUnpinChrome|"
@@ -97,9 +114,18 @@ _BLOCK_TOKEN_RE = re.compile(r"\bif\b|\{|\}")
 _BRACE_RE = re.compile(r"[{}]")
 _PAREN_RE = re.compile(r"[()]")
 _FUN_DECL_RE = re.compile(
-    r"\bfun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_.<>?]*\.)?[A-Za-z_][A-Za-z0-9_]*\s*\("
+    r"\bfun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_.<>?]*\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\("
 )
 _FUN_SIG_STOP_RE = re.compile(r"[{(;=]|\b(?:fun|class|interface|object|val|var|typealias)\b")
+
+_TEXT_INPUT_COMPOSABLE_NAMES: frozenset[str] = frozenset(
+    {
+        "TextField",
+        "OutlinedTextField",
+        "BasicTextField",
+        "ThemedTextField",
+    }
+)
 
 
 def _build_delimiter_map(text: str, regex: re.Pattern[str], open_ch: str) -> dict[int, int]:
@@ -115,11 +141,17 @@ def _build_delimiter_map(text: str, regex: re.Pattern[str], open_ch: str) -> dic
     return matches
 
 
-def _find_fun_body_braces(masked: str, paren_map: dict[int, int]) -> frozenset[int]:
-    """Return the set of opening ``{`` indices that begin block-bodied ``fun`` declarations."""
+def _find_fun_bodies(
+    masked: str,
+    paren_map: dict[int, int],
+    brace_map: dict[int, int],
+) -> tuple[frozenset[int], tuple[tuple[str, int, int], ...]]:
+    """Return block-bodied ``fun`` opening ``{`` indices and ``(name, start, end)`` spans."""
     body_braces: set[int] = set()
+    fun_bodies: list[tuple[str, int, int]] = []
     n = len(masked)
     for match in _FUN_DECL_RE.finditer(masked):
+        name = match.group(1)
         open_paren = match.end() - 1
         close_paren = paren_map.get(open_paren, -1)
         if close_paren < 0:
@@ -138,8 +170,46 @@ def _find_fun_body_braces(masked: str, paren_map: dict[int, int]) -> frozenset[i
                 continue
             if tok == "{":
                 body_braces.add(stop.start())
+                end_brace = brace_map.get(stop.start(), -1)
+                if end_brace > stop.start():
+                    fun_bodies.append((name, stop.start() + 1, end_brace - 1))
+            elif tok == "=":
+                expr_end = skip_fun_declaration(masked, match.start())
+                if expr_end > stop.start() + 1:
+                    fun_bodies.append((name, stop.start() + 1, expr_end))
             break
-    return frozenset(body_braces)
+    return frozenset(body_braces), tuple(fun_bodies)
+
+
+def _find_text_input_callables(
+    masked: str,
+    fun_bodies: Sequence[tuple[str, int, int]],
+) -> frozenset[str]:
+    """Return direct text-input composables plus same-file functions that transitively host one."""
+    if "TextField" not in masked:
+        return frozenset()
+    callables: set[str] = set(_TEXT_INPUT_COMPOSABLE_NAMES)
+    changed = True
+    while changed:
+        changed = False
+        pattern = re.compile(
+            r"\b(" + "|".join(re.escape(name) for name in sorted(callables)) + r")\s*\("
+        )
+        for name, body_start, body_end in fun_bodies:
+            if name in callables:
+                continue
+            if pattern.search(masked, body_start, body_end):
+                callables.add(name)
+                changed = True
+    return frozenset(callables)
+
+
+def _compile_text_input_regex(callables: frozenset[str]) -> re.Pattern[str] | None:
+    if not callables:
+        return None
+    return re.compile(
+        r"\b(" + "|".join(re.escape(name) for name in sorted(callables)) + r")\s*\("
+    )
 
 # Prefix immediately before `if (` indicating a value-expression context rather than a
 # statement-level composition branch (e.g. `val x = if (...)`, `modifier = if (...)`,
@@ -171,9 +241,11 @@ _NON_COMPOSABLE_PASCAL_RE = re.compile(
     r")\b"
 )
 
-# Detects `val <name> = remember(...) { ... movableContentOf ... }` declarations.
+# Detects `val <name> = rememberMovableSlot(...)` and
+# `val <name> = remember(...) { ... movableContentOf ... }` declarations.
 _MOVABLE_DECL_RE = re.compile(
-    r"\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*remember\b[^{]*\{[^}]*\bmovableContentOf\b",
+    r"\bval\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s*:[^={}\n]+)?\s*=\s*"
+    r"(?:rememberMovableSlot\b|remember\b[^{]*\{[^}]*\bmovableContentOf\b)",
     re.DOTALL,
 )
 
@@ -185,14 +257,32 @@ class BranchSwapFinding:
     kind: str  # "if-else" or "complementary-if"
     condition: str
     pair_line: int | None = None
+    reason: str = "condition"  # "condition", "asymmetric-movable", or "duplicated-text-input"
+    detail: str = ""
 
     def format_diagnostic(self) -> str:
         pair_suffix = f" (paired with line {self.pair_line})" if self.pair_line else ""
+        if self.reason == "asymmetric-movable":
+            slot_desc = f"`{self.detail}` " if self.detail else ""
+            return (
+                f"{self.rel_path}:{self.line}: asymmetric movable slot {slot_desc}in "
+                f"{self.kind} branch on `{self.condition}`{pair_suffix}. "
+                f"Invoke the movable slot in both branches or preserve slot identity with "
+                f"`rememberMovableSlot(...)` / `movableContentOf`."
+            )
+        if self.reason == "duplicated-text-input":
+            input_desc = f"`{self.detail}` " if self.detail else ""
+            return (
+                f"{self.rel_path}:{self.line}: duplicated text-input composable {input_desc}"
+                f"across {self.kind} branches on `{self.condition}`{pair_suffix} without "
+                f"movableContentOf. Preserve focus and slot identity with "
+                f"`rememberMovableSlot(...)` or `remember {{ movableContentOf {{ ... }} }}`."
+            )
         return (
             f"{self.rel_path}:{self.line}: unguarded {self.kind} composition branch swap "
             f"on `{self.condition}`{pair_suffix} without movableContentOf. "
             f"Keep a single stable tree around the content slot or wrap the moved slot in "
-            f"`remember {{ movableContentOf {{ ... }} }}`."
+            f"`remember {{ movableContentOf {{ ... }} }}` or `rememberMovableSlot(...)`."
         )
 
 
@@ -228,18 +318,146 @@ def _has_composable_ui(body: str) -> bool:
     return False
 
 
+def _find_movable_declarations(
+    masked: str,
+    brace_map: dict[int, int],
+) -> tuple[tuple[str, int, int, int], ...]:
+    """Return ``(name, decl_pos, scope_start, scope_end)`` for movable slot declarations."""
+    if "movableContentOf" not in masked and "rememberMovableSlot" not in masked:
+        return ()
+    decls: list[tuple[str, int, int, int]] = []
+    n = len(masked)
+    for match in _MOVABLE_DECL_RE.finditer(masked):
+        name = match.group(1)
+        decl_pos = match.start()
+        scope_start, scope_end = 0, n
+        for open_b, close_b in brace_map.items():
+            if open_b < decl_pos < close_b and open_b >= scope_start and close_b <= scope_end:
+                scope_start, scope_end = open_b, close_b
+        decls.append((name, decl_pos, scope_start, scope_end))
+    return tuple(decls)
+
+
+def _in_scope_movable_names(
+    movable_decls: Sequence[tuple[str, int, int, int]],
+    pos_a: int,
+    pos_b: int | None = None,
+) -> frozenset[str]:
+    """Return movable slot names declared in an enclosing scope before ``pos_a`` (and ``pos_b``)."""
+    if not movable_decls:
+        return frozenset()
+    names: set[str] = set()
+    for name, decl_pos, scope_start, scope_end in movable_decls:
+        if scope_start <= pos_a < scope_end and decl_pos < pos_a:
+            if pos_b is None or (scope_start <= pos_b < scope_end and decl_pos < pos_b):
+                names.add(name)
+    return frozenset(names)
+
+
+def _find_movable_slot_usage(
+    branch_a: str,
+    branch_b: str,
+    movable_names: frozenset[str],
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Return ``(shared_slots, asymmetric_slots)`` for declared movable slots across two branches."""
+    if not movable_names:
+        return (), ()
+    shared: list[str] = []
+    asymmetric: list[str] = []
+    for name in sorted(movable_names):
+        pattern = re.compile(rf"(?<!\.)\b{re.escape(name)}\b(?!\s*=(?!=))")
+        in_a = bool(pattern.search(branch_a))
+        in_b = bool(pattern.search(branch_b))
+        if in_a and in_b:
+            shared.append(name)
+        elif in_a or in_b:
+            asymmetric.append(name)
+    return tuple(shared), tuple(asymmetric)
+
+
+def _find_duplicated_text_inputs(
+    branch_a: str,
+    branch_b: str,
+    text_input_re: re.Pattern[str] | None,
+) -> tuple[str, ...]:
+    """Return sorted text-input composable names invoked in both branches, or empty tuple."""
+    if text_input_re is None:
+        return ()
+    match_a = text_input_re.search(branch_a)
+    if match_a is None:
+        return ()
+    match_b = text_input_re.search(branch_b)
+    if match_b is None:
+        return ()
+    return tuple(sorted({match_a.group(1), match_b.group(1)}))
+
+
 def _is_guarded_by_movable_content(
     branch_a: str,
     branch_b: str,
     movable_names: frozenset[str],
+    text_input_re: re.Pattern[str] | None = None,
 ) -> bool:
-    if not movable_names:
+    shared, asymmetric = _find_movable_slot_usage(branch_a, branch_b, movable_names)
+    if not shared or asymmetric:
         return False
-    for name in movable_names:
-        pattern = re.compile(rf"\b{re.escape(name)}\s*\(")
-        if pattern.search(branch_a) and pattern.search(branch_b):
-            return True
-    return False
+    if _find_duplicated_text_inputs(branch_a, branch_b, text_input_re):
+        return False
+    return True
+
+
+def _evaluate_branch_pair(
+    branch_a: str,
+    branch_b: str,
+    cond_raw: str,
+    movable_names: frozenset[str],
+    text_input_re: re.Pattern[str] | None,
+    *,
+    check_asymmetric: bool = True,
+) -> tuple[str, str] | None:
+    """Return ``(reason, detail)`` if ``(branch_a, branch_b)`` is an unguarded swap, else None."""
+    if not (_has_composable_ui(branch_a) and _has_composable_ui(branch_b)):
+        return None
+    _, asymmetric = _find_movable_slot_usage(branch_a, branch_b, movable_names)
+    if check_asymmetric and asymmetric:
+        return "asymmetric-movable", ", ".join(asymmetric)
+    duplicated_inputs = _find_duplicated_text_inputs(branch_a, branch_b, text_input_re)
+    if duplicated_inputs:
+        return "duplicated-text-input", ", ".join(duplicated_inputs)
+    if BRANCH_SWAP_CONDITION_RE.search(cond_raw) and not _is_guarded_by_movable_content(
+        branch_a, branch_b, movable_names, text_input_re
+    ):
+        return "condition", ""
+    return None
+
+
+def _extract_else_if_then_body(
+    masked: str,
+    else_if_pos: int,
+    end: int,
+    paren_map: dict[int, int],
+    brace_map: dict[int, int],
+) -> str | None:
+    """Return the ``{ ... }`` body of an ``if (...) { ... }`` starting at ``else_if_pos``."""
+    if not (else_if_pos + 2 <= end and masked.startswith("if", else_if_pos)):
+        return None
+    if else_if_pos + 2 < end and (
+        masked[else_if_pos + 2].isalnum() or masked[else_if_pos + 2] == "_"
+    ):
+        return None
+    paren_pos = _skip_whitespace(masked, else_if_pos + 2, end)
+    if paren_pos >= end or masked[paren_pos] != "(":
+        return None
+    close_paren = paren_map.get(paren_pos, -1)
+    if close_paren < 0 or close_paren > end:
+        return None
+    then_brace = _skip_whitespace(masked, close_paren, end)
+    if then_brace >= end or masked[then_brace] != "{":
+        return None
+    end_then = brace_map.get(then_brace, -1)
+    if end_then < 0 or end_then > end:
+        return None
+    return masked[then_brace + 1 : end_then - 1]
 
 
 def _skip_whitespace(text: str, pos: int, end: int) -> int:
@@ -249,22 +467,33 @@ def _skip_whitespace(text: str, pos: int, end: int) -> int:
 
 
 def _pair_complementary_ifs(
-    single_ifs: Sequence[tuple[int, str, str]],
+    single_ifs: Sequence[tuple[int, int, str, str]],
     rel_path: str,
-    movable_names: frozenset[str],
+    movable_decls: Sequence[tuple[str, int, int, int]],
+    text_input_re: re.Pattern[str] | None,
     findings: list[BranchSwapFinding],
 ) -> None:
     matched_indices: set[int] = set()
     for idx_a in range(len(single_ifs)):
         if idx_a in matched_indices:
             continue
-        line_a, cond_a, body_a = single_ifs[idx_a]
+        line_a, pos_a, cond_a, body_a = single_ifs[idx_a]
         for idx_b in range(idx_a + 1, len(single_ifs)):
             if idx_b in matched_indices:
                 continue
-            line_b, cond_b, body_b = single_ifs[idx_b]
+            line_b, pos_b, cond_b, body_b = single_ifs[idx_b]
             if _is_complementary_condition(cond_a, cond_b):
-                if not _is_guarded_by_movable_content(body_a, body_b, movable_names):
+                scoped_movables = _in_scope_movable_names(movable_decls, pos_a, pos_b)
+                evaluation = _evaluate_branch_pair(
+                    body_a,
+                    body_b,
+                    cond_a,
+                    scoped_movables,
+                    text_input_re,
+                    check_asymmetric=True,
+                )
+                if evaluation is not None:
+                    reason, detail = evaluation
                     findings.append(
                         BranchSwapFinding(
                             rel_path=rel_path,
@@ -272,6 +501,8 @@ def _pair_complementary_ifs(
                             kind="complementary-if",
                             condition=f"{_normalize_condition(cond_a)} / {_normalize_condition(cond_b)}",
                             pair_line=line_b,
+                            reason=reason,
+                            detail=detail,
                         )
                     )
                 matched_indices.add(idx_a)
@@ -285,15 +516,16 @@ def _scan_block(
     start: int,
     end: int,
     rel_path: str,
-    movable_names: frozenset[str],
+    movable_decls: Sequence[tuple[str, int, int, int]],
+    text_input_re: re.Pattern[str] | None,
     brace_map: dict[int, int],
     paren_map: dict[int, int],
     fun_body_braces: frozenset[int],
     findings: list[BranchSwapFinding],
-    function_single_ifs: list[tuple[int, str, str]] | None = None,
+    function_single_ifs: list[tuple[int, int, str, str]] | None = None,
 ) -> None:
     pos = start
-    local_single_ifs: list[tuple[int, str, str]] | None = (
+    local_single_ifs: list[tuple[int, int, str, str]] | None = (
         [] if function_single_ifs is None else None
     )
     active_single_ifs = function_single_ifs if function_single_ifs is not None else local_single_ifs
@@ -318,21 +550,24 @@ def _scan_block(
             if close_brace < 0 or close_brace > end:
                 break
             if tok_start in fun_body_braces:
-                fn_single_ifs: list[tuple[int, str, str]] = []
+                fn_single_ifs: list[tuple[int, int, str, str]] = []
                 _scan_block(
                     source,
                     masked,
                     tok_start + 1,
                     close_brace - 1,
                     rel_path,
-                    movable_names,
+                    movable_decls,
+                    text_input_re,
                     brace_map,
                     paren_map,
                     fun_body_braces,
                     findings,
                     fn_single_ifs,
                 )
-                _pair_complementary_ifs(fn_single_ifs, rel_path, movable_names, findings)
+                _pair_complementary_ifs(
+                    fn_single_ifs, rel_path, movable_decls, text_input_re, findings
+                )
             else:
                 _scan_block(
                     source,
@@ -340,7 +575,8 @@ def _scan_block(
                     tok_start + 1,
                     close_brace - 1,
                     rel_path,
-                    movable_names,
+                    movable_decls,
+                    text_input_re,
                     brace_map,
                     paren_map,
                     fun_body_braces,
@@ -391,7 +627,8 @@ def _scan_block(
             then_brace + 1,
             end_then - 1,
             rel_path,
-            movable_names,
+            movable_decls,
+            text_input_re,
             brace_map,
             paren_map,
             fun_body_braces,
@@ -421,20 +658,56 @@ def _scan_block(
                         else_brace + 1,
                         end_else - 1,
                         rel_path,
-                        movable_names,
+                        movable_decls,
+                        text_input_re,
                         brace_map,
                         paren_map,
                         fun_body_braces,
                         findings,
                         function_single_ifs,
                     )
-                    if (
-                        not is_value_context
-                        and BRANCH_SWAP_CONDITION_RE.search(cond_raw)
-                        and _has_composable_ui(then_body)
-                        and _has_composable_ui(else_body)
-                        and not _is_guarded_by_movable_content(then_body, else_body, movable_names)
-                    ):
+                    if not is_value_context:
+                        scoped_movables = _in_scope_movable_names(movable_decls, tok_start)
+                        evaluation = _evaluate_branch_pair(
+                            then_body,
+                            else_body,
+                            cond_raw,
+                            scoped_movables,
+                            text_input_re,
+                            check_asymmetric=True,
+                        )
+                        if evaluation is not None:
+                            reason, detail = evaluation
+                            line = source.count("\n", 0, tok_start) + 1
+                            findings.append(
+                                BranchSwapFinding(
+                                    rel_path=rel_path,
+                                    line=line,
+                                    kind="if-else",
+                                    condition=_normalize_condition(cond_raw),
+                                    reason=reason,
+                                    detail=detail,
+                                )
+                            )
+                    chain_value_context = False
+                    pos = end_else
+                    continue
+            elif else_brace < end and not is_value_context:
+                else_if_body = _extract_else_if_then_body(
+                    masked, else_brace, end, paren_map, brace_map
+                )
+                if else_if_body is not None:
+                    scoped_movables = _in_scope_movable_names(movable_decls, tok_start)
+                    evaluation = _evaluate_branch_pair(
+                        then_body,
+                        else_if_body,
+                        cond_raw,
+                        scoped_movables,
+                        text_input_re,
+                        check_asymmetric=False,
+                    )
+                    if evaluation is not None:
+                        reason, detail = evaluation
                         line = source.count("\n", 0, tok_start) + 1
                         findings.append(
                             BranchSwapFinding(
@@ -442,44 +715,50 @@ def _scan_block(
                                 line=line,
                                 kind="if-else",
                                 condition=_normalize_condition(cond_raw),
+                                reason=reason,
+                                detail=detail,
                             )
                         )
-                    chain_value_context = False
-                    pos = end_else
-                    continue
 
         # Single `if (...) { ... }` without an `else` block: record as candidate for
         # function-scoped complementary `if (cond) { ... }` / `if (!cond) { ... }` pair detection.
         if (
             not has_else
             and not is_value_context
-            and BRANCH_SWAP_CONDITION_RE.search(cond_raw)
             and _has_composable_ui(then_body)
             and active_single_ifs is not None
         ):
             line = source.count("\n", 0, tok_start) + 1
-            active_single_ifs.append((line, cond_raw, then_body))
+            active_single_ifs.append((line, tok_start, cond_raw, then_body))
 
         chain_value_context = is_value_context if has_else else False
         pos = end_then
 
     if local_single_ifs is not None:
-        _pair_complementary_ifs(local_single_ifs, rel_path, movable_names, findings)
+        _pair_complementary_ifs(
+            local_single_ifs, rel_path, movable_decls, text_input_re, findings
+        )
 
 
 def analyze_kotlin_source(source: str, rel_path: str) -> list[BranchSwapFinding]:
     """Scan a single Kotlin source string and return sorted branch-swap findings."""
-    if not any(token in source for token in _FAST_CONDITION_SUBSTRINGS):
+    if "if" not in source:
         return []
-    if not BRANCH_SWAP_CONDITION_RE.search(source):
+    if not any(token in source for token in _FAST_FILE_SCAN_SUBSTRINGS):
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
-    movable_names = (
-        frozenset(_MOVABLE_DECL_RE.findall(masked)) if "movableContentOf" in masked else frozenset()
-    )
     brace_map = _build_delimiter_map(masked, _BRACE_RE, "{")
     paren_map = _build_delimiter_map(masked, _PAREN_RE, "(")
-    fun_body_braces = _find_fun_body_braces(masked, paren_map)
+    movable_decls = _find_movable_declarations(masked, brace_map)
+    fun_body_braces, fun_bodies = _find_fun_bodies(masked, paren_map, brace_map)
+    text_input_callables = _find_text_input_callables(masked, fun_bodies)
+    text_input_re = _compile_text_input_regex(text_input_callables)
+    if (
+        not movable_decls
+        and text_input_re is None
+        and not BRANCH_SWAP_CONDITION_RE.search(masked)
+    ):
+        return []
     findings: list[BranchSwapFinding] = []
     _scan_block(
         source,
@@ -487,7 +766,8 @@ def analyze_kotlin_source(source: str, rel_path: str) -> list[BranchSwapFinding]
         0,
         len(masked),
         rel_path,
-        movable_names,
+        movable_decls,
+        text_input_re,
         brace_map,
         paren_map,
         fun_body_braces,

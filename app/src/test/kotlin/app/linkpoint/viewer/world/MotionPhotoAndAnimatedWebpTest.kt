@@ -2,7 +2,6 @@ package app.linkpoint.viewer.world
 
 import android.content.ContentProvider
 import android.content.ContentValues
-import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ProviderInfo

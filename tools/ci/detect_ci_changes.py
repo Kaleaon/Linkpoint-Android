@@ -848,14 +848,10 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
         else:
             lines.append("Running Android Spotless checks across all Android modules.")
     elif job == "app-checks":
-        if not flags["app"] and not flags["filament_matc"]:
-            lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and Gradle checks.")
-        elif not flags["app"] and flags["filament_matc"]:
-            lines.append("Only Filament material tooling changed; provisioning matc and skipping Android SDK/Gradle.")
-        elif flags["app"] and not flags["filament_matc"]:
-            lines.append("Running Filament matc setup, Android app checks, and library unit tests.")
+        if not flags["app"]:
+            lines.append("No app, core main, or material changes detected; skipping Android SDK, Android app checks, and native host tests.")
         else:
-            lines.append("Running Filament matc setup, Android app checks, and library unit tests (shader/material changes detected).")
+            lines.append("Running Android SDK setup, Android app checks, design token parity, and native host tests.")
     elif job == "lib-unit-tests":
         if not flags["app"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK and sharded library unit tests.")
