@@ -398,8 +398,9 @@ fun DebugSettingsScreen(
                         ) {
                             categoryChipsStrip(Modifier.weight(1f))
                             ThemedVerticalDivider(
-                                modifier = Modifier.height(24.dp),
-                                color = cs.outlineVariant,
+                                modifier = Modifier
+                                    .height(24.dp)
+                                    .testTag("debug_settings_toolbar_divider"),
                             )
                             changedOnlyToggle(Modifier)
                         }

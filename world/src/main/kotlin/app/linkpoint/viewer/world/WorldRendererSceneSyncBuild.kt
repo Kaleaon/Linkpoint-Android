@@ -773,6 +773,7 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
     isJellyDolled: Boolean = false,
     mouselookSelfHidden: Boolean = false,
     classicHeadMouselookHidden: Boolean = false,
+    sceneStore: SceneStore = host.session.scene,
 ): Drawn? {
     with(host) {
         if (faces.isEmpty()) return null
@@ -792,12 +793,12 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
         val initialFaceAlpha = FloatArray(faces.size) { 1f }
         val initialFaceLocalSortCenters = FloatArray(faces.size * 3)
         val ownerAvatar = if (!o.isAvatar && !hud && ownerAvatarLocalId != null) {
-            session.scene.get(ownerAvatarLocalId)
+            sceneStore.get(ownerAvatarLocalId)
         } else {
             null
         }
-        val ownerAppearance = ownerAvatar?.let { session.scene.avatarAppearance(it.fullId) }
-        val ownerBomOverride: ((Int) -> UUID?)? = if (ownerAvatar != null && ownerAvatar.fullId == session.selfId) {
+        val ownerAppearance = ownerAvatar?.let { sceneStore.avatarAppearance(it.fullId) }
+        val ownerBomOverride: ((Int) -> UUID?)? = if (sceneStore === session.scene && ownerAvatar != null && ownerAvatar.fullId == session.selfId) {
             session.localTextures::resolveBomOverride
         } else {
             null
@@ -805,7 +806,7 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
         for ((i, f) in faces.withIndex()) {
             val app = faceApp(o, f)
             apps += app
-            val pbr = if (o.isAvatar) null else resolvePbr(o, f)
+            val pbr = if (o.isAvatar) null else resolvePbr(o, f, sceneStore)
             val mediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
             val rawTexId = effectiveBaseColorTexture(pbr, if (app?.hasTexture == true) app.textureId else null, mediaId)
             val resolvedBase = if (o.isAvatar) {
