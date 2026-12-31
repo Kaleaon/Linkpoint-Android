@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
@@ -38,6 +40,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
@@ -1849,6 +1852,70 @@ class Bevel3DFrameTest {
                 .filter { it.modifier.javaClass.simpleName == "ThemedMacAquaPorcelainSurfaceElement" }
                 .map { it.modifier.toString() }
         }
+    }
+
+    @Test
+    fun themedDividersUseSolidHighContrastAndKeepPhysicalLtrGrooveInRtl() {
+        val palette = Palettes.byKey("winamp_classic")
+        val layout = LayoutPacks.WINAMP
+        var highContrast by mutableStateOf(false)
+        lateinit var rootView: View
+        var surfaceBg = Color.Unspecified
+        var expectedEtched = ResolvedEtchedDividerColors(Color.Unspecified, Color.Unspecified)
+        var expectedHcColor = Color.Unspecified
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(1f),
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = layout,
+                    highContrastOverride = highContrast,
+                ) {
+                    val cs = MaterialTheme.colorScheme
+                    val lp = app.linkpoint.viewer.theme.LocalLinkpoint.current
+                    val look = LocalLinkpointLook.current
+                    surfaceBg = cs.surfaceContainerHighest
+                    expectedEtched = resolveEtchedDividerColors(lp.isLight, cs, lp.specularHighlight)
+                    expectedHcColor = resolveThemedDividerStyle(look, highContrast = highContrast).color
+                    Column(modifier = Modifier.background(surfaceBg).padding(4.dp)) {
+                        ThemedHorizontalDivider(
+                            modifier = Modifier.width(24.dp).testTag("etched_h_div"),
+                        )
+                        ThemedVerticalDivider(
+                            modifier = Modifier.height(24.dp).testTag("etched_v_div"),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Standard mode in RTL: vertical groove must keep outerDark on physical left, outerLight on physical right.
+        val rtlVertical = captureNodeBitmap(rootView, "etched_v_div")
+        val leftPixel = rtlVertical.pixelColor(0, 12)
+        val rightPixel = rtlVertical.pixelColor(rtlVertical.width - 1, 12)
+        assertColorClose("RTL vertical groove physical left must be outerDark", expectedEtched.outerDark.compositeOver(surfaceBg), leftPixel)
+        assertColorClose("RTL vertical groove physical right must be outerLight", expectedEtched.outerLight.compositeOver(surfaceBg), rightPixel)
+        assertTrue(
+            "RTL vertical groove physical right highlight must be brighter than physical left shadow",
+            ColorContrast.relativeLuminance(rightPixel) > ColorContrast.relativeLuminance(leftPixel),
+        )
+        assertTrue(
+            "Standard etched vertical highlight must meet 3.0:1 on surfaceContainerHighest",
+            ColorContrast.contrastRatio(rightPixel, surfaceBg) >= ColorContrast.WCAG_AA_CHROME - 0.05,
+        )
+
+        // High-contrast mode: both dividers must render solid verified color instead of 2-layer etched bevel.
+        composeRule.runOnIdle { highContrast = true }
+        val hcHorizontal = captureNodeBitmap(rootView, "etched_h_div")
+        assertColorClose("HC horizontal top row must be solid verified color", expectedHcColor, hcHorizontal.pixelColor(12, 0))
+        assertColorClose("HC horizontal bottom row must be solid verified color", expectedHcColor, hcHorizontal.pixelColor(12, hcHorizontal.height - 1))
+        val hcVertical = captureNodeBitmap(rootView, "etched_v_div")
+        assertColorClose("HC vertical left column must be solid verified color", expectedHcColor, hcVertical.pixelColor(0, 12))
+        assertColorClose("HC vertical right column must be solid verified color", expectedHcColor, hcVertical.pixelColor(hcVertical.width - 1, 12))
     }
 
     private fun captureTouchBoundsBitmap(rootView: View, tag: String): Bitmap {
