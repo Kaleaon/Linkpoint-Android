@@ -4189,6 +4189,163 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
     }
 
     @Test
+    fun polishedDockReservesStableOverflowGuttersWithoutFirstPixelJumpOrDoubleInset() {
+        val densityTokens = LookResolver.densityTokensFor(polishedPack.densityProfile)
+        var viewportWidth by mutableStateOf(360.dp)
+        var viewportHeight by mutableStateOf(800.dp)
+        var isBookPosture by mutableStateOf(false)
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+        var measuredDensity by mutableStateOf(Density(1f))
+
+        RuntimeEnvironment.setQualifiers("w600dp-h800dp-port")
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            measuredDensity = baseDensity
+            val bookPosture = if (isBookPosture) {
+                val hingeLeftPx = with(baseDensity) { 290.dp.roundToPx() }
+                val hingeRightPx = with(baseDensity) { 310.dp.roundToPx() }
+                val heightPx = with(baseDensity) { viewportHeight.roundToPx() }
+                WindowPostureState(
+                    kind = DevicePostureKind.BOOK,
+                    hingeBoundsPx = HingeBoundsPx(left = hingeLeftPx, top = 0, right = hingeRightPx, bottom = heightPx),
+                    isSeparating = true,
+                    occlusionType = FoldingFeature.OcclusionType.FULL,
+                    foldState = FoldingFeature.State.HALF_OPENED,
+                )
+            } else {
+                WindowPostureState()
+            }
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = ShellChromeState(
+                                title = "Chat",
+                                subtitle = "Ahern (128, 128, 24)",
+                                balance = "L$ 4,250",
+                                isWide = false,
+                                viewportWidthDp = viewportWidth,
+                                snack = remember { SnackbarHostState() },
+                                host = testHost(),
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = selectedDestination,
+                                onSelectDestination = { selectedDestination = it },
+                                layout = polishedPack,
+                                splitMode = if (isBookPosture) SplitCockpitMode.BOOK else SplitCockpitMode.NONE,
+                                isSplitCockpitOpen = isBookPosture,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        data class DockCase(
+            val label: String,
+            val width: Dp,
+            val height: Dp,
+            val book: Boolean,
+        )
+        val cases = listOf(
+            DockCase("360dp_phone_1.0x", 360.dp, 800.dp, false),
+            DockCase("600dp_book_1.0x", 600.dp, 700.dp, true),
+        )
+        val scrollMatcher = hasAnyAncestor(hasTestTag("shell_polished_dock")) and
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
+
+        for (case in cases) {
+            composeRule.runOnIdle {
+                viewportWidth = case.width
+                viewportHeight = case.height
+                isBookPosture = case.book
+                selectedDestination = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val expectedClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+                barHeight = dockBounds.height,
+                verticalPadding = densityTokens.microSpacing,
+            )
+            val endGutterBounds = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val reservedGutterWidth = endGutterBounds.width
+            composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+
+            val scrollViewportAtStart = composeRule.onNode(scrollMatcher).getUnclippedBoundsInRoot()
+            val firstTabAtStart = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").getUnclippedBoundsInRoot()
+            val startTabInset = firstTabAtStart.left - dockBounds.left
+            assertTrue(
+                "${case.label}: start tab inset ($startTabInset) must match single reserved gutter ($reservedGutterWidth) without double-insetting",
+                abs(startTabInset.value - reservedGutterWidth.value) <= 1.0f,
+            )
+            assertTrue(
+                "${case.label}: start tab inset ($startTabInset) must clear capsule rim ($expectedClearance)",
+                startTabInset >= expectedClearance - 0.5.dp,
+            )
+
+            // Scroll by 1px to trigger start overflow gutter and verify 0dp tab-strip jump and constant viewport width.
+            var scrolled = false
+            composeRule.runOnUiThread {
+                val scrollNode = composeRule.onNode(scrollMatcher).fetchSemanticsNode()
+                scrolled = scrollNode.config[SemanticsActions.ScrollBy].action?.invoke(1f, 0f) == true
+            }
+            assertTrue("${case.label}: expected 1px horizontal scroll to succeed", scrolled)
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed()
+            val scrollViewportMidScroll = composeRule.onNode(scrollMatcher).getUnclippedBoundsInRoot()
+            val firstTabAfterOnePx = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").getUnclippedBoundsInRoot()
+            val onePxDp = with(measuredDensity) { 1f.toDp() }
+            val expectedFirstTabLeft = firstTabAtStart.left - onePxDp
+            assertTrue(
+                "${case.label}: first scroll pixel must not jump tab strip (before=${firstTabAtStart.left}, after=${firstTabAfterOnePx.left}, expected=$expectedFirstTabLeft)",
+                abs(firstTabAfterOnePx.left.value - expectedFirstTabLeft.value) <= 1.0f,
+            )
+            assertTrue(
+                "${case.label}: scroll viewport width must stay constant mid-scroll (start=${scrollViewportAtStart.width}, mid=${scrollViewportMidScroll.width})",
+                abs(scrollViewportMidScroll.width.value - scrollViewportAtStart.width.value) <= 0.5f,
+            )
+            assertTrue(
+                "${case.label}: scroll viewport left edge must stay constant mid-scroll (start=${scrollViewportAtStart.left}, mid=${scrollViewportMidScroll.left})",
+                abs(scrollViewportMidScroll.left.value - scrollViewportAtStart.left.value) <= 0.5f,
+            )
+
+            // Select last destination so dock scrolls to end; verify constant viewport width and no double-insetting at end.
+            composeRule.runOnIdle {
+                selectedDestination = NavDestination.MORE
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertIsDisplayed()
+            composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
+            val scrollViewportAtEnd = composeRule.onNode(scrollMatcher).getUnclippedBoundsInRoot()
+            val lastTabAtEnd = composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").getUnclippedBoundsInRoot()
+            val endTabInset = dockBounds.right - lastTabAtEnd.right
+            assertTrue(
+                "${case.label}: scroll viewport width must stay constant at scroll end (start=${scrollViewportAtStart.width}, end=${scrollViewportAtEnd.width})",
+                abs(scrollViewportAtEnd.width.value - scrollViewportAtStart.width.value) <= 0.5f,
+            )
+            assertTrue(
+                "${case.label}: end tab inset ($endTabInset) must match single reserved gutter ($reservedGutterWidth) without double-insetting",
+                abs(endTabInset.value - reservedGutterWidth.value) <= 1.0f,
+            )
+            assertTrue(
+                "${case.label}: end tab inset ($endTabInset) must clear capsule rim ($expectedClearance)",
+                endTabInset >= expectedClearance - 0.5.dp,
+            )
+        }
+    }
+
+    @Test
     fun compactActiveAudioMiniPlayerClearsPolishedDockAndNavBarWithInteractive48DpControls() {
         val host = testHost()
         host.documentAudioReader.playDocument(

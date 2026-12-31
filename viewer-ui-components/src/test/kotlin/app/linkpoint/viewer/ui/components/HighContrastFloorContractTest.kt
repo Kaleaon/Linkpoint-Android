@@ -56,8 +56,7 @@ class HighContrastFloorContractTest {
                             primary = cs.primary,
                             error = cs.error,
                             outlineVariant = cs.outlineVariant,
-                            textFloor = hcLook.textFloor,
-                            chromeFloor = hcLook.chromeFloor,
+                            highContrast = hcLook.highContrast,
                         )
                         assertTrue(
                             "${pack.key}/${palette.key}: HC milestone text must meet >= 7.0:1",
@@ -82,8 +81,7 @@ class HighContrastFloorContractTest {
                             primary = cs.primary,
                             error = cs.error,
                             outlineVariant = cs.outlineVariant,
-                            textFloor = stdLook.textFloor,
-                            chromeFloor = stdLook.chromeFloor,
+                            highContrast = stdLook.highContrast,
                         )
                         assertTrue(
                             "${pack.key}/${palette.key}: standard milestone text must meet >= 4.5:1",
@@ -108,8 +106,7 @@ class HighContrastFloorContractTest {
                         onSurfaceVariant = cs.onSurfaceVariant,
                         error = cs.error,
                         outlineVariant = cs.outlineVariant,
-                        textFloor = hcLook.textFloor,
-                        chromeFloor = hcLook.chromeFloor,
+                        highContrast = hcLook.highContrast,
                     )
                     assertTrue(
                         "${pack.key}/${palette.key}: HC mute icon (muted=$muted) must meet >= 7.0:1",

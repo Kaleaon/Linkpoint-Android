@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
+import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -157,6 +158,7 @@ fun BackHandlerWithSoftKey(
         right = SoftKeyAction(
             label = softKeyRightLabel ?: defaultBackSoftKeyLabel,
             sound = softKeyRightSound,
+            allowDuringTextInput = true,
             onInvoke = { currentOnBack() },
         ),
         enabled = enabled && registerSoftKeys,
@@ -324,7 +326,11 @@ fun SoftKeyBar(
     val entryState = registry?.activeEntry?.collectAsStateWithLifecycle()
     val activeEntry = entryState?.value
     val textInputFocusedState = registry?.isTextInputFocused?.collectAsStateWithLifecycle()
-    val textInputFocused = textInputFocusedState?.value == true
+    val externalTextInputFocusedFlow =
+        registry?.externalTextInputFocusedState ?: LocalWorldInputController.current?.textInputFocusedState
+    val externalTextInputFocusedState = externalTextInputFocusedFlow?.collectAsStateWithLifecycle()
+    val textInputFocused =
+        textInputFocusedState?.value == true || externalTextInputFocusedState?.value == true
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val stateTokens = rememberThemedControlStateTokens()

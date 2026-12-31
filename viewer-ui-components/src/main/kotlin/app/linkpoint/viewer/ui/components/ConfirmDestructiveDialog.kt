@@ -46,6 +46,7 @@ fun ConfirmDestructiveDialog(
         ),
         softKeyRight = app.linkpoint.viewer.ui.SoftKeyAction(
             label = dismissLabel,
+            allowDuringTextInput = true,
             onInvoke = onDismiss,
         ),
         dismissButton = {

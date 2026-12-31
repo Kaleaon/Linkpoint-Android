@@ -800,11 +800,15 @@ class GlesSkyIblManager internal constructor(
         // probe cubemap takes 13, and planar mirror 2D reflection takes 14, all within
         // the ES 3.0 minimum of 16 fragment texture units.
         const val LIT_REFRACT_COLOR_TEXTURE_UNIT: Int = 9
+        const val LIT_EXT_CLEARCOAT_TEXTURE_UNIT: Int = 9
         const val LIT_IBL_ENV_TEXTURE_UNIT: Int = 10
         const val LIT_BRDF_LUT_TEXTURE_UNIT: Int = 11
+        const val LIT_EXT_CLEARCOAT_NORMAL_TEXTURE_UNIT: Int = 12
         const val LIT_LOCAL_PROBE_TEXTURE_UNIT: Int = 13
         const val LIT_PLANAR_MIRROR_TEXTURE_UNIT: Int = 14
+        const val LIT_EXT_SHEEN_TEXTURE_UNIT: Int = 14
         const val LIT_TRANSMISSION_THICKNESS_TEXTURE_UNIT: Int = 15
+        const val LIT_EXT_ANISOTROPY_TEXTURE_UNIT: Int = 15
         const val TERRAIN_IBL_ENV_TEXTURE_UNIT: Int = 9
         const val TERRAIN_BRDF_LUT_TEXTURE_UNIT: Int = 10
 

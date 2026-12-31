@@ -61,9 +61,9 @@ import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
@@ -697,19 +697,6 @@ private fun OfflineSpatialPinCard(
     onEditPin: () -> Unit,
     onDeletePin: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val cardSurface = if (look.cardSurface == Color.Transparent) cs.surface else look.cardSurface
-    val accent = remember(pin.color, cardSurface, cs, look.surfaceTreatment, look.chromeFloor) {
-        resolveSpatialPinBadgeAccentColor(
-            pinColor = pin.color,
-            containerSurface = cardSurface,
-            colorScheme = cs,
-            isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS,
-            chromeFloor = look.chromeFloor,
-        )
-    }
-    val density = look.densityTokens
     val slurl = remember(pin) { SlurlParser.buildSpatialPinSlurl(pin) }
 
     ThemedCard(
@@ -718,6 +705,20 @@ private fun OfflineSpatialPinCard(
             .testTag("offline_hub_field_note_card_${pin.id}"),
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val look = LocalLinkpointLook.current
+        val glassEnabled = LocalGlassEffectsEnabled.current
+        val cardSurface = if (look.cardSurface == Color.Transparent) contentCs.surface else look.cardSurface
+        val frostedEnvelope = if (glassEnabled) look.frostedCardEnvelope else emptyList()
+        val accent = remember(pin.color, cardSurface, contentCs, look, frostedEnvelope) {
+            resolveSpatialPinBadgeAccentColor(
+                pinColor = pin.color,
+                containerSurface = cardSurface,
+                colorScheme = contentCs,
+                look = look,
+                frostedEnvelope = frostedEnvelope,
+            )
+        }
+        val density = look.densityTokens
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
@@ -732,7 +733,7 @@ private fun OfflineSpatialPinCard(
                         .size(32.dp)
                         .clip(look.badgeShape)
                         .background(
-                            cs.themedSurfaceTint(
+                            contentCs.themedSurfaceTint(
                                 tint = accent,
                                 alpha = SPATIAL_PIN_BADGE_FILL_ALPHA,
                                 opaqueFallback = ColorContrast.blend(cardSurface, accent, SPATIAL_PIN_BADGE_FILL_ALPHA),
