@@ -303,6 +303,7 @@ class Bevel3DFrameTest {
             specularHighlight = lp.specularHighlight,
             surfaceBright = cs.surfaceBright,
             scrim = cs.scrim,
+            hostSurfaces = bevel3DHostSurfaceEnvelope(cs),
         )
         val expectedOuterLight = expectedResolved.outerLight.compositeOver(bg)
         val expectedInnerLight = expectedResolved.innerLight.compositeOver(bg)
@@ -1275,6 +1276,7 @@ class Bevel3DFrameTest {
                 specularHighlight = lp.specularHighlight,
                 surfaceBright = cs.surfaceBright,
                 scrim = cs.scrim,
+                hostSurfaces = bevel3DHostSurfaceEnvelope(cs),
             )
             val expectedDarkOnTrack = bevel.outerDark.compositeOver(lp.trackFill)
             val expectedLightOnTrack = bevel.outerLight.compositeOver(lp.trackFill)
@@ -1543,6 +1545,7 @@ class Bevel3DFrameTest {
                 specularHighlight = lp.specularHighlight,
                 surfaceBright = cs.surfaceBright,
                 scrim = cs.scrim,
+                hostSurfaces = bevel3DHostSurfaceEnvelope(cs),
             )
             val surface = cs.surface
             val expectedOuterDark = resolved.outerDark.compositeOver(surface)
@@ -1670,6 +1673,7 @@ class Bevel3DFrameTest {
             specularHighlight = winampLp.specularHighlight,
             surfaceBright = winampCs.surfaceBright,
             scrim = winampCs.scrim,
+            hostSurfaces = bevel3DHostSurfaceEnvelope(winampCs),
         )
         val raisedBitmap = captureNodeBitmap(rootView, "circular_raised_winamp")
         val cx = raisedBitmap.width / 2
