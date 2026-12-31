@@ -179,13 +179,19 @@ jobs:
           OPENSIM_HARD_THRESHOLD_PCT: ${{ inputs.opensim_hard_threshold_pct || '75' }}
           OPENSIM_P95_HARD_THRESHOLD_PCT: ${{ inputs.opensim_p95_hard_threshold_pct || '100' }}
           OPENSIM_SAMPLES: ${{ inputs.opensim_samples || '5' }}
+          CAPTURE_RESULT: ${{ needs.capture-opensim-profile.result }}
         run: |
           set -euo pipefail
           if [ ! -d build/opensim-workload-samples ] || ! find build/opensim-workload-samples -type f -name '*.json' -print -quit | grep -q .; then
+            if [ "${CAPTURE_RESULT}" = "success" ]; then
+              echo "::error::No passing OpenSim workload samples were downloaded despite capture-opensim-profile succeeding."
+              exit 1
+            fi
             echo "::warning::No passing OpenSim workload samples were downloaded; skipping candidate aggregation."
             exit 0
           fi
           mkdir -p build/reports
+          trap 'rm -f build/reports/opensim_workload_baseline_candidate.json' ERR
           python3 tools/ci/report_benchmarks.py \
             --title "Nightly OpenSim Workload Baseline Candidate" \
             --results-dir build/opensim-workload-samples \
@@ -197,14 +203,19 @@ jobs:
             --min-samples "${OPENSIM_SAMPLES}" \
             --provenance-workflow "${GITHUB_WORKFLOW}" \
             --provenance-run-id "${GITHUB_RUN_ID}" \
-            --no-fail-on-regression \
-            --allow-missing-metrics
+            --no-fail-on-regression
           python3 tools/ci/report_benchmarks.py \
             --validate-baseline build/reports/opensim_workload_baseline_candidate.json \
             --require-commit \
             --require-run-provenance \
             --require-max-spread \
             --check-refresh-workflow .github/workflows/opensim-workload-baseline-refresh.yml
+          python3 tools/ci/promote_device_baselines.py \
+            --scope opensim-workload \
+            --opensim-workload-candidate build/reports/opensim_workload_baseline_candidate.json \
+            --dry-run \
+            --no-ratchet
+          trap - ERR
 
       - name: Upload OpenSim workload baseline candidate and raw samples
         if: ${{ !cancelled() }}

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -32,11 +33,14 @@ import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ReaderTypographyScopedBody
+import app.linkpoint.viewer.ui.components.ReaderTypographyToggle
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -101,6 +105,10 @@ fun GroupNoticeCard(
     val isThisNoticeActive = readerState.isDocumentActive(noticeDocId)
     val isThisNoticePlaying = readerState.isDocumentPlaying(noticeDocId)
     val isThisNoticePaused = isThisNoticeActive && readerState.isPaused
+    val inheritedLargeType = LocalLargeTypeEnabled.current
+    var readerLargeText by rememberSaveable(notice.id) {
+        mutableStateOf(inheritedLargeType)
+    }
 
     ThemedCard(
         modifier = Modifier.fillMaxWidth().testTag("group_notice_card_${notice.id}"),
@@ -110,30 +118,83 @@ fun GroupNoticeCard(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             val fallbackNoticeTitle = stringResource(ViewerResourceBridge.stringResByName("social_info_group_notice_fallback", "Group Notice"))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                // Weight 2 vs the timestamp's capped weight 1 below: an
-                // unweighted timestamp sibling measured first starved
-                // this subject into mid-word wraps at fontScale 2.0x.
-                Text(
-                    text = notice.subject.ifBlank { fallbackNoticeTitle },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(2f),
+            val itemSpacing = LocalLinkpointDensity.current.itemSpacing
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val useCompactHeader = rememberShouldUseCompactHeaderLayout(
+                    containerWidth = maxWidth,
+                    minExpandedWidth = 360.dp,
+                    collapseFontScale = 1.3f,
                 )
-                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                Text(
-                    text = formattedTime,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
+                if (useCompactHeader) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            // Weight 2 vs the timestamp's capped weight 1 below: an
+                            // unweighted timestamp sibling measured first starved
+                            // this subject into mid-word wraps at fontScale 2.0x.
+                            Text(
+                                text = notice.subject.ifBlank { fallbackNoticeTitle },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(2f),
+                            )
+                            Spacer(Modifier.width(itemSpacing))
+                            Text(
+                                text = formattedTime,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ReaderTypographyToggle(
+                                largeText = readerLargeText,
+                                onToggle = { readerLargeText = it },
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = notice.subject.ifBlank { fallbackNoticeTitle },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(2f),
+                        )
+                        Spacer(Modifier.width(itemSpacing))
+                        Text(
+                            text = formattedTime,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(Modifier.width(itemSpacing))
+                        ReaderTypographyToggle(
+                            largeText = readerLargeText,
+                            onToggle = { readerLargeText = it },
+                        )
+                    }
+                }
             }
 
             val hideNames = LocalDisplayPrivacyPolicy.current.hideNames
@@ -163,24 +224,23 @@ fun GroupNoticeCard(
 
             if (notice.body.isNotBlank()) {
                 val sourceLabel = notice.groupName.ifBlank { senderDisplay }.ifBlank { fallbackNoticeTitle }
-                val dyslexiaReadingModeEnabled = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current
-                val bodyStyle = if (dyslexiaReadingModeEnabled) {
-                    app.linkpoint.viewer.theme.LayoutPacks.applyDyslexiaReadingStyle(MaterialTheme.typography.bodyMedium)
-                } else {
-                    MaterialTheme.typography.bodyMedium
+                ReaderTypographyScopedBody(
+                    enabled = true,
+                    largeText = readerLargeText,
+                ) {
+                    LinkifiedMessageText(
+                        messageId = notice.id,
+                        rawText = notice.body,
+                        onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = sourceLabel) },
+                        style = MaterialTheme.typography.bodyMedium,
+                        resolveAgentName = NearbyChatNamePolicy.agentUriNameResolver(canShowNames = !hideNames) {
+                            host.session.knownName(it)
+                        },
+                        resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+                        avatarNames = if (hideNames) emptyMap() else null,
+                        onRequestAgentNames = if (hideNames) ({}) else null,
+                    )
                 }
-                LinkifiedMessageText(
-                    messageId = notice.id,
-                    rawText = notice.body,
-                    onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = sourceLabel) },
-                    style = bodyStyle,
-                    resolveAgentName = NearbyChatNamePolicy.agentUriNameResolver(canShowNames = !hideNames) {
-                        host.session.knownName(it)
-                    },
-                    resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
-                    avatarNames = if (hideNames) emptyMap() else null,
-                    onRequestAgentNames = if (hideNames) ({}) else null,
-                )
             }
 
             if (sltConversions.isNotEmpty()) {

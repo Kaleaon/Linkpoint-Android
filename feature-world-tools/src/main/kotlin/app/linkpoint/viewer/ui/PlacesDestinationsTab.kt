@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -27,6 +30,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointHeading
 
@@ -98,11 +102,37 @@ fun ColumnScope.PlacesDestinationsTabContent(
         }
     } else {
         val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
+        val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
+        val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_DESTINATIONS] ?: "featured"
+        val resolvedDestinationsUrl = PlacesUiLogic.destinationsUrlForSubView(
+            baseUrl = destinationsUrl,
+            subViewId = activeSubView,
+        )
+        val hostedInShell = LocalShellHostedSubViewKey.current == ScreenSubViewRegistry.SCREEN_DESTINATIONS
+        if (!hostedInShell) {
+            val entries = host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_DESTINATIONS)
+            if (entries.isNotEmpty()) {
+                ThemedSegmentedSubViewBar(
+                    entries = entries,
+                    selectedId = activeSubView,
+                    onSelect = { id ->
+                        host.subViews.select(ScreenSubViewRegistry.SCREEN_DESTINATIONS, id)
+                    },
+                    hideOnLcars = false,
+                    compact = true,
+                    labelProvider = { entry ->
+                        entry.labelRes?.let { stringResource(it) } ?: entry.label
+                    },
+                    testTagProvider = { entry -> "destinations_tab_${entry.id}" },
+                )
+                Spacer(Modifier.height(LocalLinkpointLook.current.densityTokens.compactSpacing))
+            }
+        }
         DestinationsGuidePane(
             host = host,
             activeGrid = activeGrid,
-            destinationsUrl = destinationsUrl,
-            reloadKey = "places-destinations-${activeGrid.key}-$destinationsReloadNonce",
+            destinationsUrl = resolvedDestinationsUrl,
+            reloadKey = "places-destinations-${activeGrid.key}-$activeSubView-$destinationsReloadNonce",
             onReload = onReloadDestinations,
             onSlurlSelected = { dest ->
                 host.pendingTeleportPrompt.value = dest

@@ -360,6 +360,7 @@ fun reconcileForegroundServiceOnForegroundReturn(
     autoReconnectState: AutoReconnectState = AutoReconnectState.Idle,
     autoReconnectActive: Boolean = autoReconnectState.isActive,
     companionState: ConnectionState = ConnectionState.DISCONNECTED,
+    mediaActive: Boolean = false,
     onStartService: ((statusText: String) -> Unit)? = null,
     onSync: (statusText: String) -> Unit,
 ): Boolean {
@@ -372,9 +373,15 @@ fun reconcileForegroundServiceOnForegroundReturn(
     )
     val statusText = when (effectiveState) {
         ConnectionState.CONNECTING -> "Connecting…"
+
         ConnectionState.RECONNECTING -> formatAutoReconnectStatusText(autoReconnectState) ?: "Reconnecting…"
+
         ConnectionState.CONNECTED -> "Connected"
-        ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> return false
+
+        ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> {
+            if (!mediaActive) return false
+            "Music playing"
+        }
     }
     if (!serviceRunning) {
         onStartService?.invoke(statusText)

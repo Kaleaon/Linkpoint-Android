@@ -1881,6 +1881,7 @@
     <string name="world_map_pan_west_cd">Sposta a ovest</string>
     <string name="world_map_photo_memory_captured_at">Scattata il %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">Copia SLURL</string>
+    <string name="world_map_photo_memory_copy_style_card">Copia scheda stile</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="one">%1$d foto</item>
         <item quantity="many">%1$d foto</item>
@@ -1889,6 +1890,7 @@
     <string name="world_map_photo_memory_file_missing">La foto originale è stata rimossa dalla galleria. Anteprima memorizzata nella cache.</string>
     <string name="world_map_photo_memory_item_label">Foto %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Apri ricordo fotografico</string>
+    <string name="world_map_photo_memory_outfit_credits_title">Crediti outfit</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d ricordo fotografico</item>
         <item quantity="many">%1$s, %2$d ricordi fotografici</item>
@@ -2203,6 +2205,12 @@
     <string name="world_phototools_camera_preset_name">Nome del preset telecamera</string>
     <string name="world_phototools_camera_roll">Rollio telecamera</string>
     <string name="world_phototools_cinematic_look_studio">Look cinematografico e studio</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">Rimuove definitivamente il preset fotocamera salvato \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">Eliminare il preset fotocamera?</string>
+    <string name="world_phototools_confirm_delete_look_message">Rimuove definitivamente lo stile salvato \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_look_title">Eliminare lo stile salvato?</string>
+    <string name="world_phototools_confirm_delete_rail_message">Rimuove definitivamente il percorso fotocamera salvato \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_rail_title">Eliminare il percorso fotocamera?</string>
     <string name="world_phototools_contrast_label">Contrasto</string>
     <string name="world_phototools_delete_look">Elimina look</string>
     <string name="world_phototools_delete_preset">Elimina preimpostazione</string>
@@ -2231,6 +2239,7 @@
     <string name="world_phototools_lightning_activity">Attività fulmini</string>
     <string name="world_phototools_look_name">Nome look</string>
     <string name="world_phototools_midtones">Mezzitoni</string>
+    <string name="world_phototools_overwrite_bookmark_undo">Preset fotocamera \"%1$s\" aggiornato</string>
     <string name="world_phototools_overwrite_preset">Sovrascrivi preset</string>
     <string name="world_phototools_panel_subtitle">Illuminazione EEP · Fotocamera · Scatti 2D e 360°</string>
     <string name="world_phototools_panel_title">Studio Phototools</string>
@@ -2257,12 +2266,15 @@
     <string name="world_phototools_quality_thermal_note">SSAO, TAA e SSR sono in pausa mentre la protezione termica è attiva.</string>
     <string name="world_phototools_reset_cam">Reimposta cam.</string>
     <string name="world_phototools_reset_cam_feedback">Fotocamera reimpostata all\'inquadratura standard (FOV 60°, rollio 0°).</string>
+    <string name="world_phototools_reset_cam_undo">Fotocamera ripristinata all\'inquadratura predefinita</string>
     <string name="world_phototools_reset_look">Reimposta look</string>
+    <string name="world_phototools_reset_look_undo">Stile ripristinato ai valori predefiniti</string>
     <string name="world_phototools_saturation_label">Saturazione</string>
     <string name="world_phototools_save_look">Salva look</string>
     <string name="world_phototools_save_preset">Salva preset</string>
     <string name="world_phototools_saved_camera_presets">Preset telecamera salvati</string>
     <string name="world_phototools_saved_looks">Look salvati</string>
+    <string name="world_phototools_scene_lights_title">Luci della scena</string>
     <string name="world_phototools_section_camera_lens">Obiettivo e rig fotocamera</string>
     <string name="world_phototools_section_capture_export">Cattura ed esporta</string>
     <string name="world_phototools_section_eep_sky">Cielo e illuminazione EEP</string>

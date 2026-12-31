@@ -267,7 +267,15 @@ class ViewerSessionOxpExportAdapter(
         if (missing.isNotEmpty() && session.state.value == ConnectionState.CONNECTED) {
             val capUrl = session.capabilities.value["RenderMaterials"]?.takeIf { it.isNotBlank() }
             if (capUrl != null) {
-                for (batch in missing.chunked(LegacyMaterialFetcher.DEFAULT_MAX_BATCH_SIZE)) {
+                val batchSize = (legacyMaterialFetcher?.maxBatchSize ?: LegacyMaterialFetcher.DEFAULT_MAX_BATCH_SIZE).coerceAtLeast(1)
+                val maxConcurrent = (legacyMaterialFetcher?.maxConcurrent ?: LegacyMaterialFetcher.DEFAULT_MAX_CONCURRENT).coerceAtLeast(1)
+                val maxResponseBytes = (legacyMaterialFetcher?.maxResponseBytes ?: Caps.MAX_CAPABILITY_RESPONSE_BYTES).coerceAtLeast(1)
+                val batches = missing.chunked(batchSize)
+                val batchResults = mapBoundedParallel(
+                    items = batches,
+                    maxConcurrency = maxConcurrent,
+                ) { _, batch ->
+                    currentCoroutineContext().ensureActive()
                     val decoded = try {
                         val body = LegacyMaterialCodec.encodeRequest(batch)
                         val resp = session.http.post(
@@ -276,7 +284,7 @@ class ViewerSessionOxpExportAdapter(
                             "application/llsd+xml",
                             mapOf("Accept" to "application/llsd+xml"),
                             30_000,
-                            maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                            maxResponseBytes = maxResponseBytes,
                         )
                         if (resp.ok && resp.body.isNotEmpty()) {
                             LegacyMaterialCodec.decodeResponse(resp.body)
@@ -288,6 +296,14 @@ class ViewerSessionOxpExportAdapter(
                     } catch (_: Exception) {
                         emptyMap()
                     }
+                    if (legacyMaterialFetcher != null && decoded.isNotEmpty()) {
+                        for ((id, material) in decoded) {
+                            legacyMaterialFetcher.put(id, material)
+                        }
+                    }
+                    decoded
+                }
+                for (decoded in batchResults) {
                     resolved.putAll(decoded)
                 }
             }

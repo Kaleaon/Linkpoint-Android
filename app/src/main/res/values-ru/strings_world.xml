@@ -2023,6 +2023,7 @@
     <string name="world_map_pan_west_cd">Сдвинуть на запад</string>
     <string name="world_map_photo_memory_captured_at">Снято: %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">Копировать SLURL</string>
+    <string name="world_map_photo_memory_copy_style_card">Копировать список образа</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="one">%1$d фото</item>
         <item quantity="few">%1$d фото</item>
@@ -2032,6 +2033,7 @@
     <string name="world_map_photo_memory_file_missing">Исходное фото удалено из галереи устройства. Показано кэшированное превью.</string>
     <string name="world_map_photo_memory_item_label">Фото %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Открыть фотовоспоминание</string>
+    <string name="world_map_photo_memory_outfit_credits_title">Авторы образа</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d фотовоспоминание</item>
         <item quantity="few">%1$s, %2$d фотовоспоминания</item>
@@ -2365,6 +2367,12 @@
     <string name="world_phototools_camera_preset_name">Название пресета камеры</string>
     <string name="world_phototools_camera_roll">Крен камеры</string>
     <string name="world_phototools_cinematic_look_studio">Кинообраз и студия</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">Безвозвратно удаляет сохранённый пресет камеры «%1$s».</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">Удалить пресет камеры?</string>
+    <string name="world_phototools_confirm_delete_look_message">Безвозвратно удаляет сохранённый стиль «%1$s».</string>
+    <string name="world_phototools_confirm_delete_look_title">Удалить сохранённый стиль?</string>
+    <string name="world_phototools_confirm_delete_rail_message">Безвозвратно удаляет сохранённую траекторию камеры «%1$s».</string>
+    <string name="world_phototools_confirm_delete_rail_title">Удалить траекторию камеры?</string>
     <string name="world_phototools_contrast_label">Контрастность</string>
     <string name="world_phototools_delete_look">Удалить образ</string>
     <string name="world_phototools_delete_preset">Удалить пресет</string>
@@ -2393,6 +2401,7 @@
     <string name="world_phototools_lightning_activity">Активность молний</string>
     <string name="world_phototools_look_name">Название образа</string>
     <string name="world_phototools_midtones">Средние тона</string>
+    <string name="world_phototools_overwrite_bookmark_undo">Пресет камеры «%1$s» обновлён</string>
     <string name="world_phototools_overwrite_preset">Перезаписать пресет</string>
     <string name="world_phototools_panel_subtitle">Освещение EEP · Камера · Снимки 2D и 360°</string>
     <string name="world_phototools_panel_title">Фотостудия</string>
@@ -2419,12 +2428,15 @@
     <string name="world_phototools_quality_thermal_note">SSAO, TAA и SSR приостановлены при активной тепловой защите.</string>
     <string name="world_phototools_reset_cam">Сбросить камеру</string>
     <string name="world_phototools_reset_cam_feedback">Камера сброшена к стандартному кадрированию (FOV 60°, крен 0°).</string>
+    <string name="world_phototools_reset_cam_undo">Камера сброшена к стандартному кадрированию</string>
     <string name="world_phototools_reset_look">Сбросить образ</string>
+    <string name="world_phototools_reset_look_undo">Стиль сброшен к значениям по умолчанию</string>
     <string name="world_phototools_saturation_label">Насыщенность</string>
     <string name="world_phototools_save_look">Сохранить образ</string>
     <string name="world_phototools_save_preset">Сохранить пресет</string>
     <string name="world_phototools_saved_camera_presets">Сохранённые пресеты камеры</string>
     <string name="world_phototools_saved_looks">Сохранённые образы</string>
+    <string name="world_phototools_scene_lights_title">Свет сцены</string>
     <string name="world_phototools_section_camera_lens">Объектив и риг камеры</string>
     <string name="world_phototools_section_capture_export">Съёмка и экспорт</string>
     <string name="world_phototools_section_eep_sky">Небо и освещение EEP</string>
