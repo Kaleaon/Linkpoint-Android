@@ -816,6 +816,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
 
         is Incoming.UserInfoReply -> {
             if (m.agentId == Messages.NULL_UUID || m.agentId == selfId) {
+                val pendingWait = userInfoReplyWait
                 val normalizedVisibility = m.directoryVisibility.ifBlank { UserInfoState.DIRECTORY_VISIBILITY_ALL }
                 _userInfo.value = UserInfoState(
                     imViaEmail = m.imViaEmail,
@@ -827,7 +828,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     lastErrorReason = null,
                     lastConfirmedAtMs = clock(),
                 )
-                val _ = userInfoReplyWait?.complete(m)
+                val _ = pendingWait?.complete(m)
             }
         }
 
