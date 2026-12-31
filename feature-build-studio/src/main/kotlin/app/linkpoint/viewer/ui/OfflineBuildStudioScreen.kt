@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -327,7 +328,13 @@ fun OfflineBuildStudioScreen(
         }
     }
 
-    val backend = remember(state) { OfflineSceneBuildBackend(state) }
+    val configuration = LocalConfiguration.current
+    val backend = remember(state, resources, configuration) {
+        OfflineSceneBuildBackend(
+            state = state,
+            formatError = { error -> formatOfflineBuildError(resources, error) },
+        )
+    }
     val activeTransformClipboard = if (host != null) {
         host.buildTransformClipboard.collectAsStateWithLifecycle().value
     } else {

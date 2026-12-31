@@ -23,6 +23,22 @@
     <string name="offline_build_collada_format_single_dae">单个 .dae</string>
     <string name="offline_build_collada_inspecting_faces">正在检查图元面数限制…</string>
     <string name="offline_build_collada_scope_title">导出范围</string>
+    <string name="offline_build_error_group_deed_unsupported">群组分配与转让需要实时模拟器连接</string>
+    <string name="offline_build_error_linkset_span_exceeded">无法链接图元：链接集跨度（%1$s）超过 Second Life 的 %2$d 米限制。</string>
+    <string name="offline_build_error_linkset_span_non_finite">非有限距离</string>
+    <plurals name="offline_build_error_linkset_too_many_prims">
+        <item quantity="other">无法链接 %1$d 个图元：Second Life 链接集不能超过 %2$d 个图元。</item>
+    </plurals>
+    <string name="offline_build_error_local_texture_base_material">无法将本地图像纹理指定为 PBR 基础材质。请使用空白材质或 glTF 材质 UUID。</string>
+    <string name="offline_build_error_locked_object">对象已锁定。请在编辑前于“权限”选项卡中将其解锁。</string>
+    <plurals name="offline_build_error_max_prims_exceeded">
+        <item quantity="other">复制 %1$d 个图元将超出离线场景的 %2$d 个图元限制。</item>
+    </plurals>
+    <plurals name="offline_build_error_notecard_body_too_large">
+        <item quantity="other">记事卡正文为 %1$d 字节，超出了 %2$d 字节限制。</item>
+    </plurals>
+    <string name="offline_build_error_script_execution_unsupported">脚本执行、重置和重新编译需要实时模拟器连接</string>
+    <string name="offline_build_error_simulator_only">需要实时模拟器连接</string>
     <string name="offline_build_li_breakdown_hide">隐藏权重</string>
     <string name="offline_build_li_breakdown_show">权重</string>
     <string name="offline_build_outbox_conflict_overwrite">覆盖远程更改</string>
