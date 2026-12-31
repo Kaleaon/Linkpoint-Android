@@ -170,6 +170,8 @@
     <string name="commerce_grid_search_idle_people">按名称搜索居民以查看资料或发送即时消息。</string>
     <string name="commerce_grid_search_idle_places">输入关键词并轻按查找以搜索网格地点。</string>
     <string name="commerce_grid_search_land_type">土地类型</string>
+    <string name="commerce_grid_search_landmark_failed">请先连接到网格以创建地标。</string>
+    <string name="commerce_grid_search_landmark_saved">地标已保存到“地标”文件夹。</string>
     <string name="commerce_grid_search_listing_fee">刊登费：%1$s</string>
     <string name="commerce_grid_search_loading">加载中</string>
     <string name="commerce_grid_search_maturity_adult">成人 (A)</string>

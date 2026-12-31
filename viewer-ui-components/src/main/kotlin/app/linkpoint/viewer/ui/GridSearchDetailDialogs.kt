@@ -15,6 +15,7 @@ import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -156,7 +157,13 @@ fun GridSearchEventDetailDialog(
     onShowOnMap: () -> Unit,
     onTeleport: () -> Unit,
     onDismiss: () -> Unit,
+    isReminderGridSynced: Boolean = false,
+    reminderLeadTimeMinutes: Int? = null,
+    landmarkFeedback: String? = null,
+    landmarkFeedbackIsError: Boolean = false,
+    onCreateLandmark: (() -> Unit)? = null,
 ) {
+    val isReminderActive = hasExistingReminder || isReminderGridSynced
     val durationText = if (info.durationMinutes > 0L) {
         stringResource(
             UiComponentsR.string.commerce_grid_search_duration_minutes,
@@ -184,36 +191,58 @@ fun GridSearchEventDetailDialog(
         modifier = Modifier.testTag("grid_search_event_dialog"),
         dismissButton = {
             ThemedButton(
-                onClick = onSaveCalendar,
-                enabled = hasEventDraft,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("grid_search_event_save_calendar"),
-                variant = ThemedButtonVariant.TONAL,
-            ) {
-                Text(stringResource(ViewerResourceBridge.stringResByName("event_action_save_to_calendar", "Save to Calendar")))
-            }
-            ThemedButton(
                 onClick = onRemindMe,
                 enabled = hasEventDraft,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("grid_search_event_remind_me"),
-                variant = if (hasExistingReminder) {
-                    ThemedButtonVariant.PRIMARY
+                variant = if (isReminderActive) {
+                    ThemedButtonVariant.TONAL
                 } else {
                     ThemedButtonVariant.OUTLINED
                 },
             ) {
                 Text(
                     stringResource(
-                        if (hasExistingReminder) {
+                        if (isReminderActive) {
                             ViewerResourceBridge.stringResByName("event_action_reminder_set", "Reminder Set")
                         } else {
                             ViewerResourceBridge.stringResByName("event_action_remind_me", "Remind Me")
                         },
                     ),
                 )
+            }
+            if (onCreateLandmark != null) {
+                ThemedButton(
+                    onClick = onCreateLandmark,
+                    enabled = isConnected && info.eventId > 0L,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("grid_search_event_create_landmark"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(UiComponentsR.string.commerce_grid_search_create_landmark))
+                }
+            }
+            ThemedButton(
+                onClick = onSaveCalendar,
+                enabled = hasEventDraft,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("grid_search_event_save_calendar"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Text(stringResource(ViewerResourceBridge.stringResByName("event_action_save_to_calendar", "Save to Calendar")))
+            }
+            ThemedButton(
+                onClick = onShowOnMap,
+                enabled = info.simName.isNotBlank(),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("grid_search_event_show_on_map"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Text(stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_show_on_map", "Show on Map")))
             }
             if (ownerId != Messages.NULL_UUID) {
                 ThemedButton(
@@ -225,16 +254,6 @@ fun GridSearchEventDetailDialog(
                 ) {
                     Text(stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_host_profile", "Host Profile")))
                 }
-            }
-            ThemedButton(
-                onClick = onShowOnMap,
-                enabled = info.simName.isNotBlank(),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("grid_search_event_show_on_map"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Text(stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_show_on_map", "Show on Map")))
             }
         },
         confirmButton = {
@@ -299,6 +318,67 @@ fun GridSearchEventDetailDialog(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (isReminderActive) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("grid_search_event_sync_status"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                ) {
+                    if (isReminderGridSynced) {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.CloudSynced,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    val statusText = when {
+                        isReminderGridSynced && reminderLeadTimeMinutes != null -> stringResource(
+                            UiComponentsR.string.commerce_grid_search_reminder_synced_status,
+                            reminderLeadTimeMinutes,
+                        )
+
+                        isReminderGridSynced -> stringResource(
+                            UiComponentsR.string.commerce_grid_search_reminder_synced_short,
+                        )
+
+                        reminderLeadTimeMinutes != null -> stringResource(
+                            UiComponentsR.string.commerce_grid_search_reminder_local_status,
+                            reminderLeadTimeMinutes,
+                        )
+
+                        else -> stringResource(
+                            ViewerResourceBridge.stringResByName("event_action_reminder_set", "Reminder Set"),
+                        )
+                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (!landmarkFeedback.isNullOrBlank()) {
+                Text(
+                    text = landmarkFeedback,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (landmarkFeedbackIsError) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    modifier = Modifier.testTag("grid_search_event_landmark_feedback"),
+                )
+            } else if (!isConnected && onCreateLandmark != null) {
+                Text(
+                    text = stringResource(UiComponentsR.string.commerce_grid_search_landmark_offline_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("grid_search_event_landmark_offline_hint"),
+                )
+            }
         }
     }
 }

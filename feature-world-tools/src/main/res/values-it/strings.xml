@@ -178,6 +178,8 @@
     <string name="commerce_grid_search_idle_people">Cerca residenti per nome per visualizzare i profili o inviare messaggi istantanei.</string>
     <string name="commerce_grid_search_idle_places">Inserisci una parola chiave e tocca Cerca per trovare luoghi nella griglia.</string>
     <string name="commerce_grid_search_land_type">Tipo di terreno</string>
+    <string name="commerce_grid_search_landmark_failed">Connettiti alla griglia per creare un segnaposto.</string>
+    <string name="commerce_grid_search_landmark_saved">Segnaposto salvato nella cartella Segnaposto.</string>
     <string name="commerce_grid_search_listing_fee">Tariffa annuncio: %1$s</string>
     <string name="commerce_grid_search_loading">Caricamento</string>
     <string name="commerce_grid_search_maturity_adult">Adulti (A)</string>

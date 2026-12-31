@@ -175,6 +175,8 @@
     <string name="commerce_grid_search_idle_people">Search residents by name to inspect profiles or send IMs.</string>
     <string name="commerce_grid_search_idle_places">Enter a keyword and tap Find to search grid places.</string>
     <string name="commerce_grid_search_land_type">Land Type</string>
+    <string name="commerce_grid_search_landmark_failed">Connect to the grid to create a landmark.</string>
+    <string name="commerce_grid_search_landmark_saved">Landmark saved to Landmarks folder.</string>
     <string name="commerce_grid_search_listing_fee">Listing fee: %1$s</string>
     <string name="commerce_grid_search_loading">Loading</string>
     <string name="commerce_grid_search_maturity_adult">Adult (A)</string>

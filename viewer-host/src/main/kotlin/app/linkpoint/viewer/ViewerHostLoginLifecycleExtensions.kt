@@ -14,6 +14,7 @@ import app.linkpoint.core.login.LoginValidationException
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.terrain.TerrainComposition
+import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.clearMfaHash
 import app.linkpoint.viewer.data.clearSavedPassword
@@ -405,6 +406,12 @@ internal fun ViewerHost.loginImpl(
             session.connect(result, grid, isAutoReconnect = isAutoReconnect)
             if (session.state.value == ConnectionState.CONNECTED) {
                 val _ = ensureConnectedPersistenceScope(session.selfId ?: nextSelfId)
+                val _ = EventReminderScheduler.reconcileGridEventNotifications(
+                    context = app,
+                    gridScope = activeGridCacheKey.value,
+                    notifications = result.eventNotifications,
+                    remoteSupported = result.hasEventNotifications,
+                )
             }
             _pendingHandoffSession.value?.let { pending ->
                 requestAppNavigation(

@@ -178,6 +178,8 @@
     <string name="commerce_grid_search_idle_people">Pesquise residentes por nome para ver perfis ou enviar mensagens instantâneas.</string>
     <string name="commerce_grid_search_idle_places">Digite uma palavra-chave e toque em Buscar para pesquisar lugares na grade.</string>
     <string name="commerce_grid_search_land_type">Tipo de terreno</string>
+    <string name="commerce_grid_search_landmark_failed">Conecte-se à grade para criar um marco.</string>
+    <string name="commerce_grid_search_landmark_saved">Marco salvo na pasta Marcos.</string>
     <string name="commerce_grid_search_listing_fee">Taxa de anúncio: %1$s</string>
     <string name="commerce_grid_search_loading">Carregando</string>
     <string name="commerce_grid_search_maturity_adult">Adulto (A)</string>

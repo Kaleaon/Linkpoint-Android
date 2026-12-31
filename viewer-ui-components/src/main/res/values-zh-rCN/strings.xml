@@ -789,6 +789,7 @@
     <string name="commerce_grid_search_clear">清除搜索</string>
     <string name="commerce_grid_search_confirm_join_l">确认加入( %1$s 美元)</string>
     <string name="commerce_grid_search_could_not_join_group">无法加入 %1$s</string>
+    <string name="commerce_grid_search_create_landmark">创建地标</string>
     <string name="commerce_grid_search_creator_profile">创建者配置</string>
     <string name="commerce_grid_search_duration_minutes">%1$s 分钟</string>
     <string name="commerce_grid_search_fallback_classified">分类广告</string>
@@ -804,6 +805,7 @@
     <string name="commerce_grid_search_joining_has_a_membership_fee">加入 %1$s 需要 L$%2$s 的会员费。点击“确认加入”继续。</string>
     <string name="commerce_grid_search_land_type_estate">私人领地</string>
     <string name="commerce_grid_search_land_type_mainland">主大陆</string>
+    <string name="commerce_grid_search_landmark_offline_hint">请先连接到网格以创建地标。</string>
     <string name="commerce_grid_search_meta_auction">拍卖 #%1$s</string>
     <string name="commerce_grid_search_meta_cover">入场费：%1$s</string>
     <string name="commerce_grid_search_meta_fee">费用：%1$s</string>
@@ -813,6 +815,9 @@
     <string name="commerce_grid_search_no_description">暂无描述。</string>
     <string name="commerce_grid_search_no_group_charter">未提供群组章程。</string>
     <string name="commerce_grid_search_open_enrollment">开放加入</string>
+    <string name="commerce_grid_search_reminder_local_status">提醒已开启（提前 %1$d 分钟）</string>
+    <string name="commerce_grid_search_reminder_synced_short">提醒已开启 · 已与网格同步</string>
+    <string name="commerce_grid_search_reminder_synced_status">提醒已开启 · 已与网格同步（提前 %1$d 分钟）</string>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="other">%1$s 个角色</item>
     </plurals>

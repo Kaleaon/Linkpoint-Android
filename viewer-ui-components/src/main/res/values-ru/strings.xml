@@ -810,6 +810,7 @@
     <string name="commerce_grid_search_clear">Очистить поиск</string>
     <string name="commerce_grid_search_confirm_join_l">Подтвердить вступление (L$%1$s)</string>
     <string name="commerce_grid_search_could_not_join_group">Не удалось вступить в %1$s</string>
+    <string name="commerce_grid_search_create_landmark">Создать ориентир</string>
     <string name="commerce_grid_search_creator_profile">Профиль создателя</string>
     <string name="commerce_grid_search_duration_minutes">%1$s мин</string>
     <string name="commerce_grid_search_fallback_classified">Объявление</string>
@@ -825,6 +826,7 @@
     <string name="commerce_grid_search_joining_has_a_membership_fee">Вступление в %1$s стоит L$%2$s. Нажмите «Подтвердить вступление», чтобы продолжить.</string>
     <string name="commerce_grid_search_land_type_estate">Частный регион</string>
     <string name="commerce_grid_search_land_type_mainland">Материк</string>
+    <string name="commerce_grid_search_landmark_offline_hint">Подключитесь к сетке, чтобы создать ориентир.</string>
     <string name="commerce_grid_search_meta_auction">Аукцион №%1$s</string>
     <string name="commerce_grid_search_meta_cover">Вход: %1$s</string>
     <string name="commerce_grid_search_meta_fee">Взнос: %1$s</string>
@@ -834,6 +836,9 @@
     <string name="commerce_grid_search_no_description">Описание отсутствует.</string>
     <string name="commerce_grid_search_no_group_charter">Устав группы не указан.</string>
     <string name="commerce_grid_search_open_enrollment">Свободный вход</string>
+    <string name="commerce_grid_search_reminder_local_status">Напоминание активно (за %1$d мин)</string>
+    <string name="commerce_grid_search_reminder_synced_short">Напоминание активно · Синхронизировано с сеткой</string>
+    <string name="commerce_grid_search_reminder_synced_status">Напоминание активно · Синхронизировано с сеткой (за %1$d мин)</string>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="one">%1$s роль</item>
         <item quantity="few">%1$s роли</item>

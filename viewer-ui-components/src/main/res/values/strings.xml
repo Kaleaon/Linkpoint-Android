@@ -796,6 +796,7 @@
     <string name="commerce_grid_search_clear">Clear search</string>
     <string name="commerce_grid_search_confirm_join_l">Confirm Join (L$%1$s)</string>
     <string name="commerce_grid_search_could_not_join_group">Could not join %1$s</string>
+    <string name="commerce_grid_search_create_landmark">Create Landmark</string>
     <string name="commerce_grid_search_creator_profile">Creator Profile</string>
     <string name="commerce_grid_search_duration_minutes">%1$s min</string>
     <string name="commerce_grid_search_fallback_classified">Classified</string>
@@ -811,6 +812,7 @@
     <string name="commerce_grid_search_joining_has_a_membership_fee">Joining %1$s has a membership fee of L$%2$s. Tap Confirm Join to proceed.</string>
     <string name="commerce_grid_search_land_type_estate">Estate</string>
     <string name="commerce_grid_search_land_type_mainland">Mainland</string>
+    <string name="commerce_grid_search_landmark_offline_hint">Connect to the grid to create a landmark.</string>
     <string name="commerce_grid_search_meta_auction">Auction #%1$s</string>
     <string name="commerce_grid_search_meta_cover">Cover: %1$s</string>
     <string name="commerce_grid_search_meta_fee">Fee: %1$s</string>
@@ -820,6 +822,9 @@
     <string name="commerce_grid_search_no_description">No description.</string>
     <string name="commerce_grid_search_no_group_charter">No group charter provided.</string>
     <string name="commerce_grid_search_open_enrollment">Open enrollment</string>
+    <string name="commerce_grid_search_reminder_local_status">Reminder active (%1$d min before)</string>
+    <string name="commerce_grid_search_reminder_synced_short">Reminder active · Synced with grid</string>
+    <string name="commerce_grid_search_reminder_synced_status">Reminder active · Synced with grid (%1$d min before)</string>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="one">%1$s role</item>
         <item quantity="other">%1$s roles</item>

@@ -803,6 +803,7 @@
     <string name="commerce_grid_search_clear">Borrar búsqueda</string>
     <string name="commerce_grid_search_confirm_join_l">Confirme la unión (L$%1$s)</string>
     <string name="commerce_grid_search_could_not_join_group">No se pudo unir a %1$s</string>
+    <string name="commerce_grid_search_create_landmark">Crear hito</string>
     <string name="commerce_grid_search_creator_profile">Perfil de Creador</string>
     <string name="commerce_grid_search_duration_minutes">%1$s minutos</string>
     <string name="commerce_grid_search_fallback_classified">Clasificado</string>
@@ -818,6 +819,7 @@
     <string name="commerce_grid_search_joining_has_a_membership_fee">Unirse a %1$s tiene una cuota de membresía de L$%2$s. Pulse Confirmar Únase para continuar.</string>
     <string name="commerce_grid_search_land_type_estate">Región privada</string>
     <string name="commerce_grid_search_land_type_mainland">Continente</string>
+    <string name="commerce_grid_search_landmark_offline_hint">Conéctate a la red para crear un hito.</string>
     <string name="commerce_grid_search_meta_auction">Subasta n.º %1$s</string>
     <string name="commerce_grid_search_meta_cover">Entrada: %1$s</string>
     <string name="commerce_grid_search_meta_fee">Cuota: %1$s</string>
@@ -827,6 +829,9 @@
     <string name="commerce_grid_search_no_description">Sin descripción.</string>
     <string name="commerce_grid_search_no_group_charter">No se proporcionó estatuto del grupo.</string>
     <string name="commerce_grid_search_open_enrollment">Inscripción abierta</string>
+    <string name="commerce_grid_search_reminder_local_status">Recordatorio activo (%1$d min antes)</string>
+    <string name="commerce_grid_search_reminder_synced_short">Recordatorio activo · Sincronizado con la red</string>
+    <string name="commerce_grid_search_reminder_synced_status">Recordatorio activo · Sincronizado con la red (%1$d min antes)</string>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="one">%1$s cargo</item>
         <item quantity="many">%1$s cargos</item>

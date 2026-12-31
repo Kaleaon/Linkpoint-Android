@@ -789,6 +789,7 @@
     <string name="commerce_grid_search_clear">検索をクリア</string>
     <string name="commerce_grid_search_confirm_join_l">参加確認 (L$%1$s)</string>
     <string name="commerce_grid_search_could_not_join_group">%1$s に参加できませんでした</string>
+    <string name="commerce_grid_search_create_landmark">ランドマークを作成</string>
     <string name="commerce_grid_search_creator_profile">クリエイタープロフィール</string>
     <string name="commerce_grid_search_duration_minutes">%1$s分</string>
     <string name="commerce_grid_search_fallback_classified">クラシファイド</string>
@@ -804,6 +805,7 @@
     <string name="commerce_grid_search_joining_has_a_membership_fee">%1$s に入会すると、L$%2$s の会員料が加算されます。 タップ 確認 参加する 続行します。</string>
     <string name="commerce_grid_search_land_type_estate">エステート</string>
     <string name="commerce_grid_search_land_type_mainland">メインランド</string>
+    <string name="commerce_grid_search_landmark_offline_hint">ランドマークを作成するにはグリッドに接続してください。</string>
     <string name="commerce_grid_search_meta_auction">オークション #%1$s</string>
     <string name="commerce_grid_search_meta_cover">入場料: %1$s</string>
     <string name="commerce_grid_search_meta_fee">参加費: %1$s</string>
@@ -813,6 +815,9 @@
     <string name="commerce_grid_search_no_description">説明はありません。</string>
     <string name="commerce_grid_search_no_group_charter">グループ憲章は登録されていません。</string>
     <string name="commerce_grid_search_open_enrollment">自由参加</string>
+    <string name="commerce_grid_search_reminder_local_status">リマインダー有効（%1$d分前）</string>
+    <string name="commerce_grid_search_reminder_synced_short">リマインダー有効・グリッドと同期済み</string>
+    <string name="commerce_grid_search_reminder_synced_status">リマインダー有効・グリッドと同期済み（%1$d分前）</string>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="other">%1$s ロール</item>
     </plurals>

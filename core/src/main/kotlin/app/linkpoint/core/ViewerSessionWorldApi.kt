@@ -6,6 +6,7 @@ import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginEventNotification
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.model.ParcelOverlayGrid
@@ -37,6 +38,12 @@ interface ViewerSessionWorldApi {
     /** Latest measured EventQueueGet poll latency in milliseconds, or `null` when unmeasured. */
     val eventQueueLatencyMs: Long?
     val state: StateFlow<ConnectionState>
+
+    /** Directory events subscribed for grid-level notifications (seeded at login and updated on add/remove). */
+    val subscribedEventNotifications: StateFlow<List<LoginEventNotification>>
+
+    /** True when the active grid included `event_notifications` in its login response. */
+    val eventNotificationsSupported: StateFlow<Boolean>
 
     /** Per-session unread incoming 1-to-1 IM counts keyed by IM session UUID. */
     val unreadImCounts: StateFlow<Map<UUID, Int>>
@@ -534,6 +541,18 @@ interface ViewerSessionWorldApi {
     suspend fun teleportToParcel(parcelId: UUID): Boolean
     suspend fun teleportToParcel(parcel: GroupParcelInfo): Boolean
     suspend fun requestEventInfo(eventId: Long): EventDirectoryInfo?
+    fun subscribeEventNotification(
+        eventId: Long,
+        eventName: String = "",
+        eventDateUtc: Long = 0L,
+        eventDate: String = "",
+    ): Boolean
+    fun unsubscribeEventNotification(eventId: Long): Boolean
+    fun createLandmarkForEvent(
+        eventId: Long,
+        name: String,
+        targetFolderId: UUID? = null,
+    ): Boolean
     suspend fun resolveRegionNameByGridCoords(gridX: Int, gridY: Int, timeoutMs: Long = 3_000L): String?
 
     /**

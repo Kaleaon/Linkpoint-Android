@@ -796,6 +796,7 @@
     <string name="commerce_grid_search_clear">Suche löschen</string>
     <string name="commerce_grid_search_confirm_join_l">Bestätigen Sie den Beitritt (L$%1$s)</string>
     <string name="commerce_grid_search_could_not_join_group">Beitritt zu %1$s fehlgeschlagen</string>
+    <string name="commerce_grid_search_create_landmark">Landmarke erstellen</string>
     <string name="commerce_grid_search_creator_profile">Erstellungsprofil</string>
     <string name="commerce_grid_search_duration_minutes">%1$s Minuten</string>
     <string name="commerce_grid_search_fallback_classified">Kleinanzeige</string>
@@ -811,6 +812,7 @@
     <string name="commerce_grid_search_joining_has_a_membership_fee">Der Beitritt zu %1$s hat einen Mitgliedsbeitrag von L$%2$s. Tap Bestätigen Sie, dass Sie fortfahren.</string>
     <string name="commerce_grid_search_land_type_estate">Privatregion</string>
     <string name="commerce_grid_search_land_type_mainland">Festland</string>
+    <string name="commerce_grid_search_landmark_offline_hint">Mit dem Grid verbinden, um eine Landmarke zu erstellen.</string>
     <string name="commerce_grid_search_meta_auction">Auktion #%1$s</string>
     <string name="commerce_grid_search_meta_cover">Eintritt: %1$s</string>
     <string name="commerce_grid_search_meta_fee">Gebühr: %1$s</string>
@@ -820,6 +822,9 @@
     <string name="commerce_grid_search_no_description">Keine Beschreibung.</string>
     <string name="commerce_grid_search_no_group_charter">Keine Gruppensatzung angegeben.</string>
     <string name="commerce_grid_search_open_enrollment">Offener Beitritt</string>
+    <string name="commerce_grid_search_reminder_local_status">Erinnerung aktiv (%1$d Min. vorher)</string>
+    <string name="commerce_grid_search_reminder_synced_short">Erinnerung aktiv · Mit Grid synchronisiert</string>
+    <string name="commerce_grid_search_reminder_synced_status">Erinnerung aktiv · Mit Grid synchronisiert (%1$d Min. vorher)</string>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="one">%1$s Rolle</item>
         <item quantity="other">%1$s Rollen</item>

@@ -137,6 +137,7 @@
     <string name="event_reminder_permission_denied_notice">Уведомления отключены в настройках Android. Напоминание сохранено, но оповещения не появятся, пока уведомления не будут разрешены.</string>
     <string name="event_reminder_scheduled_approximate_feedback">Напоминание о телепорте сохранено с примерным временем. Разрешите будильники и напоминания в настройках Android для точных оповещений.</string>
     <string name="event_reminder_scheduled_feedback">Напоминание о телепорте запланировано.</string>
+    <string name="event_reminder_synced_with_grid">Синхронизировано с сеткой</string>
     <string name="experiences_detail_slurl_label">SLURL: %1$s</string>
     <string name="experiences_detail_title">Сведения о впечатлении</string>
     <string name="experiences_detail_uuid_label">UUID: %1$s</string>
