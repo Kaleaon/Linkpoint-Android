@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.benchmark.CanonicalWorkloadTier
 import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.image.TextureMemoryTier
@@ -215,7 +216,12 @@ class MultiTeleportPssSoakInstrumentationTest {
     fun simulatedLeakAndBypassedTrimFailEvaluatorsOnDevice() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val profile = MemoryBudgetProfile.forAndroidContext(context)
-        val ceiling = MemorySoakBudgetCeiling.fromProfile(profile, warmupCycles = 2)
+        val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
+        val ceiling = MemorySoakBudgetCeiling.fromProfile(
+            profile = profile,
+            warmupCycles = 2,
+            isSoftwareEmulator = isSoftwareEmulator,
+        )
 
         // Simulated leak: +16 MB retained every teleport across 10+ cycles.
         val leakingSamples = List(12) { idx ->
@@ -270,11 +276,13 @@ class MultiTeleportPssSoakInstrumentationTest {
         val leakedNativeBuffers = ArrayList<ByteBuffer>()
         try {
             val context = ApplicationProvider.getApplicationContext<Context>()
+            val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
             val ceiling = MemorySoakBudgetCeiling.fromProfile(
                 profile = MemoryBudgetProfile.forAndroidContext(context),
                 warmupCycles = WARMUP_CYCLES,
                 maxPostWarmupSlopeKbPerCycle = 1_024.0,
                 maxPostWarmupMedianGrowthKb = 4_096L,
+                isSoftwareEmulator = isSoftwareEmulator,
             )
             val samples = ArrayList<PssMemorySample>()
             val leakChunkBytes = 2 * 1024 * 1024 // 2 MiB direct buffer + GPU texture retained per cycle
@@ -475,7 +483,12 @@ class MultiTeleportPssSoakInstrumentationTest {
             vramBudgetMb = host.prefs.vramBudgetMb,
             deviceTier = app.deviceTier,
         )
-        val ceiling = MemorySoakBudgetCeiling.fromProfile(profile, warmupCycles = WARMUP_CYCLES)
+        val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
+        val ceiling = MemorySoakBudgetCeiling.fromProfile(
+            profile = profile,
+            warmupCycles = WARMUP_CYCLES,
+            isSoftwareEmulator = isSoftwareEmulator,
+        )
         val workloadTierId = if (useRegionCrossing) {
             CanonicalWorkloads.REGION_CROSSING_ID
         } else {
@@ -558,7 +571,6 @@ class MultiTeleportPssSoakInstrumentationTest {
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
                 assertEquals(Lifecycle.State.RESUMED, scenario.state)
-                val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
                 val attachError = AtomicReference<Throwable?>()
                 val surfaceAttached = CountDownLatch(1)
                 val surfaceReady = CountDownLatch(1)
@@ -937,12 +949,23 @@ class MultiTeleportPssSoakInstrumentationTest {
                         residency = snapshotResidency(),
                     )
                     val allowSoftwareGlFallback = isSoftwareEmulator
+                    val uiHiddenMinCacheDropFraction = MemorySoakEvaluator.defaultMinCacheDropFraction(
+                        stageName = "TRIM_MEMORY_UI_HIDDEN",
+                        trimTier = uiHiddenTier,
+                    )
+                    val uiHiddenRequireNativeOrGraphicsPssDrop =
+                        MemorySoakEvaluator.requireNativeOrGraphicsPssDropForStage(
+                            stageName = "TRIM_MEMORY_UI_HIDDEN",
+                            isSoftwareEmulator = isSoftwareEmulator,
+                            trimTier = uiHiddenTier,
+                        )
                     val uiHiddenTrimEval = MemorySoakEvaluator.evaluateTrimReclamation(
                         stageName = "TRIM_MEMORY_UI_HIDDEN",
                         preTrimSample = preTrimSample,
                         postTrimSample = postUiHidden,
                         requireCacheResidencyDrop = uiHiddenExpectsCacheDrop,
-                        requireNativeOrGraphicsPssDrop = false,
+                        requireNativeOrGraphicsPssDrop = uiHiddenRequireNativeOrGraphicsPssDrop,
+                        minCacheDropFraction = uiHiddenMinCacheDropFraction,
                         allowSoftwareGlFallback = allowSoftwareGlFallback,
                     )
                     trimEvaluations += uiHiddenTrimEval
