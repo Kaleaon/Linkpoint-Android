@@ -3,13 +3,28 @@ package app.linkpoint.viewer.ui
 import android.app.Application
 import android.content.Context
 import android.os.PowerManager
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -26,6 +41,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
@@ -40,7 +57,9 @@ import app.linkpoint.viewer.data.dynamicResolutionEnabled
 import app.linkpoint.viewer.data.governorDegradationPriorityKey
 import app.linkpoint.viewer.data.maxTextureDimension
 import app.linkpoint.viewer.data.predictiveTexturePreloading
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.AndroidGameMode
@@ -58,12 +77,14 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
 class GraphicsSettingsTierComposeRobolectricTest {
@@ -1385,6 +1406,159 @@ class GraphicsSettingsTierComposeRobolectricTest {
             val _ = vsyncSummary.assertTextContains("Thermal limit", substring = true)
         } finally {
             host.displayPowerMonitor.setThermalOverrideForTesting(null)
+        }
+    }
+
+    @Test
+    fun telemetryPreviewTileUsesBoundedTileShapeAtLargeFontScalesInM3Expressive() {
+        var fontScale by mutableFloatStateOf(1.5f)
+        var expectedTileShape: Shape? = null
+        var pillBadgeShape: Shape? = null
+        var densityPx = 1f
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            densityPx = baseDensity.density
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                ) {
+                    expectedTileShape = LocalLinkpointLook.current.tileShape
+                    pillBadgeShape = LocalLinkpointLook.current.badgeShape
+                    Row(
+                        modifier = Modifier.width(360.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        TelemetryPreviewTile(
+                            label = "VIEW DISTANCE",
+                            value = "128 m",
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("telemetry_preview_tile_distance"),
+                        )
+                        TelemetryPreviewTile(
+                            label = "GRAPHICS",
+                            value = "Mid",
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("telemetry_preview_tile_quality"),
+                        )
+                        TelemetryPreviewTile(
+                            label = "FRAME RATE",
+                            value = "60 FPS",
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("telemetry_preview_tile_fps"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val tileTags = listOf(
+            "telemetry_preview_tile_distance",
+            "telemetry_preview_tile_quality",
+            "telemetry_preview_tile_fps",
+        )
+        for (scale in listOf(1.5f, 2.0f)) {
+            composeRule.runOnUiThread {
+                fontScale = scale
+            }
+            composeRule.waitForIdle()
+
+            val tileShape = requireNotNull(expectedTileShape) as RoundedCornerShape
+            val badgeShape = requireNotNull(pillBadgeShape)
+            assertNotEquals(badgeShape, tileShape)
+
+            for (tag in tileTags) {
+                val _ = composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed()
+                val tileNode = composeRule
+                    .onNodeWithTag(tag, useUnmergedTree = true)
+                    .fetchSemanticsNode()
+                val appliedShapes = collectNodeShapes(tileNode.layoutInfo)
+                assertTrue(
+                    "$tag (m3_expressive @ ${scale}x) must apply look.tileShape ($tileShape), found $appliedShapes",
+                    appliedShapes.contains(tileShape),
+                )
+                assertFalse(
+                    "$tag (m3_expressive @ ${scale}x) must not apply pill badgeShape ($badgeShape), found $appliedShapes",
+                    appliedShapes.contains(badgeShape),
+                )
+
+                val textNodes = collectTextDescendantNodes(tileNode)
+                assertEquals("$tag @ ${scale}x must render 2 stacked text lines", 2, textNodes.size)
+
+                val tileBounds = tileNode.boundsInRoot
+                val tileLeftDp = tileBounds.left / densityPx
+                val tileRightDp = tileBounds.right / densityPx
+                val tileTopDp = tileBounds.top / densityPx
+                val tileBottomDp = tileBounds.bottom / densityPx
+                val radius = LayoutPacks.M3_EXPRESSIVE.cornerMedium.value
+
+                for ((index, textNode) in textNodes.withIndex()) {
+                    val childBounds = textNode.boundsInRoot
+                    val childLeftDp = childBounds.left / densityPx
+                    val childRightDp = childBounds.right / densityPx
+                    val childTopDp = childBounds.top / densityPx
+                    val childBottomDp = childBounds.bottom / densityPx
+
+                    assertTrue(
+                        "$tag line $index must stay inside left/right bounds @ ${scale}x",
+                        childLeftDp >= tileLeftDp && childRightDp <= tileRightDp,
+                    )
+                    assertTrue(
+                        "$tag line $index must stay inside top/bottom bounds @ ${scale}x",
+                        childTopDp >= tileTopDp && childBottomDp <= tileBottomDp,
+                    )
+                    val topVerticalInset = (childTopDp - tileTopDp).coerceAtLeast(0f)
+                    val bottomVerticalInset = (tileBottomDp - childBottomDp).coerceAtLeast(0f)
+                    val minVerticalInset = minOf(topVerticalInset, bottomVerticalInset)
+                    val requiredHorizontalInset = if (minVerticalInset < radius) {
+                        (radius - sqrt((minVerticalInset * (2f * radius - minVerticalInset)).toDouble())).toFloat()
+                    } else {
+                        0f
+                    }
+                    val leftInset = childLeftDp - tileLeftDp
+                    val rightInset = tileRightDp - childRightDp
+                    assertTrue(
+                        "$tag line $index left inset (${leftInset}dp) must clear ${radius}dp corner (${requiredHorizontalInset}dp) @ ${scale}x",
+                        leftInset >= requiredHorizontalInset,
+                    )
+                    assertTrue(
+                        "$tag line $index right inset (${rightInset}dp) must clear ${radius}dp corner (${requiredHorizontalInset}dp) @ ${scale}x",
+                        rightInset >= requiredHorizontalInset,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun collectTextDescendantNodes(node: SemanticsNode): List<SemanticsNode> = buildList {
+        fun visit(current: SemanticsNode) {
+            if (SemanticsProperties.Text in current.config) {
+                add(current)
+            }
+            current.children.forEach(::visit)
+        }
+        node.children.forEach(::visit)
+    }
+
+    private fun collectNodeShapes(layoutInfo: LayoutInfo): List<Shape> = buildList {
+        layoutInfo.getModifierInfo().forEach { info ->
+            val mod = info.modifier
+            var clazz: Class<*>? = mod.javaClass
+            while (clazz != null && clazz != Any::class.java) {
+                clazz.declaredFields
+                    .filter { field -> field.name == "shape" && Shape::class.java.isAssignableFrom(field.type) }
+                    .forEach { field ->
+                        field.isAccessible = true
+                        (field.get(mod) as? Shape)?.let(::add)
+                    }
+                clazz = clazz.superclass
+            }
         }
     }
 }
