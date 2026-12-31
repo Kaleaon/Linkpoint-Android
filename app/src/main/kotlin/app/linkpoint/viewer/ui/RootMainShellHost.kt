@@ -401,6 +401,12 @@ internal fun RootMainChromeShellHost(
                 content = { activeContent(destination, false, onToggleZenMode) },
             )
         }
+        val homeDestination = remember(navLayout, renderedNavChromeMode) {
+            resolveHomeDestination(
+                navLayout = navLayout,
+                chromeMode = renderedNavChromeMode,
+            )
+        }
         val softKeyOptionsLabel = stringResource(R.string.shell_soft_key_options)
         val softKeySelectLabel = stringResource(R.string.shell_soft_key_select)
         val softKeyBackLabel = stringResource(R.string.shell_soft_key_back)
@@ -419,10 +425,10 @@ internal fun RootMainChromeShellHost(
                 label = softKeySelectLabel,
                 legendOnly = true,
             ),
-            right = if (destination != NavDestination.CHAT) {
+            right = if (destination != homeDestination) {
                 SoftKeyAction(
                     label = softKeyBackLabel,
-                    onInvoke = { onSelectDestination(NavDestination.CHAT) },
+                    onInvoke = { onSelectDestination(homeDestination) },
                 )
             } else {
                 null
