@@ -71,6 +71,13 @@ _FAST_CONDITION_SUBSTRINGS: tuple[str, ...] = (
     "compactHeight",
     "CompactHeight",
     "shouldUnpinChrome",
+    "DevicePostureKind",
+    "postureKind",
+    "PostureKind",
+    "isBookPosture",
+    "isTabletopPosture",
+    "foldingFeature",
+    "FoldingFeature",
 )
 
 _FAST_FILE_SCAN_SUBSTRINGS: tuple[str, ...] = (
@@ -81,7 +88,7 @@ _FAST_FILE_SCAN_SUBSTRINGS: tuple[str, ...] = (
 )
 
 # Condition identifiers tied to IME visibility, soft-key bars, compact unified scroll,
-# compact height, or chrome unpinning.
+# compact height, chrome unpinning, or foldable posture state.
 BRANCH_SWAP_CONDITION_RE = re.compile(
     r"\b[A-Za-z0-9_]*(?:"
     r"imeVisible|ImeVisible|"
@@ -92,7 +99,10 @@ BRANCH_SWAP_CONDITION_RE = re.compile(
     r"nonLazyCompact|NonLazyCompact|"
     r"compactScroll|CompactScroll|"
     r"compactHeight|CompactHeight|"
-    r"shouldUnpinChrome"
+    r"shouldUnpinChrome|"
+    r"DevicePostureKind|postureKind|PostureKind|"
+    r"isBookPosture|isTabletopPosture|"
+    r"foldingFeature|FoldingFeature"
     r")[A-Za-z0-9_]*\b"
 )
 
