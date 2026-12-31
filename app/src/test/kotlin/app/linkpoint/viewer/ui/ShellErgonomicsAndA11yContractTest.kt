@@ -45,8 +45,7 @@ class ShellErgonomicsAndA11yContractTest {
         return File(".")
     }
 
-    private fun uiFile(name: String): String =
-        KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$name", repoRoot())
+    private fun uiFile(name: String): String = KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$name", repoRoot())
 
     private fun uiSymbolSource(symbolName: String): String = try {
         KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", symbolName)

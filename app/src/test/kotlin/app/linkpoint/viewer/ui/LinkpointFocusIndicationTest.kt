@@ -1287,7 +1287,7 @@ class LinkpointFocusIndicationTest {
 
         composeRule.waitForIdle()
         assertFocusRingPrecedesBevel("win95_menu_trigger_order")
-        assertFocusRingPrecedesBevel("desktop_taskbar_chat_form")
+        assertFocusRingPrecedesBevel("desktop_taskbar_chat_input_well")
         assertFocusRingPrecedesBevel("desktop_taskbar_chat_say")
         assertFocusRingPrecedesBevel("win95_window_pill_order")
         assertFocusRingPrecedesBevel("win95_taskbar_toggle_order")
