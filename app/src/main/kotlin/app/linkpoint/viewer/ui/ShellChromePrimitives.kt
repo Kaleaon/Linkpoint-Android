@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -113,18 +114,44 @@ internal fun AdaptiveCompactNavBar(
     val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val layoutDirection = LocalLayoutDirection.current
+    val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
+    val gutterWidth = ADAPTIVE_NAV_OVERFLOW_FADE_WIDTH + resolvedChevronInset
+    val hasMeasuredOverflow by remember(scrollState, isScrollable) {
+        derivedStateOf {
+            hasMeasuredAdaptiveNavBarOverflow(
+                isScrollable = isScrollable,
+                maxScrollValue = scrollState.maxValue,
+            )
+        }
+    }
+    val effectiveScrollContentPadding = resolveAdaptiveNavBarScrollContentPadding(
+        contentPadding = contentPadding,
+        layoutDirection = layoutDirection,
+        hasMeasuredOverflow = hasMeasuredOverflow,
+        overflowChevronInset = resolvedChevronInset,
+    )
     val initialScrollSnap = rememberAdaptiveCompactNavBarInitialScrollSnap(
         isScrollable = isScrollable,
-        contentPadding = contentPadding,
+        contentPadding = effectiveScrollContentPadding,
         scrollState = scrollState,
     )
     val showStartOverflow by remember(scrollState, isScrollable) {
-        derivedStateOf { isScrollable && scrollState.canScrollBackward }
+        derivedStateOf {
+            hasMeasuredAdaptiveNavBarOverflow(
+                isScrollable = isScrollable,
+                maxScrollValue = scrollState.maxValue,
+            ) && scrollState.canScrollBackward
+        }
     }
     val showEndOverflow by remember(scrollState, isScrollable) {
-        derivedStateOf { isScrollable && scrollState.canScrollForward }
+        derivedStateOf {
+            hasMeasuredAdaptiveNavBarOverflow(
+                isScrollable = isScrollable,
+                maxScrollValue = scrollState.maxValue,
+            ) && scrollState.canScrollForward
+        }
     }
-    val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
     val look = LocalLinkpointLook.current
     val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
     val skipEdgeFadeMask = useFlatWireframeChrome || look.usesRetroBevelChrome()
@@ -143,15 +170,19 @@ internal fun AdaptiveCompactNavBar(
             .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showStartOverflow) {
-            AdaptiveNavBarOverflowGutter(
-                isStart = true,
-                fadeColor = overflowFadeColor,
-                surfaceTreatment = surfaceTreatment,
-                useFrostedMask = useFrostedMask,
-                chevronInset = resolvedChevronInset,
-                chevronTint = overflowChevronTint,
-            )
+        if (hasMeasuredOverflow) {
+            if (showStartOverflow) {
+                AdaptiveNavBarOverflowGutter(
+                    isStart = true,
+                    fadeColor = overflowFadeColor,
+                    surfaceTreatment = surfaceTreatment,
+                    useFrostedMask = useFrostedMask,
+                    chevronInset = resolvedChevronInset,
+                    chevronTint = overflowChevronTint,
+                )
+            } else {
+                Spacer(modifier = Modifier.width(gutterWidth))
+            }
         }
         Row(
             modifier = Modifier
@@ -159,7 +190,7 @@ internal fun AdaptiveCompactNavBar(
                 .focusGroup()
                 .then(edgeFadeMaskModifier)
                 .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
-                .padding(contentPadding)
+                .padding(effectiveScrollContentPadding)
                 .selectableGroup(),
             horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
             verticalAlignment = verticalAlignment,
@@ -202,15 +233,19 @@ internal fun AdaptiveCompactNavBar(
                 navScope.content()
             }
         }
-        if (showEndOverflow) {
-            AdaptiveNavBarOverflowGutter(
-                isStart = false,
-                fadeColor = overflowFadeColor,
-                surfaceTreatment = surfaceTreatment,
-                useFrostedMask = useFrostedMask,
-                chevronInset = resolvedChevronInset,
-                chevronTint = overflowChevronTint,
-            )
+        if (hasMeasuredOverflow) {
+            if (showEndOverflow) {
+                AdaptiveNavBarOverflowGutter(
+                    isStart = false,
+                    fadeColor = overflowFadeColor,
+                    surfaceTreatment = surfaceTreatment,
+                    useFrostedMask = useFrostedMask,
+                    chevronInset = resolvedChevronInset,
+                    chevronTint = overflowChevronTint,
+                )
+            } else {
+                Spacer(modifier = Modifier.width(gutterWidth))
+            }
         }
     }
 }
@@ -289,18 +324,44 @@ internal fun <T> AdaptiveCompactNavBar(
     )
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val layoutDirection = LocalLayoutDirection.current
+    val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
+    val gutterWidth = ADAPTIVE_NAV_OVERFLOW_FADE_WIDTH + resolvedChevronInset
+    val hasMeasuredOverflow by remember(scrollState, isScrollable) {
+        derivedStateOf {
+            hasMeasuredAdaptiveNavBarOverflow(
+                isScrollable = isScrollable,
+                maxScrollValue = scrollState.maxValue,
+            )
+        }
+    }
+    val effectiveScrollContentPadding = resolveAdaptiveNavBarScrollContentPadding(
+        contentPadding = contentPadding,
+        layoutDirection = layoutDirection,
+        hasMeasuredOverflow = hasMeasuredOverflow,
+        overflowChevronInset = resolvedChevronInset,
+    )
     val initialScrollSnap = rememberAdaptiveCompactNavBarInitialScrollSnap(
         isScrollable = isScrollable,
-        contentPadding = contentPadding,
+        contentPadding = effectiveScrollContentPadding,
         scrollState = scrollState,
     )
     val showStartOverflow by remember(scrollState, isScrollable) {
-        derivedStateOf { isScrollable && scrollState.canScrollBackward }
+        derivedStateOf {
+            hasMeasuredAdaptiveNavBarOverflow(
+                isScrollable = isScrollable,
+                maxScrollValue = scrollState.maxValue,
+            ) && scrollState.canScrollBackward
+        }
     }
     val showEndOverflow by remember(scrollState, isScrollable) {
-        derivedStateOf { isScrollable && scrollState.canScrollForward }
+        derivedStateOf {
+            hasMeasuredAdaptiveNavBarOverflow(
+                isScrollable = isScrollable,
+                maxScrollValue = scrollState.maxValue,
+            ) && scrollState.canScrollForward
+        }
     }
-    val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
     val look = LocalLinkpointLook.current
     val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
     val skipEdgeFadeMask = useFlatWireframeChrome || look.usesRetroBevelChrome()
@@ -319,15 +380,19 @@ internal fun <T> AdaptiveCompactNavBar(
             .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showStartOverflow) {
-            AdaptiveNavBarOverflowGutter(
-                isStart = true,
-                fadeColor = overflowFadeColor,
-                surfaceTreatment = surfaceTreatment,
-                useFrostedMask = useFrostedMask,
-                chevronInset = resolvedChevronInset,
-                chevronTint = overflowChevronTint,
-            )
+        if (hasMeasuredOverflow) {
+            if (showStartOverflow) {
+                AdaptiveNavBarOverflowGutter(
+                    isStart = true,
+                    fadeColor = overflowFadeColor,
+                    surfaceTreatment = surfaceTreatment,
+                    useFrostedMask = useFrostedMask,
+                    chevronInset = resolvedChevronInset,
+                    chevronTint = overflowChevronTint,
+                )
+            } else {
+                Spacer(modifier = Modifier.width(gutterWidth))
+            }
         }
         Row(
             modifier = Modifier
@@ -335,7 +400,7 @@ internal fun <T> AdaptiveCompactNavBar(
                 .focusGroup()
                 .then(edgeFadeMaskModifier)
                 .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
-                .padding(contentPadding)
+                .padding(effectiveScrollContentPadding)
                 .selectableGroup(),
             horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
             verticalAlignment = verticalAlignment,
@@ -380,15 +445,19 @@ internal fun <T> AdaptiveCompactNavBar(
                 }
             }
         }
-        if (showEndOverflow) {
-            AdaptiveNavBarOverflowGutter(
-                isStart = false,
-                fadeColor = overflowFadeColor,
-                surfaceTreatment = surfaceTreatment,
-                useFrostedMask = useFrostedMask,
-                chevronInset = resolvedChevronInset,
-                chevronTint = overflowChevronTint,
-            )
+        if (hasMeasuredOverflow) {
+            if (showEndOverflow) {
+                AdaptiveNavBarOverflowGutter(
+                    isStart = false,
+                    fadeColor = overflowFadeColor,
+                    surfaceTreatment = surfaceTreatment,
+                    useFrostedMask = useFrostedMask,
+                    chevronInset = resolvedChevronInset,
+                    chevronTint = overflowChevronTint,
+                )
+            } else {
+                Spacer(modifier = Modifier.width(gutterWidth))
+            }
         }
     }
 }
