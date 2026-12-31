@@ -97,7 +97,7 @@
         <item quantity="many">Débannir %1$d résidents</item>
         <item quantity="other">Débannir %1$d résidents</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">Cette région n\'annonce pas la capacité GroupBanList ; les contrôles de bannissement de groupe sont donc désactivés ici.</string>
+    <string name="group_bans_cap_unavailable_body">Cette région ne prend pas en charge les listes de bannissement de groupe ; ces contrôles sont donc désactivés ici.</string>
     <string name="group_bans_cap_unavailable_title">Liste des bannis indisponible</string>
     <string name="group_bans_empty">Aucun résident n\'est actuellement banni de ce groupe.</string>
     <string name="group_bans_loading">Chargement de la liste des bannis…</string>

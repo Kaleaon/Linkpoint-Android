@@ -82,7 +82,7 @@
     <string name="settings_estate_admin_terrain_mode_diffuse">Diffuse Textures</string>
     <string name="settings_estate_admin_terrain_mode_pbr">PBR Materials</string>
     <string name="settings_estate_admin_terrain_operations">Terrain Operations</string>
-    <string name="settings_estate_admin_terrain_pbr_unavailable">PBR terrain materials require the ModifyRegion capability, which is unavailable on this grid.</string>
+    <string name="settings_estate_admin_terrain_pbr_unavailable">PBR terrain materials are not supported on this region.</string>
     <string name="settings_estate_admin_terrain_raise_limit">Raise Limit (m)</string>
     <string name="settings_estate_admin_terrain_range_m">Range (m)</string>
     <string name="settings_estate_admin_terrain_slot_1">1 Low</string>
@@ -95,7 +95,7 @@
     <string name="settings_estate_admin_terrain_status_download_failed">RAW terrain download failed: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">Saved RAW terrain (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Downloading RAW terrain (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_pbr_failed">Failed to update PBR terrain materials via ModifyRegion.</string>
+    <string name="settings_estate_admin_terrain_status_pbr_failed">Failed to update PBR terrain materials on this region.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW terrain upload failed: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Uploaded RAW terrain (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">Uploading RAW terrain (%1$d%%)…</string>
@@ -234,7 +234,7 @@
     <string name="world_build_refresh_contents_cd">Refresh contents</string>
     <string name="world_build_remove_item_cd">Remove item</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Advisory est. Land Impact: ~%1$d LI</string>
-    <string name="world_build_rez_studio_plan_advisory_li_note">Advisory estimate only; simulator GetObjectCost is authoritative when connected.</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">Advisory estimate only; the region\'s actual Land Impact is authoritative when connected.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Advisory weights — Download: %1$s · Physics: %2$s · Server: %3$s</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">Approve upload fee (L$%1$d)</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle_summary">Confirm spending L$%1$d to upload local textures and PBR materials before rezzing.</string>
@@ -260,7 +260,7 @@
     <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">Confirm modifying the existing live prims on this parcel before starting.</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Overwrite Remote</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Skip Conflicts</string>
-    <string name="world_build_rez_studio_plan_connected_li_warning">Advisory estimate (~%1$d LI) exceeds remaining parcel capacity (%2$d). Verify authoritative GetObjectCost after rezzing.</string>
+    <string name="world_build_rez_studio_plan_connected_li_warning">Advisory estimate (~%1$d LI) exceeds remaining parcel capacity (%2$d). Check the actual Land Impact after rezzing.</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle">Delete removed prims in-world</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">Delink and delete removed prims from the region; when off, removed prims are only untracked from the sync manifest.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Select a saved PrimForge Studio (.pfs) file to inspect parcel eligibility and upload fees before rezzing.</string>
@@ -297,7 +297,7 @@
     <string name="world_build_rez_studio_plan_title">Rez Studio Plan Here</string>
     <string name="world_build_rez_studio_plan_unknown_value" translatable="false">—</string>
     <string name="world_build_rez_studio_plan_upload_toggle">Upload referenced local textures</string>
-    <string name="world_build_rez_studio_plan_upload_toggle_summary">Promote local textures to grid assets before rezzing; otherwise synthetic local UUIDs are stripped.</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">Upload local textures to the grid before rezzing; otherwise local-only textures are omitted.</string>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Run reconcile again to retry unfinished updates.</string>
     <string name="world_build_section_linden_foliage">Linden Foliage (2m Ahead)</string>
     <string name="world_build_section_multiselect_linking">Multi-Select &amp; Linking</string>
@@ -517,7 +517,7 @@
     <string name="world_build_studio_invalid_number_error">Invalid number</string>
     <string name="world_build_studio_invalid_uuid_error">Enter a valid 36-character UUID or pick from Inventory.</string>
     <string name="world_build_studio_legacy_map_clear">Clear</string>
-    <string name="world_build_studio_legacy_material_cap_unavailable">This region does not advertise RenderMaterials. Diffuse texture edits remain available, while Blinn-Phong normal, specular, and alpha mode writes are disabled.</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">This region does not support legacy material editing. Diffuse texture edits remain available, while Blinn-Phong normal, specular, and alpha mode writes are disabled.</string>
     <string name="world_build_studio_legacy_material_local_texture_error">Local preview textures cannot be saved to simulator materials. Upload the texture first.</string>
     <string name="world_build_studio_legacy_tint_color">Tint Color</string>
     <string name="world_build_studio_limit_select_distance_label">Limit Select Distance</string>
@@ -565,7 +565,7 @@
     <string name="world_build_studio_media_auto_scale">Auto Scale</string>
     <string name="world_build_studio_media_auto_zoom">Auto Zoom</string>
     <string name="world_build_studio_media_bound_subtitle">Web media surface bound to %1$s</string>
-    <string name="world_build_studio_media_capability_unavailable">Shared Media authoring is unavailable on the current region (ObjectMedia capability missing).</string>
+    <string name="world_build_studio_media_capability_unavailable">Shared Media authoring is not supported on this region.</string>
     <string name="world_build_studio_media_control_bar_style">Control Bar Style</string>
     <string name="world_build_studio_media_current_url">Current URL</string>
     <string name="world_build_studio_media_empty_subtitle">Enter a Home URL below and tap Apply to bind Shared Media to %1$s.</string>
@@ -642,7 +642,7 @@
     <string name="world_build_studio_pbr_base_material">Base Material</string>
     <string name="world_build_studio_pbr_base_material_uuid">Base Material UUID</string>
     <string name="world_build_studio_pbr_blue">Blue</string>
-    <string name="world_build_studio_pbr_capability_unavailable">PBR material editing is unavailable on the current region (ModifyMaterialParams capability missing).</string>
+    <string name="world_build_studio_pbr_capability_unavailable">PBR material editing is not supported on this region.</string>
     <string name="world_build_studio_pbr_clear">Clear</string>
     <string name="world_build_studio_pbr_clear_override">Clear Override</string>
     <string name="world_build_studio_pbr_double_sided">Double-Sided</string>
@@ -880,7 +880,9 @@
     <string name="world_build_studio_swatch_clear_confirm_title">Clear Unpinned Swatches?</string>
     <string name="world_build_studio_swatch_delete_cd">Delete swatch</string>
     <string name="world_build_studio_swatch_empty_hint">Tap Pick Face or Save to store up to 12 reusable materials</string>
-    <string name="world_build_studio_swatch_missing_caps_status">Region does not support required capabilities: %1$s</string>
+    <string name="world_build_studio_swatch_feature_legacy">legacy materials</string>
+    <string name="world_build_studio_swatch_feature_pbr">PBR materials</string>
+    <string name="world_build_studio_swatch_missing_caps_status">This region does not support %1$s.</string>
     <string name="world_build_studio_swatch_no_channels_selected">Select at least one material channel to apply</string>
     <string name="world_build_studio_swatch_object_uuid_unavailable">Object UUID unavailable</string>
     <string name="world_build_studio_swatch_pick_face">Pick Face</string>
@@ -1030,7 +1032,7 @@
     <string name="world_oxp_import_confirm_fee_title">Confirm Upload Fee</string>
     <string name="world_oxp_import_cross_grid_section">Cross-Grid Assets</string>
     <string name="world_oxp_import_error_empty">Archive is empty.</string>
-    <string name="world_oxp_import_error_invalid_manifest">Archive manifest is not valid LLSD XML.</string>
+    <string name="world_oxp_import_error_invalid_manifest">Archive manifest is not a valid XML file.</string>
     <string name="world_oxp_import_error_invalid_zip">File is not a valid compressed .oxp ZIP archive.</string>
     <string name="world_oxp_import_error_missing_manifest">Archive is missing an LLSD manifest.</string>
     <string name="world_oxp_import_error_open_file">Could not open selected archive.</string>

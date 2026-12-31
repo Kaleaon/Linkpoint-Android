@@ -343,7 +343,7 @@
     <string name="settings_auto_replace_entries_in_list">Entries in %1$s</string>
     <string name="settings_auto_replace_export_failed">Could not export lists: %1$s</string>
     <string name="settings_auto_replace_export_list">Export List</string>
-    <string name="settings_auto_replace_export_success">Exported auto-replace lists to LLSD XML.</string>
+    <string name="settings_auto_replace_export_success">Exported auto-replace lists to a compatible XML file.</string>
     <string name="settings_auto_replace_import_list">Import List</string>
     <string name="settings_auto_replace_import_read_error">Could not read file: %1$s</string>
     <string name="settings_auto_replace_import_too_large">Selected file is too large to import.</string>
@@ -467,7 +467,7 @@
     <string name="settings_cache_settings_purge_older_assets_now">Purge Older Assets Now</string>
     <string name="settings_cache_settings_remove_passwords">Remove Passwords</string>
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Removes all saved encrypted passwords from this device. You will need to re-enter your password next time you sign in.</string>
-    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Saved Login Passwords (AES-GCM Keystore)</string>
+    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Saved Login Passwords (Encrypted on Device)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Store Caches in App-Private External Storage</string>
     <string name="settings_cache_shared_appsearch_index_label">Legacy Search Index</string>
     <string name="settings_cache_shared_bug_reports_label">Diagnostic Bug Reports</string>
@@ -1242,7 +1242,7 @@
     <string name="shell_bug_report_auto_reporting_title">Automatic Bug Reporting</string>
     <string name="shell_bug_report_auto_save_summary">Automatically saves sanitized Markdown copies to Downloads/Linkpoint when crashes or errors are captured (Android 10+).</string>
     <string name="shell_bug_report_auto_save_title">Auto-Save Reports to Downloads</string>
-    <string name="shell_bug_report_auto_upload_summary">Automatically POSTs sanitized Schema v1 JSON bug reports in the background at launch, after capture, on login, and when connectivity returns.</string>
+    <string name="shell_bug_report_auto_upload_summary">Automatically uploads sanitized crash reports in the background at launch, after capture, on login, and when connectivity returns.</string>
     <string name="shell_bug_report_auto_upload_title">Auto-Upload to Logging / Reporting Endpoint</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">Bug Collector HTTPS Endpoint</string>
     <string name="shell_bug_report_capabilities">Capabilities (%1$s): %2$s</string>

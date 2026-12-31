@@ -93,7 +93,7 @@
     <plurals name="group_bans_bulk_unban_action">
         <item quantity="other">%1$d명 차단 해제</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">이 지역은 GroupBanList 기능을 지원하지 않으므로 여기서는 그룹 차단 제어가 비활성화됩니다.</string>
+    <string name="group_bans_cap_unavailable_body">이 리전은 그룹 차단 목록을 지원하지 않으므로 여기서는 그룹 차단 제어가 비활성화됩니다.</string>
     <string name="group_bans_cap_unavailable_title">그룹 차단 목록 사용 불가</string>
     <string name="group_bans_empty">현재 이 그룹에서 차단된 주민이 없습니다.</string>
     <string name="group_bans_loading">차단 목록 불러오는 중…</string>

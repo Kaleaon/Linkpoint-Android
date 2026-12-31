@@ -237,7 +237,7 @@
     <string name="notif_channel_mcp_approvals_name">موافقات MCP</string>
     <string name="notif_channel_scheduled_group_notices_desc">تذكيرات دون اتصال لإشعارات المجموعات المجدولة الجاهزة للإرسال بعد إعادة الاتصال</string>
     <string name="notif_channel_scheduled_group_notices_name">إشعارات المجموعات المجدولة</string>
-    <string name="offline_build_advisory_li_note">تقدير إرشادي — قيمة GetObjectCost من المحاكي هي المرجع المعتمد عند الاتصال.</string>
+    <string name="offline_build_advisory_li_note">تقدير استرشادي — تأثير الأرض الفعلي من المنطقة هو المرجع المعتمد عند الاتصال.</string>
     <string name="offline_build_advisory_li_summary">تأثير الأرض التقديري (إرشادي): ~%1$d LI</string>
     <string name="offline_build_budget_button_active">الميزانية: %1$d LI</string>
     <string name="offline_build_budget_preset_label">%1$s م² (%2$d LI)</string>
@@ -720,8 +720,8 @@
     <string name="report_abuse_location_label">التنسيق في المنطقة</string>
     <string name="report_abuse_object_label">اعتراض</string>
     <string name="report_abuse_offender_label">المعتدي/المالك</string>
-    <string name="report_abuse_screenshot_fallback_hint">لا تعلن هذه المنطقة عن SendUserReportWithScreenshot؛ سيتم إرسال البلاغات عبر UDP UserReport بدون لقطة شاشة.</string>
-    <string name="report_abuse_screenshot_hint">يلتقط صورة 3D الحالية ويرفعها عن طريق رسل رابورت ويث سترينشو</string>
+    <string name="report_abuse_screenshot_fallback_hint">لا تدعم هذه المنطقة لقطات الشاشة في البلاغات؛ سيتم إرسال بلاغك بدون لقطة شاشة.</string>
+    <string name="report_abuse_screenshot_hint">يلتقط العرض ثلاثي الأبعاد الحالي ويرفقه ببلاغك.</string>
     <string name="report_abuse_screenshot_label">شاشات المشاهد</string>
     <string name="report_abuse_submit">التقرير المقدم</string>
     <string name="report_abuse_submitting">جارٍ الإرسال…</string>

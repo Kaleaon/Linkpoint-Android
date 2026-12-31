@@ -82,7 +82,7 @@
     <string name="settings_estate_admin_terrain_mode_diffuse">디퓨즈 텍스처</string>
     <string name="settings_estate_admin_terrain_mode_pbr">PBR 머티리얼</string>
     <string name="settings_estate_admin_terrain_operations">지형 작업</string>
-    <string name="settings_estate_admin_terrain_pbr_unavailable">PBR 지형 머티리얼에는 이 그리드에서 사용할 수 없는 ModifyRegion 기능이 필요합니다.</string>
+    <string name="settings_estate_admin_terrain_pbr_unavailable">이 리전에서는 PBR 지형 머티리얼이 지원되지 않습니다.</string>
     <string name="settings_estate_admin_terrain_raise_limit">상승 한도 (m)</string>
     <string name="settings_estate_admin_terrain_range_m">범위 (m)</string>
     <string name="settings_estate_admin_terrain_slot_1">1 낮음</string>
@@ -95,7 +95,7 @@
     <string name="settings_estate_admin_terrain_status_download_failed">RAW 지형 다운로드 실패: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">RAW 지형 저장됨 (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">RAW 지형 다운로드 중 (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_pbr_failed">ModifyRegion을 통한 PBR 지형 머티리얼 업데이트에 실패했습니다.</string>
+    <string name="settings_estate_admin_terrain_status_pbr_failed">이 리전에서 PBR 지형 머티리얼을 업데이트하지 못했습니다.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW 지형 업로드 실패: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW 지형 업로드됨 (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">RAW 지형 업로드 중 (%1$d%%)…</string>
@@ -232,7 +232,7 @@
     <string name="world_build_refresh_contents_cd">콘텐츠 새로고침</string>
     <string name="world_build_remove_item_cd">항목 제거</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">추정 랜드 임팩트(참고): ~%1$d LI</string>
-    <string name="world_build_rez_studio_plan_advisory_li_note">참고용 추정치입니다. 연결 시 시뮬레이터의 GetObjectCost가 공식 값입니다.</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">참고 추정치일 뿐이며, 연결 시 리전의 실제 랜드 임팩트가 공식 기준입니다.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">참고 가중치 — 다운로드: %1$s · 물리: %2$s · 서버: %3$s</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">L$%1$d 업로드 비용 승인</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle_summary">레즈 전에 로컬 텍스처와 PBR 머티리얼을 업로드하기 위해 L$%1$d 지출을 확인합니다.</string>
@@ -258,7 +258,7 @@
     <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">시작하기 전에 이 구획의 기존 라이브 프림 수정을 확인하세요.</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">원격 덮어쓰기</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">충돌 건너뛰기</string>
-    <string name="world_build_rez_studio_plan_connected_li_warning">참고 추정치(~%1$d LI)가 남은 구획 용량(%2$d)을 초과합니다. 레즈 후 공식 GetObjectCost를 확인하세요.</string>
+    <string name="world_build_rez_studio_plan_connected_li_warning">참고 추정치(~%1$d LI)가 구획의 남은 용량(%2$d)을 초과합니다. 레즈 후 실제 랜드 임팩트를 확인하세요.</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle">제거된 프림을 인월드에서 삭제</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">제거된 프림의 링크를 해제하고 리전에서 삭제합니다. 끄면 동기화 매니페스트에서만 추적 해제됩니다.</string>
     <string name="world_build_rez_studio_plan_empty_hint">저장된 PrimForge Studio(.pfs) 파일을 선택해 레즈 전에 구획 권한과 업로드 비용을 확인하세요.</string>
@@ -294,7 +294,7 @@
     <string name="world_build_rez_studio_plan_subtitle">로컬 .pfs 플랜을 이 구획으로 직접 스트리밍</string>
     <string name="world_build_rez_studio_plan_title">여기에 스튜디오 플랜 레즈</string>
     <string name="world_build_rez_studio_plan_upload_toggle">참조된 로컬 텍스처 업로드</string>
-    <string name="world_build_rez_studio_plan_upload_toggle_summary">레즈 전에 로컬 텍스처를 그리드 에셋으로 승격합니다. 끄면 합성 로컬 UUID가 제거됩니다.</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">레즈 전에 로컬 텍스처를 그리드에 업로드합니다. 끄면 로컬 전용 텍스처는 제외됩니다.</string>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">완료되지 않은 업데이트를 다시 시도하려면 동기화를 다시 실행하세요.</string>
     <string name="world_build_section_linden_foliage">린든 식물 (전방 2m)</string>
     <string name="world_build_section_multiselect_linking">다중 선택 및 연결</string>
@@ -514,7 +514,7 @@
     <string name="world_build_studio_invalid_number_error">잘못된 숫자</string>
     <string name="world_build_studio_invalid_uuid_error">유효한 36-character UUID를 입력하거나 Inventory에서 선택하십시오.</string>
     <string name="world_build_studio_legacy_map_clear">지우기</string>
-    <string name="world_build_studio_legacy_material_cap_unavailable">이 지역은 RenderMaterials를 지원하지 않습니다. 디퓨즈 텍스처 편집은 가능하지만 Blinn-Phong 재질 저장은 비활성화됩니다.</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">이 리전은 레거시 머티리얼 편집을 지원하지 않습니다. 디퓨즈 텍스처 편집은 계속 사용할 수 있지만 노멀, 스페큘러 및 알파 모드 저장은 비활성화됩니다.</string>
     <string name="world_build_studio_legacy_material_local_texture_error">로컬 미리보기 텍스처는 시뮬레이터 재질에 저장할 수 없습니다. 먼저 텍스처를 업로드하세요.</string>
     <string name="world_build_studio_legacy_tint_color">틴트 색상</string>
     <string name="world_build_studio_limit_select_distance_label">선택 거리 제한</string>
@@ -562,7 +562,7 @@
     <string name="world_build_studio_media_auto_scale">자동 크기 조정</string>
     <string name="world_build_studio_media_auto_zoom">자동 확대</string>
     <string name="world_build_studio_media_bound_subtitle">%1$s에 연결된 웹 미디어 면</string>
-    <string name="world_build_studio_media_capability_unavailable">현재 지역에서는 공유 미디어 편집을 사용할 수 없습니다(ObjectMedia 기능 없음).</string>
+    <string name="world_build_studio_media_capability_unavailable">이 리전에서는 공유 미디어 편집이 지원되지 않습니다.</string>
     <string name="world_build_studio_media_control_bar_style">컨트롤 바 스타일</string>
     <string name="world_build_studio_media_current_url">현재 URL</string>
     <string name="world_build_studio_media_empty_subtitle">아래에 홈 URL을 입력하고 적용을 눌러 %1$s에 공유 미디어를 연결하세요.</string>
@@ -639,7 +639,7 @@
     <string name="world_build_studio_pbr_base_material">자료표</string>
     <string name="world_build_studio_pbr_base_material_uuid">기본 물자 UUID</string>
     <string name="world_build_studio_pbr_blue">(주)</string>
-    <string name="world_build_studio_pbr_capability_unavailable">PBR 재료 편집은 현재 지역에서 사용할 수 없습니다 (ModifyMaterialParams 기능 누락).</string>
+    <string name="world_build_studio_pbr_capability_unavailable">이 리전에서는 PBR 머티리얼 편집이 지원되지 않습니다.</string>
     <string name="world_build_studio_pbr_clear">지우기</string>
     <string name="world_build_studio_pbr_clear_override">구름 많음</string>
     <string name="world_build_studio_pbr_double_sided">두 배 째</string>
@@ -874,7 +874,9 @@
     <string name="world_build_studio_swatch_clear_confirm_title">고정되지 않은 견본을 지울까요?</string>
     <string name="world_build_studio_swatch_delete_cd">견본 삭제</string>
     <string name="world_build_studio_swatch_empty_hint">면 선택 또는 저장을 탭하여 재사용 가능한 머티리얼을 최대 12개까지 보관하세요</string>
-    <string name="world_build_studio_swatch_missing_caps_status">리전이 필요한 기능을 지원하지 않습니다: %1$s</string>
+    <string name="world_build_studio_swatch_feature_legacy">레거시 머티리얼</string>
+    <string name="world_build_studio_swatch_feature_pbr">PBR 머티리얼</string>
+    <string name="world_build_studio_swatch_missing_caps_status">이 리전은 %1$s을(를) 지원하지 않습니다.</string>
     <string name="world_build_studio_swatch_no_channels_selected">적용할 머티리얼 채널을 하나 이상 선택하세요</string>
     <string name="world_build_studio_swatch_object_uuid_unavailable">오브젝트 UUID를 사용할 수 없습니다</string>
     <string name="world_build_studio_swatch_pick_face">면 선택</string>
@@ -1024,7 +1026,7 @@
     <string name="world_oxp_import_confirm_fee_title">업로드 비용 확인</string>
     <string name="world_oxp_import_cross_grid_section">크로스 그리드 에셋</string>
     <string name="world_oxp_import_error_empty">아카이브가 비어 있습니다.</string>
-    <string name="world_oxp_import_error_invalid_manifest">아카이브 매니페스트가 유효한 LLSD XML이 아닙니다.</string>
+    <string name="world_oxp_import_error_invalid_manifest">아카이브 매니페스트가 올바른 XML 파일이 아닙니다.</string>
     <string name="world_oxp_import_error_invalid_zip">유효한 압축 .oxp ZIP 아카이브가 아닙니다.</string>
     <string name="world_oxp_import_error_missing_manifest">아카이브에 LLSD 매니페스트가 없습니다.</string>
     <string name="world_oxp_import_error_open_file">선택한 아카이브를 열 수 없습니다.</string>

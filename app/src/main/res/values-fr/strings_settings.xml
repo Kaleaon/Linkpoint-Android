@@ -264,7 +264,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] ERREUR : %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Entrée dans %1$s —</string>
     <string name="region_debug_console_error_badge">ERREUR</string>
-    <string name="region_debug_console_error_capability_unavailable">Le simulateur n’annonce ni SimConsoleAsync ni SimConsole.</string>
+    <string name="region_debug_console_error_capability_unavailable">Cette région ne prend pas en charge la console de débogage.</string>
     <string name="region_debug_console_error_http">Échec de %1$s (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">Non connecté à un simulateur.</string>
     <string name="region_debug_console_error_permission_denied">Les droits de gestionnaire de domaine ou de propriétaire de région sont requis.</string>

@@ -605,7 +605,7 @@
     <string name="material_editor_normal_map">خريطة العموديات</string>
     <string name="material_editor_pbr_textures">أنسجة PBR</string>
     <string name="material_editor_pick_texture_title">تحديد %1$s</string>
-    <string name="material_editor_readonly_cap_unavailable">لا تدعم هذه المنطقة قدرة UpdateMaterialAgentInventory. تم تعطيل تعديل المواد وحفظها.</string>
+    <string name="material_editor_readonly_cap_unavailable">لا تدعم هذه المنطقة حفظ مواد PBR. تم تعطيل تحرير المواد وحفظها.</string>
     <string name="material_editor_readonly_in_trash">هذه المادة موجودة في سلة المهملات. استعدها للتعديل أو استخدم حفظ باسم لحفظ نسخة جديدة.</string>
     <string name="material_editor_readonly_library">مواد المكتبة للقراءة فقط. استخدم حفظ باسم لحفظ نسخة قابلة للتعديل في مخزونك.</string>
     <string name="material_editor_readonly_no_modify">ليس لديك إذن التعديل لهذه المادة. استخدم حفظ باسم لحفظ نسخة قابلة للتعديل.</string>
@@ -856,7 +856,7 @@
     <string name="region_debug_console_send">إرسال</string>
     <string name="region_debug_console_subtitle_format">%1$s · %2$s</string>
     <string name="region_debug_console_title">وحدة تحكم تصحيح المنطقة</string>
-    <string name="region_debug_console_unavailable_capability">لا تعلن هذه المنطقة عن إمكانية SimConsoleAsync أو SimConsole.</string>
+    <string name="region_debug_console_unavailable_capability">لا تدعم هذه المنطقة وحدة تحكم التصحيح.</string>
     <string name="region_debug_console_unavailable_disconnected">اتصل بمحاكي لاستخدام وحدة تحكم تصحيح المنطقة.</string>
     <string name="region_debug_console_unavailable_permissions">يلزم الحصول على أذونات مدير العقار أو مالك المنطقة لتشغيل أوامر وحدة تحكم المحاكي.</string>
     <string name="region_debug_console_unknown_region">—</string>
@@ -1034,7 +1034,7 @@
     <string name="settings_estate_pathfinding_terrain_edit">تعديل</string>
     <string name="settings_estate_pathfinding_terrain_update_failed">تعذّر تحديث قابلية المشي على التضاريس.</string>
     <string name="settings_estate_pathfinding_terrain_updated">تم تحديث قابلية المشي على التضاريس (بانتظار إعادة بناء شبكة التنقل)</string>
-    <string name="settings_estate_pathfinding_unavailable_body">لا تعلن هذه المنطقة عن قدرات تحديد المسار في Second Life (RetrieveNavMeshSrc).</string>
+    <string name="settings_estate_pathfinding_unavailable_body">لا تدعم هذه المنطقة ميزة تتبع المسار في Second Life.</string>
     <string name="settings_estate_pathfinding_walkability_a">الفئة A (%)</string>
     <string name="settings_estate_pathfinding_walkability_b">الفئة B (%)</string>
     <string name="settings_estate_pathfinding_walkability_c">الفئة C (%)</string>
@@ -2149,7 +2149,7 @@
     <string name="world_parcel_budget_action_return">إرجاع</string>
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">إمكانية LandResources غير متاحة في هذه المنطقة — يتم عرض عدد الأجسام الأولية وتقديرات ذاكرة VRAM المقيمة على وحدة معالجة الرسوميات.</string>
-    <string name="world_parcel_budget_cap_object_cost_unavailable">إمكانية GetObjectCost غير متاحة في هذه المنطقة — يتم عرض عدد الأجسام الأولية وتقديرات ذاكرة VRAM المقيمة على وحدة معالجة الرسوميات.</string>
+    <string name="world_parcel_budget_cap_object_cost_unavailable">تأثير الأرض الدقيق غير متاح في هذه المنطقة — يتم عرض عدد الكائنات وتقديرات ذاكرة GPU.</string>
     <string name="world_parcel_budget_cost_scan_error">تعذّر تحميل تكاليف تأثير الأرض للكائنات. يتم عرض الأعداد المخزّنة مؤقتًا وتقديرات ذاكرة VRAM.</string>
     <string name="world_parcel_budget_empty">لم يتم العثور على كائنات مُنشأة في قطعة الأرض هذه بعد.</string>
     <string name="world_parcel_budget_land_resources_error">تعذّر تحميل مقاييس نصوص قطعة الأرض. قد تكون إجماليات النصوص غير مكتملة.</string>

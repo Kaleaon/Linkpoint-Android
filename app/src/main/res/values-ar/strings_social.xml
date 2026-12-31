@@ -417,14 +417,14 @@
     <string name="material_editor_alpha_mask">قناع</string>
     <string name="material_editor_alpha_opaque">معتم</string>
     <string name="material_editor_discard_confirm">تجاهل</string>
-    <string name="material_editor_error_capability_unavailable">هذه المنطقة لا تدعم UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_capability_unavailable">لا تدعم هذه المنطقة حفظ مواد PBR.</string>
     <string name="material_editor_error_create_timeout">انتهت مهلة انتظار المحاكي لإنشاء المادة. يرجى المحاولة مرة أخرى.</string>
     <string name="material_editor_error_create_timeout_named">انتهت مهلة انتظار المحاكي لإنشاء المادة «%1$s». يرجى المحاولة مرة أخرى.</string>
     <string name="material_editor_error_in_trash">استعد هذه المادة من سلة المهملات قبل التعديل.</string>
     <string name="material_editor_error_invalid_asset_id">أرجعت المنطقة معرّف أصل مادة غير صالح.</string>
     <string name="material_editor_error_library_folder_read_only">لا يمكن إنشاء مواد داخل المكتبة.</string>
     <string name="material_editor_error_library_read_only">مواد المكتبة للقراءة فقط. استخدم «حفظ باسم» لنسخ هذه المادة إلى مخزونك.</string>
-    <string name="material_editor_error_malformed_response">استجابة UpdateMaterialAgentInventory غير صالحة.</string>
+    <string name="material_editor_error_malformed_response">أعادت المنطقة استجابة غير متوقعة أثناء حفظ المادة.</string>
     <string name="material_editor_error_no_modify">ليس لديك إذن التعديل لهذه المادة.</string>
     <string name="material_editor_error_no_modify_named">ليس لديك إذن التعديل لـ «%1$s».</string>
     <string name="material_editor_error_not_a_material">هذا العنصر ليس مادة PBR.</string>

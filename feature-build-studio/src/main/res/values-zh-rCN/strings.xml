@@ -82,7 +82,7 @@
     <string name="settings_estate_admin_terrain_mode_diffuse">漫反射贴图</string>
     <string name="settings_estate_admin_terrain_mode_pbr">PBR 材质</string>
     <string name="settings_estate_admin_terrain_operations">地形操作</string>
-    <string name="settings_estate_admin_terrain_pbr_unavailable">PBR 地形材质需要 ModifyRegion 能力，但此网格不支持。</string>
+    <string name="settings_estate_admin_terrain_pbr_unavailable">此区域不支持 PBR 地形材质。</string>
     <string name="settings_estate_admin_terrain_raise_limit">抬升上限 (米)</string>
     <string name="settings_estate_admin_terrain_range_m">范围 (米)</string>
     <string name="settings_estate_admin_terrain_slot_1">1 低</string>
@@ -95,7 +95,7 @@
     <string name="settings_estate_admin_terrain_status_download_failed">下载 RAW 地形失败：%1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">已保存 RAW 地形 (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">正在下载 RAW 地形 (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_pbr_failed">无法通过 ModifyRegion 更新 PBR 地形材质。</string>
+    <string name="settings_estate_admin_terrain_status_pbr_failed">无法更新此区域的 PBR 地形材质。</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">上传 RAW 地形失败：%1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">已上传 RAW 地形 (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">正在上传 RAW 地形 (%1$d%%)…</string>
@@ -232,7 +232,7 @@
     <string name="world_build_refresh_contents_cd">刷新内容</string>
     <string name="world_build_remove_item_cd">移除物品</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">估算土地影响（参考）：~%1$d LI</string>
-    <string name="world_build_rez_studio_plan_advisory_li_note">仅供参考估算；联机后以模拟器 GetObjectCost 为准。</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">仅供参考估算；连接后以区域的实际土地影响值为准。</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">参考权重 — 下载：%1$s · 物理：%2$s · 服务器：%3$s</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">批准 L$%1$d 上传费用</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle_summary">确认在放置前支付 L$%1$d 以上传本地纹理和 PBR 材质。</string>
@@ -258,7 +258,7 @@
     <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">开始前请确认修改此地块上的现有实时图元。</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">覆盖远程更改</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">跳过冲突</string>
-    <string name="world_build_rez_studio_plan_connected_li_warning">参考估算（~%1$d LI）超出地块剩余容量（%2$d）。释放后请以模拟器 GetObjectCost 为准。</string>
+    <string name="world_build_rez_studio_plan_connected_li_warning">参考估算 (~%1$d LI) 超出剩余地块容量 (%2$d)。生成后请检查实际土地影响值。</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle">在世界中删除已移除的图元</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">取消链接并从区域中删除已移除的图元；关闭时仅从同步清单中取消跟踪。</string>
     <string name="world_build_rez_studio_plan_empty_hint">选择已保存的 PrimForge Studio（.pfs）文件，在生成前检查地块权限和上传费用。</string>
@@ -294,7 +294,7 @@
     <string name="world_build_rez_studio_plan_subtitle">将本地 .pfs 方案直接流式生成到此地块</string>
     <string name="world_build_rez_studio_plan_title">在此生成工作室方案</string>
     <string name="world_build_rez_studio_plan_upload_toggle">上传引用的本地纹理</string>
-    <string name="world_build_rez_studio_plan_upload_toggle_summary">生成前将本地纹理提升为网格资产；否则将剥离合成的本地 UUID。</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">生成前将本地纹理上传到网格；否则将省略仅限本地的纹理。</string>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">请再次运行同步以重试未完成的更新。</string>
     <string name="world_build_section_linden_foliage">林登植被（前方 2 米）</string>
     <string name="world_build_section_multiselect_linking">多选与链接</string>
@@ -514,7 +514,7 @@
     <string name="world_build_studio_invalid_number_error">无效数字</string>
     <string name="world_build_studio_invalid_uuid_error">输入有效的36个字符 UUID 或从清单中取出 。</string>
     <string name="world_build_studio_legacy_map_clear">清除</string>
-    <string name="world_build_studio_legacy_material_cap_unavailable">此区域未提供 RenderMaterials 能力。漫反射纹理编辑仍可用，但 Blinn-Phong 法线、高光和 Alpha 模式写入已禁用。</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">此区域不支持传统材质编辑。漫反射纹理编辑仍可用，但法线、高光和透明模式写入已禁用。</string>
     <string name="world_build_studio_legacy_material_local_texture_error">本地预览纹理无法保存到模拟器材质中。请先上传该纹理。</string>
     <string name="world_build_studio_legacy_tint_color">着色颜色</string>
     <string name="world_build_studio_limit_select_distance_label">限制选择距离</string>
@@ -562,7 +562,7 @@
     <string name="world_build_studio_media_auto_scale">自动缩放</string>
     <string name="world_build_studio_media_auto_zoom">自动放大</string>
     <string name="world_build_studio_media_bound_subtitle">已绑定到 %1$s 的网页媒体表面</string>
-    <string name="world_build_studio_media_capability_unavailable">当前区域不支持共享媒体编辑（缺少 ObjectMedia 能力）。</string>
+    <string name="world_build_studio_media_capability_unavailable">此区域不支持共享媒体编辑。</string>
     <string name="world_build_studio_media_control_bar_style">控制栏样式</string>
     <string name="world_build_studio_media_current_url">当前 URL</string>
     <string name="world_build_studio_media_empty_subtitle">在下方输入主页 URL 并点击应用，将共享媒体绑定到 %1$s。</string>
@@ -639,7 +639,7 @@
     <string name="world_build_studio_pbr_base_material">基础材料</string>
     <string name="world_build_studio_pbr_base_material_uuid">基础材料 UUID</string>
     <string name="world_build_studio_pbr_blue">蓝色</string>
-    <string name="world_build_studio_pbr_capability_unavailable">当前区域不支持 PBR 材质编辑（缺少 ModifyMaterialParams 能力）。</string>
+    <string name="world_build_studio_pbr_capability_unavailable">此区域不支持 PBR 材质编辑。</string>
     <string name="world_build_studio_pbr_clear">清除</string>
     <string name="world_build_studio_pbr_clear_override">清除覆盖</string>
     <string name="world_build_studio_pbr_double_sided">双边</string>
@@ -874,7 +874,9 @@
     <string name="world_build_studio_swatch_clear_confirm_title">清除未固定的色板？</string>
     <string name="world_build_studio_swatch_delete_cd">删除色板</string>
     <string name="world_build_studio_swatch_empty_hint">点击“选择面”或“保存”，最多可存储 12 个可复用材质</string>
-    <string name="world_build_studio_swatch_missing_caps_status">区域不支持所需功能：%1$s</string>
+    <string name="world_build_studio_swatch_feature_legacy">传统材质</string>
+    <string name="world_build_studio_swatch_feature_pbr">PBR 材质</string>
+    <string name="world_build_studio_swatch_missing_caps_status">此区域不支持 %1$s。</string>
     <string name="world_build_studio_swatch_no_channels_selected">请至少选择一个要应用的材质通道</string>
     <string name="world_build_studio_swatch_object_uuid_unavailable">对象 UUID 不可用</string>
     <string name="world_build_studio_swatch_pick_face">选择面</string>
@@ -1024,7 +1026,7 @@
     <string name="world_oxp_import_confirm_fee_title">确认上传费用</string>
     <string name="world_oxp_import_cross_grid_section">跨网格资产</string>
     <string name="world_oxp_import_error_empty">归档为空。</string>
-    <string name="world_oxp_import_error_invalid_manifest">归档清单不是有效的 LLSD XML。</string>
+    <string name="world_oxp_import_error_invalid_manifest">归档清单不是有效的 XML 文件。</string>
     <string name="world_oxp_import_error_invalid_zip">文件不是有效的压缩 .oxp ZIP 归档。</string>
     <string name="world_oxp_import_error_missing_manifest">归档缺少 LLSD 清单。</string>
     <string name="world_oxp_import_error_open_file">无法打开所选归档。</string>

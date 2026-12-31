@@ -285,7 +285,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] خطأ: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— تم الدخول إلى %1$s —</string>
     <string name="region_debug_console_error_badge">خطأ</string>
-    <string name="region_debug_console_error_capability_unavailable">لا يعلن المحاكي عن SimConsoleAsync أو SimConsole.</string>
+    <string name="region_debug_console_error_capability_unavailable">لا تدعم هذه المنطقة وحدة تحكم التصحيح.</string>
     <string name="region_debug_console_error_http">فشلت %1$s (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">غير متصل بمحاكي.</string>
     <string name="region_debug_console_error_permission_denied">يلزم توفر صلاحيات مدير العقار أو مالك المنطقة.</string>

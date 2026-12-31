@@ -357,14 +357,14 @@
     <string name="material_editor_alpha_mask">Máscara</string>
     <string name="material_editor_alpha_opaque">Opaco</string>
     <string name="material_editor_discard_confirm">Descartar</string>
-    <string name="material_editor_error_capability_unavailable">Esta região não anuncia UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_capability_unavailable">Esta região não oferece suporte para salvar materiais PBR.</string>
     <string name="material_editor_error_create_timeout">Tempo esgotado aguardando o simulador criar o material. Tente novamente.</string>
     <string name="material_editor_error_create_timeout_named">Tempo esgotado aguardando o simulador criar o material “%1$s”. Tente novamente.</string>
     <string name="material_editor_error_in_trash">Restaure este material da Lixeira antes de editar.</string>
     <string name="material_editor_error_invalid_asset_id">A região retornou um ID de ativo de material inválido.</string>
     <string name="material_editor_error_library_folder_read_only">Não é possível criar materiais dentro da Biblioteca.</string>
     <string name="material_editor_error_library_read_only">Materiais da Biblioteca são somente leitura. Use Salvar como para copiar este material para seu inventário.</string>
-    <string name="material_editor_error_malformed_response">Resposta UpdateMaterialAgentInventory malformada.</string>
+    <string name="material_editor_error_malformed_response">A região retornou uma resposta inesperada ao salvar o material.</string>
     <string name="material_editor_error_no_modify">Você não tem permissão para modificar este material.</string>
     <string name="material_editor_error_no_modify_named">Você não tem permissão para modificar “%1$s”.</string>
     <string name="material_editor_error_not_a_material">Este item não é um material PBR.</string>

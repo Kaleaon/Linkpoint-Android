@@ -97,7 +97,7 @@
         <item quantity="many">Desbanir %1$d residentes</item>
         <item quantity="other">Desbanir %1$d residentes</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">Esta região não anuncia a capacidade GroupBanList, portanto os controles de banimento do grupo estão desativados aqui.</string>
+    <string name="group_bans_cap_unavailable_body">Esta região não oferece suporte a listas de banimento de grupo, portanto esses controles estão desativados aqui.</string>
     <string name="group_bans_cap_unavailable_title">Lista de banimentos indisponível</string>
     <string name="group_bans_empty">Nenhum residente está banido deste grupo no momento.</string>
     <string name="group_bans_loading">Carregando lista de banimentos…</string>

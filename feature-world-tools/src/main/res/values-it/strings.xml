@@ -554,7 +554,7 @@
     <string name="material_editor_normal_map">Mappa normale</string>
     <string name="material_editor_pbr_textures">Texture PBR</string>
     <string name="material_editor_pick_texture_title">Seleziona %1$s</string>
-    <string name="material_editor_readonly_cap_unavailable">Questa regione non supporta UpdateMaterialAgentInventory. La modifica e il salvataggio dei materiali sono disattivati.</string>
+    <string name="material_editor_readonly_cap_unavailable">Questa regione non supporta il salvataggio dei materiali PBR. La modifica e il salvataggio sono disattivati.</string>
     <string name="material_editor_readonly_in_trash">Questo materiale è nel cestino. Ripristinalo per modificarlo oppure usa Salva con nome per salvare una nuova copia.</string>
     <string name="material_editor_readonly_library">I materiali della libreria sono di sola lettura. Usa Salva con nome per salvare una copia modificabile nel tuo inventario.</string>
     <string name="material_editor_readonly_no_modify">Non disponi del permesso di modifica per questo materiale. Usa Salva con nome per salvare una copia modificabile.</string>
@@ -805,7 +805,7 @@
     <string name="region_debug_console_send">Invia</string>
     <string name="region_debug_console_subtitle_format">%1$s · %2$s</string>
     <string name="region_debug_console_title">Console di debug della regione</string>
-    <string name="region_debug_console_unavailable_capability">Questa regione non annuncia SimConsoleAsync né SimConsole.</string>
+    <string name="region_debug_console_unavailable_capability">Questa regione non supporta la console di debug.</string>
     <string name="region_debug_console_unavailable_disconnected">Connettiti a un simulatore per usare la console di debug della regione.</string>
     <string name="region_debug_console_unavailable_permissions">Sono necessarie le autorizzazioni di gestore della tenuta o proprietario della regione per eseguire i comandi della console del simulatore.</string>
     <string name="region_debug_console_unknown_region">—</string>
@@ -980,7 +980,7 @@
     <string name="settings_estate_pathfinding_terrain_edit">Modifica</string>
     <string name="settings_estate_pathfinding_terrain_update_failed">Impossibile aggiornare la percorribilità del terreno.</string>
     <string name="settings_estate_pathfinding_terrain_updated">Percorribilità del terreno aggiornata (ricostruzione navmesh in sospeso)</string>
-    <string name="settings_estate_pathfinding_unavailable_body">Questa regione non annuncia le funzionalità di ricerca percorsi di Second Life (RetrieveNavMeshSrc).</string>
+    <string name="settings_estate_pathfinding_unavailable_body">Questa regione non supporta Second Life Pathfinding.</string>
     <string name="settings_estate_pathfinding_walkability_a">Tipo A (%)</string>
     <string name="settings_estate_pathfinding_walkability_b">Tipo B (%)</string>
     <string name="settings_estate_pathfinding_walkability_c">Tipo C (%)</string>
@@ -2002,7 +2002,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_budget_action_return">Restituisci</string>
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources non disponibile in questa regione — visualizzazione del conteggio prim e delle stime VRAM GPU residente.</string>
-    <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost non disponibile in questa regione — visualizzazione del conteggio prim e delle stime VRAM GPU residente.</string>
+    <string name="world_parcel_budget_cap_object_cost_unavailable">Il Land Impact esatto non è disponibile in questa regione — visualizzazione di conteggi prim e stime VRAM GPU.</string>
     <string name="world_parcel_budget_cost_scan_error">Impossibile caricare i costi di impatto sul terreno degli oggetti. Visualizzazione dei conteggi nella cache e delle stime VRAM.</string>
     <string name="world_parcel_budget_empty">Nessun oggetto rezzato trovato su questa particella finora.</string>
     <string name="world_parcel_budget_land_resources_error">Impossibile caricare le metriche degli script della particella. I totali degli script potrebbero essere incompleti.</string>

@@ -82,7 +82,7 @@
     <string name="settings_estate_admin_terrain_mode_diffuse">خامات منتشرة</string>
     <string name="settings_estate_admin_terrain_mode_pbr">مواد PBR</string>
     <string name="settings_estate_admin_terrain_operations">عمليات التضاريس</string>
-    <string name="settings_estate_admin_terrain_pbr_unavailable">تتطلب مواد التضاريس PBR ميزة ModifyRegion غير المتوفرة على هذه الشبكة.</string>
+    <string name="settings_estate_admin_terrain_pbr_unavailable">مواد التضاريس بتقنية PBR غير مدعومة في هذه المنطقة.</string>
     <string name="settings_estate_admin_terrain_raise_limit">حد الرفع (م)</string>
     <string name="settings_estate_admin_terrain_range_m">النطاق (م)</string>
     <string name="settings_estate_admin_terrain_slot_1">1 منخفض</string>
@@ -95,7 +95,7 @@
     <string name="settings_estate_admin_terrain_status_download_failed">فشل تنزيل ملف التضاريس RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">تم حفظ تضاريس RAW (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">جارٍ تنزيل تضاريس RAW (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_pbr_failed">فشل تحديث مواد التضاريس PBR عبر ModifyRegion.</string>
+    <string name="settings_estate_admin_terrain_status_pbr_failed">تعذر تحديث مواد التضاريس بتقنية PBR في هذه المنطقة.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">فشل رفع ملف التضاريس RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">تم رفع تضاريس RAW (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">جارٍ رفع تضاريس RAW (%1$d%%)…</string>
@@ -232,7 +232,7 @@
     <string name="world_build_refresh_contents_cd">تحديث المحتويات</string>
     <string name="world_build_remove_item_cd">إزالة العنصر</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">تأثير الأرض التقديري (إرشادي): ~%1$d LI</string>
-    <string name="world_build_rez_studio_plan_advisory_li_note">تقدير إرشادي فقط؛ قيمة GetObjectCost من المحاكي هي المعتمدة عند الاتصال.</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">تقدير استرشادي فقط؛ تأثير الأرض الفعلي من المنطقة هو المرجع المعتمد عند الاتصال.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">الأوزان الإرشادية — التنزيل: %1$s · الفيزياء: %2$s · الخادم: %3$s</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">الموافقة على رسوم الرفع &#x2066;L$%1$d&#x2069;</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle_summary">أكّد إنفاق &#x2066;L$%1$d&#x2069; لرفع الأنسجة المحلية ومواد PBR قبل الإنشاء في العالم.</string>
@@ -258,7 +258,7 @@
     <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">أكّد تعديل الكائنات الحية الموجودة على هذه القطعة قبل البدء.</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">الكتابة فوق التعديلات البعيدة</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">تخطي التعارضات</string>
-    <string name="world_build_rez_studio_plan_connected_li_warning">التقدير الإرشادي (~%1$d LI) يتجاوز السعة المتبقية للقطعة (%2$d). تحقق من GetObjectCost المعتمد بعد الإنشاء.</string>
+    <string name="world_build_rez_studio_plan_connected_li_warning">التقدير الاسترشادي (~%1$d LI) يتجاوز السعة المتبقية للأرض (%2$d). تحقق من تأثير الأرض الفعلي بعد الإنشاء.</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle">حذف الكائنات المُزالة في العالم</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">فك ارتباط وحذف الكائنات المُزالة من المنطقة؛ عند الإيقاف يتم إلغاء تتبعها فقط من بيان المزامنة.</string>
     <string name="world_build_rez_studio_plan_empty_hint">اختر ملف PrimForge Studio (.pfs) محفوظًا لفحص أهلية القطعة ورسوم الرفع قبل الإنشاء.</string>
@@ -294,7 +294,7 @@
     <string name="world_build_rez_studio_plan_subtitle">بث خطة .pfs محلية مباشرة إلى هذه القطعة</string>
     <string name="world_build_rez_studio_plan_title">إنشاء خطة الاستوديو هنا</string>
     <string name="world_build_rez_studio_plan_upload_toggle">رفع الأنسجة المحلية المشار إليها</string>
-    <string name="world_build_rez_studio_plan_upload_toggle_summary">ترقية الأنسجة المحلية إلى أصول الشبكة قبل الإنشاء؛ وإلا تُزال معرفات UUID المحلية الاصطناعية.</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">ارفع القوام المحلي إلى الشبكة قبل الإنشاء؛ وإلا سيتم تجاهل القوام المحلي فقط.</string>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">شغّل المزامنة مجددًا لإعادة محاولة التحديثات غير المكتملة.</string>
     <string name="world_build_section_linden_foliage">نباتات ليندن (على بعد مترين)</string>
     <string name="world_build_section_multiselect_linking">التحديد المتعدد والربط</string>
@@ -514,7 +514,7 @@
     <string name="world_build_studio_invalid_number_error">رقم غير صالح</string>
     <string name="world_build_studio_invalid_uuid_error">أدخلوا جهازاً صالحاً من طراز UUID أو إختطاف من Inventory.</string>
     <string name="world_build_studio_legacy_map_clear">مسح</string>
-    <string name="world_build_studio_legacy_material_cap_unavailable">لا تعلن هذه المنطقة عن RenderMaterials. تبقى تعديلات النسيج المنتشر متاحة بينما تم تعطيل كتابة مواد Blinn-Phong.</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">لا تدعم هذه المنطقة تحرير المواد التقليدية. تظل تعديلات القوام المنتشر متاحة، بينما يتم تعطيل خرائط النورمال واللمعان ووضع الشفافية.</string>
     <string name="world_build_studio_legacy_material_local_texture_error">لا يمكن حفظ أنسجة المعاينة المحلية في مواد المحاكي. يرجى رفع النسيج أولاً.</string>
     <string name="world_build_studio_legacy_tint_color">لون الصبغة</string>
     <string name="world_build_studio_limit_select_distance_label">تحديد أقصى مسافة للاختيار</string>
@@ -562,7 +562,7 @@
     <string name="world_build_studio_media_auto_scale">تحجيم تلقائي</string>
     <string name="world_build_studio_media_auto_zoom">تقريب تلقائي</string>
     <string name="world_build_studio_media_bound_subtitle">سطح وسائط ويب مرتبط بـ %1$s</string>
-    <string name="world_build_studio_media_capability_unavailable">تحرير الوسائط المشتركة غير متاح في المنطقة الحالية (قدرة ObjectMedia مفقودة).</string>
+    <string name="world_build_studio_media_capability_unavailable">إعداد الوسائط المشتركة غير مدعوم في هذه المنطقة.</string>
     <string name="world_build_studio_media_control_bar_style">نمط شريط التحكم</string>
     <string name="world_build_studio_media_current_url">الرابط الحالي</string>
     <string name="world_build_studio_media_empty_subtitle">أدخل رابط الصفحة الرئيسية أدناه واضغط تطبيق لربط الوسائط المشتركة بـ %1$s.</string>
@@ -639,7 +639,7 @@
     <string name="world_build_studio_pbr_base_material">المادة الأساسية</string>
     <string name="world_build_studio_pbr_base_material_uuid">المادة الأساسية UUID</string>
     <string name="world_build_studio_pbr_blue">الأزرق</string>
-    <string name="world_build_studio_pbr_capability_unavailable">غير متاح تحرير مادة PBR في المنطقة الحالية (فقدت قدرة شركة ModifyMaterialParams).</string>
+    <string name="world_build_studio_pbr_capability_unavailable">تحرير مواد PBR غير مدعوم في هذه المنطقة.</string>
     <string name="world_build_studio_pbr_clear">خالي</string>
     <string name="world_build_studio_pbr_clear_override">تجاوز الحدود</string>
     <string name="world_build_studio_pbr_double_sided">مضاعف</string>
@@ -874,7 +874,9 @@
     <string name="world_build_studio_swatch_clear_confirm_title">مسح العينات غير المثبّتة؟</string>
     <string name="world_build_studio_swatch_delete_cd">حذف العينة</string>
     <string name="world_build_studio_swatch_empty_hint">اضغط على اختيار وجه أو حفظ لتخزين ما يصل إلى 12 مادة قابلة لإعادة الاستخدام</string>
-    <string name="world_build_studio_swatch_missing_caps_status">لا تدعم المنطقة القدرات المطلوبة: %1$s</string>
+    <string name="world_build_studio_swatch_feature_legacy">المواد التقليدية</string>
+    <string name="world_build_studio_swatch_feature_pbr">مواد PBR</string>
+    <string name="world_build_studio_swatch_missing_caps_status">لا تدعم هذه المنطقة %1$s.</string>
     <string name="world_build_studio_swatch_no_channels_selected">اختر قناة مادة واحدة على الأقل للتطبيق</string>
     <string name="world_build_studio_swatch_object_uuid_unavailable">معرّف UUID للكائن غير متاح</string>
     <string name="world_build_studio_swatch_pick_face">اختيار وجه</string>
@@ -1024,7 +1026,7 @@
     <string name="world_oxp_import_confirm_fee_title">تأكيد رسوم الرفع</string>
     <string name="world_oxp_import_cross_grid_section">الأصول عبر الشبكات</string>
     <string name="world_oxp_import_error_empty">الأرشيف فارغ.</string>
-    <string name="world_oxp_import_error_invalid_manifest">بيان الأرشيف ليس ملف LLSD XML صالحًا.</string>
+    <string name="world_oxp_import_error_invalid_manifest">ملف بيان الأرشيف ليس ملف XML صالحًا.</string>
     <string name="world_oxp_import_error_invalid_zip">الملف ليس أرشيف ZIP .oxp مضغوطًا صالحًا.</string>
     <string name="world_oxp_import_error_missing_manifest">الأرشيف يفتقد بيان LLSD.</string>
     <string name="world_oxp_import_error_open_file">تعذر فتح الأرشيف المحدد.</string>

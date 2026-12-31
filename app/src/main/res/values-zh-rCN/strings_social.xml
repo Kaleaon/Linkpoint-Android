@@ -317,14 +317,14 @@
     <string name="material_editor_alpha_mask">遮罩</string>
     <string name="material_editor_alpha_opaque">不透明</string>
     <string name="material_editor_discard_confirm">放弃</string>
-    <string name="material_editor_error_capability_unavailable">此区域未提供 UpdateMaterialAgentInventory 功能。</string>
+    <string name="material_editor_error_capability_unavailable">此区域不支持保存 PBR 材质。</string>
     <string name="material_editor_error_create_timeout">等待模拟器创建材质超时。请重试。</string>
     <string name="material_editor_error_create_timeout_named">等待模拟器创建材质“%1$s”超时。请重试。</string>
     <string name="material_editor_error_in_trash">编辑前请先从回收站还原此材质。</string>
     <string name="material_editor_error_invalid_asset_id">区域返回了无效的材质资产 ID。</string>
     <string name="material_editor_error_library_folder_read_only">无法在库中创建材质。</string>
     <string name="material_editor_error_library_read_only">库中的材质为只读。请使用“另存为”将此材质复制到您的物品栏。</string>
-    <string name="material_editor_error_malformed_response">UpdateMaterialAgentInventory 响应格式错误。</string>
+    <string name="material_editor_error_malformed_response">保存材质时区域返回了意外响应。</string>
     <string name="material_editor_error_no_modify">您没有修改此材质的权限。</string>
     <string name="material_editor_error_no_modify_named">您没有修改“%1$s”的权限。</string>
     <string name="material_editor_error_not_a_material">此项目不是 PBR 材质。</string>
