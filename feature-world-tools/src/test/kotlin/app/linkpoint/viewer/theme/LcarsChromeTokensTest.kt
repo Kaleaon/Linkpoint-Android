@@ -96,6 +96,10 @@ class LcarsChromeTokensTest {
             )
             assertTrue("${layout.key} cardAccentBarWidth must be > 0", tokens.cardAccentBarWidth > 0.dp)
             assertTrue("${layout.key} sweepDeskTitleBarEndPadding must be > 0", tokens.sweepDeskTitleBarEndPadding > 0.dp)
+            assertTrue(
+                "${layout.key} pillInputEndClearance (${tokens.pillInputEndClearance}) must be >= 12.dp",
+                tokens.pillInputEndClearance >= 12.dp,
+            )
             assertTrue("${layout.key} toolHeaderHorizontalPadding must be > 0", tokens.toolHeaderHorizontalPadding > 0.dp)
             assertTrue("${layout.key} toolHeaderVerticalPadding must be > 0", tokens.toolHeaderVerticalPadding > 0.dp)
             assertTrue(
@@ -214,6 +218,14 @@ class LcarsChromeTokensTest {
             standard.compactSweepEndCapWidth,
             comfortable.compactSweepEndCapWidth,
         )
+        assertMonotonic(
+            "pillInputEndClearance",
+            compact.pillInputEndClearance,
+            standard.pillInputEndClearance,
+            comfortable.pillInputEndClearance,
+        )
+        assertTrue(compact.pillInputEndClearance >= 12.dp)
+        assertEquals(16.dp, standard.pillInputEndClearance)
         assertMonotonic("dragHandleGap", compact.dragHandleGap, standard.dragHandleGap, comfortable.dragHandleGap)
         assertMonotonic("panelSpineGap", compact.panelSpineGap, standard.panelSpineGap, comfortable.panelSpineGap)
         assertMonotonic(
@@ -1275,6 +1287,34 @@ class LcarsChromeTokensTest {
             LookResolver.inputShapeFor(lcars),
         )
         assertEquals(defaults.inputShape, LookResolver.inputShapeFor(lcars))
+        assertEquals(
+            RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 12.dp, bottomEnd = 12.dp),
+            LookResolver.multilineInputShapeFor(lcars),
+        )
+        assertEquals(defaults.multilineInputShape, LookResolver.multilineInputShapeFor(lcars))
+        assertEquals(16.dp, defaults.pillInputEndClearance)
+
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+            if (pack.look.card == CardStyle.CAP) {
+                assertEquals(defaults.multilineInputShape, LookResolver.multilineInputShapeFor(pack))
+                assertEquals(defaults.multilineInputShape, resolved.multilineInputShape)
+            } else {
+                assertEquals(
+                    "${pack.key} multilineInputShapeFor must delegate to inputShapeFor",
+                    LookResolver.inputShapeFor(pack),
+                    LookResolver.multilineInputShapeFor(pack),
+                )
+                assertEquals(
+                    "${pack.key} ResolvedLook.multilineInputShape must equal inputShape",
+                    resolved.inputShape,
+                    resolved.multilineInputShape,
+                )
+            }
+        }
 
         assertEquals(8.dp, defaults.sweepDeskBottomCornerDelta)
         assertEquals(24.dp, defaults.floaterElbowBadgeMaxCapRadius)
