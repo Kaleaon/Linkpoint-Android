@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isFinite
+import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.PrivacyShieldState
@@ -36,6 +38,7 @@ import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayPaneMetrics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
@@ -462,6 +465,40 @@ internal fun RootMainChromeShellHost(
     }
 }
 
+internal fun resolveTopOverlayMaxHeightFraction(windowWidthDp: Dp): Float = when {
+    windowWidthDp < 600.dp -> 0.70f
+    windowWidthDp < 840.dp -> 0.65f
+    else -> 0.60f
+}
+
+internal fun resolveTopOverlayMaxHeightDp(
+    windowWidthDp: Dp,
+    windowHeightDp: Dp,
+    overlayMetrics: HingeSafeOverlayPaneMetrics,
+): Dp {
+    val breakpointCap = if (windowHeightDp.isSpecified && windowHeightDp.isFinite && windowHeightDp > 0.dp) {
+        windowHeightDp * resolveTopOverlayMaxHeightFraction(windowWidthDp)
+    } else {
+        Dp.Unspecified
+    }
+    val tabletopCap = if (
+        overlayMetrics.isConstrained &&
+        overlayMetrics.postureKind == DevicePostureKind.TABLETOP &&
+        overlayMetrics.paneHeightDp.isSpecified &&
+        overlayMetrics.paneHeightDp.isFinite &&
+        overlayMetrics.paneHeightDp > 0.dp
+    ) {
+        overlayMetrics.paneHeightDp
+    } else {
+        Dp.Unspecified
+    }
+    return when {
+        breakpointCap.isSpecified && tabletopCap.isSpecified -> minOf(breakpointCap, tabletopCap)
+        tabletopCap.isSpecified -> tabletopCap
+        else -> breakpointCap
+    }
+}
+
 @Composable
 internal fun RootMainTopOverlayHost(
     host: ViewerHost,
@@ -469,7 +506,11 @@ internal fun RootMainTopOverlayHost(
     zenMode: Boolean,
     shellTopOverlayInsetDp: Dp,
     shellTopLeadingClearance: ShellTopLeadingClearance = ShellTopLeadingClearance.Zero,
+    dismissedRestartId: String? = null,
+    onDismissRestartId: ((String) -> Unit)? = null,
 ) {
+    val windowWidthDp = rememberWindowWidthDp()
+    val windowHeightDp = rememberWindowHeightDp()
     HingeSafeOverlayFrame(
         verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
         paneContentAlignment = Alignment.TopCenter,
@@ -481,14 +522,13 @@ internal fun RootMainTopOverlayHost(
             privacyShield = privacyShield,
             topChromeInsetDp = if (!zenMode) shellTopOverlayInsetDp else 0.dp,
             topLeadingClearance = if (!zenMode) shellTopLeadingClearance else ShellTopLeadingClearance.Zero,
-            maxHeightDp = if (
-                overlayMetrics.isConstrained &&
-                overlayMetrics.postureKind == DevicePostureKind.TABLETOP
-            ) {
-                overlayMetrics.paneHeightDp
-            } else {
-                Dp.Unspecified
-            },
+            maxHeightDp = resolveTopOverlayMaxHeightDp(
+                windowWidthDp = windowWidthDp,
+                windowHeightDp = windowHeightDp,
+                overlayMetrics = overlayMetrics,
+            ),
+            dismissedRestartId = dismissedRestartId,
+            onDismissRestartId = onDismissRestartId,
         )
     }
 }
