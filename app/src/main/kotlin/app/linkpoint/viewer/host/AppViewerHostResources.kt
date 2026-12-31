@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import app.linkpoint.viewer.R
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.viewer.theme.R as ViewerThemeR
 import app.linkpoint.viewer.uicomponents.R as ViewerUiComponentsR
@@ -37,11 +38,11 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READING_LOCAL -> ViewerHostR.string.auto_media_commute_briefing_reading_local
         ViewerHostStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READING_REDACTED -> R.string.auto_media_commute_briefing_reading_redacted
         ViewerHostStringKey.AUTOMATION_STEP_GRAPHICS -> R.string.automation_step_graphics
-        ViewerHostStringKey.AUTOMATION_TAB_AUTO_RULES -> R.string.automation_tab_auto_rules
-        ViewerHostStringKey.AUTOMATION_TAB_ROUTINES -> R.string.automation_tab_routines
+        ViewerHostStringKey.AUTOMATION_TAB_AUTO_RULES -> ViewerUiComponentsR.string.automation_tab_auto_rules
+        ViewerHostStringKey.AUTOMATION_TAB_ROUTINES -> ViewerUiComponentsR.string.automation_tab_routines
         ViewerHostStringKey.BLACKLIST_FILTER_ALL -> R.string.blacklist_filter_all
         ViewerHostStringKey.BLACKLIST_FILTER_PERMANENT -> R.string.blacklist_filter_permanent
-        ViewerHostStringKey.BLACKLIST_FILTER_TEMPORARY -> R.string.blacklist_filter_temporary
+        ViewerHostStringKey.BLACKLIST_FILTER_TEMPORARY -> FeatureWorldToolsR.string.blacklist_filter_temporary
         ViewerHostStringKey.CALENDAR_TAB_EVENTS -> R.string.calendar_tab_events
         ViewerHostStringKey.CALENDAR_TAB_LAND_WATCHDOG -> R.string.calendar_tab_land_watchdog
         ViewerHostStringKey.CALENDAR_TAB_LAND_WATCHDOG_SHORT -> R.string.calendar_tab_land_watchdog_short
