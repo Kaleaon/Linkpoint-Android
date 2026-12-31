@@ -446,6 +446,7 @@
     <string name="enum_world_action_strafe_left">Seitwärts links</string>
     <string name="enum_world_action_strafe_right">Seitwärts rechts</string>
     <string name="enum_world_action_toggle_fly">Fliegen umschalten</string>
+    <string name="enum_world_action_toggle_flycam">Freie Kamera umschalten</string>
     <string name="enum_world_action_toggle_master_mute">Gesamten Ton stumm/ein</string>
     <string name="enum_world_action_toggle_mouselook">Mouselook umschalten</string>
     <string name="enum_world_action_toggle_run">Immer laufen umschalten</string>
@@ -1170,6 +1171,7 @@
     <string name="settings_controller_action_short_strafe_left">Seitw. L</string>
     <string name="settings_controller_action_short_strafe_right">Seitw. R</string>
     <string name="settings_controller_action_short_toggle_fly">Fliegen umschalten</string>
+    <string name="settings_controller_action_short_toggle_flycam">Freie Kamera</string>
     <string name="settings_controller_action_short_toggle_master_mute">Audio stummschalten</string>
     <string name="settings_controller_action_short_toggle_mouselook">Mouselook</string>
     <string name="settings_controller_action_short_toggle_run">Immer rennen</string>

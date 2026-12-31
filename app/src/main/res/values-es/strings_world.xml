@@ -432,6 +432,7 @@
     <string name="enum_build_studio_tab_permissions">Permisos</string>
     <string name="enum_build_studio_tab_shape">Forma</string>
     <string name="enum_build_studio_tab_texture">Textura</string>
+    <string name="enum_camera_mode_flycam">Cámara libre</string>
     <string name="enum_camera_mode_focus">Orbit libre</string>
     <string name="enum_camera_mode_free_pan">Desplazar cámara</string>
     <string name="enum_camera_mode_mouselook">Vista en 1.ª persona</string>
@@ -3324,6 +3325,7 @@
     <string name="world_cam_pitch_down_cd">Cámara de Pitch hacia abajo</string>
     <string name="world_cam_pitch_up_cd">Cámara Pitch arriba</string>
     <string name="world_cam_reset_pill_cd">%1$s, devolver cámara detrás del avatar</string>
+    <string name="world_cam_reset_pill_flycam">Cámara libre · Restablecer</string>
     <string name="world_cam_reset_pill_following">Siguiendo a %1$s · Restablecer</string>
     <string name="world_cam_reset_pill_orbit">Órbita libre · Restablecer</string>
     <string name="world_cam_reset_pill_pan">Paneo de cámara · Restablecer</string>
@@ -3333,6 +3335,7 @@
     <string name="world_cam_section_presets">Preajustes de ángulo</string>
     <string name="world_cam_sheet_close_cd">Controles de cámara cercanos</string>
     <string name="world_cam_sheet_title">Cámara y flotación</string>
+    <string name="world_cam_state_flycam">Cámara libre activa</string>
     <string name="world_cam_state_following">Siguiendo a %1$s</string>
     <string name="world_cam_state_orbit">Órbita libre activa</string>
     <string name="world_cam_state_pan">Paneo de cámara activo</string>
@@ -5098,6 +5101,10 @@
     <string name="world_phototools_dof_track_subject_cd">Seguir sujeto enfocado</string>
     <string name="world_phototools_dof_unlock_focus">Desbloquear</string>
     <string name="world_phototools_exposure_label">Exposición</string>
+    <string name="world_phototools_flycam_auto_level_summary">Nivela suavemente la inclinación de la cámara al volar</string>
+    <string name="world_phototools_flycam_auto_level_title">Autonivelar horizonte</string>
+    <string name="world_phototools_flycam_feathering">Suavizado de cámara libre</string>
+    <string name="world_phototools_flycam_speed">Velocidad de cámara libre</string>
     <string name="world_phototools_focus_distance_label">Distancia de enfoque</string>
     <string name="world_phototools_fog_density">Densidad de niebla</string>
     <string name="world_phototools_force_sky_aurora_preview">Previsualización de la Fuerza Sky Aurora</string>
@@ -5527,6 +5534,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">Desactivar restricciones de cámara</string>
     <string name="world_quick_prefs_double_tap_land_section">Doble toque en terreno</string>
     <string name="world_quick_prefs_double_tap_land_summary">Toca dos veces el terreno o las superficies abiertas en la vista 3D para caminar o teletransportarte localmente</string>
+    <string name="world_quick_prefs_flycam_enabled_title">Modo cámara libre</string>
+    <string name="world_quick_prefs_flycam_feathering_title">Suavizado de cámara libre</string>
+    <string name="world_quick_prefs_flycam_speed_title">Velocidad de cámara libre</string>
     <string name="world_quick_prefs_graphics_advanced_section">Calidad, complejidad y energía</string>
     <string name="world_quick_prefs_graphics_perf">Gráficos y rendimiento</string>
     <string name="world_quick_prefs_gyro_look_summary">Inclina el teléfono para mirar alrededor en modo portátil</string>
