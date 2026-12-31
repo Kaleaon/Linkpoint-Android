@@ -1120,7 +1120,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Inserisci un UUID residente valido (es. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Cerca e seleziona prima un residente.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Nascondi inserimento UUID avanzato</string>
-    <string name="settings_parcel_admin_hide_owner_cd">Rimuovi evidenziazione 3D per %1$s</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Mostra oggetti di %1$s in 3D: rimuovi evidenziazione</string>
     <string name="settings_parcel_admin_highlight_group_label">Gruppo</string>
     <string name="settings_parcel_admin_highlight_others_label">Altri</string>
     <string name="settings_parcel_admin_highlight_owner_label">Proprietario</string>
@@ -1206,7 +1206,7 @@
     <string name="settings_parcel_admin_show_group">Mostra gruppo</string>
     <string name="settings_parcel_admin_show_others">Mostra altri</string>
     <string name="settings_parcel_admin_show_owner">Mostra</string>
-    <string name="settings_parcel_admin_show_owner_cd">Evidenzia oggetti di %1$s in 3D</string>
+    <string name="settings_parcel_admin_show_owner_cd">Mostra oggetti di %1$s in 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Mantiene i suoni di gesti e oggetti entro i confini della parcella</string>
     <string name="settings_parcel_admin_sound_local_title">Limita l\'audio a questa parcella</string>
     <string name="settings_parcel_admin_subtitle">Regione: %1$s · %2$d m² · Prim %3$s/%4$s</string>

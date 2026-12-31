@@ -1152,6 +1152,8 @@
     <string name="settings_parcel_admin_auto_return_apply">Aplicar</string>
     <string name="settings_parcel_admin_auto_return_label">Minutos de devolución automática (0 = desactivado)</string>
     <string name="settings_parcel_admin_category_actions_title">Resaltar y devolver por categoría</string>
+    <string name="settings_parcel_admin_highlight_state_active">Resaltado</string>
+    <string name="settings_parcel_admin_highlight_state_inactive">No resaltado</string>
     <string name="settings_parcel_admin_no_object_owners">Aún no se han reportado objetos en esta parcela.</string>
     <string name="settings_parcel_admin_no_object_owners_title">Sin objetos en la parcela</string>
     <string name="settings_parcel_admin_object_owners_title">Propietarios de objetos</string>
