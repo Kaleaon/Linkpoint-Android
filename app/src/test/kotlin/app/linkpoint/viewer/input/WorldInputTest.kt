@@ -3572,4 +3572,138 @@ class WorldInputTest {
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = false, isGamepad = true))
         assertFalse(controller.axes.value.transientSprint)
     }
+
+    @Test
+    fun negativeRestingTriggersDoNotHijackGamepadModalityOrTelemetry() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+        controller.visualMapperActive = true
+
+        assertFalse(
+            "Negative resting triggers must return false from dispatchMotionDirect",
+            controller.dispatchMotionDirect(
+                rawLeftTrigger = -1.0f,
+                rawRightTrigger = -1.0f,
+                gamepadDeviceId = 17,
+            ),
+        )
+        assertEquals(InputModality.TOUCH, controller.activeInputModality.value)
+        assertFalse(controller.hardwareActive.value)
+        assertNull(controller.activeGamepadDeviceId.value)
+        assertEquals(0f, controller.gamepadLive.value.leftTrigger, 1e-6f)
+        assertEquals(0f, controller.gamepadLive.value.rightTrigger, 1e-6f)
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-6f)
+
+        // Positive trigger pulls must still shape normally and activate gamepad modality.
+        assertTrue(
+            controller.dispatchMotionDirect(
+                rawLeftTrigger = 0.75f,
+                rawRightTrigger = 0.0f,
+                gamepadDeviceId = 17,
+            ),
+        )
+        assertEquals(InputModality.GAMEPAD, controller.activeInputModality.value)
+        assertTrue(controller.hardwareActive.value)
+        assertEquals(17, controller.activeGamepadDeviceId.value)
+        val expectedLeftTrigger = InputConfig.shapeAxis(0.75f, InputConfig.DEFAULT.stickDeadzone)
+        assertEquals(
+            expectedLeftTrigger,
+            controller.gamepadLive.value.leftTrigger,
+            1e-5f,
+        )
+        assertEquals(0f, controller.gamepadLive.value.rightTrigger, 1e-6f)
+        assertEquals(
+            "Positive left trigger (L2 = ZOOM_OUT) should drive negative zoomDelta",
+            -expectedLeftTrigger,
+            controller.axes.value.zoomDelta,
+            1e-5f,
+        )
+    }
+
+    @Test
+    fun nanAndNegativeTriggerAxesNormalizeBeforeShapingWhilePreservingStickAndPairedAxis() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+        controller.visualMapperActive = true
+
+        // NaN and negative resting values across AXIS_LTRIGGER/AXIS_BRAKE/AXIS_RTRIGGER/AXIS_GAS must stay idle.
+        assertFalse(
+            controller.dispatchGenericMotionEventDirect(
+                source = InputDevice.SOURCE_JOYSTICK,
+                action = MotionEvent.ACTION_MOVE,
+                deviceId = 23,
+                axisValue = { axis ->
+                    when (axis) {
+                        MotionEvent.AXIS_LTRIGGER -> Float.NaN
+                        MotionEvent.AXIS_BRAKE -> -1.0f
+                        MotionEvent.AXIS_RTRIGGER -> -0.5f
+                        MotionEvent.AXIS_GAS -> Float.NaN
+                        else -> 0f
+                    }
+                },
+            ),
+        )
+        assertEquals(InputModality.TOUCH, controller.activeInputModality.value)
+        assertNull(controller.activeGamepadDeviceId.value)
+        assertEquals(0f, controller.gamepadLive.value.leftTrigger, 1e-6f)
+        assertEquals(0f, controller.gamepadLive.value.rightTrigger, 1e-6f)
+
+        // Valid stick movement alongside negative resting triggers activates gamepad mode while reporting 0f triggers.
+        assertTrue(
+            controller.dispatchMotionDirect(
+                rawLeftY = -1.0f,
+                rawLeftTrigger = -1.0f,
+                rawRightTrigger = Float.NaN,
+                gamepadDeviceId = 23,
+            ),
+        )
+        assertEquals(InputModality.GAMEPAD, controller.activeInputModality.value)
+        assertEquals(23, controller.activeGamepadDeviceId.value)
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+        assertEquals(0f, controller.gamepadLive.value.leftTrigger, 1e-6f)
+        assertEquals(0f, controller.gamepadLive.value.rightTrigger, 1e-6f)
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-6f)
+
+        // A NaN on one paired trigger axis must not poison a valid positive pull on the other axis.
+        assertTrue(
+            controller.dispatchGenericMotionEventDirect(
+                source = InputDevice.SOURCE_JOYSTICK,
+                action = MotionEvent.ACTION_MOVE,
+                deviceId = 23,
+                axisValue = { axis ->
+                    when (axis) {
+                        MotionEvent.AXIS_LTRIGGER -> 0.8f
+                        MotionEvent.AXIS_BRAKE -> Float.NaN
+                        MotionEvent.AXIS_RTRIGGER -> Float.NaN
+                        MotionEvent.AXIS_GAS -> 0.0f
+                        else -> 0f
+                    }
+                },
+            ),
+        )
+        assertEquals(
+            InputConfig.shapeAxis(0.8f, InputConfig.DEFAULT.stickDeadzone),
+            controller.gamepadLive.value.leftTrigger,
+            1e-5f,
+        )
+        assertEquals(0f, controller.gamepadLive.value.rightTrigger, 1e-6f)
+    }
+
+    @Test
+    fun applyAnalogAxesClampsNegativeAndNanTriggersToZero() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        controller.applyAnalogAxes(lx = 0f, ly = 0f, lt = -0.8f, rt = Float.NaN)
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-6f)
+
+        // Subsequent idle motion event must see hasShapedAnalog() == false and return false.
+        assertFalse(
+            "Clamped triggers in applyAnalogAxes must not leave lingering shaped analog state",
+            controller.dispatchMotionDirect(rawLeftTrigger = 0f, rawRightTrigger = 0f),
+        )
+    }
 }

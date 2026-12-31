@@ -950,8 +950,14 @@ class WorldInputController(
             rawLeftY = axisValue(MotionEvent.AXIS_Y),
             rawRightX = rightAxes?.let { axisValue(it.xAxis) } ?: 0f,
             rawRightY = rightAxes?.let { axisValue(it.yAxis) } ?: 0f,
-            rawLeftTrigger = maxOf(axisValue(MotionEvent.AXIS_LTRIGGER), axisValue(MotionEvent.AXIS_BRAKE)),
-            rawRightTrigger = maxOf(axisValue(MotionEvent.AXIS_RTRIGGER), axisValue(MotionEvent.AXIS_GAS)),
+            rawLeftTrigger = maxOf(
+                normalizeTriggerAxis(axisValue(MotionEvent.AXIS_LTRIGGER)),
+                normalizeTriggerAxis(axisValue(MotionEvent.AXIS_BRAKE)),
+            ),
+            rawRightTrigger = maxOf(
+                normalizeTriggerAxis(axisValue(MotionEvent.AXIS_RTRIGGER)),
+                normalizeTriggerAxis(axisValue(MotionEvent.AXIS_GAS)),
+            ),
             hatX = axisValue(MotionEvent.AXIS_HAT_X),
             hatY = axisValue(MotionEvent.AXIS_HAT_Y),
             leftXRange = rangeProvider?.invoke(MotionEvent.AXIS_X),
@@ -1025,8 +1031,8 @@ class WorldInputController(
         } else {
             0f to 0f
         }
-        val clampedRawLeftTrigger = rawLeftTrigger.coerceAtLeast(0f)
-        val clampedRawRightTrigger = rawRightTrigger.coerceAtLeast(0f)
+        val clampedRawLeftTrigger = normalizeTriggerAxis(rawLeftTrigger)
+        val clampedRawRightTrigger = normalizeTriggerAxis(rawRightTrigger)
         if (clampedRawLeftTrigger > 0f || clampedRawRightTrigger > 0f) {
             recordAnalogTriggerCapability(
                 gamepadDeviceId = gamepadDeviceId,
@@ -1034,8 +1040,8 @@ class WorldInputController(
                 hasRightAnalog = clampedRawRightTrigger > 0f,
             )
         }
-        val lt = InputConfig.shapeAxis(rawLeftTrigger, dz)
-        val rt = InputConfig.shapeAxis(rawRightTrigger, dz)
+        val lt = InputConfig.shapeAxis(clampedRawLeftTrigger, dz)
+        val rt = InputConfig.shapeAxis(clampedRawRightTrigger, dz)
 
         if (canPreview || canCapture) {
             _gamepadLive.value = _gamepadLive.value.copy(
@@ -1063,8 +1069,8 @@ class WorldInputController(
         state.hatRightHeld = updateVirtualPadButton(state, deviceKey, state.hatRightHeld, hatX > 0.5f, KeyEvent.KEYCODE_DPAD_RIGHT, canDispatchVirtual, gamepadDeviceId)
         state.hatUpHeld = updateVirtualPadButton(state, deviceKey, state.hatUpHeld, hatY < -0.5f, KeyEvent.KEYCODE_DPAD_UP, canDispatchVirtual, gamepadDeviceId)
         state.hatDownHeld = updateVirtualPadButton(state, deviceKey, state.hatDownHeld, hatY > 0.5f, KeyEvent.KEYCODE_DPAD_DOWN, canDispatchVirtual, gamepadDeviceId)
-        state.l2AxisHeld = updateVirtualPadButton(state, deviceKey, state.l2AxisHeld, if (state.l2AxisHeld) rawLeftTrigger >= 0.40f else rawLeftTrigger >= 0.55f, KeyEvent.KEYCODE_BUTTON_L2, canDispatchVirtual, gamepadDeviceId)
-        state.r2AxisHeld = updateVirtualPadButton(state, deviceKey, state.r2AxisHeld, if (state.r2AxisHeld) rawRightTrigger >= 0.40f else rawRightTrigger >= 0.55f, KeyEvent.KEYCODE_BUTTON_R2, canDispatchVirtual, gamepadDeviceId)
+        state.l2AxisHeld = updateVirtualPadButton(state, deviceKey, state.l2AxisHeld, if (state.l2AxisHeld) clampedRawLeftTrigger >= 0.40f else clampedRawLeftTrigger >= 0.55f, KeyEvent.KEYCODE_BUTTON_L2, canDispatchVirtual, gamepadDeviceId)
+        state.r2AxisHeld = updateVirtualPadButton(state, deviceKey, state.r2AxisHeld, if (state.r2AxisHeld) clampedRawRightTrigger >= 0.40f else clampedRawRightTrigger >= 0.55f, KeyEvent.KEYCODE_BUTTON_R2, canDispatchVirtual, gamepadDeviceId)
 
         if (!canControlWorld) {
             return canCapture
@@ -1121,16 +1127,18 @@ class WorldInputController(
         lt: Float = 0f,
         rt: Float = 0f,
     ) {
+        val clampedLt = normalizeTriggerAxis(lt)
+        val clampedRt = normalizeTriggerAxis(rt)
         applyAnalogAxesForDevice(
             deviceKey = FALLBACK_GAMEPAD_DEVICE_KEY,
             lx = lx,
             ly = ly,
             rx = rx,
             ry = ry,
-            lt = lt,
-            rt = rt,
-            rawLt = lt.coerceAtLeast(0f),
-            rawRt = rt.coerceAtLeast(0f),
+            lt = clampedLt,
+            rt = clampedRt,
+            rawLt = clampedLt,
+            rawRt = clampedRt,
         )
     }
 
@@ -1145,20 +1153,26 @@ class WorldInputController(
         rawLt: Float,
         rawRt: Float,
     ) {
+        val clampedLt = normalizeTriggerAxis(lt)
+        val clampedRt = normalizeTriggerAxis(rt)
+        val clampedRawLt = normalizeTriggerAxis(rawLt)
+        val clampedRawRt = normalizeTriggerAxis(rawRt)
         val state = gamepadState(deviceKey)
         state.leftStickX = lx
         state.leftStickY = ly
         state.rightStickX = rx
         state.rightStickY = ry
-        state.leftTrigger = lt
-        state.rightTrigger = rt
-        state.rawLeftTrigger = rawLt
-        state.rawRightTrigger = rawRt
+        state.leftTrigger = clampedLt
+        state.rightTrigger = clampedRt
+        state.rawLeftTrigger = clampedRawLt
+        state.rawRightTrigger = clampedRawRt
         lastGamepadHardwareMs = clockMs()
         _activeInputModality.value = InputModality.GAMEPAD
         recomputeAxes()
         scheduleHardwareExpiry()
     }
+
+    private fun normalizeTriggerAxis(value: Float): Float = if (value.isFinite() && value > 0f) value else 0f
 
     private fun digitalPadDeviceKey(gamepadDeviceId: Int?): Int = gamepadDeviceId?.takeIf { it > 0 } ?: FALLBACK_GAMEPAD_DEVICE_KEY
 
