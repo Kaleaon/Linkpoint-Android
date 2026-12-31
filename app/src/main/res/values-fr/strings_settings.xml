@@ -952,6 +952,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Barre inférieure et rail</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Barre inférieure uniquement</string>
     <string name="settings_nav_layout_status_compact_bar">Barre compacte et rail</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Barre compacte uniquement</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Pivot supérieur, barre inférieure et rail</string>
     <string name="settings_nav_layout_status_dual_bars_only">Pivot supérieur et barre inférieure</string>
     <string name="settings_nav_layout_status_more_hub">Centre Plus</string>
@@ -961,6 +962,7 @@
     <string name="settings_nav_layout_status_protected">Requis · toujours accessible</string>
     <string name="settings_nav_layout_status_rail_only">Rail large et débordement</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Enregistré · compact et rail</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Enregistré · barre compacte uniquement</string>
     <string name="settings_nav_layout_status_saved_more_hub">Enregistré · hub Plus</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Enregistré · rail large</string>
     <string name="settings_nav_layout_status_swap_source">Sélectionné pour échanger · choisissez une autre destination</string>

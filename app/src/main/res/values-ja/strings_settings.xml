@@ -854,6 +854,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">下部バーとレール</string>
     <string name="settings_nav_layout_status_bottom_bar_only">下部バーのみ</string>
     <string name="settings_nav_layout_status_compact_bar">コンパクトバーとレール</string>
+    <string name="settings_nav_layout_status_compact_bar_only">コンパクトバーのみ</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">上部ピボット・下部バーとレール</string>
     <string name="settings_nav_layout_status_dual_bars_only">上部ピボットと下部バー</string>
     <string name="settings_nav_layout_status_more_hub">その他ハブ</string>
@@ -863,6 +864,7 @@
     <string name="settings_nav_layout_status_protected">必須 · 常にアクセス可能</string>
     <string name="settings_nav_layout_status_rail_only">ワイドレールとオーバーフロー</string>
     <string name="settings_nav_layout_status_saved_compact_bar">保存済み・コンパクトとレール</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">保存済み・コンパクトバーのみ</string>
     <string name="settings_nav_layout_status_saved_more_hub">保存済み・その他ハブ</string>
     <string name="settings_nav_layout_status_saved_wide_rail">保存済み・ワイドレール</string>
     <string name="settings_nav_layout_status_swap_source">入れ替え元として選択中 · 別の移動先を選択</string>

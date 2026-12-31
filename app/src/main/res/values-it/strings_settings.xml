@@ -952,6 +952,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Barra inferiore e binario</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Solo barra inferiore</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compatta e binario</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Solo barra compatta</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Pivot superiore, barra inferiore e binario</string>
     <string name="settings_nav_layout_status_dual_bars_only">Pivot superiore e barra inferiore</string>
     <string name="settings_nav_layout_status_more_hub">Centro Altro</string>
@@ -961,6 +962,7 @@
     <string name="settings_nav_layout_status_protected">Obbligatorio · sempre raggiungibile</string>
     <string name="settings_nav_layout_status_rail_only">Binario ampio e overflow</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Salvato · barra compatta e binario</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Salvato · solo barra compatta</string>
     <string name="settings_nav_layout_status_saved_more_hub">Salvato · hub Altro</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Salvato · binario ampio</string>
     <string name="settings_nav_layout_status_swap_source">Selezionato per scambio · scegli un\'altra destinazione</string>

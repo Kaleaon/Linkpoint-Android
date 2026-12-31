@@ -952,6 +952,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Barra inferior e trilho</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Somente barra inferior</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compacta e trilho</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Somente barra compacta</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Pivô superior, barra inferior e trilho</string>
     <string name="settings_nav_layout_status_dual_bars_only">Pivô superior e barra inferior</string>
     <string name="settings_nav_layout_status_more_hub">Central Mais</string>
@@ -961,6 +962,7 @@
     <string name="settings_nav_layout_status_protected">Obrigatório · sempre acessível</string>
     <string name="settings_nav_layout_status_rail_only">Trilho largo e menu extra</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Salvo · compacto e trilho</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Salvo · somente barra compacta</string>
     <string name="settings_nav_layout_status_saved_more_hub">Salvo · central Mais</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Salvo · trilho largo</string>
     <string name="settings_nav_layout_status_swap_source">Selecionado para trocar · escolha outro destino</string>
