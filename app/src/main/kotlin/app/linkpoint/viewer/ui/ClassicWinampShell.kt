@@ -124,6 +124,8 @@ internal fun WinampClassicShell(
             .testTag("shell_winamp_root"),
     ) {
         if (showStartRail) {
+            val effectiveFontScale = currentEffectiveFontScale()
+            val railLabelLineHeight = currentRailLabelLineHeight()
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -140,8 +142,15 @@ internal fun WinampClassicShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 66.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
+                primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                    fontScale = effectiveFontScale,
+                    labelLineHeight = railLabelLineHeight,
+                    compressedVerticalPadding = 4.dp + LocalLinkpointDensity.current.microSpacing,
+                    iconHeight = 16.dp,
+                ),
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
+                labelLineHeight = railLabelLineHeight,
                 overflowFadeColor = cs.surfaceContainerHigh,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0

@@ -151,6 +151,8 @@ internal fun PolishedGlassShell(
     )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {
+            val effectiveFontScale = currentEffectiveFontScale()
+            val railLabelLineHeight = currentRailLabelLineHeight()
             DecoratedScrollableShellRail(
                 color = cs.surfaceContainer,
                 contentColor = chromeFg,
@@ -167,8 +169,13 @@ internal fun PolishedGlassShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 64.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
+                primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                    fontScale = effectiveFontScale,
+                    labelLineHeight = railLabelLineHeight,
+                ),
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
+                labelLineHeight = railLabelLineHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val isCompressed = state.isCompactHeight || fitMetrics.compressionPass > 0

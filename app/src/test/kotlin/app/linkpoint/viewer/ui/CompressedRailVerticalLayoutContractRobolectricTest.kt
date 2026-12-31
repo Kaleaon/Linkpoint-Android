@@ -348,4 +348,137 @@ class CompressedRailVerticalLayoutContractRobolectricTest {
             violations.isEmpty(),
         )
     }
+
+    @Test
+    fun verticalStackShellsAt1_5xStandardAndLargeType_neverClipBadgedIconsLabelsOrChrome() {
+        val host = testApp().host
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val targetChromes = listOf(
+            NavChrome.MAC_AQUA,
+            NavChrome.STARGATE_COMMAND,
+            NavChrome.BOTTOM_DOCK,
+            NavChrome.COMPACT_DOCK,
+            NavChrome.M3_EXPRESSIVE,
+            NavChrome.SWISS_GRID,
+            NavChrome.BRUTALIST,
+            NavChrome.SKEUOMORPH,
+            NavChrome.PSP_XMB,
+            NavChrome.FRUTIGER_AERO,
+            NavChrome.WINAMP_CLASSIC,
+            NavChrome.PIP_BOY,
+            NavChrome.LEFT_RAIL,
+            NavChrome.CYBERPUNK,
+            NavChrome.ORBITAL_HUD,
+            NavChrome.LIQUID_GLASS,
+        )
+        val viewportWidth = 1024.dp
+        val viewportHeight = 768.dp
+        var activeChrome by mutableStateOf(targetChromes.first())
+        var largeTypeEnabled by mutableStateOf(false)
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val pack = packFor(activeChrome)
+            val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = pack,
+                    largeTypeEnabled = largeTypeEnabled,
+                ) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeChrome,
+                            state = makeState(pack = pack, viewportWidthDp = viewportWidth).copy(
+                                selectedDestination = selectedDestination,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("large_type_rail_contract_content"))
+                        }
+                    }
+                }
+            }
+        }
+
+        val violations = mutableListOf<String>()
+
+        for (isLargeType in listOf(false, true)) {
+            for (chrome in targetChromes) {
+                composeRule.runOnUiThread {
+                    largeTypeEnabled = isLargeType
+                    activeChrome = chrome
+                    selectedDestination = NavDestination.CHAT
+                }
+                composeRule.waitForIdle()
+
+                val modeLabel = if (isLargeType) "LargeType" else "Standard"
+                val key = NavDestination.CHAT.testTagKey
+                val ctx = "$chrome/$modeLabel@1.5x[$key]"
+
+                val tabBounds = composeRule
+                    .onNodeWithTag("nav_tab_$key", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                val badgeBounds = composeRule
+                    .onNodeWithTag("nav_tab_badge_$key", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                val glyphBounds = composeRule
+                    .onNodeWithTag("nav_tab_icon_glyph_$key", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+
+                if (badgeBounds.top < tabBounds.top - 0.5.dp || badgeBounds.bottom > tabBounds.bottom + 0.5.dp) {
+                    violations += "$ctx: badge ($badgeBounds) clips vertically outside tab ($tabBounds)"
+                }
+                if (glyphBounds.top < tabBounds.top - 0.5.dp || glyphBounds.bottom > tabBounds.bottom + 0.5.dp) {
+                    violations += "$ctx: icon glyph ($glyphBounds) clips vertically outside tab ($tabBounds)"
+                }
+
+                // Shells using ShellVerticalRailItemContent/Column expose nav_tab_icon_* and nav_tab_label_*.
+                val hasIconContainerTag = chrome != NavChrome.ORBITAL_HUD && chrome != NavChrome.LIQUID_GLASS
+                if (hasIconContainerTag) {
+                    val iconBounds = composeRule
+                        .onNodeWithTag("nav_tab_icon_$key", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                    val labelBounds = composeRule
+                        .onNodeWithTag("nav_tab_label_$key", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+
+                    if (iconBounds.top < tabBounds.top - 0.5.dp || iconBounds.bottom > tabBounds.bottom + 0.5.dp) {
+                        violations += "$ctx: ShellBadgedTabIcon ($iconBounds) clips vertically outside tab ($tabBounds)"
+                    }
+                    if (labelBounds.top < tabBounds.top - 0.5.dp || labelBounds.bottom > tabBounds.bottom + 0.5.dp) {
+                        violations += "$ctx: label ($labelBounds) clips vertically outside tab ($tabBounds)"
+                    }
+                    if (iconBounds.bottom > labelBounds.top + 1.dp) {
+                        violations += "$ctx: icon bottom (${iconBounds.bottom}) overlaps label top (${labelBounds.top})"
+                    }
+                }
+
+                if (chrome == NavChrome.MAC_AQUA) {
+                    val dotBounds = composeRule
+                        .onNodeWithTag("mac_aqua_active_dot_$key", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                    if (dotBounds.top < tabBounds.top - 0.5.dp || dotBounds.bottom > tabBounds.bottom + 0.5.dp) {
+                        violations += "$ctx: MacAqua active dot ($dotBounds) clips vertically outside tab ($tabBounds)"
+                    }
+                }
+                if (chrome == NavChrome.STARGATE_COMMAND) {
+                    val chevronBounds = composeRule
+                        .onNodeWithTag("stargate_chevron_lock_$key", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                    if (chevronBounds.top < tabBounds.top - 0.5.dp || chevronBounds.bottom > tabBounds.bottom + 0.5.dp) {
+                        violations += "$ctx: StargateChevronLockBar ($chevronBounds) clips vertically outside tab ($tabBounds)"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "1.5x Standard/LargeType vertical clipping violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
 }

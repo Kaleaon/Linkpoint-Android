@@ -33,6 +33,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.macAquaGel
@@ -143,6 +144,8 @@ internal fun MacAquaShell(
                     dividerThickness = chromeRuleWidth,
                     baseExtraFixedHeight = if (compactPolicy.mergeHeaderIntoRail) compactRailHeaderExtraHeight else 0.dp,
                 )
+                val effectiveFontScale = currentEffectiveFontScale()
+                val railLabelLineHeight = currentRailLabelLineHeight()
                 DecoratedScrollableShellRail(
                     color = cs.surfaceContainerHigh,
                     baseWidth = resolvePackRailBaseWidth(packGeometry),
@@ -162,8 +165,14 @@ internal fun MacAquaShell(
                     itemCount = state.navLayout.wideItems.size,
                     baseItemHeight = 70.dp,
                     baseHeaderHeight = railBudget.baseHeaderHeight,
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = effectiveFontScale,
+                        labelLineHeight = railLabelLineHeight,
+                        extraChromeHeight = 4.dp,
+                    ),
                     minHeaderHeight = railBudget.minHeaderHeight,
                     extraFixedHeight = railBudget.extraFixedHeight,
+                    labelLineHeight = railLabelLineHeight,
                 ) {
                     val isCompressed = fitMetrics.compressionPass > 0
                     if (compactPolicy.mergeHeaderIntoRail) {
