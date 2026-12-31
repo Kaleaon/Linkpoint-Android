@@ -88,9 +88,10 @@ fun SettingsNavigationLayoutPanel(
     val scope = rememberCoroutineScope()
     val snackbarHost = LocalSnackbarHostState.current
     val normalized = navLayout.normalized()
-    val visibleCount = normalized.visibleDestinationOrder().size
+    val effective = normalized.withLegacyCompactGroupsSlot(compactGroupsSlot)
+    val visibleCount = effective.visibleDestinationOrder().size
     val totalCount = NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER.size
-    val activePreset = normalized.matchingPreset()
+    val activePreset = effective.matchingPreset()
     val presetLabel = stringResource(presetLabelRes(activePreset))
 
     ThemedToolPanel(
@@ -151,10 +152,12 @@ fun NavigationLayoutEditorContent(
 ) {
     val ctx = LocalContext.current
     val density = LocalLinkpointDensity.current
-    val normalized = settings.normalized()
-    val activePreset = normalized.matchingPreset()
-    val projection = remember(normalized, compactGroupsSlot) {
-        normalized.toProjection(compactGroupsSlot = compactGroupsSlot)
+    val effective = remember(settings, compactGroupsSlot) {
+        settings.withLegacyCompactGroupsSlot(compactGroupsSlot)
+    }
+    val activePreset = effective.matchingPreset()
+    val projection = remember(effective) {
+        effective.toProjection()
     }
     val pivotPreviewKeys = remember(projection.pivotItems) {
         projection.pivotItems.map { NavigationLayoutSettings.normalizeKey(it.name) }.toSet()
@@ -173,7 +176,7 @@ fun NavigationLayoutEditorContent(
     val firstRowFallbackFocusRequester = remember { FocusRequester() }
     var resetFocused by remember { mutableStateOf(false) }
     var pendingResetFocusHandoff by remember { mutableStateOf(false) }
-    val resetEnabled = !normalized.isDefault || compactGroupsSlot.isNotBlank()
+    val resetEnabled = !effective.isDefault || compactGroupsSlot.isNotBlank()
 
     LaunchedEffect(resetEnabled, pendingResetFocusHandoff) {
         if (!pendingResetFocusHandoff) return@LaunchedEffect
@@ -242,7 +245,7 @@ fun NavigationLayoutEditorContent(
                         slots,
                     )
                     RadioChip(
-                        selected = normalized.compactPrimarySlots == slots,
+                        selected = effective.compactPrimarySlots == slots,
                         onClick = {
                             pendingSwapKey = null
                             lastEditedKey = null
@@ -358,7 +361,7 @@ fun NavigationLayoutEditorContent(
 
         ThemedSectionTitle(viewerStringResource("settings_nav_layout_destinations_title", "Destinations"))
 
-        val order = normalized.destinationOrder
+        val order = effective.destinationOrder
         order.forEachIndexed { index, key ->
             key(key) {
                 val destination = resolveNavDestination(key)
@@ -367,7 +370,7 @@ fun NavigationLayoutEditorContent(
                 } else {
                     key
                 }
-                val isHidden = normalized.isHidden(key)
+                val isHidden = effective.isHidden(key)
                 val isProtected = NavigationLayoutSettings.isProtectedDestination(key)
                 val isInPivot = key in pivotPreviewKeys && !isHidden
                 val isInCompactBar = key in compactPreviewKeys && !isHidden
@@ -1019,8 +1022,10 @@ fun resetNavigationLayoutSettingsWithUndo(
     snackbarHost: SnackbarHostState?,
     onUndoRestored: () -> Unit = {},
 ) {
-    val previousLayout = host.navigationLayoutSettings.value
+    val previousLayout = host.navigationLayoutSettings.value.normalized()
     val previousCompactGroupsSlot = host.compactGroupsSlot.value
+    val hadActiveLegacyGroupsSlot = previousLayout.isDefault &&
+        previousLayout.withLegacyCompactGroupsSlot(previousCompactGroupsSlot) != previousLayout
     if (previousLayout.isDefault && previousCompactGroupsSlot.isBlank()) return
     host.resetNavigationLayoutSettings()
     if (snackbarHost == null) return
@@ -1029,7 +1034,7 @@ fun resetNavigationLayoutSettingsWithUndo(
     scope.launch {
         val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
             host.updateNavigationLayoutSettings { previousLayout }
-            if (previousCompactGroupsSlot.isNotBlank()) {
+            if (hadActiveLegacyGroupsSlot) {
                 host.setCompactGroupsSlot(previousCompactGroupsSlot)
             }
             onUndoRestored()
