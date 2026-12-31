@@ -2107,14 +2107,14 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
                 val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
                 val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
-                val overflowBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+                val overflowBounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
 
                 assertTrue(
                     "$label shell_header_title_slot width (${titleBounds.width}) must be >= 48dp",
                     titleBounds.width.value >= 48f - 0.5f,
                 )
                 assertTrue(
-                    "$label topbar_more_actions_button ($overflowBounds) must stay inside shell_orbital_canopy ($canopyBounds)",
+                    "$label topbar_account_hub_button ($overflowBounds) must stay inside shell_orbital_canopy ($canopyBounds)",
                     overflowBounds.left.value >= canopyBounds.left.value - 1f &&
                         overflowBounds.right.value <= canopyBounds.right.value + 1f,
                 )
@@ -2194,13 +2194,13 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
             val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
             val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
-            val overflowBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+            val overflowBounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
             assertTrue(
                 "$worldLabel shell_header_title_slot width (${titleBounds.width}) must be >= 48dp",
                 titleBounds.width.value >= 48f - 0.5f,
             )
             assertTrue(
-                "$worldLabel topbar_more_actions_button ($overflowBounds) must stay inside shell_orbital_canopy ($canopyBounds)",
+                "$worldLabel topbar_account_hub_button ($overflowBounds) must stay inside shell_orbital_canopy ($canopyBounds)",
                 overflowBounds.left.value >= canopyBounds.left.value - 1f &&
                     overflowBounds.right.value <= canopyBounds.right.value + 1f,
             )
@@ -2212,7 +2212,8 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             composeRule.waitForIdle()
 
             val nonWorldLabel = "840dp book CHAT @ ${fontScale}x"
-            composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
+            composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
+            composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
             val nonWorldTitleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
             assertTrue(
                 "$nonWorldLabel shell_header_title_slot width (${nonWorldTitleBounds.width}) must be >= 48dp",
@@ -2272,20 +2273,19 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
 
                 val modeLabel = if (isSplit) "840dp WIDE_HORIZONTAL split" else "840dp floating WORLD"
                 val label = "$modeLabel @ ${fontScale}x"
-                if (fontScale <= 1.0f) {
-                    composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
-                } else {
-                    composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
-                }
+                // Balance lives inside the Account Hub sheet at every font scale;
+                // the hub slot itself stays displayed in the canopy.
+                composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
+                composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
                 val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
                 val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
-                val overflowBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+                val overflowBounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
                 assertTrue(
                     "$label shell_header_title_slot width (${titleBounds.width}) must be >= 48dp",
                     titleBounds.width.value >= 48f - 0.5f,
                 )
                 assertTrue(
-                    "$label topbar_more_actions_button ($overflowBounds) must stay inside shell_orbital_canopy ($canopyBounds)",
+                    "$label topbar_account_hub_button ($overflowBounds) must stay inside shell_orbital_canopy ($canopyBounds)",
                     overflowBounds.left.value >= canopyBounds.left.value - 1f &&
                         overflowBounds.right.value <= canopyBounds.right.value + 1f,
                 )

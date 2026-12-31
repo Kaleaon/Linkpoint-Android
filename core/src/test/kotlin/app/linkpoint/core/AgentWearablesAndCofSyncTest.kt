@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.inventory.AisOperations
 import app.linkpoint.core.inventory.InventoryRepository
@@ -2517,9 +2518,12 @@ class AgentWearablesAndCofSyncTest {
         extraFolders: Map<UUID, InventoryFolder>,
         extraItems: Map<UUID, List<InventoryItem>> = emptyMap(),
         failDelete: AtomicBoolean = AtomicBoolean(false),
+        createLinksHandler: (suspend (folderId: String, links: List<AisLinkRequest>) -> List<String?>)? = null,
+        refreshFolderHandler: (suspend (MutableStateFlow<InventoryState>, UUID) -> Unit)? = null,
     ): BaseOutfitCoordinatorHarness {
         val createdRequests = CopyOnWriteArrayList<Pair<Int, String>>()
         val deletedIds = CopyOnWriteArrayList<String>()
+        val events = CopyOnWriteArrayList<String>()
         val failures = CopyOnWriteArrayList<String>()
         val ais = object : AisOperations {
             override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
@@ -2533,6 +2537,7 @@ class AgentWearablesAndCofSyncTest {
             override suspend fun renameItem(itemId: String, newName: String): String = error("unused")
             override suspend fun deleteItem(itemId: String): Boolean {
                 deletedIds += itemId
+                events += "delete:$itemId"
                 return !failDelete.get()
             }
             override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
@@ -2545,13 +2550,22 @@ class AgentWearablesAndCofSyncTest {
                 description: String,
             ): String {
                 createdRequests += assetType to targetId
+                events += "create:$assetType:$targetId"
                 return UUID.randomUUID().toString()
             }
             override suspend fun createLinks(
                 folderId: String,
                 links: List<AisLinkRequest>,
-            ): List<String?> = links.map { req ->
-                createLink(folderId, req.targetId, req.assetType, req.invType, req.name, req.description)
+            ): List<String?> = if (createLinksHandler != null) {
+                for (req in links) {
+                    createdRequests += req.assetType to req.targetId
+                    events += "create:${req.assetType}:${req.targetId}"
+                }
+                createLinksHandler(folderId, links)
+            } else {
+                links.map { req ->
+                    createLink(folderId, req.targetId, req.assetType, req.invType, req.name, req.description)
+                }
             }
         }
         val repo = InventoryRepository(ais, UdpInventoryDataSource())
@@ -2573,14 +2587,20 @@ class AgentWearablesAndCofSyncTest {
             currentCofId = { cofId },
             inventoryFlow = invFlow,
             fetchFolder = { error("COF already loaded") },
+            refreshFolder = { folderId ->
+                events += "refresh:$folderId"
+                refreshFolderHandler?.invoke(invFlow, folderId) ?: error("COF refresh handler not configured")
+            },
             repositoryProvider = { repo },
             onSyncFailure = { msg, _ -> failures += msg },
+            canFetchCof = { refreshFolderHandler != null },
         )
         return BaseOutfitCoordinatorHarness(
             coordinator = coordinator,
             invFlow = invFlow,
             createdRequests = createdRequests,
             deletedIds = deletedIds,
+            events = events,
             failures = failures,
         )
     }
@@ -2590,11 +2610,12 @@ class AgentWearablesAndCofSyncTest {
         val invFlow: MutableStateFlow<InventoryState>,
         val createdRequests: CopyOnWriteArrayList<Pair<Int, String>>,
         val deletedIds: CopyOnWriteArrayList<String>,
+        val events: CopyOnWriteArrayList<String>,
         val failures: CopyOnWriteArrayList<String>,
     )
 
     @Test
-    fun syncAddItemsSkipsCreatingSecondBaseOutfitLinkWhenStaleDeleteFails(): Unit = runBlocking {
+    fun syncAddItemsCreatesReplacementBaseOutfitLinkBeforeDeferredStaleDeleteFails(): Unit = runBlocking {
         val oldOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000801")
         val newOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000802")
         val oldFolderLinkId = UUID.fromString("33333333-0000-4000-8000-000000000801")
@@ -2634,16 +2655,32 @@ class AgentWearablesAndCofSyncTest {
             baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(newOutfitFolder),
         )
 
-        assertFalse("syncAddItems must return false when stale AT_LINK_FOLDER delete fails", ok)
+        assertFalse("syncAddItems must return false when deferred stale AT_LINK_FOLDER delete fails", ok)
+        assertEquals(
+            "Must create both AT_LINK and replacement AT_LINK_FOLDER before deleting stale AT_LINK_FOLDER",
+            listOf(
+                ViewerSession.AT_LINK to jacketItemId.toString(),
+                ViewerSession.AT_LINK_FOLDER to newOutfitId.toString(),
+            ),
+            harness.createdRequests.toList(),
+        )
         assertEquals(listOf(oldFolderLinkId.toString()), harness.deletedIds.toList())
         assertEquals(
-            "Must still sync AT_LINK items while skipping duplicate AT_LINK_FOLDER creation",
-            listOf(ViewerSession.AT_LINK to jacketItemId.toString()),
-            harness.createdRequests.toList(),
+            "Replacement AT_LINK_FOLDER creation must precede stale AT_LINK_FOLDER deletion",
+            listOf(
+                "create:${ViewerSession.AT_LINK}:$jacketItemId",
+                "create:${ViewerSession.AT_LINK_FOLDER}:$newOutfitId",
+                "delete:$oldFolderLinkId",
+            ),
+            harness.events.toList(),
         )
         val folderLinks = harness.invFlow.value.items[cofId].orEmpty()
             .filter { it.assetType == ViewerSession.AT_LINK_FOLDER }
-        assertEquals(listOf(oldFolderLinkId), folderLinks.map { it.id })
+        assertEquals(
+            "COF temporarily holds both old and new folder links when deferred delete fails",
+            setOf(oldOutfitId, newOutfitId),
+            folderLinks.mapNotNull { it.assetId }.toSet(),
+        )
         assertTrue(
             "AT_LINK item must still be added to local COF",
             harness.invFlow.value.items[cofId].orEmpty().any { it.assetType == ViewerSession.AT_LINK && it.assetId == jacketItemId },
@@ -2799,5 +2836,339 @@ class AgentWearablesAndCofSyncTest {
         assertTrue(harness.createdRequests.isEmpty())
         assertTrue(harness.invFlow.value.items[cofId].orEmpty().none { it.assetType == ViewerSession.AT_LINK_FOLDER })
         assertNull(harness.invFlow.value.activeBaseOutfitFolderId(cofId))
+    }
+
+    @Test
+    fun syncAddItemsPreservesOldBaseOutfitLinkWhenReplacementCreationFails(): Unit = runBlocking {
+        val oldOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000809")
+        val newOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000810")
+        val oldFolderLinkId = UUID.fromString("33333333-0000-4000-8000-000000000809")
+        val oldOutfitFolder = InventoryFolder(oldOutfitId, myOutfitsId, "Old Outfit", 47, 1)
+        val newOutfitFolder = InventoryFolder(newOutfitId, myOutfitsId, "New Outfit", 47, 1)
+        val oldFolderLink = InventoryItem(
+            id = oldFolderLinkId,
+            parentId = cofId,
+            name = oldOutfitFolder.name,
+            assetType = ViewerSession.AT_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = oldOutfitId,
+        )
+        val harness = newBaseOutfitCoordinatorHarness(
+            initialCofItems = listOf(oldFolderLink),
+            extraFolders = mapOf(
+                oldOutfitId to oldOutfitFolder,
+                newOutfitId to newOutfitFolder,
+            ),
+            createLinksHandler = { _, _ -> throw AisHttpException(500, "AIS create links failed") },
+        )
+
+        val ok = harness.coordinator.syncAddItems(
+            itemsToLink = emptyList(),
+            baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(newOutfitFolder),
+        )
+
+        assertFalse("syncAddItems must return false when replacement AT_LINK_FOLDER creation fails", ok)
+        assertTrue(
+            "Old AT_LINK_FOLDER must not be deleted when replacement creation fails",
+            harness.deletedIds.isEmpty(),
+        )
+        assertEquals(
+            listOf(oldFolderLinkId),
+            harness.invFlow.value.items[cofId].orEmpty()
+                .filter { it.assetType == ViewerSession.AT_LINK_FOLDER }
+                .map { it.id },
+        )
+        assertEquals(oldOutfitId, harness.invFlow.value.activeBaseOutfitFolderId(cofId))
+        assertFalse("COF must be marked stale after creation failure", cofId in harness.invFlow.value.loaded)
+        assertTrue("Creation failure must report via onSyncFailure", harness.failures.isNotEmpty())
+    }
+
+    @Test
+    fun syncAddItemsDeletesOldBaseOutfitLinkAfterRefreshConfirmsReplacement(): Unit = runBlocking {
+        val oldOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000811")
+        val newOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000812")
+        val oldFolderLinkId = UUID.fromString("33333333-0000-4000-8000-000000000811")
+        val newFolderLinkId = UUID.fromString("33333333-0000-4000-8000-000000000812")
+        val oldOutfitFolder = InventoryFolder(oldOutfitId, myOutfitsId, "Old Outfit", 47, 1)
+        val newOutfitFolder = InventoryFolder(newOutfitId, myOutfitsId, "New Outfit", 47, 1)
+        val oldFolderLink = InventoryItem(
+            id = oldFolderLinkId,
+            parentId = cofId,
+            name = oldOutfitFolder.name,
+            assetType = ViewerSession.AT_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = oldOutfitId,
+        )
+        val newFolderLink = InventoryItem(
+            id = newFolderLinkId,
+            parentId = cofId,
+            name = newOutfitFolder.name,
+            assetType = ViewerSession.AT_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = newOutfitId,
+        )
+        val harness = newBaseOutfitCoordinatorHarness(
+            initialCofItems = listOf(oldFolderLink),
+            extraFolders = mapOf(
+                oldOutfitId to oldOutfitFolder,
+                newOutfitId to newOutfitFolder,
+            ),
+            createLinksHandler = { _, links -> List(links.size) { "" } },
+            refreshFolderHandler = { invFlow, folderId ->
+                invFlow.value = invFlow.value.copy(
+                    items = invFlow.value.items + (folderId to listOf(oldFolderLink, newFolderLink)),
+                )
+            },
+        )
+
+        val ok = harness.coordinator.syncAddItems(
+            itemsToLink = emptyList(),
+            baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(newOutfitFolder),
+        )
+
+        assertTrue("syncAddItems must succeed when refresh confirms replacement AT_LINK_FOLDER", ok)
+        assertEquals(
+            listOf(
+                "create:${ViewerSession.AT_LINK_FOLDER}:$newOutfitId",
+                "refresh:$cofId",
+                "delete:$oldFolderLinkId",
+            ),
+            harness.events.toList(),
+        )
+        assertEquals(listOf(oldFolderLinkId.toString()), harness.deletedIds.toList())
+        assertEquals(
+            listOf(newFolderLinkId),
+            harness.invFlow.value.items[cofId].orEmpty()
+                .filter { it.assetType == ViewerSession.AT_LINK_FOLDER }
+                .map { it.id },
+        )
+        assertEquals(newOutfitId, harness.invFlow.value.activeBaseOutfitFolderId(cofId))
+    }
+
+    @Test
+    fun syncAddItemsPreservesOldBaseOutfitLinkWhenRefreshDoesNotConfirmReplacement(): Unit = runBlocking {
+        val oldOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000813")
+        val newOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000814")
+        val oldFolderLinkId = UUID.fromString("33333333-0000-4000-8000-000000000813")
+        val oldOutfitFolder = InventoryFolder(oldOutfitId, myOutfitsId, "Old Outfit", 47, 1)
+        val newOutfitFolder = InventoryFolder(newOutfitId, myOutfitsId, "New Outfit", 47, 1)
+        val oldFolderLink = InventoryItem(
+            id = oldFolderLinkId,
+            parentId = cofId,
+            name = oldOutfitFolder.name,
+            assetType = ViewerSession.AT_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = oldOutfitId,
+        )
+        val harness = newBaseOutfitCoordinatorHarness(
+            initialCofItems = listOf(oldFolderLink),
+            extraFolders = mapOf(
+                oldOutfitId to oldOutfitFolder,
+                newOutfitId to newOutfitFolder,
+            ),
+            createLinksHandler = { _, links -> List(links.size) { "" } },
+            refreshFolderHandler = { invFlow, folderId ->
+                invFlow.value = invFlow.value.copy(
+                    items = invFlow.value.items + (folderId to listOf(oldFolderLink)),
+                )
+            },
+        )
+
+        val ok = harness.coordinator.syncAddItems(
+            itemsToLink = emptyList(),
+            baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(newOutfitFolder),
+        )
+
+        assertFalse("syncAddItems must return false when refresh does not confirm replacement AT_LINK_FOLDER", ok)
+        assertTrue("Old AT_LINK_FOLDER must not be deleted when refresh fails to confirm replacement", harness.deletedIds.isEmpty())
+        assertEquals(
+            listOf(oldFolderLinkId),
+            harness.invFlow.value.items[cofId].orEmpty()
+                .filter { it.assetType == ViewerSession.AT_LINK_FOLDER }
+                .map { it.id },
+        )
+        assertEquals(oldOutfitId, harness.invFlow.value.activeBaseOutfitFolderId(cofId))
+        assertFalse("COF must be marked stale after unconfirmed refresh", cofId in harness.invFlow.value.loaded)
+        assertTrue("Unconfirmed refresh must report via onSyncFailure", harness.failures.isNotEmpty())
+    }
+
+    @Test
+    fun wearOutfitReplaceRewearPreservesMatchingBaseOutfitLinkWithoutChurn(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val existingBaseLinkId = UUID.fromString("33333333-0000-4000-8000-000000000815")
+            val existingShirtLinkId = UUID.fromString("33333333-0000-4000-8000-000000000816")
+            val calls = CopyOnWriteArrayList<HttpCall>()
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = createTestViewerSession(
+                buildHttp(
+                    includeAis = true,
+                    calls = calls,
+                    cofItemsProvider = {
+                        listOf(
+                            mapOf(
+                                "item_id" to existingBaseLinkId,
+                                "parent_id" to cofId,
+                                "name" to "Cyberpunk",
+                                "type" to ViewerSession.AT_LINK_FOLDER,
+                                "inv_type" to 8,
+                                "flags" to 0,
+                                "desc" to "",
+                                "linked_id" to outfitFolderId,
+                            ),
+                            mapOf(
+                                "item_id" to existingShirtLinkId,
+                                "parent_id" to cofId,
+                                "name" to "Classic Shirt",
+                                "type" to ViewerSession.AT_LINK,
+                                "inv_type" to 18,
+                                "flags" to WearableType.SHIRT.code,
+                                "desc" to "",
+                                "linked_id" to shirtItemId,
+                            ),
+                        )
+                    },
+                ),
+                scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(
+                            WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId),
+                            WornWearable(WearableType.SKIN, skinItemId, skinAssetId),
+                            WornWearable(WearableType.HAIR, hairItemId, hairAssetId),
+                            WornWearable(WearableType.EYES, eyesItemId, eyesAssetId),
+                            WornWearable(WearableType.SHIRT, shirtItemId, shirtAssetId, "Classic Shirt"),
+                        ),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "5 initial wearables") { it.size == 5 }
+                session.fetchInventoryFolder(cofId)
+                session.fetchInventoryFolder(outfitFolderId)
+                val _ = session.inventory.awaitState(what = "COF and outfit folder loaded") { inv ->
+                    cofId in inv.loaded && outfitFolderId in inv.loaded
+                }
+
+                val result = session.wearOutfitFolderResult(outfitFolderId, replace = true)
+                assertTrue("Expected re-wear to succeed, got $result", result.isSuccess)
+                assertTrue(
+                    "Re-wearing active outfit must not DELETE its existing AT_LINK_FOLDER",
+                    calls.none { it.method == "DELETE" && it.url.endsWith("/item/$existingBaseLinkId") },
+                )
+                val postedFolderLinks = calls
+                    .filter { it.method == "POST" && it.url.startsWith("https://sim.test/ais/category/$cofId") }
+                    .flatMap { call ->
+                        val parsed = call.body?.let { runCatching { Llsd.parseXml(it.toByteArray()) as? Map<*, *> }.getOrNull() }
+                        (parsed?.get("links") as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }
+                    }
+                    .filter { (it["type"] as? Number)?.toInt() == ViewerSession.AT_LINK_FOLDER }
+                assertTrue(
+                    "Re-wearing active outfit must not POST a replacement AT_LINK_FOLDER",
+                    postedFolderLinks.isEmpty(),
+                )
+                val cofFolderLinks = session.inventory.value.items[cofId].orEmpty()
+                    .filter { it.assetType == ViewerSession.AT_LINK_FOLDER }
+                assertEquals(listOf(existingBaseLinkId), cofFolderLinks.map { it.id })
+                assertEquals(outfitFolderId, session.inventory.value.activeBaseOutfitFolderId(cofId))
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearOutfitReplacePreservesOldBaseOutfitLinkWhenReplacementPostFails(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val oldOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000817")
+            val oldBaseLinkId = UUID.fromString("33333333-0000-4000-8000-000000000817")
+            val existingShirtLinkId = UUID.fromString("33333333-0000-4000-8000-000000000818")
+            val calls = CopyOnWriteArrayList<HttpCall>()
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val login = buildLogin(sim).copy(
+                inventorySkeleton = skeleton() + InventoryFolder(oldOutfitId, myOutfitsId, "Old Outfit", 47, 1),
+            )
+            val session = createTestViewerSession(
+                buildHttp(
+                    includeAis = true,
+                    calls = calls,
+                    cofItemsProvider = {
+                        listOf(
+                            mapOf(
+                                "item_id" to oldBaseLinkId,
+                                "parent_id" to cofId,
+                                "name" to "Old Outfit",
+                                "type" to ViewerSession.AT_LINK_FOLDER,
+                                "inv_type" to 8,
+                                "flags" to 0,
+                                "desc" to "",
+                                "linked_id" to oldOutfitId,
+                            ),
+                            mapOf(
+                                "item_id" to existingShirtLinkId,
+                                "parent_id" to cofId,
+                                "name" to "Classic Shirt",
+                                "type" to ViewerSession.AT_LINK,
+                                "inv_type" to 18,
+                                "flags" to WearableType.SHIRT.code,
+                                "desc" to "",
+                                "linked_id" to shirtItemId,
+                            ),
+                        )
+                    },
+                    aisPostResponse = { _, _ -> HttpResponse(403, ByteArray(0)) },
+                ),
+                scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(
+                            WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId),
+                            WornWearable(WearableType.SKIN, skinItemId, skinAssetId),
+                            WornWearable(WearableType.HAIR, hairItemId, hairAssetId),
+                            WornWearable(WearableType.EYES, eyesItemId, eyesAssetId),
+                            WornWearable(WearableType.SHIRT, shirtItemId, shirtAssetId, "Classic Shirt"),
+                        ),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "5 initial wearables") { it.size == 5 }
+                session.fetchInventoryFolder(cofId)
+                session.fetchInventoryFolder(outfitFolderId)
+                val _ = session.inventory.awaitState(what = "COF and outfit folder loaded") { inv ->
+                    cofId in inv.loaded && outfitFolderId in inv.loaded
+                }
+
+                val result = session.wearOutfitFolderResult(outfitFolderId, replace = true)
+                assertTrue("Expected Failed result when AIS POST fails, got $result", result is OutfitActionResult.Failed)
+                assertTrue(
+                    "Old AT_LINK_FOLDER must not be deleted when replacement POST fails",
+                    calls.none { it.method == "DELETE" && it.url.endsWith("/item/$oldBaseLinkId") },
+                )
+                val cofFolderLinks = session.inventory.value.items[cofId].orEmpty()
+                    .filter { it.assetType == ViewerSession.AT_LINK_FOLDER }
+                assertEquals(listOf(oldBaseLinkId), cofFolderLinks.map { it.id })
+                assertEquals(oldOutfitId, session.inventory.value.activeBaseOutfitFolderId(cofId))
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
     }
 }

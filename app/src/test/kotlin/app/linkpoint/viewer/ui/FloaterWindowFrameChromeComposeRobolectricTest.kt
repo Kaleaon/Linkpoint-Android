@@ -46,6 +46,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.doubleClick
@@ -3085,13 +3086,13 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertTrue("Shade action must toggle shaded state", shaded)
         val _ = composeRule.onNodeWithTag("floater_overflow_chat").assertIsFocused()
 
-        // Minimise action triggers callback and restores focus when still composed
+        // Minimise action triggers callback without restoring focus onto the departing overflow trigger
         val _ = composeRule.onNodeWithTag("floater_overflow_chat").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("floater_overflow_minimise_chat").performClick()
         composeRule.waitForIdle()
         assertEquals(1, minimiseClicks)
-        val _ = composeRule.onNodeWithTag("floater_overflow_chat").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("floater_overflow_chat").assertIsNotFocused()
 
         // Inline close button still triggers onClose directly
         val _ = composeRule.onNodeWithTag("floater_close_chat").performClick()

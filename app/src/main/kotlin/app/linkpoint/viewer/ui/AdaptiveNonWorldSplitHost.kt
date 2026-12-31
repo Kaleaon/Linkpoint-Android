@@ -176,16 +176,24 @@ internal fun NavDestination.isDetailSplitDestination(): Boolean = this in NON_WO
 
 /**
  * Resolves the effective split destination for [destination], mapping detail-aware
- * [NavDestination.MORE] subscreens to their canonical detail destination so [NonWorldSplitHost]
- * mounts the matching [NonWorldDetailSidePane] inspector.
+ * [NavDestination.MORE] subscreens to their canonical detail destination and mapping the People
+ * hub Nearby tab ([NavDestination.FRIENDS] + [PeopleHubTab.NEARBY]) to [NavDestination.RADAR] so
+ * [NonWorldSplitHost] mounts the matching [NonWorldDetailSidePane] inspector or Map-only side pane.
  *
- * The More hub (`activeMoreSubscreen == null`) and all non-detail More subscreens resolve back
- * to [NavDestination.MORE] so they continue rendering [PersistentRadarMapPane].
+ * The More hub (`activeMoreSubscreen == null`), all non-detail More subscreens, and all non-Nearby
+ * People hub tabs resolve back to their base destination so they continue rendering
+ * [PersistentRadarMapPane].
  */
 internal fun resolveEffectiveSplitDestination(
     destination: NavDestination,
     activeMoreSubscreen: String?,
+    activePeopleHubTab: String? = null,
 ): NavDestination {
+    if (destination == NavDestination.FRIENDS &&
+        PeopleHubTab.NEARBY.name.equals(activePeopleHubTab, ignoreCase = true)
+    ) {
+        return NavDestination.RADAR
+    }
     if (destination != NavDestination.MORE) return destination
     val normalized = MoreScreen.entries.firstOrNull { it.name.equals(activeMoreSubscreen, ignoreCase = true) }
     return when (normalized) {
@@ -331,6 +339,85 @@ internal fun isSwitchableSecondaryPaneVisible(
     ) != SplitCockpitMode.NONE
 
 /**
+ * Returns `true` when the persistent Radar/Map side pane is visible and cycleable via keyboard
+ * shortcuts (e.g. Ctrl+K) for [destination], after resolving detail-aware More subscreens and the
+ * People hub Nearby tab.
+ */
+internal fun isPersistentRadarMapPaneVisible(
+    destination: NavDestination,
+    postRailSplitState: RootPostRailSplitState,
+    sidePaneVisible: Boolean,
+    activeMoreSubscreen: String? = null,
+    activePeopleHubTab: String? = null,
+): Boolean {
+    val effectiveDestination = resolveEffectiveSplitDestination(
+        destination = destination,
+        activeMoreSubscreen = activeMoreSubscreen,
+        activePeopleHubTab = activePeopleHubTab,
+    )
+    return !effectiveDestination.isDetailSplitDestination() &&
+        allowedSidePaneModesFor(effectiveDestination).size > 1 &&
+        isSwitchableSecondaryPaneVisible(
+            destination = effectiveDestination,
+            windowClass = postRailSplitState.windowClass,
+            containerWidthDp = postRailSplitState.containerWidthDp,
+            sidePaneVisible = sidePaneVisible,
+        )
+}
+
+/** Result of cycling the persistent side-pane mode for a non-world split destination. */
+internal data class PersistentSidePaneCycleResult(
+    val paneMode: PersistentSidePaneMode,
+    val explicitSidePaneModeDestination: NavDestination?,
+)
+
+/**
+ * Advances or reverses [paneMode] across [allowedSidePaneModesFor] the resolved effective split
+ * destination. When the effective destination permits at most one mode (such as [NavDestination.RADAR]
+ * or People hub Nearby), returns [paneMode] and [explicitSidePaneModeDestination] unchanged.
+ */
+internal fun cyclePersistentSidePane(
+    destination: NavDestination,
+    paneMode: PersistentSidePaneMode,
+    explicitSidePaneModeDestination: NavDestination?,
+    reverse: Boolean = false,
+    activeMoreSubscreen: String? = null,
+    activePeopleHubTab: String? = null,
+): PersistentSidePaneCycleResult {
+    val effectiveDestination = resolveEffectiveSplitDestination(
+        destination = destination,
+        activeMoreSubscreen = activeMoreSubscreen,
+        activePeopleHubTab = activePeopleHubTab,
+    )
+    if (allowedSidePaneModesFor(effectiveDestination).size <= 1) {
+        return PersistentSidePaneCycleResult(
+            paneMode = paneMode,
+            explicitSidePaneModeDestination = explicitSidePaneModeDestination,
+        )
+    }
+    val currentEffectiveMode = resolveEffectiveSidePaneMode(
+        destination = effectiveDestination,
+        paneMode = paneMode,
+        hasExplicitModeForDestination = explicitSidePaneModeDestination == effectiveDestination,
+    )
+    val nextMode = if (reverse) {
+        previousAllowedSidePaneMode(
+            destination = effectiveDestination,
+            currentMode = currentEffectiveMode,
+        )
+    } else {
+        nextAllowedSidePaneMode(
+            destination = effectiveDestination,
+            currentMode = currentEffectiveMode,
+        )
+    }
+    return PersistentSidePaneCycleResult(
+        paneMode = nextMode,
+        explicitSidePaneModeDestination = effectiveDestination,
+    )
+}
+
+/**
  * Resolves the active split mode for non-world destinations.
  *
  * Tabletop-posture foldables activate a vertical hinge-aligned split; book-posture foldables
@@ -378,11 +465,14 @@ internal fun NonWorldSplitHost(
     selectionState: NonWorldSplitSelectionState = remember { NonWorldSplitSelectionState() },
     hasExplicitPaneMode: Boolean? = null,
     activeMoreSubscreen: String? = null,
+    activePeopleHubTab: String? = null,
     primaryContent: @Composable () -> Unit,
 ) {
+    val observedActivePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
     val effectiveDestination = resolveEffectiveSplitDestination(
         destination = destination,
         activeMoreSubscreen = activeMoreSubscreen,
+        activePeopleHubTab = activePeopleHubTab ?: observedActivePeopleHubTab,
     )
     val dualPaneInventoryEnabled by host.inventoryPaneCoordinator.dualPaneEnabled.collectAsStateWithLifecycle()
     val isDualPaneInventoryActive = splitMode != SplitCockpitMode.NONE &&
