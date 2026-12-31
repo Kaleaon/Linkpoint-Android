@@ -1226,6 +1226,8 @@ private fun WorldRendererSceneSyncDelegate.drawnNeedsTextureRefresh(d: Drawn, up
         appliedClearcoatNormal = d.appliedClearcoatNormal,
         appliedSheen = d.appliedSheen,
         appliedAnisotropy = d.appliedAnisotropy,
+        appliedIridescence = d.appliedIridescence,
+        appliedIridescenceThickness = d.appliedIridescenceThickness,
         appliedTransmission = d.appliedTransmission,
         appliedThickness = d.appliedThickness,
         pendingExtendedTextures = d.pendingExtendedTextures,
