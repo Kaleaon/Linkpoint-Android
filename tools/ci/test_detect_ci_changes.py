@@ -2987,7 +2987,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("ci-noop", ci_group)
         self.assertNotIn("github.event.label.name", ci_group)
         self.assertIn("format('ci-dispatch-{0}', github.run_id)", ci_group)
-        self.assertIn("format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref)", ci_group)
+        self.assertIn(
+            "format('ci-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref)",
+            ci_group,
+        )
         self.assertEqual(
             ci_concurrency.get("cancel-in-progress"),
             "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
