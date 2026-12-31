@@ -5590,6 +5590,77 @@ class DesktopChromeComposeRobolectricTest {
         )
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.LEGACY)
+    fun desktopMenuBar_rtlKeyboardNavigationMatchesVisualMenuOrder() {
+        val floaters = defaultDesktopFloaters()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        DesktopMenuBar(
+                            state = makeDesktopState(
+                                splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    floaters = floaters,
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Confirm File is visually to the right of Edit in RTL.
+        val fileBounds = composeRule.onNodeWithTag("desktop_menu_header_file").getUnclippedBoundsInRoot()
+        val editBounds = composeRule.onNodeWithTag("desktop_menu_header_edit").getUnclippedBoundsInRoot()
+        assertTrue(
+            "In RTL, File header ($fileBounds) must be visually to the right of Edit header ($editBounds)",
+            fileBounds.left > editBounds.left,
+        )
+
+        // Open File dropdown and verify DirectionLeft moves to Edit and DirectionRight moves back to File.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput {
+            pressKey(Key.DirectionLeft)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_edit").performKeyInput {
+            pressKey(Key.DirectionRight)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
+
+        // Escape restores focus to File header; DirectionLeft focuses Edit and DirectionRight returns to File.
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        val fileHeader = composeRule.onNodeWithTag("desktop_menu_header_file")
+        val editHeader = composeRule.onNodeWithTag("desktop_menu_header_edit")
+        val _ = fileHeader.assertIsFocused()
+
+        val _ = fileHeader.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        val _ = editHeader.assertIsFocused()
+
+        val _ = editHeader.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        val _ = fileHeader.assertIsFocused()
+    }
+
     @Test
     @GraphicsMode(GraphicsMode.Mode.LEGACY)
     fun desktopTaskbarPillsAndDockButtonsEmitModeAwareSemanticAudioCues() {
