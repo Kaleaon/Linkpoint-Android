@@ -88,10 +88,14 @@ interface AvatarPoserFacade {
     fun resetTargetAvatar(avatarId: UUID? = null)
     fun resetAllAvatars()
     fun resetAvatarPose()
-    fun restoreAvatarPose(state: AvatarPoseState)
+    fun restoreAvatarPose(
+        state: AvatarPoseState,
+        timelineState: AvatarPoseTimelineState? = null,
+    )
     fun restoreMultiAvatarPoseState(
         multiState: MultiAvatarPoseState,
         selfPose: AvatarPoseState,
+        timelineState: AvatarPoseTimelineState? = null,
     )
     fun undoAvatarPose(): Boolean
     fun redoAvatarPose(): Boolean

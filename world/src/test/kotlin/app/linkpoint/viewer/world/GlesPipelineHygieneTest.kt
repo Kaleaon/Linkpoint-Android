@@ -849,7 +849,7 @@ class GlesPipelineHygieneTest {
         val setBlendLine =
             drawGodRaysLines.indexOfFirst { "GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)" in it }
         val drawQuadLine =
-            drawGodRaysLines.indexOfFirst { "drawQuad(program)" in it }
+            drawGodRaysLines.indexOfFirst { "drawQuad(program" in it }
         val restoreBlendLine =
             drawGodRaysLines.indexOfFirst {
                 "GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)" in it

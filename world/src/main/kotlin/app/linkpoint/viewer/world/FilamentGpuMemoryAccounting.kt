@@ -106,6 +106,7 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
     val refractionTargetBytes = if (includeShadowAndPassBuffers) estimateFilamentRefractionTargetBytes() else 0L
     val sceneDepth: SceneDepthPass? = if (includeShadowAndPassBuffers) sceneDepthPass else null
     val goboAtlas: ProjectorGoboAtlasPass? = if (includeShadowAndPassBuffers) projectorGoboAtlasPass else null
+    val godRays: GodRaysPass? = if (includeShadowAndPassBuffers) godRaysPass else null
 
     return GpuMemoryBreakdown.populate(
         out = out,
@@ -137,6 +138,7 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
         refractionTargetBytes = refractionTargetBytes,
         sceneDepthTargetBytes = sceneDepth?.allocatedTargetBytes ?: 0L,
         projectorGoboAtlasTargetBytes = goboAtlas?.allocatedTargetBytes ?: 0L,
+        godRaysTargetBytes = godRays?.allocatedTargetBytes ?: 0L,
     )
 }
 
