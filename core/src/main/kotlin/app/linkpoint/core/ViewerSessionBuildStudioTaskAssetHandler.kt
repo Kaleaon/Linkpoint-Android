@@ -142,6 +142,7 @@ internal fun ViewerSession.copyInventoryToTaskImpl(localId: Long, item: Inventor
             item = currentItem,
             action = WornItemBlockedAction.ADD_TO_OBJECT,
         )
+        requireRlvaDropItemToTaskAllowed(currentItem.id, currentItem)
     }
     requireCanModifyTaskObject(localId)
     val targetObject = scene.get(localId)
