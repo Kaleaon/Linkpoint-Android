@@ -132,12 +132,20 @@ data class TryOnRevertResult(
     val unresolvedItems: List<TryOnUnresolvedItem> = emptyList(),
     val failureMessage: String? = null,
     val failureReason: TryOnRevertFailureReason? = null,
+    val skippedAttachmentIds: Set<UUID> = emptySet(),
+    val attachmentLimitMessage: String? = null,
 ) {
     val isFullRevert: Boolean
-        get() = failureReason == null && failureMessage == null && blockedSlots.isEmpty() && unresolvedItems.isEmpty()
+        get() = failureReason == null &&
+            failureMessage == null &&
+            blockedSlots.isEmpty() &&
+            unresolvedItems.isEmpty() &&
+            skippedAttachmentIds.isEmpty()
 
     val isPartialRevert: Boolean
-        get() = failureReason == null && failureMessage == null && (blockedSlots.isNotEmpty() || unresolvedItems.isNotEmpty())
+        get() = failureReason == null &&
+            failureMessage == null &&
+            (blockedSlots.isNotEmpty() || unresolvedItems.isNotEmpty() || skippedAttachmentIds.isNotEmpty())
 }
 
 /**

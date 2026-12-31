@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -52,6 +53,7 @@ internal data class ProjectedLookAtFrameStyle(
     val borderWidthDp: Dp,
     val chamferCutDp: Dp,
     val cornerRadiusDp: Dp = 0.dp,
+    val chamferMode: ChamferMode = ChamferMode.NONE,
 )
 
 internal fun resolveProjectedLookAtNameColor(
@@ -90,6 +92,7 @@ internal fun resolveProjectedLookAtFrameStyle(
             borderWidthDp = look.panelBorder?.width ?: look.controlBorderWidth,
             chamferCutDp = layout.cornerSmall.coerceAtLeast(4.dp),
             cornerRadiusDp = 0.dp,
+            chamferMode = resolveHudOverlayChamferMode(layout, look),
         )
     }
 
@@ -353,6 +356,8 @@ fun ProjectedLookAtCrosshairOverlay(
                             width = pillW,
                             height = pillH,
                             cutPx = chamferCutPx,
+                            chamferMode = frameStyle.chamferMode,
+                            layoutDirection = layoutDirection,
                         )
                         drawPath(path = framePath, color = frameStyle.fillColor)
                         drawPath(
