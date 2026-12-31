@@ -93,6 +93,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
@@ -1077,7 +1078,7 @@ fun ThemedBottomSheet(
     scrollableBody: Boolean = false,
     compactHeightScrollAdaptive: Boolean = true,
     compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
-    compactBodyHeaderReserve: Dp = 0.dp,
+    compactBodyHeaderReserve: Dp = COMPACT_TITLELESS_SHEET_DEFAULT_HEADER_RESERVE_DP,
     showDragHandle: Boolean = true,
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
@@ -1519,6 +1520,7 @@ private fun ThemedBottomSheetImpl(
                                         val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
                                             compactMinBodyHeight = currentCompactMinBodyHeight,
                                             compactBodyHeaderReserve = currentCompactBodyHeaderReserve,
+                                            fontScale = currentEffectiveFontScale(),
                                         )
                                         val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
                                         val effectiveFooterHeightPx = if (footerChrome != null) measuredFooterHeightPx else 0

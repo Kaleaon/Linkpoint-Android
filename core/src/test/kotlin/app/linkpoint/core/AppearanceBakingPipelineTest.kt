@@ -7910,6 +7910,10 @@ class AppearanceBakingPipelineTest {
                 val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
 
                 assertTrue("Expected AppearanceSyncState.Succeeded, got $result", result is AppearanceSyncState.Succeeded)
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "forced full rebake UDP packets") {
+                    sim.cachedTextureQueries.size >= cachedQueriesBefore + 1 &&
+                        sim.appearancePackets.size >= appearancePacketsBefore + 1
+                }
                 assertEquals(
                     "Forced full rebake must still send AgentCachedTexture",
                     cachedQueriesBefore + 1,

@@ -2240,7 +2240,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_inventory_trash_confirm_body">„%1$s“ in den Papierkorb verschieben?</string>
     <string name="split_detail_inventory_trash_failed">„%1$s“ konnte nicht in den Papierkorb verschoben werden</string>
     <string name="split_detail_inventory_trashed_notice">„%1$s“ in den Papierkorb verschoben</string>
-    <string name="split_detail_inventory_wear_failed">„%1$s“ konnte nicht getragen werden</string>
     <string name="split_detail_label_area">Fläche</string>
     <string name="split_detail_label_balance">Guthaben</string>
     <string name="split_detail_label_blocked_objects">Objekte</string>

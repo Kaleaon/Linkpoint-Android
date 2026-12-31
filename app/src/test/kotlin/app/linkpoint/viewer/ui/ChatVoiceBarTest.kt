@@ -8,6 +8,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -570,7 +571,7 @@ class ChatVoiceBarTest {
 
         try {
             var viewportWidth by mutableStateOf(480.dp)
-            var testFontScale by mutableStateOf(1.0f)
+            var testFontScale by mutableFloatStateOf(1.0f)
 
             composeRule.setContent {
                 val baseDensity = LocalDensity.current
