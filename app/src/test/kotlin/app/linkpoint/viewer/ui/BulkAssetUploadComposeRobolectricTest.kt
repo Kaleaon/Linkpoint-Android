@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -33,6 +34,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailMode
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +44,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -357,5 +360,82 @@ class BulkAssetUploadComposeRobolectricTest {
                 .fetchSemanticsNodes()
                 .isEmpty(),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun assetUploadScreenConstrainsBulkModeToReadingWidthAndPreservesSingleAssetSplit() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var activeLayout by mutableStateOf(LayoutPacks.DEFAULT)
+        val layoutClass = classifyWindowLayout(1280f, 800f, WindowPostureState.FLAT)
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalWindowLayoutClass provides layoutClass) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = activeLayout,
+                    ) {
+                        Box(Modifier.requiredSize(1280.dp, 800.dp)) {
+                            AssetUploadScreen(host = host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Single-asset mode on a 1280dp tablet keeps the wide split container up to 1160dp.
+            val singleBounds = composeRule.onNodeWithTag("asset_upload_screen").getUnclippedBoundsInRoot()
+            val singleWidth = singleBounds.right - singleBounds.left
+            assertTrue(
+                "Expected single-asset upload to expand past 720dp on 1280dp tablet, got $singleWidth",
+                singleWidth > 720.dp,
+            )
+            assertTrue(
+                "Expected single-asset upload width <= 1160dp, got $singleWidth",
+                singleWidth <= 1162.dp,
+            )
+
+            // Populating the bulk queue enters single-column bulk mode and clamps to 720dp on Default.
+            val controller = BulkUploadControllerStore.peek(host)
+            assertTrue("Expected BulkUploadController to be registered", controller != null)
+            composeRule.runOnIdle {
+                controller!!.queue = listOf(
+                    BulkUploadItem(
+                        id = 1,
+                        sourceUri = "content://test/brick_wall.png",
+                        fileName = "brick_wall.png",
+                        assetName = "brick_wall",
+                        kind = UploadAssetKind.IMAGE,
+                        status = BulkUploadItemStatus.READY,
+                        payloadBytes = byteArrayOf(1, 2, 3),
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+
+            val defaultBulkBounds = composeRule.onNodeWithTag("asset_upload_screen").getUnclippedBoundsInRoot()
+            val defaultBulkWidth = defaultBulkBounds.right - defaultBulkBounds.left
+            assertTrue(
+                "Expected bulk upload width <= 720dp on Default 1280dp tablet, got $defaultBulkWidth",
+                defaultBulkWidth <= 722.dp,
+            )
+
+            // Under Press layout pack, bulk upload respects the 520dp reading measure.
+            composeRule.runOnIdle {
+                activeLayout = LayoutPacks.PRESS
+            }
+            composeRule.waitForIdle()
+
+            val pressBulkBounds = composeRule.onNodeWithTag("asset_upload_screen").getUnclippedBoundsInRoot()
+            val pressBulkWidth = pressBulkBounds.right - pressBulkBounds.left
+            assertTrue(
+                "Expected bulk upload width <= 520dp on Press 1280dp tablet, got $pressBulkWidth",
+                pressBulkWidth <= 522.dp,
+            )
+        } finally {
+            BulkUploadControllerStore.dispose(host)
+        }
     }
 }

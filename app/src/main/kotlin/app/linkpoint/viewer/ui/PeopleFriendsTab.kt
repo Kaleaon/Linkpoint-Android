@@ -238,6 +238,12 @@ fun FriendsScreen(
         val availableWidth = maxWidth
         val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplitInPane(availableWidth, splitSelection)
         val isTwoPaneActive = isExpanded && selectedFriend != null
+        DisposableEffect(host, isTwoPaneActive) {
+            host.subViews.setFriendsTwoPaneActive(isTwoPaneActive)
+            onDispose {
+                host.subViews.setFriendsTwoPaneActive(false)
+            }
+        }
         Column(Modifier.fillMaxSize()) {
             if (showSubViewFilterBar) {
                 ResponsiveReadingChromeContainer(
