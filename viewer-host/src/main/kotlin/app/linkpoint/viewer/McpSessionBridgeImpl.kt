@@ -260,6 +260,12 @@ class McpSessionBridgeImpl(
             "set_eep_environment" -> setEepEnvironmentTool(arguments)
 
             "set_cinematic_look" -> {
+                if (host.rlvaEnabled.value && !session.rlva.canSetEnvironment()) {
+                    return McpExecutionResult(
+                        isError = true,
+                        text = "Cinematic look change blocked by active RLVa @setenv restriction.",
+                    )
+                }
                 var current = host.cinematicLook.value
                 arguments.argNonBlank("filter")?.let { filterKey ->
                     val parsed = PhotoLookFilter.entries.firstOrNull {

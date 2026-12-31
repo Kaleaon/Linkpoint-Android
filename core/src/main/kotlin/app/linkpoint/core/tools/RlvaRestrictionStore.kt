@@ -87,6 +87,12 @@ internal class RlvaRestrictionStore {
         removeMatchingFrom(restrictionsByObject, objectId, predicate)
     }
 
+    fun clearRestrictionsMatchingAndReport(objectId: UUID, predicate: (String) -> Boolean): Boolean {
+        val removed = ArrayList<String>()
+        removeMatchingFrom(restrictionsByObject, objectId, predicate, removed)
+        return removed.isNotEmpty()
+    }
+
     fun retainObjects(keepIds: Set<UUID>): Boolean {
         val removedRestrictions = restrictionsByObject.keys.removeIf { it !in keepIds }
         val removedExceptions = exceptionsByObject.keys.removeIf { it !in keepIds }

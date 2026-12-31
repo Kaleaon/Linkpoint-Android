@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -62,6 +63,15 @@ internal fun InventoryDetailInspector(
     selectionState: NonWorldSplitSelectionState,
     modifier: Modifier = Modifier,
     actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
+    attachConflictCoordinator: AttachmentConflictCoordinator = rememberAttachmentConflictCoordinator(
+        host = host,
+        onStatus = { status ->
+            actionCoordinator.showOutcome(
+                message = status.text,
+                isError = status.isError,
+            )
+        },
+    ),
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -112,11 +122,13 @@ internal fun InventoryDetailInspector(
     var isUndoBusy by remember { mutableStateOf(false) }
     val isActionBusy = isRenameBusy || isTrashBusy || isUndoBusy
 
-    LaunchedEffect(inventoryLocked) {
+    LaunchedEffect(inventoryLocked, attachConflictCoordinator) {
         if (inventoryLocked) {
             isRenaming = false
             renameDraft = ""
             actionCoordinator.dismissConfirmation()
+            attachConflictCoordinator.dismissPendingAttachConflict()
+            attachConflictCoordinator.dismissAttachPicker()
         }
     }
 
@@ -265,6 +277,25 @@ internal fun InventoryDetailInspector(
         val primaryOpenActionLabelRes = remember(primaryTapDecision) {
             inventoryDetailPrimaryActionLabelRes(primaryTapDecision)
         }
+        val isAttachable = remember(resolved.assetType) {
+            InventoryState.isAttachableAssetType(resolved.assetType)
+        }
+        val wornWearable = remember(inv, selectedItem, wornWearables) {
+            InventoryActionLogic.findWornWearable(inv, selectedItem, wornWearables)
+        }
+        val isAttached = remember(selectedItem, inv, wornAttachmentIds) {
+            InventoryActionLogic.isItemAttached(selectedItem, inv, wornAttachmentIds)
+        }
+        val wearableType = remember(inv, selectedItem, wornWearable) {
+            wornWearable?.wearableType ?: inv.resolveWearableType(selectedItem)
+        }
+        val isStackableClothing = resolved.assetType == InventoryActionLogic.ASSET_CLOTHING &&
+            (wearableType == null || wearableType.isStackable)
+        val showAddAction = isAttachable || isStackableClothing
+        val canMutateOutfit = InventoryActionLogic.canMutateOutfit(
+            isConnected = isConnected,
+            isOutfitMutationBusy = isOutfitMutationBusy,
+        ) && !isActionBusy && !inventoryLocked
         val knownNames = rememberResolvedAgentNames(host, resolved.creatorId)
         val creatorName = knownNames.resolveAgentName(resolved.creatorId, uuidFallback = true)
         val acquiredText = remember(resolved.creationDate) {
@@ -441,23 +472,12 @@ internal fun InventoryDetailInspector(
                 }
                 ThemedButton(
                     onClick = {
-                        if (eligibility.canWear) {
+                        if (eligibility.canWear && itemActionController.evaluate(item = selectedItem, isBusy = isActionBusy).canWear) {
                             val itemName = LocaleFormatters.isolateBidi(resolved.name.ifBlank { selectedItem.name })
-                            val result = itemActionController.wearItem(selectedItem, replace = false, isBusy = isActionBusy)
-                            val outcome = InventoryActionLogic.formatOutfitActionOutcome(
-                                context = ctx,
-                                result = result,
-                                fallbackErrorMessage = ctx.getString(
-                                    R.string.split_detail_inventory_wear_failed,
-                                    itemName,
-                                ),
-                            ) { ok ->
-                                ok.detail?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(R.string.outfits_item_wearing, itemName)
-                            }
-                            actionCoordinator.showOutcome(
-                                message = outcome.message,
-                                isError = outcome.isError,
+                            attachConflictCoordinator.wearOrAttachItem(
+                                item = selectedItem,
+                                replace = true,
+                                displayName = itemName,
                             )
                         }
                     },
@@ -468,6 +488,107 @@ internal fun InventoryDetailInspector(
                         .testTag("detail_inventory_action_wear"),
                 ) {
                     Text(stringResource(R.string.bom_wardrobe_action_wear))
+                }
+                if (showAddAction) {
+                    ThemedButton(
+                        onClick = {
+                            if (eligibility.canWear && itemActionController.evaluate(item = selectedItem, isBusy = isActionBusy).canWear) {
+                                val itemName = LocaleFormatters.isolateBidi(resolved.name.ifBlank { selectedItem.name })
+                                attachConflictCoordinator.wearOrAttachItem(
+                                    item = selectedItem,
+                                    replace = false,
+                                    displayName = itemName,
+                                )
+                            }
+                        },
+                        enabled = eligibility.canWear,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("detail_inventory_action_add"),
+                    ) {
+                        Text(stringResource(R.string.outfits_favorites_action_add))
+                    }
+                }
+                if (isAttachable) {
+                    ThemedButton(
+                        onClick = {
+                            if (eligibility.canWear && itemActionController.evaluate(item = selectedItem, isBusy = isActionBusy).canWear) {
+                                attachConflictCoordinator.showAttachPicker(selectedItem)
+                            }
+                        },
+                        enabled = eligibility.canWear,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("detail_inventory_action_attach_to"),
+                    ) {
+                        Text(stringResource(R.string.outfits_worn_attachment_attach_to))
+                    }
+                }
+                if (isAttached) {
+                    ThemedButton(
+                        onClick = {
+                            if (canMutateOutfit) {
+                                val itemName = LocaleFormatters.isolateBidi(resolved.name.ifBlank { selectedItem.name })
+                                val pointName = host.session.resolveAttachmentPointName(resolved.id).orEmpty()
+                                val result = host.session.detachInventoryItemResult(resolved.id, pointName)
+                                val outcome = InventoryActionLogic.formatOutfitActionOutcome(
+                                    context = ctx,
+                                    result = result,
+                                ) {
+                                    ctx.getString(R.string.outfits_item_detached, itemName)
+                                }
+                                actionCoordinator.showOutcome(
+                                    message = outcome.message,
+                                    isError = outcome.isError,
+                                )
+                            }
+                        },
+                        enabled = canMutateOutfit,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("detail_inventory_action_detach"),
+                    ) {
+                        Text(stringResource(R.string.outfits_favorites_action_detach))
+                    }
+                }
+                if (wornWearable != null) {
+                    val canTakeOff = InventoryActionLogic.canTakeOffWearable(
+                        isConnected = isConnected,
+                        isOutfitMutationBusy = isOutfitMutationBusy,
+                        isMandatory = wornWearable.isMandatoryBodyPart,
+                    ) && !isActionBusy && !inventoryLocked
+                    ThemedButton(
+                        onClick = {
+                            if (canTakeOff) {
+                                val itemName = LocaleFormatters.isolateBidi(resolved.name.ifBlank { selectedItem.name })
+                                val result = host.session.takeOffWearableItemResult(wornWearable.itemId)
+                                val outcome = InventoryActionLogic.formatOutfitActionOutcome(
+                                    context = ctx,
+                                    result = result,
+                                    fallbackErrorMessage = ctx.getString(
+                                        R.string.inventory_takeoff_failed,
+                                        itemName,
+                                    ),
+                                ) {
+                                    ctx.getString(R.string.outfits_item_took_off, itemName)
+                                }
+                                actionCoordinator.showOutcome(
+                                    message = outcome.message,
+                                    isError = outcome.isError,
+                                )
+                            }
+                        },
+                        enabled = canTakeOff,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("detail_inventory_action_take_off"),
+                    ) {
+                        Text(stringResource(R.string.outfits_favorites_action_take_off))
+                    }
                 }
                 ThemedButton(
                     onClick = {

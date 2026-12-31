@@ -84,6 +84,12 @@ internal class GlesDrawnObject(
     val appliedSpecularColorIds = arrayOfNulls<UUID>(faces.size)
     val appliedTransmissionIds = arrayOfNulls<UUID>(faces.size)
     val appliedThicknessIds = arrayOfNulls<UUID>(faces.size)
+    val appliedClearcoatIds = arrayOfNulls<UUID>(faces.size)
+    val appliedClearcoatRoughnessIds = arrayOfNulls<UUID>(faces.size)
+    val appliedClearcoatNormalIds = arrayOfNulls<UUID>(faces.size)
+    val appliedSheenColorIds = arrayOfNulls<UUID>(faces.size)
+    val appliedSheenRoughnessIds = arrayOfNulls<UUID>(faces.size)
+    val appliedAnisotropyIds = arrayOfNulls<UUID>(faces.size)
     val appliedPbrAlphaMode = arrayOfNulls<String>(faces.size)
     var hasTransparentFace: Boolean = false
     var hiddenByOcclusion: Boolean = false
@@ -650,6 +656,7 @@ internal fun runGlesStoppedTrimDrain(
 internal fun runGlesMemoryTrim(
     tier: MemoryTrimTier,
     protectActiveFrame: Boolean,
+    evictNeighbors: () -> Unit = {},
     trimTextures: (MemoryTrimTier, Boolean) -> Unit,
     clearSplitSpecularCache: () -> Unit = {},
     trimAndSweepGeometry: (Boolean) -> Unit,
@@ -665,6 +672,9 @@ internal fun runGlesMemoryTrim(
     refreshGpuMemoryStats: () -> Unit = {},
 ) {
     val aggressive = tier.isAggressive
+    if (aggressive) {
+        evictNeighbors()
+    }
     trimTextures(tier, protectActiveFrame)
     clearSplitSpecularCache()
     trimSplitSpecular(aggressive)

@@ -1,10 +1,12 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.viewer.calendar.EventReadyKit
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.ui.FormattedOutfitActionOutcome
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -726,5 +728,177 @@ class EventReadyKitCoordinatorTest {
         advanceUntilIdle()
         assertTrue(job?.isCompleted == true)
         assertEquals(listOf("equip"), effects)
+    }
+
+    @Test
+    fun rlvaShowInvBlocksOutfitStepWithoutStallingLookTeleportOrRally() = runTest {
+        val outfitId = UUID.fromString("55555555-5555-5555-5555-555555555555")
+        val onlineFriend = UUID.fromString("66666666-6666-6666-6666-666666666666")
+        val preset = SavedLookPreset(
+            id = "warm-stage",
+            name = "Warm Stage Glow",
+            settings = CinematicLookSettings.DEFAULT,
+        )
+        val regionFlow = MutableStateFlow<RegionInfo?>(region("Home Region"))
+        val events = mutableListOf<String>()
+        var wearCalls = 0
+
+        val outfitCoordinator = ShortcutOutfitEquipCoordinator(
+            scope = this,
+            isConnected = { true },
+            awaitWearablesSynced = { true },
+            wearOutfitFolder = { _, _ ->
+                wearCalls++
+                OutfitActionResult.Success()
+            },
+            formatOutcome = { FormattedOutfitActionOutcome(message = "failed", isError = true) },
+            postErrorNotice = { events += "error:$it" },
+            canOpenInventory = { false },
+            formatInventoryLockedNotice = { "Inventory access is currently restricted by an active RLVa session." },
+        )
+
+        val coordinator = EventReadyKitCoordinator(
+            scope = this,
+            isConnected = { true },
+            currentGridScope = { "agni" },
+            normalizeGridScope = ::defaultNormalizeScope,
+            currentRegionFlow = regionFlow,
+            equipOutfit = { folderId, awaitSync ->
+                outfitCoordinator.launchEquip(folderId = folderId, awaitWearablesSync = awaitSync)
+            },
+            findLookPreset = { id -> if (id == preset.id) preset else null },
+            applyLookPreset = { applied -> events += "look:${applied.id}" },
+            requestTeleport = { req ->
+                events += "crowd:${req.regionName}"
+                launch { req.executeTeleport() }
+            },
+            executeTeleport = { regionName, _, _, _ ->
+                events += "teleport:$regionName"
+            },
+            resolveInviteTargets = {
+                listOf(onlineFriend to "Alice") to emptyList()
+            },
+            startTeleportRally = { _, online, _, _, _ ->
+                events += "rally:${online.size}"
+            },
+            postNotice = { events += "notice:$it" },
+            formatMissingOutfitNotice = { "missing outfit $it" },
+            formatMissingLookPresetNotice = { "missing look $it" },
+            formatInviteMessage = { "Join me at $it" },
+            navigateToWorld = { events += "nav:world" },
+            arrivalTimeoutMs = 5_000L,
+        )
+
+        val reminder = sampleReminder(
+            readyKit = EventReadyKit(
+                outfitFolderId = outfitId.toString(),
+                outfitLabel = "Velvet Evening",
+                lookPresetId = preset.id,
+                lookPresetName = preset.name,
+                inviteFriendIds = listOf(onlineFriend.toString()),
+            ),
+        )
+
+        val job = coordinator.launch(reminder)
+        advanceTimeBy(200L)
+        regionFlow.value = region("Blue Note Isle")
+        advanceUntilIdle()
+
+        assertTrue(job?.isCompleted == true)
+        assertEquals("wearOutfitFolder must never run under @showinv=n", 0, wearCalls)
+        assertEquals(
+            listOf(
+                "error:Inventory access is currently restricted by an active RLVa session.",
+                "look:warm-stage",
+                "nav:world",
+                "crowd:Blue Note Isle",
+                "teleport:Blue Note Isle",
+                "rally:1",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun coldStartRlvaShowInvActivatingDuringWearablesSyncBlocksOutfitWithoutStallingRemainingSteps() = runTest {
+        val outfitId = UUID.fromString("77777777-7777-7777-7777-777777777777")
+        val regionFlow = MutableStateFlow<RegionInfo?>(region("Blue Note Isle"))
+        var connected = false
+        var inventoryAllowed = true
+        val syncGate = CompletableDeferred<Boolean>()
+        val events = mutableListOf<String>()
+        var wearCalls = 0
+
+        val outfitCoordinator = ShortcutOutfitEquipCoordinator(
+            scope = this,
+            isConnected = { connected },
+            awaitWearablesSynced = { syncGate.await() },
+            wearOutfitFolder = { _, _ ->
+                wearCalls++
+                OutfitActionResult.Success()
+            },
+            formatOutcome = { FormattedOutfitActionOutcome(message = "failed", isError = true) },
+            postErrorNotice = { events += "error:$it" },
+            canOpenInventory = { inventoryAllowed },
+            formatInventoryLockedNotice = { "RLVa inventory locked" },
+        )
+
+        val coordinator = EventReadyKitCoordinator(
+            scope = this,
+            isConnected = { connected },
+            currentGridScope = { "agni" },
+            normalizeGridScope = ::defaultNormalizeScope,
+            currentRegionFlow = regionFlow,
+            equipOutfit = { folderId, awaitSync ->
+                outfitCoordinator.launchEquip(folderId = folderId, awaitWearablesSync = awaitSync)
+            },
+            findLookPreset = { SavedLookPreset(it, "Stage", CinematicLookSettings.DEFAULT) },
+            applyLookPreset = { events += "look:${it.id}" },
+            requestTeleport = { req ->
+                events += "crowd:${req.regionName}"
+                launch { req.executeTeleport() }
+            },
+            executeTeleport = { regionName, _, _, _ -> events += "teleport:$regionName" },
+            resolveInviteTargets = { emptyList<Pair<UUID, String>>() to emptyList() },
+            startTeleportRally = { _, _, _, _, _ -> },
+            postNotice = { events += "notice:$it" },
+            formatMissingOutfitNotice = { it },
+            formatMissingLookPresetNotice = { it },
+            formatInviteMessage = { it },
+            navigateToWorld = { events += "nav:world" },
+        )
+
+        val reminder = sampleReminder(
+            readyKit = EventReadyKit(
+                outfitFolderId = outfitId.toString(),
+                outfitLabel = "Stage Wear",
+                lookPresetId = "stage",
+                lookPresetName = "Stage",
+            ),
+        )
+
+        assertNull(coordinator.launch(reminder))
+        connected = true
+        val job = coordinator.onConnected()
+        advanceTimeBy(100L)
+        assertTrue(events.isEmpty())
+
+        // Simulate RLVa attachment applying @showinv=n before wearables sync completes.
+        inventoryAllowed = false
+        val _ = syncGate.complete(true)
+        advanceUntilIdle()
+
+        assertTrue(job?.isCompleted == true)
+        assertEquals(0, wearCalls)
+        assertEquals(
+            listOf(
+                "error:RLVa inventory locked",
+                "look:stage",
+                "nav:world",
+                "crowd:Blue Note Isle",
+                "teleport:Blue Note Isle",
+            ),
+            events,
+        )
     }
 }
