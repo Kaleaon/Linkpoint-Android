@@ -1166,6 +1166,70 @@ object IconRegistryCodegen {
 
     private val allowedFamilies = setOf("Filled", "AutoMirrored.Filled")
 
+    private val coreAutoMirroredFilledIcons =
+        setOf(
+            "ArrowBack",
+            "ArrowForward",
+            "ExitToApp",
+            "KeyboardArrowLeft",
+            "KeyboardArrowRight",
+            "List",
+            "Send",
+        )
+
+    private val coreFilledIcons =
+        setOf(
+            "AccountBox",
+            "AccountCircle",
+            "Add",
+            "AddCircle",
+            "ArrowBack",
+            "ArrowDropDown",
+            "ArrowForward",
+            "Build",
+            "Call",
+            "Check",
+            "CheckCircle",
+            "Clear",
+            "Close",
+            "Create",
+            "DateRange",
+            "Delete",
+            "Done",
+            "Edit",
+            "Email",
+            "ExitToApp",
+            "Face",
+            "Favorite",
+            "FavoriteBorder",
+            "Home",
+            "Info",
+            "KeyboardArrowDown",
+            "KeyboardArrowLeft",
+            "KeyboardArrowRight",
+            "KeyboardArrowUp",
+            "List",
+            "LocationOn",
+            "Lock",
+            "MailOutline",
+            "Menu",
+            "MoreVert",
+            "Notifications",
+            "Person",
+            "Phone",
+            "Place",
+            "PlayArrow",
+            "Refresh",
+            "Search",
+            "Send",
+            "Settings",
+            "Share",
+            "ShoppingCart",
+            "Star",
+            "ThumbUp",
+            "Warning",
+        )
+
     private val gitShaRegex = Regex("^[0-9a-f]{40}$")
     private val contentHashRegex = Regex("^sha256:[0-9a-f]{64}$")
 
@@ -1391,13 +1455,25 @@ object IconRegistryCodegen {
         imports += "androidx.compose.material.icons.Icons"
         imports += "androidx.compose.ui.graphics.vector.ImageVector"
         for (icon in icons) {
-            val importPkg =
+            val isCoreIcon =
                 if (icon.materialFamily == "AutoMirrored.Filled") {
-                    "androidx.compose.material.icons.automirrored.filled"
+                    icon.materialName in coreAutoMirroredFilledIcons
                 } else {
-                    "androidx.compose.material.icons.filled"
+                    icon.materialName in coreFilledIcons
                 }
-            imports += "$importPkg.${icon.materialName}"
+            val basePkg =
+                if (isCoreIcon) {
+                    "androidx.compose.material.icons"
+                } else {
+                    "app.linkpoint.viewer.theme.icons"
+                }
+            val familyPkg =
+                if (icon.materialFamily == "AutoMirrored.Filled") {
+                    "automirrored.filled"
+                } else {
+                    "filled"
+                }
+            imports += "$basePkg.$familyPkg.${icon.materialName}"
         }
 
         val grouped =
