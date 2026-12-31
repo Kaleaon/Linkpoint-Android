@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme
@@ -20,7 +19,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -58,13 +56,13 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointAutofill
@@ -137,123 +135,107 @@ fun ColumnScope.LoginGridSelectorField(
                 }
             }
         }
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-            horizontalSpacing = densityTokens.listSpacing,
-            verticalSpacing = densityTokens.listSpacing,
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
+        val selectedGridKey = (presetGrids + customGrids)
+            .firstOrNull { it.key.equals(grid.key, ignoreCase = true) }
+            ?.key
+            ?: grid.key
+        val gridOptions = buildList {
             for (g in presetGrids) {
                 val health = gridHealthByKey[g.key]
                 val healthLabel = gridHealthStatusLabel(health?.status)
                 val latencyMs = health?.latencyMs
-                ThemedChip(
-                    label = g.label,
-                    selected = g.key.equals(grid.key, ignoreCase = true),
-                    role = Role.Tab,
-                    enabled = !working,
-                    onClick = { onSelectGrid(g.key) },
-                    stateDescription = if (latencyMs != null) {
-                        val latencyText = stringResource(FeatureSettingsR.string.shell_help_grid_health_latency_ms, latencyMs)
-                        "$healthLabel, $latencyText"
-                    } else {
-                        healthLabel
-                    },
-                    leadingContent = {
-                        LoginGridHealthDot(
-                            result = health,
-                            modifier = Modifier.testTag("login_grid_health_dot_${g.key}"),
-                        )
-                    },
-                    trailingContent = if (latencyMs != null) {
-                        {
-                            Text(
-                                text = stringResource(FeatureSettingsR.string.shell_help_grid_health_latency_ms, latencyMs),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.testTag("login_grid_health_latency_${g.key}"),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("login_preset_grid_${g.key}"),
-                )
-            }
-            for (g in customGrids) {
-                val health = gridHealthByKey[g.key]
-                val healthLabel = gridHealthStatusLabel(health?.status)
-                val latencyMs = health?.latencyMs
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedChip(
+                val latencyText = if (latencyMs != null) {
+                    stringResource(FeatureSettingsR.string.shell_help_grid_health_latency_ms, latencyMs)
+                } else {
+                    null
+                }
+                add(
+                    ThemedSegmentedOption(
+                        value = g.key,
                         label = g.label,
-                        selected = g.key.equals(grid.key, ignoreCase = true),
-                        role = Role.Tab,
+                        stateDescription = if (latencyText != null) "$healthLabel, $latencyText" else healthLabel,
                         enabled = !working,
-                        onClick = { onSelectGrid(g.key) },
-                        stateDescription = if (latencyMs != null) {
-                            val latencyText = stringResource(FeatureSettingsR.string.shell_help_grid_health_latency_ms, latencyMs)
-                            "$healthLabel, $latencyText"
-                        } else {
-                            healthLabel
-                        },
+                        testTag = "login_preset_grid_${g.key}",
                         leadingContent = {
                             LoginGridHealthDot(
                                 result = health,
                                 modifier = Modifier.testTag("login_grid_health_dot_${g.key}"),
                             )
                         },
-                        trailingContent = if (latencyMs != null) {
-                            {
-                                Text(
-                                    text = stringResource(FeatureSettingsR.string.shell_help_grid_health_latency_ms, latencyMs),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                    modifier = Modifier.testTag("login_grid_health_latency_${g.key}"),
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("login_custom_grid_${g.key}"),
-                    )
-                    ThemedIconButton(
-                        onClick = { onEditCustomGrid(g.key) },
-                        enabled = !working,
-                        modifier = Modifier.size(48.dp).testTag("login_edit_grid_${g.key}"),
-                    ) {
-                        Icon(
-                            LinkpointIcons.Action.Edit,
-                            contentDescription = stringResource(FeatureSettingsR.string.shell_login_edit_grid_cd, g.label),
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = { onDeleteCustomGrid(g.key) },
-                        enabled = !working,
-                        modifier = Modifier.size(48.dp).testTag("login_delete_grid_${g.key}"),
-                    ) {
-                        Icon(
-                            LinkpointIcons.Action.Trash,
-                            contentDescription = stringResource(FeatureSettingsR.string.shell_login_delete_grid_cd, g.label),
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
+                        trailingLabel = latencyText,
+                        trailingLabelTestTag = if (latencyText != null) "login_grid_health_latency_${g.key}" else null,
+                    ),
+                )
             }
-            LoginAddCustomGridAction(
-                enabled = !working,
-                onClick = onRequestAddCustomGrid,
-            )
+            for (g in customGrids) {
+                val health = gridHealthByKey[g.key]
+                val healthLabel = gridHealthStatusLabel(health?.status)
+                val latencyMs = health?.latencyMs
+                val latencyText = if (latencyMs != null) {
+                    stringResource(FeatureSettingsR.string.shell_help_grid_health_latency_ms, latencyMs)
+                } else {
+                    null
+                }
+                val editGridCd = stringResource(FeatureSettingsR.string.shell_login_edit_grid_cd, g.label)
+                val deleteGridCd = stringResource(FeatureSettingsR.string.shell_login_delete_grid_cd, g.label)
+                add(
+                    ThemedSegmentedOption(
+                        value = g.key,
+                        label = g.label,
+                        stateDescription = if (latencyText != null) "$healthLabel, $latencyText" else healthLabel,
+                        enabled = !working,
+                        testTag = "login_custom_grid_${g.key}",
+                        leadingContent = {
+                            LoginGridHealthDot(
+                                result = health,
+                                modifier = Modifier.testTag("login_grid_health_dot_${g.key}"),
+                            )
+                        },
+                        trailingLabel = latencyText,
+                        trailingLabelTestTag = if (latencyText != null) "login_grid_health_latency_${g.key}" else null,
+                        siblingAction = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ThemedIconButton(
+                                    onClick = { onEditCustomGrid(g.key) },
+                                    enabled = !working,
+                                    modifier = Modifier.size(48.dp).testTag("login_edit_grid_${g.key}"),
+                                ) {
+                                    Icon(
+                                        LinkpointIcons.Action.Edit,
+                                        contentDescription = editGridCd,
+                                        tint = cs.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                ThemedIconButton(
+                                    onClick = { onDeleteCustomGrid(g.key) },
+                                    enabled = !working,
+                                    modifier = Modifier.size(48.dp).testTag("login_delete_grid_${g.key}"),
+                                ) {
+                                    Icon(
+                                        LinkpointIcons.Action.Trash,
+                                        contentDescription = deleteGridCd,
+                                        tint = cs.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        },
+                    ),
+                )
+            }
         }
+        ThemedSegmentedSelector(
+            options = gridOptions,
+            selectedValue = selectedGridKey,
+            onSelect = onSelectGrid,
+            scrollable = true,
+            compact = true,
+        )
+        LoginAddCustomGridAction(
+            enabled = !working,
+            onClick = onRequestAddCustomGrid,
+        )
     }
 }
 

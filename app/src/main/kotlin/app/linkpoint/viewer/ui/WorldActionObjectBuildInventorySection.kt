@@ -28,7 +28,7 @@ internal fun WorldActionObjectBuildInventorySection(
     host: ViewerHost,
     hit: PickHit,
     props: ObjectInspectInfo?,
-    propsMap: Map<UUID, ObjectInspectInfo>,
+    worldActionRootProps: ObjectInspectInfo?,
     ownerId: UUID?,
     attachRoot: SimObject?,
     worldActionRoot: SimObject,
@@ -57,7 +57,7 @@ internal fun WorldActionObjectBuildInventorySection(
     val canShowDrop = isWornAttachment && !isTempAttachment
     val canAttach = !isWornAttachment && canAttachWorldObject(obj, attachRoot, ownerId, session.selfId)
     val unpackTargetProps = if (worldActionRoot.localId != obj.localId) {
-        (worldActionRoot.fullId?.let { propsMap[it] })
+        worldActionRootProps
             ?: session.objectPropertiesFor(worldActionRoot.localId, worldActionRoot.fullId)
             ?: props
     } else {
@@ -207,7 +207,7 @@ internal fun WorldActionObjectBuildInventorySection(
                         if (runConnectedSessionAction(session, disconnectedMsg, { uiState.statusMsg = it }) {
                                 uiState.trackingUnpack = true
                                 val unpackDisplayName = if (worldActionRoot.localId != obj.localId) {
-                                    val rootProps = (worldActionRoot.fullId?.let { propsMap[it] })
+                                    val rootProps = worldActionRootProps
                                         ?: session.objectPropertiesFor(worldActionRoot.localId, worldActionRoot.fullId)
                                     rootProps?.name?.takeIf { it.isNotBlank() } ?: displayName
                                 } else {
