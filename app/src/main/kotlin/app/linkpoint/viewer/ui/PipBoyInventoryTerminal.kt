@@ -321,6 +321,7 @@ internal fun PipBoyInventoryTerminalBody(
     hasStatusBanners: Boolean = false,
     onLeadingHeaderStateChange: (foldedCommandBar: Boolean, foldedTopThumbTabs: Boolean) -> Unit = { _, _ -> },
     quickRecentItems: List<InventoryItem> = emptyList(),
+    effectiveActiveSmartCollectionId: String? = null,
     onToggleSmartCollection: (InventorySmartCollection) -> Unit = {},
     onManageSmartCollection: (InventorySmartCollection) -> Unit = {},
     otherPaneTarget: InventoryOtherPaneTarget? = null,
@@ -745,7 +746,7 @@ internal fun PipBoyInventoryTerminalBody(
                             {
                                 InventorySmartCollectionsStrip(
                                     presets = uiState.smartCollections,
-                                    activePresetId = uiState.activeSmartCollectionId,
+                                    activePresetId = effectiveActiveSmartCollectionId,
                                     enabled = !uiState.mutationBusy,
                                     horizontalPadding = LocalLinkpointDensity.current.listSpacing,
                                     onTogglePreset = onToggleSmartCollection,

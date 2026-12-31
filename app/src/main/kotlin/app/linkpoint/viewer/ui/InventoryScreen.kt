@@ -1201,7 +1201,8 @@ fun InventoryScreen(
                             pipBoyFoldedCommandBar = foldedCommandBar
                             pipBoyFoldedTopThumbTabs = foldedTopThumbTabs
                         },
-                        onToggleSmartCollection = ::toggleSmartCollection,
+                        effectiveActiveSmartCollectionId = effectiveActiveSmartCollectionId,
+                        onToggleSmartCollection = { currentToggleSmartCollection(it) },
                         onManageSmartCollection = { preset -> managingSmartCollection = preset },
                         otherPaneTarget = otherPaneTarget,
                         isTargetForOtherPane = isTargetForOtherPane,

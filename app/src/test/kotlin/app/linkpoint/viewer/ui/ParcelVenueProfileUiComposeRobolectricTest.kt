@@ -29,6 +29,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.RenderEngineBackend
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
@@ -62,11 +63,12 @@ class ParcelVenueProfileUiComposeRobolectricTest {
         parcelName: String = "Neon Pulse Club",
         regionName: String = "Mainstage",
         parcelUuid: UUID = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+        deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
     ): ViewerHost {
         val application = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val sp = application.getSharedPreferences("venue_ui_test_${UUID.randomUUID()}", Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
-        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val prefs = Prefs(sp, deviceTierDefaults)
         val host = ViewerHost(application, prefs)
         host.setDrawDistanceMeters(96f)
         host.setMaxAvatarComplexity(80_000)
@@ -160,6 +162,24 @@ class ParcelVenueProfileUiComposeRobolectricTest {
     }
 
     @Test
+    fun venueProfileSheetShowsDeviceCapsNoteOnConstrainedTier() {
+        val host = createHostWithActiveParcel(deviceTierDefaults = DeviceTierDefaults.CONSTRAINED)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("midnight")) {
+                ParcelVenueProfileSheet(
+                    host = host,
+                    onClose = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("venue_profile_device_caps_note")
+            .assertIsDisplayed()
+            .assertTextContains("hardware tier", substring = true)
+    }
+
+    @Test
     fun quickPrefsDrawerRendersVenueProfileCardWithOneTapActions() {
         val host = createHostWithActiveParcel()
 
@@ -246,6 +266,14 @@ class ParcelVenueProfileUiComposeRobolectricTest {
             val saved = host.parcelVenueProfileState.value.savedProfile
             assertNotNull(saved)
             assertEquals(GraphicsPreset.HIGH.key, saved!!.snapshot.graphicsPresetKey)
+
+            // Changing world preset reactively updates the summary row.
+            composeRule.runOnIdle {
+                host.applyGraphicsPreset(GraphicsPreset.LOW, scope = GraphicsPresetApplyScope.WORLD_ONLY)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("venue_profile_value_graphics")
+                .assertTextContains("Low", substring = true)
         } finally {
             host.close()
         }

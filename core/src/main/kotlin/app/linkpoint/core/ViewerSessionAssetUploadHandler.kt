@@ -610,6 +610,8 @@ internal suspend fun ViewerSession.uploadMeshModelImpl(
     nextOwnerMask: Int? = null,
     quote: AssetUploadQuote? = null,
     assetResources: Map<String, Any?>? = null,
+    syncFolder: Boolean = true,
+    refreshBalanceAfter: Boolean = true,
 ): UploadedAssetResult {
     val effectiveResources = assetResources ?: buildDefaultMeshAssetResources(name, llMeshBytes)
     val activeQuote = quote ?: requestMeshUploadQuote(
@@ -620,7 +622,12 @@ internal suspend fun ViewerSession.uploadMeshModelImpl(
         nextOwnerMask = nextOwnerMask,
     )
     val step2Payload = Llsd.toXml(effectiveResources).toByteArray(Charsets.UTF_8)
-    val res = confirmAssetUpload(activeQuote, step2Payload)
+    val res = confirmAssetUpload(
+        quote = activeQuote,
+        payload = step2Payload,
+        syncFolder = syncFolder,
+        refreshBalanceAfter = refreshBalanceAfter,
+    )
     return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
 }
 
