@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CYBERPUNK_CHAMFER_CUT_SIZE
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ColorContrast
@@ -398,15 +399,23 @@ fun Modifier.stargateTacticalFrame(
         }
 
         // Subtle top-center chevron notch accents when the surface is wide enough
-        if (showChevronNotches && w >= 64.dp.toPx() && h >= 20.dp.toPx()) {
-            val notchW = 8.dp.toPx()
-            val notchH = 2.5.dp.toPx()
-            val notchGap = 4.dp.toPx()
-            val totalNotchW = notchW * 3f + notchGap * 2f
+        val telemetry = CanonicalLayoutPacks.STARGATE_TELEMETRY
+        val notchCount = telemetry.notchCount
+        if (
+            showChevronNotches &&
+            notchCount > 0 &&
+            w >= telemetry.notchMinSurfaceWidth.toPx() &&
+            h >= telemetry.notchMinSurfaceHeight.toPx()
+        ) {
+            val notchW = telemetry.notchWidth.toPx()
+            val notchH = telemetry.notchHeight.toPx()
+            val notchGap = telemetry.notchGap.toPx()
+            val totalNotchW = notchW * notchCount + notchGap * (notchCount - 1)
             val startX = (w - totalNotchW) * 0.5f
-            val tip = 2.dp.toPx()
+            val tip = telemetry.notchTipInset.toPx()
             val notchTop = sw
-            for (i in 0 until 3) {
+            val centerIndex = notchCount / 2
+            for (i in 0 until notchCount) {
                 val left = startX + i * (notchW + notchGap)
                 notchPath.rewind()
                 notchPath.moveTo(left, notchTop)
@@ -414,7 +423,7 @@ fun Modifier.stargateTacticalFrame(
                 notchPath.lineTo(left + notchW - tip, notchTop + notchH)
                 notchPath.lineTo(left + tip, notchTop + notchH)
                 notchPath.close()
-                val alpha = if (i == 1) 1f else 0.72f
+                val alpha = if (i == centerIndex) telemetry.notchCenterAlpha else telemetry.notchSideAlpha
                 drawPath(path = notchPath, color = chevronColor.copy(alpha = alpha))
             }
         }
@@ -767,11 +776,12 @@ class StargateChevronSegmentCache {
 fun StargateChevronTelemetryAccent(
     modifier: Modifier = Modifier,
     activeIndex: Int = 0,
-    chevronCount: Int = 7,
+    chevronCount: Int = CanonicalLayoutPacks.STARGATE_TELEMETRY.chevronCount,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     highContrast: Boolean = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast,
 ) {
+    val telemetry = CanonicalLayoutPacks.STARGATE_TELEMETRY
     val cs = MaterialTheme.colorScheme
     val tactical = stargateTacticalColors(
         colorScheme = cs,
@@ -786,7 +796,7 @@ fun StargateChevronTelemetryAccent(
         val segments = segmentCache.getOrCompute(
             totalWidth = size.width,
             count = chevronCount,
-            preferredGapPx = 4.dp.toPx(),
+            preferredGapPx = telemetry.chevronAccentPreferredGap.toPx(),
             isRtl = layoutDirection == LayoutDirection.Rtl,
         )
         if (segments.isEmpty()) return@Canvas
@@ -800,7 +810,7 @@ fun StargateChevronTelemetryAccent(
                 i < clampedActive -> tactical.chevronIdle
                 else -> tactical.chevronUnengaged
             }
-            val tip = 2.5.dp.toPx().coerceAtMost(segWidth * 0.25f)
+            val tip = telemetry.chevronAccentMaxTip.toPx().coerceAtMost(segWidth * telemetry.chevronAccentTipMaxWidthRatio)
             chevronPath.rewind()
             chevronPath.moveTo(left + tip, 0f)
             chevronPath.lineTo(left + segWidth - tip, 0f)
