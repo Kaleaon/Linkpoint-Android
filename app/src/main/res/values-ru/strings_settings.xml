@@ -2399,7 +2399,7 @@
     <string name="settings_mcp_confirm_rotate_token_message">Немедленно аннулирует текущий Bearer-токен. Подключённым MCP-клиентам потребуется новый токен для переподключения.</string>
     <string name="settings_mcp_confirm_rotate_token_title">Обновить Bearer-токен MCP?</string>
     <string name="settings_mcp_connection_block_http_header">Подключение Linkpoint MCP - вставьте весь этот блок в любого агента</string>
-    <string name="settings_mcp_connection_block_http_how_to_connect_line">Как подключиться: отправьте POST JSON-RPC 2.0 на конечную точку с заголовком Authorization выше. Сначала отправьте запрос MCP initialize (протокол 2025-03-26), затем tools/list.</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">Как подключиться: отправьте POST JSON-RPC 2.0 на конечную точку с заголовком Authorization выше. Сначала отправьте запрос MCP initialize (протокол 2025-03-26), затем tools/list.</string>
     <string name="settings_mcp_connection_block_http_rules_line">Правила: это работает только пока MCP включён в Linkpoint. Могут действовать разрешения инструментов и запросы подтверждения на этом устройстве; аварийный стоп останавливает всё. Обращайтесь с токеном как с паролем: не передавайте и не записывайте его в логи.</string>
     <string name="settings_mcp_connection_block_http_token_lifecycle_line">Токен Bearer обновляется при каждом включении MCP; выключение MCP аннулирует этот блок.</string>
     <string name="settings_mcp_connection_block_problem_local_only_endpoint">эта конечная точка доступна только на этом устройстве или в домашней сети Wi-Fi, но не через интернет - выберите Интернет-ретранслятор WSS (устройство подключается само, ПК не нужен) или публичный https-туннель</string>
@@ -2968,7 +2968,12 @@
     <string name="settings_parcel_admin_highlight_group_label">Группа</string>
     <string name="settings_parcel_admin_highlight_others_label">Прочие</string>
     <string name="settings_parcel_admin_highlight_selected">Подсветить выбранных (%1$d)</string>
-    <string name="settings_parcel_admin_highlight_selected_label">Владельцев: %1$d</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="one">Владельцев: %1$d</item>
+        <item quantity="few">Владельцев: %1$d</item>
+        <item quantity="many">Владельцев: %1$d</item>
+        <item quantity="other">Владельцев: %1$d</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">Продолжить редактирование</string>
     <string name="settings_parcel_admin_keep_local_edits">Сохранить локальные правки</string>
     <string name="settings_parcel_admin_land_and_parcel">Земля и участок</string>

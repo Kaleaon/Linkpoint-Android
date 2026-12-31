@@ -7,6 +7,8 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.scene.Quat
@@ -340,6 +342,111 @@ class RlvaPrivacyRedactorTest {
         val complexity = redacted.avatarComplexity!!
         assertEquals(1, complexity.nearbyAvatarCount)
         assertEquals(listOf(selfId), complexity.topHeaviestAvatars.map { it.avatarId })
+    }
+
+    @Test
+    fun redactChatEntryEnforcesShowNamesAndShowLocIndependently() {
+        val selfId = UUID(0L, 100L)
+        val aliceId = UUID(0L, 200L)
+        val objectId = UUID(0L, 300L)
+
+        val localChat = ChatEntry(
+            id = 1L,
+            kind = ChatKind.LOCAL,
+            fromId = aliceId,
+            fromName = "Alice Resident",
+            text = "Meet me at secondlife://Secret%20Sanctuary/128/128/30 in Secret Sanctuary!",
+            timestampMs = 1_000L,
+        )
+        val selfChat = ChatEntry(
+            id = 2L,
+            kind = ChatKind.LOCAL,
+            fromId = selfId,
+            fromName = "You",
+            text = "On my way",
+            outgoing = true,
+            timestampMs = 1_001L,
+        )
+        val objectChat = ChatEntry(
+            id = 3L,
+            kind = ChatKind.OBJECT_IM,
+            fromId = objectId,
+            fromName = "Collar",
+            text = "Lock engaged",
+            timestampMs = 1_002L,
+        )
+        val systemLure = ChatEntry(
+            id = 4L,
+            kind = ChatKind.SYSTEM,
+            fromId = null,
+            fromName = "System",
+            text = "Alice Resident offered you a teleport: Secret Sanctuary (128, 128, 30)",
+            timestampMs = 1_003L,
+        )
+        val systemRegion = ChatEntry(
+            id = 5L,
+            kind = ChatKind.SYSTEM,
+            fromId = null,
+            fromName = "System",
+            text = "Teleporting to Secret Sanctuary (128, 128, 30)",
+            timestampMs = 1_004L,
+        )
+
+        // Unrestricted passes everything through unchanged.
+        val openLocal = RlvaPrivacyRedactor.redactChatEntry(
+            entry = localChat,
+            policy = RlvaPrivacyPolicy.UNRESTRICTED,
+            selfId = selfId,
+            regionName = "Secret Sanctuary",
+        )
+        assertEquals("Alice Resident", openLocal.from)
+        assertEquals(localChat.text, openLocal.text)
+
+        // @shownames=n redacts other resident senders and resident-derived system text, preserving self/object/System.
+        val hideNames = RlvaPrivacyPolicy(canShowLocation = true, canShowNames = false)
+        val localHideNames = RlvaPrivacyRedactor.redactChatEntry(localChat, hideNames, selfId = selfId)
+        assertEquals(RlvaPrivacyRedactor.REDACTED_RESIDENT_NAME, localHideNames.from)
+        assertEquals(localChat.text, localHideNames.text)
+
+        val selfHideNames = RlvaPrivacyRedactor.redactChatEntry(selfChat, hideNames, selfId = selfId)
+        assertEquals("You", selfHideNames.from)
+
+        val objectHideNames = RlvaPrivacyRedactor.redactChatEntry(objectChat, hideNames, selfId = selfId)
+        assertEquals("Collar", objectHideNames.from)
+
+        val lureHideNames = RlvaPrivacyRedactor.redactChatEntry(systemLure, hideNames, selfId = selfId)
+        assertEquals("System", lureHideNames.from)
+        assertFalse(lureHideNames.text.contains("Alice Resident"))
+        assertTrue(lureHideNames.text.startsWith(RlvaPrivacyRedactor.REDACTED_RESIDENT_NAME))
+
+        // @showloc=n redacts SLURLs, region/parcel names, and location system notices while keeping sender names.
+        val hideLoc = RlvaPrivacyPolicy(canShowLocation = false, canShowNames = true)
+        val localHideLoc = RlvaPrivacyRedactor.redactChatEntry(
+            entry = localChat,
+            policy = hideLoc,
+            selfId = selfId,
+            regionName = "Secret Sanctuary",
+        )
+        assertEquals("Alice Resident", localHideLoc.from)
+        assertFalse(localHideLoc.text.contains("secondlife://"))
+        assertFalse(localHideLoc.text.contains("Secret Sanctuary"))
+        assertTrue(localHideLoc.text.contains(RlvaPrivacyRedactor.REDACTED_LOCATION))
+
+        val regionHideLoc = RlvaPrivacyRedactor.redactChatEntry(systemRegion, hideLoc, selfId = selfId)
+        assertEquals(RlvaPrivacyRedactor.REDACTED_LOCATION, regionHideLoc.text)
+
+        // Combined @shownames=n + @showloc=n redacts both sender and location details.
+        val hideBoth = RlvaPrivacyPolicy(canShowLocation = false, canShowNames = false)
+        val lureHideBoth = RlvaPrivacyRedactor.redactChatEntry(
+            entry = systemLure,
+            policy = hideBoth,
+            selfId = selfId,
+            regionName = "Secret Sanctuary",
+        )
+        assertFalse(lureHideBoth.text.contains("Alice Resident"))
+        assertFalse(lureHideBoth.text.contains("Secret Sanctuary"))
+        assertTrue(lureHideBoth.text.contains(RlvaPrivacyRedactor.REDACTED_RESIDENT_NAME))
+        assertTrue(lureHideBoth.text.contains(RlvaPrivacyRedactor.REDACTED_LOCATION))
     }
 
     @Test

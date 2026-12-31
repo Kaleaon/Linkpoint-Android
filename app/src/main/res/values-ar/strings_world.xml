@@ -3821,7 +3821,7 @@
     <string name="world_chat_error_usage_mapto">الاستخدام: %1$smapto &lt;منطقة&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">أدخل رسالة بعد &#x2066;/%1$s&#x2069;</string>
     <string name="world_chat_error_usage_message_command">الاستخدام: &#x2066;/%1$s&#x2069; &lt;رسالة&gt;</string>
-    <string name="world_chat_error_usage_rezplat">الاستخدام: &#x2066;%1$srezplat [0.01-64]&#x2069;</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">الاستخدام: &#x2066;%1$srezplat [0.01-64]&#x2069;</string>
     <string name="world_chat_error_usage_roll">الاستخدام: &#x2066;/roll&#x2069; [private] &lt;NdS[+/-M]&gt; (مثال: &#x2066;/roll&#x2069; 1d20+4)</string>
     <string name="world_chat_error_usage_tp">الاستخدام: &#x2066;/tp&#x2069; x y [z] أو &#x2066;/tp&#x2069; Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">الاستخدام: %1$stp2 &lt;اسم المقيم&gt;</string>
@@ -5636,8 +5636,22 @@
     <string name="world_parcel_flag_use_ban_list">فرض قائمة الحظر</string>
     <string name="world_parcel_highlight_banner_clear">مسح</string>
     <string name="world_parcel_highlight_banner_clear_cd">مسح تمييز كائنات القطعة ثلاثي الأبعاد</string>
-    <string name="world_parcel_highlight_banner_default">تمييز %1$d من كائنات القطعة</string>
-    <string name="world_parcel_highlight_banner_label_objects">تمييز %1$s · %2$d كائنات</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="zero">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="one">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="two">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="few">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="many">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="other">تمييز %1$d من كائنات القطعة</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="zero">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="one">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="two">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="few">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="many">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="other">تمييز %1$s · %2$d كائنات</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">تمييز %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="zero">تمييز %1$s · %2$d عنصر</item>
@@ -6388,7 +6402,6 @@
     <string name="world_script_debug_tag_object">[كائن]</string>
     <string name="world_script_debug_tag_owner_say">[رسالة المالك]</string>
     <string name="world_script_debug_tag_runtime_error">[خطأ وقت التشغيل]</string>
-    <string name="world_script_debug_title">تصحيح النص البرمجي</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="zero">&#x2066;%1$d / %2$d&#x2069; بايت</item>
         <item quantity="one">&#x2066;%1$d / %2$d&#x2069; بايت</item>

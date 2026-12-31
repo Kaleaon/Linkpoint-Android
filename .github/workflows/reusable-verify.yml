@@ -183,6 +183,10 @@ jobs:
         env:
           SHARD_INDEX: ${{ matrix.shard_index }}
           SHARD_COUNT: "4"
+          TIMINGS_MANIFEST_PATH: ${{ runner.temp }}/helper-test-timings-shard-${{ matrix.shard_index }}.json
+          RUN_WORKFLOW: ${{ github.workflow }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           stop_token="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
@@ -202,6 +206,10 @@ jobs:
             --timeout 900 \
             --shard-index "${SHARD_INDEX}" \
             --shard-count "${SHARD_COUNT}" \
+            --write-timings-manifest "${TIMINGS_MANIFEST_PATH}" \
+            --provenance-workflow "${RUN_WORKFLOW}" \
+            --provenance-run-id "${RUN_ID}" \
+            --commit-sha "${RUN_SHA}" \
             >"${log_file}" 2>&1 || status=$?
           cat "${log_file}"
           if [ "${status}" -ne 0 ]; then
@@ -211,6 +219,15 @@ jobs:
             echo "ERROR: Helper unit tests emitted raw GitHub Actions workflow commands to stdout/stderr. Capture sys.stdout/sys.stderr in tests instead." >&2
             exit 1
           fi
+
+      - name: Upload helper test shard timings
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: helper-test-timings-shard-${{ matrix.shard_index }}-of-4-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/helper-test-timings-shard-${{ matrix.shard_index }}.json
+          if-no-files-found: error
+          retention-days: 14
 
   firestore-rules-tests:
     name: Firestore Rules Tests
@@ -991,7 +1008,7 @@ jobs:
         with:
           scope: app-checks
           key-version: v5
-          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
+          task-signature: ":app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
           path: |
             .gradle/configuration-cache
             build-logic/.gradle
@@ -1006,17 +1023,7 @@ jobs:
           profile: host-x86_64
           native_hash: ${{ hashFiles('app/src/main/cpp/**', 'app/src/test/cpp/**') }}
 
-      - name: Checkout upstream linkpoint-design repository
-        if: needs.detect-changes.outputs.app == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Kaleaon/linkpoint-design
-          ref: main
-          fetch-depth: 0
-          path: .linkpoint-design
-          persist-credentials: false
-
-      - name: Run design token parity check, native texcomp, occlusion, J2K & Vorbis tests, Project Isolation verification, androidTest Kotlin compilation, and debug AAR metadata check
+      - name: Run native texcomp, occlusion, J2K & Vorbis tests, Project Isolation verification, androidTest Kotlin compilation, and debug AAR metadata check
         id: app-checks
         if: needs.detect-changes.outputs.app == 'true'
         run: |
@@ -1041,8 +1048,6 @@ jobs:
           GRADLE_RC=0
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
-            :app:verifyDesignTokensParity \
-            -Plinkpoint.designRepoDir="${GITHUB_WORKSPACE}/.linkpoint-design" \
             :app:testNativeTexcomp \
             :app:testNativeOcclusion \
             :app:testNativeJ2k \

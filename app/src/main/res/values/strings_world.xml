@@ -3251,7 +3251,7 @@
     <string name="world_chat_error_usage_mapto">Usage: %1$smapto &lt;region&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Enter a message after /%1$s</string>
     <string name="world_chat_error_usage_message_command">Usage: /%1$s &lt;message&gt;</string>
-    <string name="world_chat_error_usage_rezplat">Usage: %1$srezplat [0.01-64]</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">Usage: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Usage: /roll [private] &lt;NdS[+/-M]&gt; (e.g. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Usage: /tp x y [z] or /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Usage: %1$stp2 &lt;resident name&gt;</string>
@@ -4836,8 +4836,14 @@
     <string name="world_parcel_flag_use_ban_list">Enforce Ban List</string>
     <string name="world_parcel_highlight_banner_clear">Clear</string>
     <string name="world_parcel_highlight_banner_clear_cd">Clear 3D parcel object highlight</string>
-    <string name="world_parcel_highlight_banner_default">Highlighting %1$d parcel objects</string>
-    <string name="world_parcel_highlight_banner_label_objects">Highlighting %1$s · %2$d objects</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">Highlighting %1$d parcel object</item>
+        <item quantity="other">Highlighting %1$d parcel objects</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Highlighting %1$s · %2$d object</item>
+        <item quantity="other">Highlighting %1$s · %2$d objects</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">Highlighting %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="one">Highlighting %1$s · %2$d prim</item>
@@ -5548,7 +5554,6 @@
     <string name="world_script_debug_tag_object">[Object]</string>
     <string name="world_script_debug_tag_owner_say">[OwnerSay]</string>
     <string name="world_script_debug_tag_runtime_error">[Runtime Error]</string>
-    <string name="world_script_debug_title">Script Debug</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d byte</item>
         <item quantity="other">%1$d / %2$d bytes</item>

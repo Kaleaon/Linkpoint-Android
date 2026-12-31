@@ -49,11 +49,13 @@ import app.linkpoint.core.model.InventorySaleType
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
@@ -117,12 +119,18 @@ internal fun ResidentPickerDialog(
     val nearby by host.visibleNearby.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val privacyPolicy = remember(rlvaEnabled, rlvaRestrictions) {
+        RlvaPrivacyRedactor.resolve(rlvaEnabled, host.session.rlva)
+    }
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var uuidFallback by remember { mutableStateOf("") }
     var pendingNoCopyRecipient by remember { mutableStateOf<ShareRecipientOption?>(null) }
 
-    LaunchedEffect(friends, nearby) {
+    LaunchedEffect(friends, nearby, privacyPolicy.canShowNames) {
+        if (privacyPolicy.hideNames) return@LaunchedEffect
         val unknownIds =
             buildList {
                 friends.forEach { if (it.name.isNullOrBlank()) add(it.id) }
@@ -133,7 +141,8 @@ internal fun ResidentPickerDialog(
         }
     }
 
-    LaunchedEffect(selectedTab, searchQuery) {
+    LaunchedEffect(selectedTab, searchQuery, privacyPolicy.canShowNames) {
+        if (privacyPolicy.hideNames) return@LaunchedEffect
         if (selectedTab == 2) {
             val trimmed = searchQuery.trim()
             if (trimmed.length >= 2) {
@@ -150,11 +159,12 @@ internal fun ResidentPickerDialog(
     val friendOnlineLabel = stringResource(R.string.inventory_share_friend_status_online)
     val friendOfflineLabel = stringResource(R.string.inventory_share_friend_status_offline)
     val friendOptions =
-        remember(friends, knownNames, query, host.session.selfId, activeLocaleTags, activeLocale, friendOnlineLabel, friendOfflineLabel) {
+        remember(friends, knownNames, query, host.session.selfId, activeLocaleTags, activeLocale, friendOnlineLabel, friendOfflineLabel, privacyPolicy) {
             friends
                 .filter { it.id != host.session.selfId }
                 .map { f ->
-                    val name = f.name?.takeIf { it.isNotBlank() } ?: knownNames[f.id] ?: "—"
+                    val rawName = f.name?.takeIf { it.isNotBlank() } ?: knownNames[f.id] ?: "—"
+                    val name = RlvaPrivacyRedactor.redactResidentName(rawName, privacyPolicy)
                     val status =
                         when (f.online) {
                             true -> friendOnlineLabel
@@ -172,12 +182,15 @@ internal fun ResidentPickerDialog(
         }
 
     val nearbyOptions =
-        remember(nearby, knownNames, query, host.session.selfId, activeLocaleTags, activeLocale) {
+        remember(nearby, knownNames, query, host.session.selfId, activeLocaleTags, activeLocale, privacyPolicy) {
             nearby
                 .filter { it.id != host.session.selfId }
                 .map { n ->
-                    val name = n.name?.takeIf { it.isNotBlank() } ?: knownNames[n.id] ?: "—"
-                    val dist = n.distance?.let { LocaleFormatters.formatDecimal(it, decimals = 0, template = "%s m", locale = activeLocale) } ?: "—"
+                    val rawName = n.name?.takeIf { it.isNotBlank() } ?: knownNames[n.id] ?: "—"
+                    val name = RlvaPrivacyRedactor.redactResidentName(rawName, privacyPolicy)
+                    val dist = RlvaPrivacyRedactor.redactDistance(n.distance, privacyPolicy)
+                        ?.let { LocaleFormatters.formatDecimal(it, decimals = 0, template = "%s m", locale = activeLocale) }
+                        ?: "—"
                     ShareRecipientOption(id = n.id, displayName = name, subtitle = dist)
                 }.filter {
                     query.isEmpty() || it.displayName.contains(query, ignoreCase = true)
@@ -189,21 +202,25 @@ internal fun ResidentPickerDialog(
 
     val residentSourceLabels = residentSuggestionSourceLabels()
     val directoryOptions =
-        remember(query, gridSearch.people, nearby, friends, knownNames, host.session.selfId, residentSourceLabels) {
-            buildResidentSuggestions(
-                query = query,
-                directoryPeople = gridSearch.people,
-                nearbyAvatars = nearby,
-                friends = friends,
-                knownNames = knownNames,
-                selfId = host.session.selfId,
-                sourceLabels = residentSourceLabels,
-            ).take(12).map { suggestion ->
-                ShareRecipientOption(
-                    id = suggestion.agentId,
-                    displayName = suggestion.name,
-                    subtitle = suggestion.source,
-                )
+        remember(query, gridSearch.people, nearby, friends, knownNames, host.session.selfId, residentSourceLabels, privacyPolicy) {
+            if (privacyPolicy.hideNames) {
+                emptyList()
+            } else {
+                buildResidentSuggestions(
+                    query = query,
+                    directoryPeople = gridSearch.people,
+                    nearbyAvatars = nearby,
+                    friends = friends,
+                    knownNames = knownNames,
+                    selfId = host.session.selfId,
+                    sourceLabels = residentSourceLabels,
+                ).take(12).map { suggestion ->
+                    ShareRecipientOption(
+                        id = suggestion.agentId,
+                        displayName = suggestion.name,
+                        subtitle = suggestion.source,
+                    )
+                }
             }
         }
 
@@ -287,8 +304,10 @@ internal fun ResidentPickerDialog(
         return
     }
 
-    val shareBodyHeaderReserve = (if (selectedTab == 2) 240.dp else 200.dp) +
-        (if (isVerifyingShare || shareBlockedMessage != null) 40.dp else 0.dp)
+    val shareBodyHeaderReserve = (
+        (if (selectedTab == 2) 240.dp else 200.dp) +
+            (if (isVerifyingShare || shareBlockedMessage != null) 40.dp else 0.dp)
+        ) * currentEffectiveFontScale().coerceAtLeast(1f)
     ThemedDialog(
         title = dialogTitleOverride ?: stringResource(R.string.inventory_share_dialog_title, target?.name.orEmpty()),
         onDismissRequest = onDismiss,
@@ -299,7 +318,8 @@ internal fun ResidentPickerDialog(
             {
                 val fallbackAllowed = canSelectRecipient?.invoke(parsedFallbackUuid) != false
                 val fallbackEnabled = canConfirmRecipient && fallbackAllowed
-                val fallbackName = knownNames[parsedFallbackUuid] ?: parsedFallbackUuid.toString().take(8)
+                val rawFallbackName = knownNames[parsedFallbackUuid] ?: parsedFallbackUuid.toString().take(8)
+                val fallbackName = RlvaPrivacyRedactor.redactResidentName(rawFallbackName, privacyPolicy)
                 ThemedButton(
                     onClick = {
                         selectRecipient(

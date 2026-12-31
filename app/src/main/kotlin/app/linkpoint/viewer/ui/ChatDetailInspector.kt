@@ -48,8 +48,8 @@ import java.util.UUID
 internal fun ChatDetailInspector(
     host: ViewerHost,
     selectionState: NonWorldSplitSelectionState,
-    actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
     modifier: Modifier = Modifier,
+    actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val context = LocalContext.current

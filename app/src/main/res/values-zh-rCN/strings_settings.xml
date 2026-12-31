@@ -2240,7 +2240,7 @@
     <string name="settings_mcp_confirm_rotate_token_message">立即取消当前 Bearer 令牌。 连接的 MCP 客户端需要新令牌才能重新连接 。</string>
     <string name="settings_mcp_confirm_rotate_token_title">旋转 MCP 熊熊托肯 ?</string>
     <string name="settings_mcp_connection_block_http_header">Linkpoint MCP 连接 - 将整个代码块粘贴给任意代理</string>
-    <string name="settings_mcp_connection_block_http_how_to_connect_line">连接方式：使用上方的 Authorization 请求头向该端点发送 JSON-RPC 2.0 POST 请求。请先发送 MCP initialize 请求（协议 2025-03-26），再发送 tools/list。</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">连接方式：使用上方的 Authorization 请求头向该端点发送 JSON-RPC 2.0 POST 请求。请先发送 MCP initialize 请求（协议 2025-03-26），再发送 tools/list。</string>
     <string name="settings_mcp_connection_block_http_rules_line">规则：仅在 Linkpoint 启用 MCP 时可用。当前设备上的工具权限和审批提示可能生效；紧急停止开关会立即停止一切操作。请像对待密码一样保管此令牌：切勿分享或记录日志。</string>
     <string name="settings_mcp_connection_block_http_token_lifecycle_line">每次开启 MCP 都会生成新的 Bearer 令牌；关闭 MCP 会立即吊销此连接块。</string>
     <string name="settings_mcp_connection_block_problem_local_only_endpoint">此端点仅可在本机或家庭 Wi-Fi 访问，无法通过互联网访问 - 请选择互联网 WSS 中继范围（设备主动连接中继，无需电脑）或公共 https 隧道</string>
@@ -2746,7 +2746,9 @@
     <string name="settings_parcel_admin_highlight_group_label">群组</string>
     <string name="settings_parcel_admin_highlight_others_label">其他</string>
     <string name="settings_parcel_admin_highlight_selected">高亮所选 (%1$d)</string>
-    <string name="settings_parcel_admin_highlight_selected_label">%1$d 位所有者</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="other">%1$d 位所有者</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">继续编辑</string>
     <string name="settings_parcel_admin_keep_local_edits">保留本地编辑</string>
     <string name="settings_parcel_admin_land_and_parcel">土地与地块</string>

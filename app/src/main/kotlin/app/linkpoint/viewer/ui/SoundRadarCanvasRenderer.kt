@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.FrutigerAeroAccessibilityPolicy
 import app.linkpoint.viewer.theme.LookResolver
@@ -72,6 +73,7 @@ internal fun DrawScope.drawOffScreenVoiceCaptionPills(
     chamferCutDp: Dp,
     obstacleLayout: SoundRadarObstacleAwareLayout,
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    chamferMode: ChamferMode = ChamferMode.SYMMETRIC_FOUR_CORNER,
     useAeroGloss: Boolean = false,
     aeroAccent: Color = Color.Unspecified,
     aeroHighlight: Color = Color.Unspecified,
@@ -217,6 +219,8 @@ internal fun DrawScope.drawOffScreenVoiceCaptionPills(
                         width = widthPx,
                         height = heightPx,
                         cutPx = chamferCutPx,
+                        chamferMode = chamferMode,
+                        layoutDirection = layoutDirection,
                     )
                     drawPath(path = pillPath, color = colors.fill)
                     drawPath(

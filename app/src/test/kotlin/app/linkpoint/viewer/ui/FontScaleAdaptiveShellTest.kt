@@ -29,7 +29,7 @@ class FontScaleAdaptiveShellTest {
         return File(".")
     }
 
-    private fun uiFile(relativePath: String): String = File(repoRoot(), "app/src/main/kotlin/app/linkpoint/viewer/ui/$relativePath").readText()
+    private fun uiFile(relativePath: String): String = KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$relativePath", repoRoot())
 
     private fun uiPackageSource(): String = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
@@ -199,7 +199,7 @@ class FontScaleAdaptiveShellTest {
     fun navDestinationCompactShortLabel_usesShortLabelsOnNarrowAndMonospaceNonScrollableBars() {
         assertEquals(R.string.tab_chat_compact, NavDestination.CHAT.compactShortLabelRes)
         assertEquals(R.string.tab_people_compact, NavDestination.FRIENDS.compactShortLabelRes)
-        assertEquals(R.string.tab_inventory, NavDestination.INVENTORY.compactShortLabelRes)
+        assertEquals(R.string.tab_inventory_compact, NavDestination.INVENTORY.compactShortLabelRes)
         val destinationsWithCompactShortLabel = setOf(
             NavDestination.CHAT,
             NavDestination.FRIENDS,
@@ -217,7 +217,7 @@ class FontScaleAdaptiveShellTest {
         assertTrue(shouldUseCompactShortTabLabel(windowWidthDp = 360.dp, isScrollable = false))
         assertTrue(shouldUseCompactShortTabLabel(windowWidthDp = 399.dp, isScrollable = false))
         assertEquals(
-            R.string.tab_inventory,
+            R.string.tab_inventory_compact,
             resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = false, useCompactShortLabel = true),
         )
         assertEquals(
@@ -1081,6 +1081,145 @@ class FontScaleAdaptiveShellTest {
         // At 900dp with 1.3x font scale, 12 scaled items fit alone (701.4dp) but overflow
         // with docked telemetry (928.8dp), so telemetry must relocate (no false negatives).
         assertTrue(shouldRelocatePipBoyRailTelemetry(900.dp, 4.dp, 1.dp, 1.3f))
+    }
+
+    @Test
+    fun resolvePipBoyRailChromeBudget_sizesTelemetryFromLabelSmallLineHeightUnderLargeType() {
+        val baseGap = 4.dp
+        val divider = 1.5.dp
+        val telemetryChromeOverhead = divider + baseGap * 2
+
+        val undockedAt15x = resolvePipBoyRailChromeBudget(
+            baseGap = baseGap,
+            mergeHeaderIntoRail = false,
+            dockTelemetryInRail = false,
+            dividerThickness = divider,
+            fontScale = 1.5f,
+        )
+        val dockedLargeTypeAt15x = resolvePipBoyRailChromeBudget(
+            baseGap = baseGap,
+            mergeHeaderIntoRail = false,
+            dockTelemetryInRail = true,
+            dividerThickness = divider,
+            fontScale = 1.5f,
+            telemetryLineHeight = 33.dp, // 22.sp at 1.5x
+            telemetrySpacing = 2.dp,
+        )
+        val telemetryBlockAt15x = dockedLargeTypeAt15x.extraFixedHeight - undockedAt15x.extraFixedHeight - telemetryChromeOverhead
+        assertEquals(300.dp, telemetryBlockAt15x)
+
+        val undockedAt20x = resolvePipBoyRailChromeBudget(
+            baseGap = baseGap,
+            mergeHeaderIntoRail = false,
+            dockTelemetryInRail = false,
+            dividerThickness = divider,
+            fontScale = 2.0f,
+        )
+        val dockedLargeTypeAt20x = resolvePipBoyRailChromeBudget(
+            baseGap = baseGap,
+            mergeHeaderIntoRail = false,
+            dockTelemetryInRail = true,
+            dividerThickness = divider,
+            fontScale = 2.0f,
+            telemetryLineHeight = 44.dp, // 22.sp at 2.0x
+            telemetrySpacing = 2.dp,
+        )
+        val telemetryBlockAt20x = dockedLargeTypeAt20x.extraFixedHeight - undockedAt20x.extraFixedHeight - telemetryChromeOverhead
+        assertEquals(388.dp, telemetryBlockAt20x)
+
+        // Standard typography never drops below the 168.dp * safeFontScale lower bound.
+        val undockedAt10x = resolvePipBoyRailChromeBudget(
+            baseGap = baseGap,
+            mergeHeaderIntoRail = false,
+            dockTelemetryInRail = false,
+            dividerThickness = divider,
+            fontScale = 1.0f,
+        )
+        val dockedStandardAt10x = resolvePipBoyRailChromeBudget(
+            baseGap = baseGap,
+            mergeHeaderIntoRail = false,
+            dockTelemetryInRail = true,
+            dividerThickness = divider,
+            fontScale = 1.0f,
+            telemetryLineHeight = 14.dp,
+            telemetrySpacing = 2.dp,
+        )
+        val standardBlockAt10x = dockedStandardAt10x.extraFixedHeight - undockedAt10x.extraFixedHeight - telemetryChromeOverhead
+        assertEquals(168.dp, standardBlockAt10x)
+
+        // Unspecified, negative, and non-finite line-height/spacing inputs clamp safely.
+        for (invalidLineHeight in listOf(Dp.Unspecified, (-10).dp, Float.NaN.dp, Float.POSITIVE_INFINITY.dp)) {
+            val fallbackBudget = resolvePipBoyRailChromeBudget(
+                baseGap = baseGap,
+                mergeHeaderIntoRail = false,
+                dockTelemetryInRail = true,
+                dividerThickness = divider,
+                fontScale = 1.5f,
+                telemetryLineHeight = invalidLineHeight,
+                telemetrySpacing = 2.dp,
+            )
+            val fallbackBlock = fallbackBudget.extraFixedHeight - undockedAt15x.extraFixedHeight - telemetryChromeOverhead
+            assertEquals(252.dp, fallbackBlock)
+        }
+        val sanitizedSpacingBudget = resolvePipBoyRailChromeBudget(
+            baseGap = baseGap,
+            mergeHeaderIntoRail = false,
+            dockTelemetryInRail = true,
+            dividerThickness = divider,
+            fontScale = 1.5f,
+            telemetryLineHeight = 33.dp,
+            telemetrySpacing = (-4).dp,
+        )
+        val sanitizedSpacingBlock = sanitizedSpacingBudget.extraFixedHeight - undockedAt15x.extraFixedHeight - telemetryChromeOverhead
+        assertEquals(292.dp, sanitizedSpacingBlock)
+
+        // On a 700dp available rail with 6 items at 1.5x, Large Type (33dp lineHeight -> 300dp block)
+        // undocks telemetry instead of falsely docking under the 252dp fallback.
+        assertTrue(
+            shouldDockPipBoyTelemetryInRail(
+                useStartRail = true,
+                availableRailHeight = 700.dp,
+                baseGap = baseGap,
+                mergeHeaderIntoRail = false,
+                dividerThickness = divider,
+                fontScale = 1.5f,
+                itemCount = NavDestination.PRIMARY_ITEMS.size,
+            ),
+        )
+        assertFalse(
+            shouldDockPipBoyTelemetryInRail(
+                useStartRail = true,
+                availableRailHeight = 700.dp,
+                baseGap = baseGap,
+                mergeHeaderIntoRail = false,
+                dividerThickness = divider,
+                fontScale = 1.5f,
+                itemCount = NavDestination.PRIMARY_ITEMS.size,
+                telemetryLineHeight = 33.dp,
+                telemetrySpacing = 2.dp,
+            ),
+        )
+
+        // shouldRelocatePipBoyRailTelemetry also honors telemetryLineHeight when 12 items fit alone
+        // (746dp at 1.5x) and overflow only with the 300dp Large Type telemetry block (1056dp).
+        assertFalse(
+            shouldRelocatePipBoyRailTelemetry(
+                availableHeight = 1020.dp,
+                baseGap = baseGap,
+                dividerThickness = divider,
+                fontScale = 1.5f,
+            ),
+        )
+        assertTrue(
+            shouldRelocatePipBoyRailTelemetry(
+                availableHeight = 1020.dp,
+                baseGap = baseGap,
+                dividerThickness = divider,
+                fontScale = 1.5f,
+                telemetryLineHeight = 33.dp,
+                telemetrySpacing = 2.dp,
+            ),
+        )
     }
 
     @Test

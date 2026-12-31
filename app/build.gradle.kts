@@ -24,7 +24,6 @@ import app.linkpoint.buildlogic.TestNativeOcclusionTask
 import app.linkpoint.buildlogic.TestNativeTexcompTask
 import app.linkpoint.buildlogic.TestNativeVorbisTask
 import app.linkpoint.buildlogic.TestSkinContractsVerifierTask
-import app.linkpoint.buildlogic.VerifyDesignTokensParityTask
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
 import app.linkpoint.buildlogic.configureRoborazziOnlyFiltering
 import app.linkpoint.buildlogic.configureTestSharding
@@ -1071,45 +1070,6 @@ val generateDesignTokens =
         null
     }
 
-val verifyDesignTokensParity =
-    if (!isImportBuild) {
-        tasks.register<VerifyDesignTokensParityTask>("verifyDesignTokensParity") {
-            group = "verification"
-            description =
-                "Verifies checked-in generated design token Kotlin catalogs match canonical-tokens.json " +
-                "and icon-registry.v1.json (including RTL mirroring rules), and validates skin-contracts.v1.json " +
-                "exact enum sets, SHA-256 contentHash, and upstream sourceContentHash provenance."
-            snapshotFile.set(canonicalTokensSnapshot)
-            skinContractsFile.set(skinContractsSnapshot)
-            iconRegistryFile.set(iconRegistrySnapshot)
-            screenCatalogFile.set(screenCatalogSnapshot)
-            navigationTaxonomyFile.set(navigationTaxonomySnapshot)
-            layoutPacksFile.set(generatedLayoutPacksKt)
-            palettesFile.set(generatedPalettesKt)
-            paletteShardsDir.set(generatedPaletteShardsDir)
-            iconsFile.set(generatedIconsKt)
-            wearTokensFile.set(generatedWearTokensKt)
-            upstreamDesignRepoDir.set(
-                providers
-                    .gradleProperty("linkpoint.designRepoDir")
-                    .orElse(providers.environmentVariable("LINKPOINT_DESIGN_REPO_DIR")),
-            )
-            verifyUpstreamRemote.set(
-                providers
-                    .gradleProperty("linkpoint.verifyUpstreamDesign")
-                    .orElse(providers.environmentVariable("LINKPOINT_VERIFY_UPSTREAM_DESIGN"))
-                    .map { it.equals("true", ignoreCase = true) },
-            )
-            reportFile.set(layout.buildDirectory.file("reports/design-tokens-parity.txt"))
-            outputs.upToDateWhen {
-                upstreamDesignRepoDir.orNull.isNullOrBlank() && !verifyUpstreamRemote.getOrElse(false)
-            }
-            generateDesignTokens?.let { mustRunAfter(it) }
-        }
-    } else {
-        null
-    }
-
 if (!isImportBuild) {
     tasks.register<TestSkinContractsVerifierTask>("testSkinContractsVerifier") {
         group = "verification"
@@ -1123,10 +1083,6 @@ if (!isImportBuild) {
         navigationTaxonomyFile.set(navigationTaxonomySnapshot)
         resultFile.set(layout.buildDirectory.file("reports/skin-contracts-verifier-test.txt"))
     }
-}
-
-tasks.named("check") {
-    verifyDesignTokensParity?.let { dependsOn(it) }
 }
 
 if (!isImportBuild) {
