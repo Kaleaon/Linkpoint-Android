@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -22,11 +25,16 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.chat.OocBracketStyle
 import app.linkpoint.core.model.AppearanceSyncFailureReason
 import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.PersonaChatRange
+import app.linkpoint.viewer.data.RoleplayPersona
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -46,6 +54,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerSurface
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -55,6 +64,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class PressQuietChipsBannersRowsTest {
@@ -383,5 +393,161 @@ class PressQuietChipsBannersRowsTest {
             .assertIsDisplayed()
             .performClick()
         assertEquals(1, clearClicks)
+    }
+
+    @Test
+    fun metroMetadataListsRenderNonSemanticInlineDelimitersAndOmitSingleItemDelimiters() {
+        val metroPack = CanonicalLayoutPacks.METRO
+        var activePack by mutableStateOf(metroPack)
+        var abilityPowers by mutableStateOf(
+            GroupPowers.MEMBER_INVITE or
+                GroupPowers.MEMBER_EJECT or
+                GroupPowers.GP_LAND_DEED or
+                GroupPowers.GP_LAND_FIND_PLACES,
+        )
+        var maxAbilityChips by mutableStateOf<Int?>(2)
+        var profileGroups by mutableStateOf(
+            listOf(
+                ProfileGroupDisplayItem(
+                    groupId = UUID.fromString("10000000-0000-0000-0000-000000000001"),
+                    groupName = "Builders Collective",
+                    isShared = true,
+                ),
+                ProfileGroupDisplayItem(
+                    groupId = UUID.fromString("10000000-0000-0000-0000-000000000002"),
+                    groupName = "Photo Club",
+                    isShared = false,
+                ),
+                ProfileGroupDisplayItem(
+                    groupId = UUID.fromString("10000000-0000-0000-0000-000000000003"),
+                    groupName = "Music Lounge",
+                    isShared = false,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                Column {
+                    GroupRoleAbilityChips(
+                        powers = abilityPowers,
+                        maxChips = maxAbilityChips,
+                    )
+                    ProfileGroupsCard(groups = profileGroups)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Multiple abilities + overflow in Metro: 1 separator between 2 visible abilities + 1 before overflow.
+        val _ = composeRule.onNodeWithTag("group_role_ability_separator_0", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("group_role_ability_separator_1", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("group_role_ability_overflow_separator", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("group_role_abilities_overflow_chip", useUnmergedTree = true).assertIsDisplayed()
+
+        // Multiple profile groups in Metro: 2 separators between 3 groups, preserving labels and shared badge.
+        val _ = composeRule.onNodeWithTag("profile_group_label_0", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_group_shared_badge_0", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_group_label_1", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_group_label_2", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_group_separator_0", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_group_separator_1", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_group_separator_2", useUnmergedTree = true).assertDoesNotExist()
+
+        // Decorative middot separators must be excluded from text semantics for screen readers.
+        composeRule.onNodeWithText("·", useUnmergedTree = true).assertDoesNotExist()
+
+        // Single-item edge case: no leading, trailing, or standalone separator.
+        composeRule.runOnIdle {
+            abilityPowers = GroupPowers.MEMBER_INVITE
+            maxAbilityChips = null
+            profileGroups = profileGroups.take(1)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("group_role_ability_separator_0", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("group_role_ability_overflow_separator", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_group_separator_0", useUnmergedTree = true).assertDoesNotExist()
+
+        // Boxed pack (chipsEnabled == true): no inline separators, restores BADGE surface.
+        composeRule.runOnIdle {
+            activePack = boxPack
+            abilityPowers = GroupPowers.MEMBER_INVITE or GroupPowers.MEMBER_EJECT or GroupPowers.GP_LAND_DEED
+            maxAbilityChips = 2
+            profileGroups = listOf(
+                ProfileGroupDisplayItem(
+                    groupId = UUID.fromString("10000000-0000-0000-0000-000000000001"),
+                    groupName = "Builders Collective",
+                    isShared = true,
+                ),
+                ProfileGroupDisplayItem(
+                    groupId = UUID.fromString("10000000-0000-0000-0000-000000000002"),
+                    groupName = "Photo Club",
+                    isShared = false,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("group_role_ability_separator_0", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("group_role_ability_overflow_separator", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_group_separator_0", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("profile_group_badge_0", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun metroPersonaCardRendersNonSemanticInlineMetadataDelimitersAndOmitsInBoxedPack() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val avatarId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-555555555555")
+        val selfIdField = host.session.javaClass.getDeclaredField("agentIdBacking")
+        selfIdField.isAccessible = true
+        selfIdField.set(host.session, avatarId)
+        val stateField = host.session.javaClass.getDeclaredField("_state")
+        stateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val stateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
+        stateFlow.value = ConnectionState.CONNECTED
+        host.loadRoleplayPersonasForAvatar(avatarId)
+
+        val persona = RoleplayPersona(
+            id = "metro-persona",
+            displayName = "Metro Character",
+            outfitFolderId = UUID.fromString("20000000-0000-0000-0000-000000000001"),
+            outfitFolderName = "Noir Trench",
+            aoSetId = "ao-noir",
+            aoSetName = "Noir AO",
+            titlerChannel = 42,
+            titlerCommand = "title Noir",
+            defaultChatRange = PersonaChatRange.SAY,
+            oocBracketStyle = OocBracketStyle.DOUBLE_PAREN,
+        )
+        host.saveRoleplayPersona(persona)
+        host.activateRoleplayPersona(persona)
+
+        var activePack by mutableStateOf(CanonicalLayoutPacks.METRO)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                PersonaStudioSheet(
+                    host = host,
+                    onOpenIcLogExport = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 4 visible metadata entries (outfit, AO, titler+range, OOC brackets) -> 3 inline separators in Metro.
+        val _ = composeRule.onNodeWithTag("persona_metadata_separator_${persona.id}_0", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("persona_metadata_separator_${persona.id}_1", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("persona_metadata_separator_${persona.id}_2", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("persona_metadata_separator_${persona.id}_3", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("·", useUnmergedTree = true).assertDoesNotExist()
+
+        // Boxed pack (chipsEnabled == true) omits inline separators.
+        composeRule.runOnIdle { activePack = boxPack }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("persona_metadata_separator_${persona.id}_0", useUnmergedTree = true).assertDoesNotExist()
     }
 }

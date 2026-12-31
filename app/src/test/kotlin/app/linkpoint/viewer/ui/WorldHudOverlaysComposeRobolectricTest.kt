@@ -712,9 +712,11 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertTextContains("4.0", substring = true)
 
         // Expand Network & Simulator section and verify live telemetry rows.
-        val _ = networkToggle.performClick()
+        val _ = networkToggle.performScrollTo().performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_section").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_section")
+            .performScrollTo()
+            .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_perf_overlay_network_udp_row")
             .performScrollTo()
             .assertIsDisplayed()

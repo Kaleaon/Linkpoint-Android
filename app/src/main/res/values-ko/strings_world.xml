@@ -76,6 +76,32 @@
     <string name="automation_add_step_button">루틴에 단계 추가</string>
     <string name="automation_add_step_section_title">단계 추가</string>
     <string name="automation_back_cd">뒤로</string>
+    <string name="automation_banner_fallback_parcel">구획</string>
+    <string name="automation_banner_fallback_region">지역</string>
+    <string name="automation_banner_trigger_app_background">앱이 백그라운드로 이동하여 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_battery_saver">절전 모드가 활성화되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_bt_connected">블루투스 오디오가 연결되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_bt_connected_device">블루투스 오디오(%2$s)가 연결되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_bt_disconnected">블루투스 오디오가 연결 해제되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_car_connected">Android Auto가 연결되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_car_disconnected">Android Auto가 연결 해제되어 %1$s이(가) 실행되었습니다</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="other">주변 아바타 수가 %2$d명에 도달하여 %1$s이(가) 실행되었습니다</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="other">주변 아바타 수가 %2$d명으로 줄어들어 %1$s이(가) 실행되었습니다</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">일치하는 친구가 근처에 도착하여 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_friend_online">일치하는 친구가 온라인 상태가 되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_network_cellular">모바일 데이터로 전환되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_network_wifi">Wi-Fi에 연결되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_parcel_enter">%2$s에 입장하여 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_power_battery_saver">절전 모드로 인해 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">발열 제한으로 인해 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_region_enter">%2$s에 도착하여 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_region_maturity_enter">%2$s 지역에 입장하여 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_schedule_window_start">예약된 시간대 %2$s에 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_thermal_throttle">발열 제한으로 인해 %1$s이(가) 실행되었습니다</string>
     <string name="automation_builder_edit_title">루틴 편집</string>
     <string name="automation_builder_new_title">새 루틴</string>
     <string name="automation_builtin_routines_heading">기본 제공 루틴</string>
@@ -163,7 +189,10 @@
     <string name="automation_maturity_any">모든 등급</string>
     <string name="automation_maturity_general">일반</string>
     <string name="automation_maturity_moderate">중간</string>
+    <string name="automation_maturity_offline">오프라인</string>
     <string name="automation_maturity_tiers_label">지역 등급 선택</string>
+    <string name="automation_maturity_unknown">알 수 없음</string>
+    <string name="automation_maturity_water">수역</string>
     <string name="automation_move_down_cd">아래로 이동</string>
     <string name="automation_move_up_cd">위로 이동</string>
     <string name="automation_new_button">새로 만들기</string>
@@ -383,6 +412,7 @@
     <string name="enum_build_studio_tab_permissions">퍼시픽</string>
     <string name="enum_build_studio_tab_shape">모양</string>
     <string name="enum_build_studio_tab_texture">텍스처</string>
+    <string name="enum_camera_mode_flycam">플라이캠</string>
     <string name="enum_camera_mode_focus">자유 궤도</string>
     <string name="enum_camera_mode_free_pan">카메라 이동</string>
     <string name="enum_camera_mode_mouselook">마우스룩</string>
@@ -1203,7 +1233,9 @@
     <string name="unpack_verifying_progress">복사된 항목 확인 중(%1$d/%2$d)…</string>
     <string name="venue_profile_auto_revert_summary">나갈 때 이전 설정으로 복원합니다</string>
     <string name="venue_profile_auto_revert_title">구획을 떠날 때 자동 복원</string>
+    <string name="venue_profile_banner_applied">%1$s의 장소 프로필을 적용했습니다</string>
     <string name="venue_profile_banner_keep">유지</string>
+    <string name="venue_profile_banner_reverted">%1$s에서 나가 설정을 복원했습니다</string>
     <string name="venue_profile_close_cd">장소 프로필 닫기</string>
     <string name="venue_profile_complexity_k_arc">%1$d천 ARC</string>
     <string name="venue_profile_complexity_unlimited">무제한</string>
@@ -3003,6 +3035,7 @@
     <string name="world_cam_pitch_down_cd">피치 카메라 다운</string>
     <string name="world_cam_pitch_up_cd">피치 카메라 업</string>
     <string name="world_cam_reset_pill_cd">%1$s, 카메라를 아바타 뒤로 되돌리기</string>
+    <string name="world_cam_reset_pill_flycam">플라이캠 · 초기화</string>
     <string name="world_cam_reset_pill_following">%1$s 추적 중 · 초기화</string>
     <string name="world_cam_reset_pill_orbit">자유 궤도 · 초기화</string>
     <string name="world_cam_reset_pill_pan">카메라 이동 · 초기화</string>
@@ -3012,6 +3045,7 @@
     <string name="world_cam_section_presets">각 presets</string>
     <string name="world_cam_sheet_close_cd">카메라 컨트롤 닫기</string>
     <string name="world_cam_sheet_title">카메라 &amp; Hover</string>
+    <string name="world_cam_state_flycam">플라이캠 활성</string>
     <string name="world_cam_state_following">%1$s 추적 중</string>
     <string name="world_cam_state_orbit">자유 궤도 활성</string>
     <string name="world_cam_state_pan">카메라 이동 활성</string>
@@ -4659,6 +4693,10 @@
     <string name="world_phototools_dof_track_subject_cd">초점 대상 추적</string>
     <string name="world_phototools_dof_unlock_focus">잠금 해제</string>
     <string name="world_phototools_exposure_label">노출</string>
+    <string name="world_phototools_flycam_auto_level_summary">비행 중 카메라 기울기를 부드럽게 수평으로 맞춥니다</string>
+    <string name="world_phototools_flycam_auto_level_title">수평 자동 보정</string>
+    <string name="world_phototools_flycam_feathering">플라이캠 감쇠</string>
+    <string name="world_phototools_flycam_speed">플라이캠 속도</string>
     <string name="world_phototools_focus_distance_label">초점 거리</string>
     <string name="world_phototools_fog_density">Fog 조밀도</string>
     <string name="world_phototools_force_sky_aurora_preview">포스 스카이 오로라 미리보기</string>
@@ -5066,6 +5104,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">카메라 제약 비활성화</string>
     <string name="world_quick_prefs_double_tap_land_section">지형 두 번 탭</string>
     <string name="world_quick_prefs_double_tap_land_summary">3D 뷰포트에서 열린 지형이나 표면을 두 번 탭하여 걷거나 로컬 텔레포트합니다</string>
+    <string name="world_quick_prefs_flycam_enabled_title">플라이캠 모드</string>
+    <string name="world_quick_prefs_flycam_feathering_title">플라이캠 감쇠</string>
+    <string name="world_quick_prefs_flycam_speed_title">플라이캠 속도</string>
     <string name="world_quick_prefs_graphics_advanced_section">품질, 복잡도 및 전력</string>
     <string name="world_quick_prefs_graphics_perf">그래픽 및 성능</string>
     <string name="world_quick_prefs_gyro_look_summary">휴대 모드에서 휴대폰을 기울여 주변 둘러보기</string>
