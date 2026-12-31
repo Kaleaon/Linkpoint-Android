@@ -91,6 +91,7 @@ private fun isDestinationBackedDesktopFloater(floaterId: String): Boolean = when
     "parcel",
     "objects",
     "friends",
+    "groups",
     "inventory",
     "outfits",
     "transactions",
