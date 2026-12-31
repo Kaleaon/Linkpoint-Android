@@ -523,20 +523,20 @@ class Materials(
         replacementIsRg8: Boolean = false,
     ) = onBeforeDestroyTextureImpl(oldTexture, replacement, replacementRequiresShaderSrgbDecode, replacementIsRg8)
 
-    internal var terrainInstance: MaterialInstance? = null
-    internal var unlitTerrainInstance: MaterialInstance? = null
+    internal val terrainInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+    internal val unlitTerrainInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
 
-    /** Shared lit terrain [MaterialInstance], or null when terrain is unlit or unregistered. */
-    val terrainMaterialInstance: MaterialInstance? get() = terrainInstance
+    /** All registered lit terrain [MaterialInstance]s across the main and neighbor regions. */
+    val terrainMaterialInstances: Set<MaterialInstance> get() = terrainInstances
 
     /**
-     * Register the shared lit terrain [MaterialInstance] so [reproject], [reamblit], [refog],
-     * and [onBeforeDestroyTexture] keep terrain projector, amblit, and underwater-fog uniforms
-     * synchronized with the rest of the lit world.
+     * Register a lit terrain [MaterialInstance] so [reproject], [reamblit], [refog],
+     * [reaerialFog], and [onBeforeDestroyTexture] keep terrain projector, amblit, and fog
+     * uniforms synchronized with the rest of the lit world.
      */
     fun registerTerrainInstance(mi: MaterialInstance) = registerTerrainInstanceImpl(mi)
 
-    /** Unregister the terrain [MaterialInstance] prior to destroying it. */
+    /** Unregister a lit terrain [MaterialInstance] prior to destroying it. */
     fun unregisterTerrainInstance(mi: MaterialInstance) = unregisterTerrainInstanceImpl(mi)
 
     /**

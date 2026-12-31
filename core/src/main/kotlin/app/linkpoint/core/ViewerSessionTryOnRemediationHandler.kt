@@ -515,7 +515,7 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
             resolveWearableSlot = ::resolveWearableSlot,
         )
         val detachedTargetIds = LinkedHashSet<UUID>()
-        val attachmentsToRestore = ArrayList<Pair<InventoryItem, Int>>()
+        val attachmentsToRestore = ArrayList<TryOnRestoreAttachmentCandidate>()
         val forceRezTargetIds = LinkedHashSet<UUID>()
         var firstDetachFailureMessage: String? = null
         if (!attachmentsOnlyMode) {
@@ -568,7 +568,11 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                         )
                         continue
                     }
-                    invItem to sanitizedBasePt
+                    TryOnRestoreAttachmentCandidate(
+                        snapshotItemId = itemId,
+                        item = invItem,
+                        pointId = sanitizedBasePt,
+                    )
                 } else {
                     null
                 }
@@ -583,7 +587,7 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                         if (movedRestoreCandidate != null) {
                             attachmentsToRestore += movedRestoreCandidate
                             forceRezTargetIds += itemId
-                            val invItemId = movedRestoreCandidate.first.id
+                            val invItemId = movedRestoreCandidate.item.id
                             if (invItemId != itemId) {
                                 forceRezTargetIds += invItemId
                             }
@@ -653,7 +657,44 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                 )
                 continue
             }
-            attachmentsToRestore += (invItem to sanitizedPt)
+            attachmentsToRestore += TryOnRestoreAttachmentCandidate(
+                snapshotItemId = itemId,
+                item = invItem,
+                pointId = sanitizedPt,
+            )
+        }
+
+        val attachmentBudget = BatchAttachmentBudgeter.budget(
+            candidates = attachmentsToRestore,
+            occupancy = attachmentOccupancySnapshot(),
+            canonicalIdOf = { inv.linkTargetId(it.item) },
+            allIdsOf = { candidate ->
+                setOf(candidate.snapshotItemId, candidate.item.id, inv.linkTargetId(candidate.item))
+            },
+        )
+        val budgetedAttachmentsToRestore = attachmentBudget.admitted
+        val skippedAttachmentIds = if (attachmentBudget.limitExceeded) {
+            LinkedHashSet<UUID>(attachmentBudget.skipped.size * 2).apply {
+                for (candidate in attachmentBudget.skipped) {
+                    if (candidate.snapshotItemId != Messages.NULL_UUID) {
+                        this += candidate.snapshotItemId
+                    }
+                    if (candidate.item.id != Messages.NULL_UUID) {
+                        this += candidate.item.id
+                    }
+                    val targetId = inv.linkTargetId(candidate.item)
+                    if (targetId != Messages.NULL_UUID) {
+                        this += targetId
+                    }
+                }
+            }
+        } else {
+            emptySet()
+        }
+        val attachmentLimitMessage = if (attachmentBudget.limitExceeded) {
+            emitBatchAttachmentLimitNotice(attachmentBudget)
+        } else {
+            null
         }
 
         // 2. Reconcile wearables & BoM layer order per slot (skipped in attachmentsOnlyMode).
@@ -800,10 +841,12 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                         committedStackableOrder = committedPlan.orderedTargetIdsBySlot
                     }
 
-                    if (attachmentsToRestore.isNotEmpty()) {
-                        val items = ArrayList<InventoryItem>(attachmentsToRestore.size)
-                        val attachmentPointByItemId = LinkedHashMap<UUID, Int>(attachmentsToRestore.size)
-                        for ((item, sanitizedPt) in attachmentsToRestore) {
+                    if (budgetedAttachmentsToRestore.isNotEmpty()) {
+                        val items = ArrayList<InventoryItem>(budgetedAttachmentsToRestore.size)
+                        val attachmentPointByItemId = LinkedHashMap<UUID, Int>(budgetedAttachmentsToRestore.size)
+                        for (candidate in budgetedAttachmentsToRestore) {
+                            val item = candidate.item
+                            val sanitizedPt = candidate.pointId
                             items += item
                             val targetId = inv.linkTargetId(item)
                             attachmentPointByItemId[targetId] = sanitizedPt
@@ -862,9 +905,17 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
             } else {
                 null
             },
+            skippedAttachmentIds = skippedAttachmentIds,
+            attachmentLimitMessage = attachmentLimitMessage,
         )
     }
 }
+
+private data class TryOnRestoreAttachmentCandidate(
+    val snapshotItemId: UUID,
+    val item: InventoryItem,
+    val pointId: Int,
+)
 
 /**
  * Remove all currently worn wearables, attachments (including HUDs), and active gestures

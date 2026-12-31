@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
@@ -303,8 +304,10 @@ internal fun ResidentPickerDialog(
         return
     }
 
-    val shareBodyHeaderReserve = (if (selectedTab == 2) 240.dp else 200.dp) +
-        (if (isVerifyingShare || shareBlockedMessage != null) 40.dp else 0.dp)
+    val shareBodyHeaderReserve = (
+        (if (selectedTab == 2) 240.dp else 200.dp) +
+            (if (isVerifyingShare || shareBlockedMessage != null) 40.dp else 0.dp)
+        ) * currentEffectiveFontScale().coerceAtLeast(1f)
     ThemedDialog(
         title = dialogTitleOverride ?: stringResource(R.string.inventory_share_dialog_title, target?.name.orEmpty()),
         onDismissRequest = onDismiss,
