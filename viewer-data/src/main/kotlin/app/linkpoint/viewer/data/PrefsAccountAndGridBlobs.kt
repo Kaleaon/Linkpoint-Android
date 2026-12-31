@@ -57,7 +57,7 @@ internal fun Prefs.migrateLegacyBlobsToFilesImpl(): Int {
             keysToRemove += "last_mute_crc"
         }
 
-        // 2. Migrate allowlisted JSON blob families.
+        // 2. Migrate allowlisted blob families.
         for ((key, value) in snapshot) {
             if (value !is String) continue
             val match = PrefsBlobNamespace.fromBackupKey(key) ?: continue

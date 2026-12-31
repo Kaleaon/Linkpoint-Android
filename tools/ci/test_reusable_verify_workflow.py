@@ -709,6 +709,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         if isinstance(s, dict)
                         and '"${RUNNER_TEMP}/lint-build-cache"' in str(s.get("run") or "")
                         and "${HOME}/.gradle/caches/build-cache-1" in str(s.get("run") or "")
+                        and "mv -n" in str(s.get("run") or "")
                     ]
                     self.assertEqual(
                         len(merge_steps),
@@ -754,7 +755,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     pkg_run = str(pkg_step.get("run") or "")
                     self.assertIn("comm -13", pkg_run)
                     self.assertIn("${RUNNER_TEMP}/shared-build-cache-before.txt", pkg_run)
-                    self.assertIn("${RUNNER_TEMP}/lint-build-cache-delta", pkg_run)
+                    self.assertIn('DELTA_DIR="${RUNNER_TEMP}/lint-build-cache"', pkg_run)
                     self.assertIn("has_entries=true", pkg_run)
                     pkg_if = str(pkg_step.get("if") or "")
                     self.assertIn("always()", pkg_if)
@@ -786,12 +787,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         for idx, s in enumerate(steps)
                         if isinstance(s, dict)
                         and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
-                        and s.get("with", {}).get("path") == "${{ runner.temp }}/lint-build-cache-delta"
+                        and s.get("with", {}).get("path") == "${{ runner.temp }}/lint-build-cache"
                     ]
                     self.assertEqual(
                         len(lint_delta_saves),
                         1,
-                        f"{job_id}: dedicated lint writer expected 1 lint-build-cache-delta save step",
+                        f"{job_id}: dedicated lint writer expected 1 lint-build-cache save step",
                     )
                     save_idx, build_save = lint_delta_saves[0]
                     self.assertLess(pkg_idx, save_idx, f"{job_id}: delta packaging must precede cache save")
@@ -819,12 +820,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertEqual(
                         len(prune_steps),
                         1,
-                        f"{job_id}: dedicated lint writer must prune lint-build-cache-delta before save",
+                        f"{job_id}: dedicated lint writer must prune lint-build-cache before save",
                     )
                     prune_idx, prune_step = prune_steps[0]
                     self.assertLess(pkg_idx, prune_idx, f"{job_id}: delta packaging must precede prune step")
                     self.assertLess(prune_idx, save_idx, f"{job_id}: prune step must precede build-cache save")
-                    self.assertIn("${RUNNER_TEMP}/lint-build-cache-delta", str(prune_step.get("run") or ""))
+                    self.assertIn('--cache-dir "${RUNNER_TEMP}/lint-build-cache"', str(prune_step.get("run") or ""))
                     self.assertEqual(prune_step.get("if"), build_save.get("if"))
                 else:
                     self.assertEqual(
@@ -6593,6 +6594,71 @@ fi
                         value,
                         f"${{{{ steps.changes.outputs.{key} || 'false' }}}}",
                     )
+
+    def test_cache_restore_and_save_pairs_use_identical_paths(self) -> None:
+        def _normalize_cache_paths(step: dict) -> list[str]:
+            return [
+                line.strip()
+                for line in str((step.get("with") or {}).get("path") or "").splitlines()
+                if line.strip()
+            ]
+
+        checked_pairs = 0
+        checked_jobs: set[str] = set()
+        for job_id, job in sorted(self._jobs.items()):
+            if not isinstance(job, dict):
+                continue
+            steps = job.get("steps") or []
+            if not isinstance(steps, list):
+                continue
+            restores_by_key: dict[str, list[dict]] = {}
+            for step in steps:
+                if not isinstance(step, dict):
+                    continue
+                uses = str(step.get("uses") or "")
+                if not uses.startswith("actions/cache/restore@"):
+                    continue
+                key = str((step.get("with") or {}).get("key") or "").strip()
+                if key:
+                    restores_by_key.setdefault(key, []).append(step)
+
+            for step in steps:
+                if not isinstance(step, dict):
+                    continue
+                uses = str(step.get("uses") or "")
+                if not uses.startswith("actions/cache/save@"):
+                    continue
+                key = str((step.get("with") or {}).get("key") or "").strip()
+                matching_restores = restores_by_key.get(key)
+                if not matching_restores:
+                    continue
+                save_paths = _normalize_cache_paths(step)
+                save_name = str(step.get("name") or step.get("id") or "<unnamed save>")
+                for restore_step in matching_restores:
+                    restore_paths = _normalize_cache_paths(restore_step)
+                    restore_name = str(
+                        restore_step.get("name") or restore_step.get("id") or "<unnamed restore>"
+                    )
+                    with self.subTest(job=job_id, key=key, restore=restore_name, save=save_name):
+                        self.assertEqual(
+                            save_paths,
+                            restore_paths,
+                            (
+                                f"{job_id}: actions/cache/save step {save_name!r} and "
+                                f"actions/cache/restore step {restore_name!r} share key {key!r} "
+                                "but use different path inputs"
+                            ),
+                        )
+                    checked_pairs += 1
+                    checked_jobs.add(job_id)
+
+        self.assertGreater(checked_pairs, 0, "Expected at least one restore/save cache pair")
+        for job_id in DEDICATED_LINT_BUILD_CACHE_WRITERS:
+            self.assertIn(
+                job_id,
+                checked_jobs,
+                f"{job_id}: expected dedicated lint build-cache restore/save pair to be verified",
+            )
 
     def test_all_workflow_and_action_cache_save_steps_set_continue_on_error_true(self) -> None:
         workflow_files = sorted((REPO_ROOT / ".github" / "workflows").glob("*.yml"))
