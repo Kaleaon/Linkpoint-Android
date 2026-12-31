@@ -30,6 +30,8 @@ import app.linkpoint.core.tools.DanceSyncParticipant
 import app.linkpoint.core.tools.DanceSyncRole
 import app.linkpoint.core.tools.SyncedGroupDanceState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RlvaPrivacyPolicy
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.audio.BeatClockConfidence
 import app.linkpoint.viewer.audio.BeatClockSnapshot
 import app.linkpoint.viewer.audio.BeatClockSource
@@ -611,6 +613,7 @@ internal fun DanceSyncInviteNearbyDialog(
     alreadyJoinedIds: Set<UUID>,
     onInvite: (peerId: UUID, peerName: String) -> Unit,
     onDismiss: () -> Unit,
+    canShowNames: Boolean = true,
 ) {
     val candidates = nearbyAvatars.filter { avatar ->
         avatar.id != selfId && avatar.id !in alreadyJoinedIds
@@ -642,7 +645,11 @@ internal fun DanceSyncInviteNearbyDialog(
                     .compactChromeAdaptiveVerticalScroll(columnScope = this),
             ) {
                 for (avatar in candidates.take(40)) {
-                    val displayName = avatar.name?.takeIf { it.isNotBlank() } ?: "—"
+                    val rawName = avatar.name?.takeIf { it.isNotBlank() } ?: "—"
+                    val displayName = RlvaPrivacyRedactor.redactResidentName(
+                        rawName = rawName,
+                        policy = RlvaPrivacyPolicy(canShowNames = canShowNames),
+                    )
                     SafeListItem(
                         headlineContent = {
                             Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
