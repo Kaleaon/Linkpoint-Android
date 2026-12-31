@@ -63,6 +63,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Behavioral & Compose Robolectric tests for the customizable multi-edge HUD toolbar
@@ -70,6 +71,7 @@ import org.robolectric.annotation.Config
  * hinge policy, and SharedPreferences persistence).
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HudToolbarCustomizerComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()

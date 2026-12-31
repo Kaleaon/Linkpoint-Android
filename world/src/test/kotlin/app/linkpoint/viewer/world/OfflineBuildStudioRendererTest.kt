@@ -6280,4 +6280,163 @@ class OfflineBuildStudioRendererTest {
         assertNotNull(facesB)
         assertNotEquals(firstVertexXA, facesB!!.single().positions[0], 1e-4f)
     }
+
+    @Test
+    fun pickGroundPlaneAtPixelsUsesStageAnchorElevationForGroundElevatedSkyboxEmptyAndExplicitOverride() {
+        // 1. Ground-level scene (prim bottom at z = 0m).
+        val groundSession = OfflineBuildStudioSession()
+        groundSession.scene.putObject(
+            SimObject(
+                localId = 100L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(0f, 0f, 0.5f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+                params = PrimParams(),
+            ),
+        )
+        val groundCamera = BuildStudioCameraState(
+            yawDeg = 45f,
+            pitchDeg = 24f,
+            distanceMeters = 4.5f,
+            target = Vec3(0f, 0f, 0.5f),
+        )
+        val groundHit = groundSession.pickGroundPlaneAtPixels(
+            xPx = 500f,
+            yPx = 600f,
+            viewportWidth = 1000,
+            viewportHeight = 1000,
+            cameraState = groundCamera,
+        )
+        assertNotNull(groundHit)
+        assertEquals(0f, groundHit!!.z, 1e-4f)
+
+        // 2. Elevated region scene (prim at z = 25m, scale.z = 0.5m -> floorOrigin.z = 24.75m).
+        val elevatedSession = OfflineBuildStudioSession()
+        elevatedSession.scene.putObject(
+            SimObject(
+                localId = 101L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 128f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.5f, 0.5f, 0.5f),
+                params = PrimParams(),
+            ),
+        )
+        val elevatedCamera = BuildStudioCameraState(
+            yawDeg = 45f,
+            pitchDeg = 24f,
+            distanceMeters = 4.5f,
+            target = Vec3(128f, 128f, 25f),
+        )
+        val expectedElevatedZ = resolveBuildStudioStageAnchor(
+            scene = elevatedSession.scene,
+            cameraTarget = elevatedCamera.target,
+        ).floorOrigin.z
+        val elevatedHit = elevatedSession.pickGroundPlaneAtPixels(
+            xPx = 500f,
+            yPx = 600f,
+            viewportWidth = 1000,
+            viewportHeight = 1000,
+            cameraState = elevatedCamera,
+        )
+        assertNotNull(elevatedHit)
+        assertEquals(expectedElevatedZ, elevatedHit!!.z, 1e-4f)
+
+        // Explicit groundZ override intersects the requested elevation instead of the stage anchor.
+        val overrideHit = elevatedSession.pickGroundPlaneAtPixels(
+            xPx = 500f,
+            yPx = 600f,
+            viewportWidth = 1000,
+            viewportHeight = 1000,
+            cameraState = elevatedCamera,
+            groundZ = 20f,
+        )
+        assertNotNull(overrideHit)
+        assertEquals(20f, overrideHit!!.z, 1e-4f)
+
+        // 3. High-altitude skybox scene (prim at z = 2500m, scale.z = 2m -> floorOrigin.z = 2499m).
+        val skyboxSession = OfflineBuildStudioSession()
+        skyboxSession.scene.putObject(
+            SimObject(
+                localId = 102L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(40f, 210f, 2500f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(4f, 4f, 2f),
+                params = PrimParams(),
+            ),
+        )
+        val skyboxCamera = BuildStudioCameraState(
+            yawDeg = 45f,
+            pitchDeg = 30f,
+            distanceMeters = 8f,
+            target = Vec3(40f, 210f, 2500f),
+        )
+        val expectedSkyboxZ = resolveBuildStudioStageAnchor(
+            scene = skyboxSession.scene,
+            cameraTarget = skyboxCamera.target,
+        ).floorOrigin.z
+        val skyboxHit = skyboxSession.pickGroundPlaneAtPixels(
+            xPx = 500f,
+            yPx = 600f,
+            viewportWidth = 1000,
+            viewportHeight = 1000,
+            cameraState = skyboxCamera,
+        )
+        assertNotNull(skyboxHit)
+        assertEquals(expectedSkyboxZ, skyboxHit!!.z, 1e-3f)
+
+        // 160m horizon limit is still enforced when targeting a distant explicit plane.
+        val beyondHorizonHit = skyboxSession.pickGroundPlaneAtPixels(
+            xPx = 500f,
+            yPx = 600f,
+            viewportWidth = 1000,
+            viewportHeight = 1000,
+            cameraState = skyboxCamera,
+            groundZ = 0f,
+        )
+        assertNull(beyondHorizonHit)
+
+        // Above-horizon ray from a camera above the floor pointing upward returns null.
+        val shallowCamera = BuildStudioCameraState(
+            yawDeg = 45f,
+            pitchDeg = 5f,
+            distanceMeters = 8f,
+            target = Vec3(40f, 210f, 2500f),
+        )
+        val aboveHorizonMiss = skyboxSession.pickGroundPlaneAtPixels(
+            xPx = 500f,
+            yPx = 0f,
+            viewportWidth = 1000,
+            viewportHeight = 1000,
+            cameraState = shallowCamera,
+        )
+        assertNull(aboveHorizonMiss)
+
+        // 4. Empty scene falls back to camera target height from resolveBuildStudioStageAnchor.
+        val emptySession = OfflineBuildStudioSession()
+        val emptyCamera = BuildStudioCameraState(
+            yawDeg = 45f,
+            pitchDeg = 30f,
+            distanceMeters = 6f,
+            target = Vec3(128f, 128f, 42f),
+        )
+        val expectedEmptyZ = resolveBuildStudioStageAnchor(
+            scene = emptySession.scene,
+            cameraTarget = emptyCamera.target,
+        ).floorOrigin.z
+        val emptyHit = emptySession.pickGroundPlaneAtPixels(
+            xPx = 500f,
+            yPx = 500f,
+            viewportWidth = 1000,
+            viewportHeight = 1000,
+            cameraState = emptyCamera,
+        )
+        assertNotNull(emptyHit)
+        assertEquals(expectedEmptyZ, emptyHit!!.z, 1e-4f)
+    }
 }
