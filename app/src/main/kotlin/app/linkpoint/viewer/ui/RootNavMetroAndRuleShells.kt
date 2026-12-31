@@ -760,12 +760,13 @@ internal fun RuleAndRailShell(
                                 viewportWidthDp = state.viewportWidthDp?.takeIf { it > 0.dp }
                                     ?: rememberWindowWidthDp(),
                             )
+                    val ruleRailTopPadding = LocalLinkpointDensity.current.microSpacing.coerceAtLeast(4.dp)
                     AdaptiveCompactNavBar(
                         items = state.navLayout.compactItems,
                         selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                         contentPadding = PaddingValues(
                             start = barHorizontalPadding,
-                            top = LocalLinkpointDensity.current.microSpacing.coerceAtLeast(4.dp),
+                            top = ruleRailTopPadding,
                             end = barHorizontalPadding,
                         ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
