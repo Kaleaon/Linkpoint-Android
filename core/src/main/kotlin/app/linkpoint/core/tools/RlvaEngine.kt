@@ -1967,7 +1967,7 @@ class RlvaEngine(
          * Canonical RLVa `@getoutfit` wearable order (RLV 2.9.28 / RLVa 2.4.2):
          * 9 alphabetical clothing layers, 4 mandatory body parts, and 4 BoM / physics layers.
          */
-        val RLVA_OUTFIT_ORDER: List<WearableType> = DEFAULT_RLVA_OUTFIT_ORDER
+        val RLVA_OUTFIT_ORDER: List<WearableType> = RLVA_DEFAULT_OUTFIT_ORDER
 
         /** Format an RLVa `@getattach[:<point>]` reply from the set of occupied attachment point IDs (`1..55`). */
         fun formatGetAttachReply(

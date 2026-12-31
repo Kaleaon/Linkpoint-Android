@@ -259,6 +259,35 @@ class CanonicalLoopbackEngineTest {
     }
 
     @Test
+    fun textureDimensionsOverrideCapsServedTexturesAndUncompressedFootprint() {
+        val teleportChurnTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID)
+        val defaultEngine = CanonicalLoopbackEngine(tierSpec = teleportChurnTier, regionCount = 2)
+        val constrainedEngine = CanonicalLoopbackEngine(
+            tierSpec = teleportChurnTier,
+            regionCount = 2,
+            textureDimensionsOverride = listOf(128),
+        )
+
+        assertEquals(listOf(256, 512), defaultEngine.effectiveTextureDimensions)
+        assertEquals(listOf(128), constrainedEngine.effectiveTextureDimensions)
+
+        val defaultRegion = defaultEngine.regions.first()
+        val constrainedRegion = constrainedEngine.regions.first()
+        assertEquals(listOf(256, 512), defaultRegion.primTextureDimensions.distinct())
+        assertEquals(listOf(128), constrainedRegion.primTextureDimensions.distinct())
+        assertEquals(128, constrainedRegion.terrainTextureDimension)
+        assertEquals(19_398_656L, defaultRegion.uncompressedTotalTextureBytes)
+        assertEquals(2_097_152L, constrainedRegion.uncompressedTotalTextureBytes)
+
+        val decodedPrim0 = J2kDecoder.decode(constrainedEngine.resolveTexturePayload(constrainedRegion.primTextureIds[0])!!)
+        val decodedPrim1 = J2kDecoder.decode(constrainedEngine.resolveTexturePayload(constrainedRegion.primTextureIds[1])!!)
+        val decodedTerrain = J2kDecoder.decode(constrainedEngine.resolveTexturePayload(constrainedRegion.terrainTextureIds[0])!!)
+        assertEquals(128, decodedPrim0.width)
+        assertEquals(128, decodedPrim1.width)
+        assertEquals(128, decodedTerrain.width)
+    }
+
+    @Test
     fun allCanonicalTiersAssignEveryRegionPrimTextureAcrossObjectUpdates() {
         for (tier in CanonicalWorkloads.tiers) {
             val engine = CanonicalLoopbackEngine(tierSpec = tier)

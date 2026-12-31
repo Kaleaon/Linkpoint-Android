@@ -7,6 +7,9 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
+import app.linkpoint.core.diagnostics.SceneObjectCategory
+import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
@@ -331,6 +334,142 @@ class WorldCaptureMainThreadConfinementTest {
         } finally {
             host.activeWorldCaptureHook = null
             bgDispatcher.close()
+            bgExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `executeActiveWorldCapture runs RLVa redaction and missing-name filtering on background dispatcher`() {
+        val mainExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "fake-android-main") }
+        val bgExecutor = Executors.newFixedThreadPool(2) { r -> Thread(r, "fake-bg-worker") }
+        val mainDispatcher = mainExecutor.asCoroutineDispatcher()
+        val bgDispatcher = bgExecutor.asCoroutineDispatcher()
+        try {
+            val redactThreadRef = AtomicReference<String?>()
+            val filterThreadRef = AtomicReference<String?>()
+            val resolvedIds = mutableListOf<Pair<Long, UUID?>>()
+            val otherAvatarId = UUID(0L, 9001L)
+            val worldPrimId = UUID(0L, 9002L)
+            val snapshotWithSensitiveData = sampleSnapshot(
+                missingNameRequests = listOf(20L to otherAvatarId, 30L to worldPrimId),
+                drawnCount = 2,
+            ).copy(
+                avatarsCount = 1,
+                regionObjectCount = 2,
+                inSightTotalCount = 2,
+                objects = listOf(
+                    SceneObjectDiagnostics(
+                        localId = 20L,
+                        fullId = otherAvatarId.toString(),
+                        displayName = "Avatar: Secret Resident",
+                        rawSimName = "Secret Resident",
+                        hoverText = null,
+                        category = SceneObjectCategory.OTHER_AVATAR,
+                        renderState = "DRAWN",
+                        ownerAvatarId = 20L,
+                        ownerName = "Secret Resident",
+                        attachmentPointName = null,
+                        worldPos = Vec3(140f, 150f, 30f),
+                        worldRot = Quat.IDENTITY,
+                        scale = Vec3(1f, 1f, 1f),
+                        boundingRadius = 1f,
+                        distanceMeters = 6f,
+                        screenFillPercent = 12f,
+                        inFrustum = true,
+                        cameraInsideBounds = false,
+                        geometryKind = "AvatarBody",
+                        assetId = null,
+                        lod = null,
+                        skinningMode = "Avatar",
+                        meshAnomalySummary = null,
+                        labels = emptyList(),
+                        suspectScore = 0,
+                        faces = emptyList(),
+                    ),
+                    SceneObjectDiagnostics(
+                        localId = 30L,
+                        fullId = worldPrimId.toString(),
+                        displayName = "Secret Hover Hint",
+                        rawSimName = null,
+                        hoverText = "Secret Hover Hint",
+                        category = SceneObjectCategory.WORLD_PRIM,
+                        renderState = "DRAWN",
+                        ownerAvatarId = null,
+                        ownerName = "Secret Resident",
+                        attachmentPointName = null,
+                        worldPos = Vec3(145f, 155f, 30f),
+                        worldRot = Quat.IDENTITY,
+                        scale = Vec3(1f, 1f, 1f),
+                        boundingRadius = 1f,
+                        distanceMeters = 8f,
+                        screenFillPercent = 10f,
+                        inFrustum = true,
+                        cameraInsideBounds = false,
+                        geometryKind = "Prim",
+                        assetId = null,
+                        lod = null,
+                        skinningMode = "Static",
+                        meshAnomalySummary = null,
+                        labels = emptyList(),
+                        suspectScore = 0,
+                        faces = emptyList(),
+                    ),
+                ),
+            )
+            val policy = RlvaPrivacyPolicy(
+                canShowLocation = false,
+                canShowNames = false,
+                canShowNearby = false,
+                canShowHoverTextWorld = false,
+                canShowHoverTextHud = false,
+            )
+
+            val bundle = runBlocking(bgDispatcher) {
+                executeActiveWorldCapture(
+                    includeScene = true,
+                    includeSnapshot = false,
+                    resolveMissingNames = true,
+                    captureDiagnostics = { snapshotWithSensitiveData },
+                    resolveObjectNames = { missing -> resolvedIds += missing },
+                    avatarComplexitySummary = { null },
+                    captureViewportSnapshot = { null },
+                    redactSnapshot = { snap ->
+                        redactThreadRef.set(Thread.currentThread().name)
+                        RlvaPrivacyRedactor.redactDiagnosticsSnapshot(snap, policy)
+                    },
+                    filterMissingNameRequests = { snap ->
+                        filterThreadRef.set(Thread.currentThread().name)
+                        RlvaPrivacyRedactor.filterMissingNameRequests(snap, policy)
+                    },
+                    mainDispatcher = mainDispatcher,
+                    backgroundDispatcher = bgDispatcher,
+                )
+            }
+
+            assertTrue(
+                "Expected redactSnapshot on background dispatcher, got ${redactThreadRef.get()}",
+                redactThreadRef.get().orEmpty().startsWith("fake-bg-worker"),
+            )
+            assertTrue(
+                "Expected filterMissingNameRequests on background dispatcher, got ${filterThreadRef.get()}",
+                filterThreadRef.get().orEmpty().startsWith("fake-bg-worker"),
+            )
+            // OTHER_AVATAR missing name request must be skipped while WORLD_PRIM proceeds.
+            assertEquals(listOf(30L to worldPrimId), resolvedIds)
+
+            assertEquals(1, bundle.sceneObjectCount)
+            assertEquals(1, bundle.sceneDrawnCount)
+            assertTrue(bundle.sceneReportMarkdown.contains(RlvaPrivacyRedactor.REDACTED_LOCATION))
+            assertFalse(bundle.sceneReportMarkdown.contains("ConfinementTestRegion"))
+            assertFalse(bundle.sceneReportMarkdown.contains("Secret Resident"))
+            assertFalse(bundle.sceneReportMarkdown.contains("Secret Hover Hint"))
+            assertFalse(bundle.sceneReportJson.contains("ConfinementTestRegion"))
+            assertFalse(bundle.sceneReportJson.contains("Secret Resident"))
+            assertFalse(bundle.sceneReportJson.contains("Secret Hover Hint"))
+        } finally {
+            mainDispatcher.close()
+            bgDispatcher.close()
+            mainExecutor.shutdownNow()
             bgExecutor.shutdownNow()
         }
     }
