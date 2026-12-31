@@ -974,6 +974,7 @@ class AssetCacheManager(
         const val CONTRIBUTOR_INVENTORY_ITEM_TAGS: String = "inventory_item_tags"
         const val CONTRIBUTOR_HYPERGRID_PASSPORT: String = "hypergrid_passport"
         const val CONTRIBUTOR_STREAM_LIBRARY: String = "stream_library"
+        const val CONTRIBUTOR_REGION_TRACKER: String = "region_tracker"
         internal const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         internal val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
             CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,

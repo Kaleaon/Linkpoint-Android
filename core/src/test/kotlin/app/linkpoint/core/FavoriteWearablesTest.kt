@@ -857,6 +857,7 @@ class FavoriteWearablesTest {
                 // Removing by target item UUID removes the mesh link.
                 assertTrue(session.removeFavoriteWearableAsync(meshId))
                 assertTrue(session.favoriteWearables.value.isEmpty())
+                val _ = sim.awaitPacket(Msg.RemoveInventoryItem)
 
                 // Place a direct (non-link) mesh item inside #Wearable Favorites and unfavorite it.
                 val rootFavId = session.favoriteWearablesSnapshot.value.rootFolderId!!

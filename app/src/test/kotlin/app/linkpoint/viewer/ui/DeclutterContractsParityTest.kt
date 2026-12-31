@@ -214,6 +214,11 @@ class DeclutterContractsParityTest {
             defaultVisible,
             DEFAULT_SIDE_PANE_VISIBLE,
         )
+        assertEquals(
+            "Root.kt DEFAULT_WORLD_SPLIT_COCKPIT_ENABLED must match declutter-contracts.v1.json",
+            defaultVisible,
+            DEFAULT_WORLD_SPLIT_COCKPIT_ENABLED,
+        )
     }
 
     @Test
