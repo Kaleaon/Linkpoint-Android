@@ -18816,7 +18816,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_script_debug_command_placeholder">Command on ch %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Copied to clipboard</string>
-    <string name="world_script_debug_copy_line_cd">Copy error line</string>
+    <string name="world_script_debug_copy_entry_cd">Copy %1$s from %2$s at %3$s</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">Copy %1$s at %2$s</string>
+    <string name="world_script_debug_copy_outbound_cd">Copy outbound command on channel %1$d at %2$s</string>
     <string name="world_script_debug_empty_body">LSL runtime errors and DEBUG_CHANNEL warnings appear here instead of local chat.</string>
     <string name="world_script_debug_empty_filtered_body">No messages match the selected filter.</string>
     <string name="world_script_debug_empty_title">No script errors</string>
@@ -18850,6 +18852,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_script_debug_tag_error">[Error]</string>
     <string name="world_script_debug_tag_object">[Object]</string>
     <string name="world_script_debug_tag_owner_say">[OwnerSay]</string>
+    <string name="world_script_debug_tag_runtime_error">[Runtime Error]</string>
+    <string name="world_script_debug_title">Script Debug</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d byte</item>
         <item quantity="other">%1$d / %2$d bytes</item>

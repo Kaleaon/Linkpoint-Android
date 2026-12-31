@@ -283,19 +283,7 @@ val LCARS_DESTINATION_CODES: Map<NavDestination, String> = mapOf(
 fun NavigationLayoutSettings.toProjection(
     compactGroupsSlot: String = "",
 ): NavigationLayoutProjection {
-    val normalized = normalized()
-    val effective = if (normalized.isDefault && compactGroupsSlot.isNotBlank()) {
-        val legacySlot = NavDestination.fromRouteName(compactGroupsSlot)
-            ?.takeIf { it in NavDestination.COMPACT_SWAPPABLE_SLOTS }
-        val legacyKey = legacySlot?.let { NavigationLayoutSettings.normalizeKey(it.name) }
-        if (legacyKey != null) {
-            normalized.swap(legacyKey, NavigationLayoutSettings.KEY_GROUPS)
-        } else {
-            normalized
-        }
-    } else {
-        normalized
-    }
+    val effective = withLegacyCompactGroupsSlot(compactGroupsSlot)
     val visible = enforceRequiredDestinations(
         candidates = effective.visibleDestinationOrder()
             .mapNotNull(NavDestination::fromRouteName)
