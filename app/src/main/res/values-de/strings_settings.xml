@@ -2346,6 +2346,7 @@
     <string name="settings_nav_layout_announce_swap_cancelled">Tausch für %1$s abgebrochen</string>
     <string name="settings_nav_layout_announce_swap_started">Wähle ein anderes Ziel zum Tauschen mit %1$s</string>
     <string name="settings_nav_layout_announce_swapped">%1$s und %2$s getauscht</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Vorschau der unteren Leiste</string>
     <string name="settings_nav_layout_compact_preview_title">Vorschau der Kompaktleiste</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d Platz</item>
@@ -2377,10 +2378,15 @@
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_saved_preview_title">Vorschau des gespeicherten Nicht-Desktop-Layouts</string>
     <string name="settings_nav_layout_show_cd">%1$s einblenden</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Untere Leiste &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Nur untere Leiste</string>
     <string name="settings_nav_layout_status_compact_bar">Kompaktleiste &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Obere Pivot-, untere &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Obere Pivot- &amp; untere Leiste</string>
     <string name="settings_nav_layout_status_hidden">Ausgeblendet</string>
     <string name="settings_nav_layout_status_more_hub">Mehr-Hub</string>
     <string name="settings_nav_layout_status_pivot_bar">Pivot-Leiste &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_pivot_only">Nur Pivot-Leiste</string>
     <string name="settings_nav_layout_status_pivot_overflow">Mehr &amp; breite Seitenleiste</string>
     <string name="settings_nav_layout_status_protected">Erforderlich · immer erreichbar</string>
     <string name="settings_nav_layout_status_rail_only">Breite Seitenleiste &amp; Überlauf</string>
@@ -2388,10 +2394,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">Gespeichert · Mehr-Hub</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Gespeichert · Breite Seitenleiste</string>
     <string name="settings_nav_layout_status_swap_source">Zum Tauschen ausgewählt · anderes Ziel wählen</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Obere Pivot- &amp; breite Seitenleiste</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Nur obere Pivot-Leiste</string>
     <string name="settings_nav_layout_status_wide_rail">Breite Seitenleiste</string>
     <string name="settings_nav_layout_swap_cancel_cd">Tausch für %1$s abbrechen</string>
     <string name="settings_nav_layout_swap_complete_cd">%1$s mit %2$s tauschen</string>
     <string name="settings_nav_layout_swap_start_cd">%1$s mit einem anderen Ziel tauschen</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Vorschau der oberen Pivot-Leiste</string>
     <string name="settings_nav_layout_wide_rail_preview_title">Vorschau der breiten Seitenleiste</string>
     <string name="settings_notification_channel_shortcut">Android-Kanaleinstellungen (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Einstellungen für Mitteilungen</string>
