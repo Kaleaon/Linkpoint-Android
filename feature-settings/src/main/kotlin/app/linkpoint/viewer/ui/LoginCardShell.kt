@@ -280,6 +280,7 @@ fun LoginCardShell(
                         colorScheme = cs,
                         accentColor = cs.primary,
                         surfaceBackground = look.cardSurface,
+                        highContrast = look.highContrast,
                     )
                     modifier.stargateTacticalFrame(
                         borderColor = tactical.border,
@@ -360,16 +361,19 @@ data class WinampLoginHeaderColors(
     val bitrateColor: Color,
 )
 
-fun resolveWinampLoginHeaderColors(colorScheme: ColorScheme): WinampLoginHeaderColors = WinampLoginHeaderColors(
+fun resolveWinampLoginHeaderColors(
+    colorScheme: ColorScheme,
+    textFloor: Double = ColorContrast.WCAG_AA_TEXT,
+): WinampLoginHeaderColors = WinampLoginHeaderColors(
     deckTitleColor = ColorContrast.ensureMinContrast(
         colorScheme.primary,
         colorScheme.surfaceContainerHighest,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     ),
     bitrateColor = ColorContrast.ensureMinContrast(
         colorScheme.secondary,
         colorScheme.surfaceContainerHighest,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     ),
 )
 

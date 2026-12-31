@@ -22,6 +22,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.resolveFeedbackCardChrome
 /**
  * Visual placeholder rendered by [LinkpointAsyncStateContainer] while [AsyncLoadState.Loading]
@@ -257,25 +258,8 @@ private fun AsyncFailureCard(
             .fillMaxWidth()
             .then(if (cardTag != null) Modifier.testTag(cardTag) else Modifier),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-        ) {
-            Icon(
-                imageVector = if (isTimeout) LinkpointIcons.Status.PresenceAway else LinkpointIcons.Status.ErrorOutline,
-                contentDescription = null,
-                tint = cs.onErrorContainer,
-                modifier = Modifier.size(20.dp),
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onErrorContainer,
-                modifier = Modifier
-                    .weight(1f)
-                    .linkpointPoliteStatus(),
-            )
+        val stackRetryBelow = onRetry != null && currentEffectiveFontScale() >= 1.5f
+        val retryButton: @Composable () -> Unit = {
             if (onRetry != null) {
                 ThemedButton(
                     onClick = onRetry,
@@ -289,6 +273,61 @@ private fun AsyncFailureCard(
                 ) {
                     Text(retryLabel)
                 }
+            }
+        }
+        if (stackRetryBelow) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                ) {
+                    Icon(
+                        imageVector = if (isTimeout) LinkpointIcons.Status.PresenceAway else LinkpointIcons.Status.ErrorOutline,
+                        contentDescription = null,
+                        tint = cs.onErrorContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onErrorContainer,
+                        modifier = Modifier
+                            .weight(1f)
+                            .linkpointPoliteStatus(),
+                    )
+                }
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    retryButton()
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
+                Icon(
+                    imageVector = if (isTimeout) LinkpointIcons.Status.PresenceAway else LinkpointIcons.Status.ErrorOutline,
+                    contentDescription = null,
+                    tint = cs.onErrorContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onErrorContainer,
+                    modifier = Modifier
+                        .weight(1f)
+                        .linkpointPoliteStatus(),
+                )
+                retryButton()
             }
         }
     }

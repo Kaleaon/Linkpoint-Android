@@ -817,7 +817,12 @@ fun buildLinkpointColorScheme(
     )
 
     val tert = ColorContrast.ensureMinContrastAgainstAll(palette.color("sec2"), textSurfaces, textFloor)
-    val onTert = ColorContrast.bestOnColor(tert, rawBg, ink, textFloor)
+    val onTert = ColorContrast.bestOnColor(
+        tert,
+        colorSchemeOverrides?.onTertiary?.let(::Color) ?: rawBg,
+        ink,
+        textFloor,
+    )
 
     val rawTertContainer = colorSchemeOverrides?.tertiaryContainer?.let(::Color) ?: if (effectiveLight) {
         ColorContrast.blend(tert, rawSurf, 0.78f)
@@ -921,9 +926,24 @@ fun buildLinkpointColorScheme(
 
     val surfVariant = surfaces.surfVariant
 
-    val inverseSurface = ink
-    val inverseOnSurface = ColorContrast.bestOnColor(inverseSurface, rawBg, rawSurf, textFloor)
-    val inversePrimary = ColorContrast.ensureMinContrast(pri, inverseSurface, textFloor)
+    val inverseSurface = colorSchemeOverrides?.inverseSurface?.let { rawInverseSurfaceArgb ->
+        clampHighContrastSurface(
+            Color(rawInverseSurfaceArgb).copy(alpha = 1f),
+            effectiveLight = !effectiveLight,
+            highContrast = highContrast,
+        )
+    } ?: ink
+    val inverseOnSurface = ColorContrast.bestOnColor(
+        inverseSurface,
+        colorSchemeOverrides?.inverseOnSurface?.let(::Color) ?: rawBg,
+        if (colorSchemeOverrides?.inverseOnSurface != null) rawBg else rawSurf,
+        textFloor,
+    )
+    val inversePrimary = ColorContrast.ensureMinContrast(
+        colorSchemeOverrides?.inversePrimary?.let { Color(it).copy(alpha = 1f) } ?: pri,
+        inverseSurface,
+        textFloor,
+    )
 
     val base = if (effectiveLight) lightColorScheme() else darkColorScheme()
     return base.copy(
@@ -1584,8 +1604,8 @@ fun buildLinkpointColorScheme(
 
 /**
  * Pure, JVM-testable extra Linkpoint semantic tokens builder for an Android 12+ dynamic
- * [ColorScheme], deriving all custom tokens from [dynamicScheme] and the matching static
- * `material_design_dark` / `material_design` baseline with automatic WCAG 2.1 AA contrast.
+ * [ColorScheme], deriving positive, info, and backdrop tokens directly from [dynamicScheme]
+ * with automatic WCAG 2.1 AA contrast and CVD anchor precedence.
  */
 fun buildLinkpointExtraColors(
     dynamicScheme: ColorScheme,
@@ -1619,10 +1639,16 @@ fun buildLinkpointExtraColors(
     val ink = ColorContrast.ensureMinContrastAgainstAll(rawInk, textSurfaces, textFloor)
     val ink2 = ColorContrast.ensureMinContrastAgainstAll(rawInk2, textSurfaces, textFloor)
 
-    val rawDynamicOk = ColorVisionPalette.okAnchor(colorVisionMode, effectiveLight) ?: baseline.color("ok")
+    val dynamicPrimary = dynamicScheme.primary.copy(alpha = 1f)
+    val dynamicTertiary = dynamicScheme.tertiary.copy(alpha = 1f)
+    val rawDynamicOk = ColorVisionPalette.okAnchor(colorVisionMode, effectiveLight)
+        ?: ColorContrast.harmonizeSemanticGreen(
+            primary = dynamicPrimary,
+            isLight = effectiveLight,
+        )
     val rawDynamicWarn = ColorVisionPalette.warnAnchor(colorVisionMode, effectiveLight) ?: baseline.color("warn")
     val rawDynamicInfo = ColorVisionPalette.infoAnchor(colorVisionMode, effectiveLight)
-        ?: ColorContrast.blend(baseline.color("info"), dynamicScheme.primary.copy(alpha = 1f), 0.25f)
+        ?: ColorContrast.blend(dynamicTertiary, dynamicPrimary, 0.18f)
 
     val ok: Color
     val warn: Color
@@ -1704,12 +1730,7 @@ fun buildLinkpointExtraColors(
         ink,
         textFloor,
     )
-    val onOk = ColorContrast.bestOnColor(
-        ok,
-        if (colorVisionMode.isActive) bg else baseline.optionalColor("onok") ?: bg,
-        ink,
-        textFloor,
-    )
+    val onOk = ColorContrast.bestOnColor(ok, bg, ink, textFloor)
     val onWarn = ColorContrast.bestOnColor(
         warn,
         if (colorVisionMode.isActive) bg else baseline.optionalColor("onwarn") ?: bg,
@@ -1791,10 +1812,10 @@ fun buildLinkpointExtraColors(
         ok = ok,
         warn = warn,
         info = info,
-        sky1 = ColorContrast.blend(baseline.color("sky1"), dynamicScheme.primaryContainer.copy(alpha = 1f), 0.20f),
-        sky2 = ColorContrast.blend(baseline.color("sky2"), dynamicScheme.secondaryContainer.copy(alpha = 1f), 0.20f),
-        ground = ColorContrast.blend(baseline.color("gnd"), dynamicScheme.surfaceContainerLow.copy(alpha = 1f), 0.20f),
-        ground2 = ColorContrast.blend(baseline.color("gnd2"), dynamicScheme.surfaceContainerHighest.copy(alpha = 1f), 0.20f),
+        sky1 = dynamicScheme.primaryContainer.copy(alpha = 1f),
+        sky2 = dynamicScheme.secondaryContainer.copy(alpha = 1f),
+        ground = dynamicScheme.surfaceContainerLow.copy(alpha = 1f),
+        ground2 = dynamicScheme.surfaceContainerHighest.copy(alpha = 1f),
         badge = badge,
         onBadge = onBadge,
         onOk = onOk,

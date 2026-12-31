@@ -1037,7 +1037,7 @@ internal class WorldRendererHudDelegate(
                 }
             }
             staticInstancePool.collectScopedProjectorMaterialHandles(projectors, out)
-            materials.terrainMaterialInstance?.let { mi ->
+            for (mi in materials.terrainMaterialInstances) {
                 val handle = safeMaterialNativeObject(mi)
                 if (handle != 0L) out.add(handle)
             }
