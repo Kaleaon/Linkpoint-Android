@@ -720,9 +720,11 @@ class Materials(
         sheenTextureRequiresShaderSrgbDecode: Boolean = false,
         anisotropyTexture: Texture? = null,
         anisotropyKhr: TextureTransform? = null,
+        iridescenceKhr: TextureTransform? = null,
+        iridescenceChannelMask: Float = 0f,
         stripTint: Boolean = false,
         localProbeId: Long = 0L,
-    ): MaterialInstance = faceLitImpl(app, texture, pbr, khr, normalTexture, normalKhr, mrTexture, mrKhr, emissiveTexture, emissiveKhr, emissiveMask, legacyNormalUv, normalMapIsRg8, baseTextureRequiresShaderSrgbDecode, emissiveTextureRequiresShaderSrgbDecode, isolationKey, occlusionTexture, occlusionKhr, specularTexture, specularKhr, specularTextureRequiresShaderSrgbDecode, specularChannelMask, clearcoatTexture, clearcoatKhr, clearcoatChannelMask, clearcoatNormalTexture, clearcoatNormalKhr, clearcoatNormalMapIsRg8, sheenTexture, sheenKhr, sheenChannelMask, sheenTextureRequiresShaderSrgbDecode, anisotropyTexture, anisotropyKhr, stripTint, localProbeId)
+    ): MaterialInstance = faceLitImpl(app, texture, pbr, khr, normalTexture, normalKhr, mrTexture, mrKhr, emissiveTexture, emissiveKhr, emissiveMask, legacyNormalUv, normalMapIsRg8, baseTextureRequiresShaderSrgbDecode, emissiveTextureRequiresShaderSrgbDecode, isolationKey, occlusionTexture, occlusionKhr, specularTexture, specularKhr, specularTextureRequiresShaderSrgbDecode, specularChannelMask, clearcoatTexture, clearcoatKhr, clearcoatChannelMask, clearcoatNormalTexture, clearcoatNormalKhr, clearcoatNormalMapIsRg8, sheenTexture, sheenKhr, sheenChannelMask, sheenTextureRequiresShaderSrgbDecode, anisotropyTexture, anisotropyKhr, iridescenceKhr, iridescenceChannelMask, stripTint, localProbeId)
 
     /**
      * A shared MASKED lit material instance (design §6, step 6): the same
@@ -771,9 +773,11 @@ class Materials(
         sheenTextureRequiresShaderSrgbDecode: Boolean = false,
         anisotropyTexture: Texture? = null,
         anisotropyKhr: TextureTransform? = null,
+        iridescenceKhr: TextureTransform? = null,
+        iridescenceChannelMask: Float = 0f,
         stripTint: Boolean = false,
         localProbeId: Long = 0L,
-    ): MaterialInstance = faceLitMaskedImpl(app, texture, pbr, khr, normalTexture, normalKhr, mrTexture, mrKhr, emissiveTexture, emissiveKhr, cutoff, emissiveMask, legacyNormalUv, normalMapIsRg8, baseTextureRequiresShaderSrgbDecode, emissiveTextureRequiresShaderSrgbDecode, isolationKey, occlusionTexture, occlusionKhr, specularTexture, specularKhr, specularTextureRequiresShaderSrgbDecode, specularChannelMask, clearcoatTexture, clearcoatKhr, clearcoatChannelMask, clearcoatNormalTexture, clearcoatNormalKhr, clearcoatNormalMapIsRg8, sheenTexture, sheenKhr, sheenChannelMask, sheenTextureRequiresShaderSrgbDecode, anisotropyTexture, anisotropyKhr, stripTint, localProbeId)
+    ): MaterialInstance = faceLitMaskedImpl(app, texture, pbr, khr, normalTexture, normalKhr, mrTexture, mrKhr, emissiveTexture, emissiveKhr, cutoff, emissiveMask, legacyNormalUv, normalMapIsRg8, baseTextureRequiresShaderSrgbDecode, emissiveTextureRequiresShaderSrgbDecode, isolationKey, occlusionTexture, occlusionKhr, specularTexture, specularKhr, specularTextureRequiresShaderSrgbDecode, specularChannelMask, clearcoatTexture, clearcoatKhr, clearcoatChannelMask, clearcoatNormalTexture, clearcoatNormalKhr, clearcoatNormalMapIsRg8, sheenTexture, sheenKhr, sheenChannelMask, sheenTextureRequiresShaderSrgbDecode, anisotropyTexture, anisotropyKhr, iridescenceKhr, iridescenceChannelMask, stripTint, localProbeId)
 
     /**
      * A shared transparent lit material instance backed by `prim_lit_blend.filamat` for
@@ -817,9 +821,11 @@ class Materials(
         sheenTextureRequiresShaderSrgbDecode: Boolean = false,
         anisotropyTexture: Texture? = null,
         anisotropyKhr: TextureTransform? = null,
+        iridescenceKhr: TextureTransform? = null,
+        iridescenceChannelMask: Float = 0f,
         stripTint: Boolean = false,
         localProbeId: Long = 0L,
-    ): MaterialInstance = faceLitBlendImpl(app, texture, pbr, khr, normalTexture, normalKhr, mrTexture, mrKhr, emissiveTexture, emissiveKhr, emissiveMask, legacyNormalUv, normalMapIsRg8, baseTextureRequiresShaderSrgbDecode, emissiveTextureRequiresShaderSrgbDecode, isolationKey, occlusionTexture, occlusionKhr, allowTwoPassBlend, specularTexture, specularKhr, specularTextureRequiresShaderSrgbDecode, specularChannelMask, clearcoatTexture, clearcoatKhr, clearcoatChannelMask, clearcoatNormalTexture, clearcoatNormalKhr, clearcoatNormalMapIsRg8, sheenTexture, sheenKhr, sheenChannelMask, sheenTextureRequiresShaderSrgbDecode, anisotropyTexture, anisotropyKhr, stripTint, localProbeId)
+    ): MaterialInstance = faceLitBlendImpl(app, texture, pbr, khr, normalTexture, normalKhr, mrTexture, mrKhr, emissiveTexture, emissiveKhr, emissiveMask, legacyNormalUv, normalMapIsRg8, baseTextureRequiresShaderSrgbDecode, emissiveTextureRequiresShaderSrgbDecode, isolationKey, occlusionTexture, occlusionKhr, allowTwoPassBlend, specularTexture, specularKhr, specularTextureRequiresShaderSrgbDecode, specularChannelMask, clearcoatTexture, clearcoatKhr, clearcoatChannelMask, clearcoatNormalTexture, clearcoatNormalKhr, clearcoatNormalMapIsRg8, sheenTexture, sheenKhr, sheenChannelMask, sheenTextureRequiresShaderSrgbDecode, anisotropyTexture, anisotropyKhr, iridescenceKhr, iridescenceChannelMask, stripTint, localProbeId)
 
     /**
      * A shared refractive lit material instance backed by `prim_lit_refract.filamat` for

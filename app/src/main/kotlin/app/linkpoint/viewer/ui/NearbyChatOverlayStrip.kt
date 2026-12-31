@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -447,6 +446,7 @@ internal fun NearbyChatOverlayStrip(
                             colorScheme = cs,
                             accentColor = cs.primary,
                             surfaceBackground = pillContainerColor,
+                            highContrast = effectiveHighContrast,
                         )
                         Modifier.stargateTacticalFrame(
                             borderColor = tactical.border,
