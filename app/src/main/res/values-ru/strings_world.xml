@@ -2022,6 +2022,7 @@
     <string name="world_map_pan_west_cd">Сдвинуть на запад</string>
     <string name="world_map_photo_memory_captured_at">Снято: %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">Копировать SLURL</string>
+    <string name="world_map_photo_memory_copy_style_card">Копировать список образа</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="one">%1$d фото</item>
         <item quantity="few">%1$d фото</item>
@@ -2031,6 +2032,7 @@
     <string name="world_map_photo_memory_file_missing">Исходное фото удалено из галереи устройства. Показано кэшированное превью.</string>
     <string name="world_map_photo_memory_item_label">Фото %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Открыть фотовоспоминание</string>
+    <string name="world_map_photo_memory_outfit_credits_title">Авторы образа</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d фотовоспоминание</item>
         <item quantity="few">%1$s, %2$d фотовоспоминания</item>
