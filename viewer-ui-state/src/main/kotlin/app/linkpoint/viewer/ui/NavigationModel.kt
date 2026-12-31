@@ -82,7 +82,7 @@ enum class NavDestination(
         railLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
         compactShortLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY_COMPACT),
         icon = LinkpointIcons.Inventory.Object,
-        isCompactPrimary = true,
+        isCompactPrimary = false,
         testTagKey = "inventory",
     ),
     OUTFITS(
@@ -183,26 +183,25 @@ enum class NavDestination(
         val ALL_ITEMS: List<NavDestination> = entries.filterNot { it == RADAR }
 
         /**
-         * Canonical 6-item primary destination list rendered by wide navigation rails across all
-         * 21 layout-pack shells, aligned with `compactTabIds` in `navigation-taxonomy.v1.json`.
+         * Canonical 5-item primary destination list rendered by wide navigation rails across all
+         * 21 layout-pack shells, aligned with `wideRailIds` and `compactTabIds` in
+         * `navigation-taxonomy.v1.json`.
          */
         val PRIMARY_ITEMS: List<NavDestination> = listOf(
             CHAT,
             FRIENDS,
             MAP,
             WORLD,
-            INVENTORY,
             MORE,
         )
 
-        /** 6-item default compact projection for phone bottom bars (`< 720.dp`). */
+        /** 5-item default compact projection for phone bottom bars (`< 720.dp`). */
         val COMPACT_ITEMS: List<NavDestination> = entries.filter { it.isCompactPrimary }
 
         /** Compact bottom-bar slots that [GROUPS] may replace when opted in via Settings. */
         val COMPACT_SWAPPABLE_SLOTS: List<NavDestination> = listOf(
             FRIENDS,
             MAP,
-            INVENTORY,
             CHAT,
         )
 
