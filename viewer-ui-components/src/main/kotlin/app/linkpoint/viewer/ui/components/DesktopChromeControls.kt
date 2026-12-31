@@ -91,6 +91,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
@@ -1315,8 +1316,9 @@ fun resolveDesktopTaskbarBackdropColor(
     surfaceTreatment: SurfaceTreatment,
     isSharpBevel: Boolean,
     glassEnabled: Boolean = false,
+    isPressEditorial: Boolean = false,
 ): Color = when {
-    isSharpBevel -> colorScheme.surface
+    isSharpBevel || isPressEditorial -> colorScheme.surface
 
     surfaceTreatment == SurfaceTreatment.GLOSS ||
         surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
@@ -1494,6 +1496,7 @@ fun DesktopTaskbarWindowPill(
         surfaceTreatment = look.surfaceTreatment,
         isSharpBevel = isSharpBevel,
         glassEnabled = glassEnabled,
+        isPressEditorial = layout.navChrome == NavChrome.BOTTOM_EDITORIAL,
     )
     val resolvedPillChrome = resolveDesktopTaskbarControlBorderColors(
         colorScheme = cs,
@@ -1761,6 +1764,7 @@ fun DesktopTaskbarToggleButton(
         surfaceTreatment = look.surfaceTreatment,
         isSharpBevel = isSharpBevel,
         glassEnabled = glassEnabled,
+        isPressEditorial = layout.navChrome == NavChrome.BOTTOM_EDITORIAL,
     )
     val resolvedToggleChrome = resolveDesktopTaskbarControlBorderColors(
         colorScheme = cs,

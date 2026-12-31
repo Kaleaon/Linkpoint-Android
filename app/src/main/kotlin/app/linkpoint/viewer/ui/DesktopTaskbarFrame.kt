@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.LcarsSweepBar
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 
@@ -35,6 +36,8 @@ internal fun DesktopBarViewportDividers(
     isCyberpunk: Boolean,
     showFullBleedFrostedDivider: Boolean,
     showFullBleedSwissDivider: Boolean = false,
+    isPressEditorial: Boolean = false,
+    useDoubleEditorialRule: Boolean = false,
     chromeRuleWidth: Dp,
     barContainerColor: Color,
 ) {
@@ -80,6 +83,19 @@ internal fun DesktopBarViewportDividers(
             thickness = chromeRuleWidth,
             modifier = Modifier.testTag("${tagPrefix}_swiss_divider"),
         )
+    }
+    if (isPressEditorial) {
+        if (useDoubleEditorialRule) {
+            ThemedHorizontalDivider(
+                style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                modifier = Modifier.testTag("${tagPrefix}_press_editorial_divider"),
+            )
+        } else {
+            ThemedHorizontalDivider(
+                thickness = chromeRuleWidth,
+                modifier = Modifier.testTag("${tagPrefix}_press_editorial_divider"),
+            )
+        }
     }
 }
 
