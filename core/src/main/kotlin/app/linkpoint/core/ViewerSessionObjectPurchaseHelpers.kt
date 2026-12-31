@@ -5,6 +5,7 @@ import app.linkpoint.core.model.InventoryMutationOp
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.SystemChatReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.CancellationException
@@ -90,7 +91,7 @@ internal fun renameSceneObjectMetadataResult(
         objectPropertiesDirty.set(false)
         _objectProperties.value = objectPropertiesBacking.toMap()
     }
-    system("Updated object metadata")
+    system(SystemChatReason.UpdatedObjectMetadata)
     SessionActionResult.Executed
 }
 

@@ -181,4 +181,24 @@ class RenderTierPolicyMaterialEligibilityTest {
         assertEquals(64, RenderTierPolicy.forTier(DeviceTier.STANDARD).skyCubemapSize)
         assertEquals(64, RenderTierPolicy.forTier(DeviceTier.HIGH_END).skyCubemapSize)
     }
+
+    @Test
+    fun `FL2 refractive materials are gated on allowScreenSpaceRefraction across device tiers`() {
+        val fl2RefractMaterials = listOf(
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2,
+        )
+        val constrained = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        assertFalse(constrained.allowScreenSpaceRefraction)
+        for (name in fl2RefractMaterials) {
+            assertFalse("CONSTRAINED must disable $name", constrained.isMaterialEnabled(name))
+        }
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val policy = RenderTierPolicy.forTier(tier)
+            assertTrue(policy.allowScreenSpaceRefraction)
+            for (name in fl2RefractMaterials) {
+                assertTrue("$tier must enable $name", policy.isMaterialEnabled(name))
+            }
+        }
+    }
 }

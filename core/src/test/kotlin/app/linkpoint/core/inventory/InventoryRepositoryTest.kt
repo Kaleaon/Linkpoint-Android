@@ -837,6 +837,53 @@ class InventoryRepositoryTest {
     }
 
     @Test
+    fun http404OnDeleteFolderIsIdempotentAndNon404StillPropagatesWithoutUdpFallback() = runBlocking {
+        var aisDeleteFolderCalls = 0
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = "ais-moved-$folderId"
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+            override suspend fun deleteFolder(folderId: String): Boolean {
+                aisDeleteFolderCalls++
+                return when (folderId) {
+                    "missing-folder" -> throw AisHttpException(404, "Not Found")
+                    "bad-request-folder" -> throw AisHttpException(400, "Bad Request")
+                    "forbidden-folder" -> throw AisHttpException(403, "Forbidden")
+                    else -> true
+                }
+            }
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+        }
+        val udpMutated = mutableListOf<String>()
+        val repo = InventoryRepository(ais, udpDataSource, onUdpFolderMutated = { udpMutated += it })
+
+        // Direct 404 returns true idempotently without UDP fallback or tripping the circuit breaker.
+        assertTrue(repo.deleteFolder("missing-folder", parentFolderId = "parent-1"))
+        assertTrue(udpDataSource.operationLog.isEmpty())
+        assertTrue(udpMutated.isEmpty())
+        assertFalse(repo.isAisDisabled)
+
+        // Non-404 resource errors (400, 403) still propagate without UDP fallback or tripping the breaker.
+        try {
+            val _ = repo.deleteFolder("bad-request-folder", parentFolderId = "parent-1")
+            fail("Expected HTTP 400 to propagate")
+        } catch (e: AisHttpException) {
+            assertEquals(400, e.statusCode)
+        }
+        try {
+            val _ = repo.deleteFolder("forbidden-folder", parentFolderId = "parent-1")
+            fail("Expected HTTP 403 to propagate")
+        } catch (e: AisHttpException) {
+            assertEquals(403, e.statusCode)
+        }
+        assertTrue(udpDataSource.operationLog.isEmpty())
+        assertTrue(udpMutated.isEmpty())
+        assertFalse(repo.isAisDisabled)
+        assertEquals(3, aisDeleteFolderCalls)
+    }
+
+    @Test
     fun http405And501DisableOnlyAffectedOperationWithoutDisablingOtherEndpoints() = runBlocking {
         var renameCalls = 0
         var moveCalls = 0
@@ -1348,12 +1395,7 @@ class InventoryRepositoryTest {
         assertFalse(repo.isAisDisabled)
 
         // Valid 404 response proves AIS is reachable and resets consecutiveServiceFaults
-        try {
-            repo.deleteFolder("missing-folder")
-            fail("Expected 404 to propagate")
-        } catch (e: AisHttpException) {
-            assertEquals(404, e.statusCode)
-        }
+        assertTrue(repo.deleteFolder("missing-folder"))
         assertFalse(repo.isAisDisabled)
 
         // 2 more service faults -> still below threshold because 404 reset the streak

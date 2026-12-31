@@ -1,5 +1,9 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.appearance.BakedTextureLayer
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.TextureEntry
@@ -30,6 +34,7 @@ internal class LegacyBakeCache {
 
     val bakedTextures = ConcurrentHashMap<Int, UUID>()
     val bakeCacheHashes = ConcurrentHashMap<Int, UUID>()
+    private val localBakedRgba = LinkedHashMap<UUID, TextureData>(16, 0.75f, true)
 
     internal fun currentRegionGeneration(): Long = synchronized(lock) { regionGeneration }
 
@@ -37,6 +42,35 @@ internal class LegacyBakeCache {
 
     internal fun hasCommittedBakeForRegion(expectedRegionGeneration: Long): Boolean = synchronized(lock) {
         regionGeneration == expectedRegionGeneration && hasCommittedBake
+    }
+
+    /** Resolve a locally composited baked RGBA8 [TextureData] by its uploaded [assetId], or `null`. */
+    internal fun resolveLocalBakedTextureData(assetId: UUID): TextureData? = synchronized(lock) {
+        localBakedRgba[assetId]
+    }
+
+    /** Number of locally cached baked RGBA textures currently retained (bounded to <= 11). */
+    internal fun localBakedRgbaCount(): Int = synchronized(lock) { localBakedRgba.size }
+
+    /** Seed or replace a locally cached baked RGBA texture for [assetId] under [lock]. */
+    internal fun putLocalBakedRgbaLocked(assetId: UUID, bakedRgba: BakedRgbaBuffer, replacedAssetId: UUID? = null) {
+        if (replacedAssetId != null && replacedAssetId != assetId && replacedAssetId !in bakedTextures.values) {
+            val _ = localBakedRgba.remove(replacedAssetId)
+        }
+        val _ = localBakedRgba.put(assetId, toBottomUpTextureData(bakedRgba))
+        while (localBakedRgba.size > MAX_LOCAL_BAKED_RGBA_ENTRIES) {
+            val oldest = localBakedRgba.entries.iterator()
+            if (!oldest.hasNext()) break
+            val _ = oldest.next()
+            oldest.remove()
+        }
+    }
+
+    /** Evict a locally cached baked RGBA texture if no active baked slot still references it. */
+    internal fun evictUnusedLocalBakedRgbaLocked(assetId: UUID?) {
+        if (assetId != null && assetId !in bakedTextures.values) {
+            val _ = localBakedRgba.remove(assetId)
+        }
     }
 
     /**
@@ -53,6 +87,7 @@ internal class LegacyBakeCache {
             hasCommittedBake = false
             bakedTextures.clear()
             bakeCacheHashes.clear()
+            localBakedRgba.clear()
         }
     }
 
@@ -72,6 +107,7 @@ internal class LegacyBakeCache {
                 hasCommittedBake = false
                 bakedTextures.clear()
                 bakeCacheHashes.clear()
+                localBakedRgba.clear()
                 cacheEpoch
             }
 
@@ -99,6 +135,7 @@ internal class LegacyBakeCache {
                 hasCommittedBake = false
                 bakedTextures.clear()
                 bakeCacheHashes.clear()
+                localBakedRgba.clear()
                 return
             }
             if (authoritativeTe == null) return
@@ -114,6 +151,7 @@ internal class LegacyBakeCache {
                 if (cachedTexId != simTexId) {
                     val _ = bakedTextures.remove(bakeIdx)
                     val _ = bakeCacheHashes.remove(bakeIdx)
+                    evictUnusedLocalBakedRgbaLocked(cachedTexId)
                 }
             }
         }
@@ -173,5 +211,41 @@ internal class LegacyBakeCache {
 
     companion object {
         internal const val STALE_EPOCH: Long = -1L
+        internal val MAX_LOCAL_BAKED_RGBA_ENTRIES: Int = BakedTextureLayer.entries.size
+
+        private fun toBottomUpTextureData(baked: BakedRgbaBuffer): TextureData {
+            val w = baked.width
+            val h = baked.height
+            val rowBytes = w * 4
+            val src = baked.rgbaTopDown
+            val bottomUp = ByteArray(rowBytes * h)
+            var hasAlpha = false
+            var allZeroAlpha = true
+            for (y in 0 until h) {
+                val srcOffset = y * rowBytes
+                val dstOffset = (h - 1 - y) * rowBytes
+                System.arraycopy(src, srcOffset, bottomUp, dstOffset, rowBytes)
+                var aIdx = dstOffset + 3
+                val rowEnd = dstOffset + rowBytes
+                while (aIdx < rowEnd) {
+                    val a = bottomUp[aIdx].toInt() and 0xFF
+                    if (a != 255) hasAlpha = true
+                    if (a != 0) allZeroAlpha = false
+                    aIdx += 4
+                }
+            }
+            return TextureData(
+                width = w,
+                height = h,
+                hasAlpha = hasAlpha,
+                levels = listOf(bottomUp),
+                isFullyTransparent = hasAlpha && allZeroAlpha,
+                isPreviewMip = false,
+                targetMaxDimension = maxOf(w, h),
+                pixelFormat = TexturePixelFormat.RGBA8,
+                usage = TextureUsage.SRGB_COLOR,
+                isTopDown = false,
+            )
+        }
     }
 }

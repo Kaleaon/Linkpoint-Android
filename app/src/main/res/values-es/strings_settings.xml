@@ -1120,7 +1120,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Introduce un UUID de residente válido (p. ej. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Busca y selecciona primero un residente.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Ocultar entrada UUID avanzada</string>
-    <string name="settings_parcel_admin_hide_owner_cd">Quitar resaltado 3D de %1$s</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Mostrar objetos de %1$s en 3D: quitar resaltado</string>
     <string name="settings_parcel_admin_highlight_group_label">Grupo</string>
     <string name="settings_parcel_admin_highlight_others_label">Otros</string>
     <string name="settings_parcel_admin_highlight_owner_label">Propietario</string>
@@ -1206,7 +1206,7 @@
     <string name="settings_parcel_admin_show_group">Mostrar grupo</string>
     <string name="settings_parcel_admin_show_others">Mostrar otros</string>
     <string name="settings_parcel_admin_show_owner">Mostrar</string>
-    <string name="settings_parcel_admin_show_owner_cd">Resaltar objetos de %1$s en 3D</string>
+    <string name="settings_parcel_admin_show_owner_cd">Mostrar objetos de %1$s en 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Mantiene los sonidos de gestos y objetos dentro de los límites de la parcela</string>
     <string name="settings_parcel_admin_sound_local_title">Restringir el sonido a esta parcela</string>
     <string name="settings_parcel_admin_subtitle">Región: %1$s · %2$d m² · Prims %3$s/%4$s</string>

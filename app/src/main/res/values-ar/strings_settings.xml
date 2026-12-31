@@ -1285,7 +1285,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">أدخل معرّف UUID صالحاً للمقيم (مثال: &#x2066;00000000-0000-0000-0000-000000000000&#x2069;).</string>
     <string name="settings_parcel_admin_error_select_resident">ابحث عن مقيم وحدده أولاً.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">إخفاء إدخال UUID المتقدم</string>
-    <string name="settings_parcel_admin_hide_owner_cd">مسح التمييز ثلاثي الأبعاد لـ %1$s</string>
+    <string name="settings_parcel_admin_hide_owner_cd">إظهار كائنات %1$s بشكل ثلاثي الأبعاد — مسح التمييز</string>
     <string name="settings_parcel_admin_highlight_group_label">المجموعة</string>
     <string name="settings_parcel_admin_highlight_others_label">الآخرون</string>
     <string name="settings_parcel_admin_highlight_owner_label">المالك</string>
@@ -1374,7 +1374,7 @@
     <string name="settings_parcel_admin_show_group">إظهار المجموعة</string>
     <string name="settings_parcel_admin_show_others">إظهار الآخرين</string>
     <string name="settings_parcel_admin_show_owner">إظهار</string>
-    <string name="settings_parcel_admin_show_owner_cd">تمييز كائنات %1$s بشكل ثلاثي الأبعاد</string>
+    <string name="settings_parcel_admin_show_owner_cd">إظهار كائنات %1$s بشكل ثلاثي الأبعاد</string>
     <string name="settings_parcel_admin_sound_local_summary">يبقي أصوات الإيماءات والكائنات داخل حدود القطعة</string>
     <string name="settings_parcel_admin_sound_local_title">قصر الصوت على هذه القطعة</string>
     <string name="settings_parcel_admin_subtitle">المنطقة: %1$s · %2$d م² · الأشكال %3$s/%4$s</string>

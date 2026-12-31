@@ -1129,8 +1129,13 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 '    <string name="bad_fixed_angles">Ready (%1$d angles)</string>\n'
                 '    <string name="bad_fixed_folders">Scanned %1$d of %2$d personal folders</string>\n'
                 '    <string name="bad_fixed_demos">Moved %1$d skipped demos</string>\n'
+                '    <string name="bad_fixed_avatars_plus">Crowd reaches %1$d+ avatars</string>\n'
+                '    <string name="bad_fixed_contents">Saved %1$d contents</string>\n'
+                '    <string name="bad_fixed_items">Restored %1$d items</string>\n'
+                '    <string name="bad_fixed_uploads">Completed %1$d uploads</string>\n'
                 '    <string name="bad_suppressed_prims" tools:ignore="PluralsCandidate">%1$d prims</string>\n'
-                '    <string name="world_oxp_backup_summary_counts">%1$d prims · %2$d assets</string>\n'
+                '    <string name="bad_suppressed_crowd" tools:ignore="PluralsCandidate">Crowd drops to %1$d or fewer avatars</string>\n'
+                '    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">%1$d prims · %2$d assets</string>\n'
                 '    <plurals name="items_count">\n'
                 '        <item quantity="one">%1$s has %2$d item</item>\n'
                 '        <item quantity="other">%1$s has %2$d items</item>\n'
@@ -1146,13 +1151,21 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 "bad_fixed_angles",
                 "bad_fixed_folders",
                 "bad_fixed_demos",
+                "bad_fixed_avatars_plus",
+                "bad_fixed_contents",
+                "bad_fixed_items",
+                "bad_fixed_uploads",
             ):
                 self.assertIn(f"[fixed_plural_string] values/strings.xml:string:{key}", result.stderr)
             self.assertIn(
                 "[suppressed_countable_plural] values/strings.xml:string:bad_suppressed_prims",
                 result.stderr,
             )
-            self.assertNotIn("world_oxp_backup_summary_counts", result.stderr)
+            self.assertIn(
+                "[suppressed_countable_plural] values/strings.xml:string:bad_suppressed_crowd",
+                result.stderr,
+            )
+            self.assertNotIn("world_build_rez_studio_plan_failed_missing_asset_payload", result.stderr)
 
     def test_arabic_rtl_bidi_detector_unit(self) -> None:
         synthetic_bad = guard.find_arabic_rtl_bidi_violations(
