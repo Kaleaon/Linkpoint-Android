@@ -11532,6 +11532,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slurl_webview_renderer_closed">Web preview renderer closed — tap Reload or Open in Browser.</string>
     <string name="shell_soft_key_back">Back</string>
     <string name="shell_soft_key_close">Close</string>
+    <string name="shell_soft_key_dismiss">Dismiss</string>
     <string name="shell_soft_key_options">Options</string>
     <string name="shell_soft_key_select">Select</string>
     <string name="shell_split_cockpit_pane_search">Search</string>

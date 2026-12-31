@@ -11489,6 +11489,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slurl_webview_renderer_closed">Renderer der Webvorschau geschlossen — tippe auf Neu laden oder Im Browser öffnen.</string>
     <string name="shell_soft_key_back">Zurück</string>
     <string name="shell_soft_key_close">Schließen</string>
+    <string name="shell_soft_key_dismiss">Verwerfen</string>
     <string name="shell_soft_key_options">Optionen</string>
     <string name="shell_soft_key_select">Auswählen</string>
     <string name="shell_split_cockpit_pane_search">Suche</string>

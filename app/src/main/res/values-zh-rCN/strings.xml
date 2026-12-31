@@ -11141,6 +11141,7 @@
     <string name="shell_slurl_webview_renderer_closed">网页预览渲染器已关闭 — 点按重新加载或在浏览器中打开。</string>
     <string name="shell_soft_key_back">返回</string>
     <string name="shell_soft_key_close">关闭</string>
+    <string name="shell_soft_key_dismiss">关闭</string>
     <string name="shell_soft_key_options">选项</string>
     <string name="shell_soft_key_select">选择</string>
     <string name="shell_split_cockpit_pane_search">搜索</string>

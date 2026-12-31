@@ -11837,6 +11837,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slurl_webview_renderer_closed">Il renderer dell\'anteprima web si è chiuso: tocca Ricarica o Apri nel browser.</string>
     <string name="shell_soft_key_back">Indietro</string>
     <string name="shell_soft_key_close">Chiudi</string>
+    <string name="shell_soft_key_dismiss">Ignora</string>
     <string name="shell_soft_key_options">Opzioni</string>
     <string name="shell_soft_key_select">Seleziona</string>
     <string name="shell_split_cockpit_pane_search">Cerca</string>
