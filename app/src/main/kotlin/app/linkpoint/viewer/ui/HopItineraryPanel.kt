@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +49,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveListSection
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
@@ -209,32 +209,23 @@ fun ColumnScope.HopItineraryPanel(
         }
         val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
         val bottomPadding = LocalLinkpointDensity.current.cardPadding
-        if (LocalCompactChromeUnifiedScroll.current) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = bottomPadding)
-                    .testTag("hop_itinerary_list"),
-                verticalArrangement = Arrangement.spacedBy(listSpacing),
-            ) {
-                state.itineraries.forEachIndexed { index, itinerary ->
-                    renderItineraryCard(index, itinerary)
-                }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .testTag("hop_itinerary_list"),
-                verticalArrangement = Arrangement.spacedBy(listSpacing),
-                contentPadding = PaddingValues(bottom = bottomPadding),
-            ) {
-                itemsIndexed(state.itineraries, key = { _, item -> item.id }) { index, itinerary ->
-                    renderItineraryCard(index, itinerary)
-                }
-            }
-        }
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+        CompactChromeAdaptiveList(
+            sections = listOf(
+                CompactChromeAdaptiveListSection(
+                    id = "itineraries",
+                    items = state.itineraries,
+                    key = { it.id },
+                    itemContent = renderItineraryCard,
+                ),
+            ),
+            modifier = Modifier
+                .then(if (unifiedScroll) Modifier else Modifier.weight(1f))
+                .fillMaxWidth()
+                .testTag("hop_itinerary_list"),
+            verticalArrangement = Arrangement.spacedBy(listSpacing),
+            contentPadding = PaddingValues(bottom = bottomPadding),
+        )
     }
 
     if (showCreateDialog) {

@@ -79,7 +79,7 @@ class GlesEngineTest {
 
     @Test
     fun shaderCatalogProvidesCompleteEs3AndEs2PairsForEveryProgram() {
-        assertEquals(18, GlesShaderProgramId.entries.size)
+        assertEquals(19, GlesShaderProgramId.entries.size)
         for (id in GlesShaderProgramId.entries) {
             val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
             val es2 = GlesShaderCatalog.shaderPair(id, useEs3 = false)
@@ -1187,7 +1187,8 @@ class GlesEngineTest {
 
             val skyFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.SKY, useEs3 = useEs3).fragmentSource
             assertTrue("$label SKY must qualify uTime", skyFs.contains("uniform $q float uTime;"))
-            assertTrue("$label SKY must qualify cloud UV phase", skyFs.contains("$q vec2 cuv ="))
+            val skyCloudsFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.SKY_CLOUDS, useEs3 = useEs3).fragmentSource
+            assertTrue("$label SKY_CLOUDS must qualify cloud UV phase", skyCloudsFs.contains("$q vec2 uv1 ="))
 
             val godRaysFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.GOD_RAYS, useEs3 = useEs3).fragmentSource
             assertTrue("$label GOD_RAYS must qualify uTime", godRaysFs.contains("uniform $q float uTime;"))

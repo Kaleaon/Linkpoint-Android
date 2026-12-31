@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "linkpoint-navigation-taxonomy-v1",
-  "description": "Shared navigation taxonomy contract governing primary wide-rail items (5), compact bottom tabs (5), compact Metro pivot sections (4), canonical More hub categories (3), and all 27 combined More hub destinations with explicit platform visibility flags and zero overlap with wideRailIds.",
-  "sourceCommit": "2b5c9d8778127d7915d7174898a05403fa07ca23",
-  "contentHash": "sha256:57236f9ccc6b4dbab79d34d73d5c1a9369d5d1eefc310b83e1846c2ca26bd033",
-  "sourceContentHash": "sha256:57236f9ccc6b4dbab79d34d73d5c1a9369d5d1eefc310b83e1846c2ca26bd033",
+  "description": "Shared navigation taxonomy contract governing primary wide-rail items (5), compact bottom tabs (5), compact Metro pivot sections (4), canonical More hub categories (3), and all 31 combined More hub destinations with explicit platform visibility flags and zero overlap with wideRailIds.",
+  "sourceCommit": "9cf18d0abf2ef1679e576851eabb21c51fae8f07",
+  "contentHash": "sha256:01525d215a177bc0763e93f84719c7b32db906be442087459e1ef660a8c8e2a1",
+  "sourceContentHash": "sha256:01525d215a177bc0763e93f84719c7b32db906be442087459e1ef660a8c8e2a1",
   "wideRailIds": [
     "Chat",
     "Friends",
@@ -275,6 +275,15 @@
       "requiresDeveloperMode": false
     },
     {
+      "id": "PERFORMANCE_DECK",
+      "label": "Performance Deck",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "requiresDeveloperMode": false
+    },
+    {
       "id": "ASSET_BLACKLIST",
       "label": "Asset Blacklist",
       "category": "World and Assets",
@@ -282,6 +291,34 @@
         "android",
         "apple",
         "design"
+      ],
+      "requiresDeveloperMode": false
+    },
+    {
+      "id": "AVATAR_RENDER_SETTINGS",
+      "label": "Avatar Render Settings",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "requiresDeveloperMode": false
+    },
+    {
+      "id": "MY_LAND",
+      "label": "My Land",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "requiresDeveloperMode": false
+    },
+    {
+      "id": "EXPERIENCES",
+      "label": "Experiences",
+      "category": "Social and Grid",
+      "platforms": [
+        "android",
+        "apple"
       ],
       "requiresDeveloperMode": false
     },

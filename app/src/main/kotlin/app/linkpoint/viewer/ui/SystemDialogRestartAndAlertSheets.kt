@@ -204,7 +204,6 @@ internal fun RegionRestartEvacuationSheet(
                         ThemedButton(
                             onClick = onStay,
                             variant = ThemedButtonVariant.OUTLINED,
-                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                             modifier = actionModifier.testTag("region_restart_stay"),
                         ) {
                             Text(
@@ -248,7 +247,6 @@ internal fun RegionRestartEvacuationSheet(
                         ThemedButton(
                             onClick = onDismiss,
                             variant = ThemedButtonVariant.OUTLINED,
-                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                             modifier = actionModifier.testTag("region_restart_dismiss"),
                         ) {
                             Text(

@@ -348,6 +348,10 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                 return applyVignetteParams(col, uv, uVignetteParams);
             }
 
+            float fxaaLuma(vec3 rgb) {
+                return dot(rgb, vec3(0.299, 0.587, 0.114));
+            }
+
             vec3 applyVisionSphere(vec3 col, vec2 uv) {
                 if (uVisionSphereEnabled <= 0.5) return col;
                 ${d.highp} float rawDepth = ${d.texFn}(uDepthTex, uv).r;
@@ -592,6 +596,122 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                             ? safeHit
                             : sqrt(safeHit / (vec3(1.0) + safeHit));
                         ${d.outAssign} = vec4(ssrRgb * hitWeight, hitWeight);
+                    }
+                } else if (uPassMode == 9) {
+                    vec3 rgbM = ${d.texFn}(uSceneTex, vUv).rgb;
+                    float lumaM = fxaaLuma(rgbM);
+                    vec2 uvN = clamp(vUv + vec2(0.0, uTexelSize.y), vec2(0.001), vec2(0.999));
+                    vec2 uvS = clamp(vUv - vec2(0.0, uTexelSize.y), vec2(0.001), vec2(0.999));
+                    vec2 uvE = clamp(vUv + vec2(uTexelSize.x, 0.0), vec2(0.001), vec2(0.999));
+                    vec2 uvW = clamp(vUv - vec2(uTexelSize.x, 0.0), vec2(0.001), vec2(0.999));
+                    float lumaN = fxaaLuma(${d.texFn}(uSceneTex, uvN).rgb);
+                    float lumaS = fxaaLuma(${d.texFn}(uSceneTex, uvS).rgb);
+                    float lumaE = fxaaLuma(${d.texFn}(uSceneTex, uvE).rgb);
+                    float lumaW = fxaaLuma(${d.texFn}(uSceneTex, uvW).rgb);
+                    float lumaMin = min(lumaM, min(min(lumaN, lumaS), min(lumaW, lumaE)));
+                    float lumaMax = max(lumaM, max(max(lumaN, lumaS), max(lumaW, lumaE)));
+                    float lumaRange = lumaMax - lumaMin;
+                    if (lumaRange < max(0.0312, lumaMax * 0.125)) {
+                        ${d.outAssign} = vec4(rgbM, 1.0);
+                    } else {
+                        vec2 uvNW = clamp(vUv + vec2(-uTexelSize.x, uTexelSize.y), vec2(0.001), vec2(0.999));
+                        vec2 uvNE = clamp(vUv + vec2(uTexelSize.x, uTexelSize.y), vec2(0.001), vec2(0.999));
+                        vec2 uvSW = clamp(vUv + vec2(-uTexelSize.x, -uTexelSize.y), vec2(0.001), vec2(0.999));
+                        vec2 uvSE = clamp(vUv + vec2(uTexelSize.x, -uTexelSize.y), vec2(0.001), vec2(0.999));
+                        float lumaNW = fxaaLuma(${d.texFn}(uSceneTex, uvNW).rgb);
+                        float lumaNE = fxaaLuma(${d.texFn}(uSceneTex, uvNE).rgb);
+                        float lumaSW = fxaaLuma(${d.texFn}(uSceneTex, uvSW).rgb);
+                        float lumaSE = fxaaLuma(${d.texFn}(uSceneTex, uvSE).rgb);
+
+                        float lumaNS = lumaN + lumaS;
+                        float lumaWE = lumaW + lumaE;
+                        float lumaLeftCorners = lumaNW + lumaSW;
+                        float lumaRightCorners = lumaNE + lumaSE;
+                        float lumaTopCorners = lumaNW + lumaNE;
+                        float lumaBottomCorners = lumaSW + lumaSE;
+
+                        float edgeHorz = abs(-2.0 * lumaW + lumaLeftCorners) + abs(-2.0 * lumaM + lumaNS) * 2.0 + abs(-2.0 * lumaE + lumaRightCorners);
+                        float edgeVert = abs(-2.0 * lumaN + lumaTopCorners) + abs(-2.0 * lumaM + lumaWE) * 2.0 + abs(-2.0 * lumaS + lumaBottomCorners);
+                        bool isHorizontal = (edgeHorz >= edgeVert);
+
+                        float luma1 = isHorizontal ? lumaS : lumaW;
+                        float luma2 = isHorizontal ? lumaN : lumaE;
+                        float gradient1 = luma1 - lumaM;
+                        float gradient2 = luma2 - lumaM;
+                        bool is1Steepest = abs(gradient1) >= abs(gradient2);
+                        float gradientScaled = 0.25 * max(abs(gradient1), abs(gradient2));
+
+                        float stepLength = isHorizontal ? uTexelSize.y : uTexelSize.x;
+                        float lumaLocalAvg = 0.0;
+                        if (is1Steepest) {
+                            stepLength = -stepLength;
+                            lumaLocalAvg = 0.5 * (luma1 + lumaM);
+                        } else {
+                            lumaLocalAvg = 0.5 * (luma2 + lumaM);
+                        }
+
+                        vec2 currentUv = vUv;
+                        if (isHorizontal) {
+                            currentUv.y += stepLength * 0.5;
+                        } else {
+                            currentUv.x += stepLength * 0.5;
+                        }
+
+                        vec2 offset = isHorizontal ? vec2(uTexelSize.x, 0.0) : vec2(0.0, uTexelSize.y);
+                        vec2 uv1 = currentUv - offset;
+                        vec2 uv2 = currentUv + offset;
+                        float lumaEnd1 = fxaaLuma(${d.texFn}(uSceneTex, clamp(uv1, vec2(0.001), vec2(0.999))).rgb) - lumaLocalAvg;
+                        float lumaEnd2 = fxaaLuma(${d.texFn}(uSceneTex, clamp(uv2, vec2(0.001), vec2(0.999))).rgb) - lumaLocalAvg;
+                        bool reached1 = abs(lumaEnd1) >= gradientScaled;
+                        bool reached2 = abs(lumaEnd2) >= gradientScaled;
+                        bool reachedBoth = reached1 && reached2;
+
+                        if (!reached1) uv1 -= offset;
+                        if (!reached2) uv2 += offset;
+
+                        if (!reachedBoth) {
+                            for (int i = 0; i < 4; i++) {
+                                float stepScale = (i == 0) ? 1.5 : ((i == 1) ? 2.0 : ((i == 2) ? 2.0 : 4.0));
+                                if (!reached1) {
+                                    lumaEnd1 = fxaaLuma(${d.texFn}(uSceneTex, clamp(uv1, vec2(0.001), vec2(0.999))).rgb) - lumaLocalAvg;
+                                    reached1 = abs(lumaEnd1) >= gradientScaled;
+                                }
+                                if (!reached2) {
+                                    lumaEnd2 = fxaaLuma(${d.texFn}(uSceneTex, clamp(uv2, vec2(0.001), vec2(0.999))).rgb) - lumaLocalAvg;
+                                    reached2 = abs(lumaEnd2) >= gradientScaled;
+                                }
+                                reachedBoth = reached1 && reached2;
+                                if (!reached1) uv1 -= offset * stepScale;
+                                if (!reached2) uv2 += offset * stepScale;
+                                if (reachedBoth) break;
+                            }
+                        }
+
+                        float distance1 = isHorizontal ? (vUv.x - uv1.x) : (vUv.y - uv1.y);
+                        float distance2 = isHorizontal ? (uv2.x - vUv.x) : (uv2.y - vUv.y);
+                        bool isDirection1 = distance1 < distance2;
+                        float distanceFinal = min(distance1, distance2);
+                        float edgeThickness = max(distance1 + distance2, 1e-4);
+                        float pixelOffset = -distanceFinal / edgeThickness + 0.5;
+
+                        bool isLumaCenterSmaller = lumaM < lumaLocalAvg;
+                        bool correctVariation = ((isDirection1 ? lumaEnd1 : lumaEnd2) < 0.0) != isLumaCenterSmaller;
+                        float finalOffset = correctVariation ? pixelOffset : 0.0;
+
+                        float lumaAverage = (1.0 / 12.0) * (2.0 * (lumaNS + lumaWE) + lumaLeftCorners + lumaRightCorners);
+                        float subPixelOffset1 = clamp(abs(lumaAverage - lumaM) / max(lumaRange, 1e-4), 0.0, 1.0);
+                        float subPixelOffset2 = (-2.0 * subPixelOffset1 + 3.0) * subPixelOffset1 * subPixelOffset1;
+                        float subPixelOffsetFinal = subPixelOffset2 * subPixelOffset2 * 0.75;
+                        finalOffset = max(finalOffset, subPixelOffsetFinal);
+
+                        vec2 finalUv = vUv;
+                        if (isHorizontal) {
+                            finalUv.y += finalOffset * stepLength;
+                        } else {
+                            finalUv.x += finalOffset * stepLength;
+                        }
+                        vec3 finalRgb = ${d.texFn}(uSceneTex, clamp(finalUv, vec2(0.001), vec2(0.999))).rgb;
+                        ${d.outAssign} = vec4(finalRgb, 1.0);
                     }
                 } else {
                     vec3 sceneCol = sampleShadedScene(vUv);

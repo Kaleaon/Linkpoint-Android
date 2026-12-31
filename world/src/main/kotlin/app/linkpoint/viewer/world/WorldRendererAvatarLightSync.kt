@@ -49,6 +49,7 @@ internal fun WorldRendererAvatarEffectsDelegate.syncLights(
             lightFader.reset()
             lightSyncGate.invalidate()
             lastBudgetedLightCount = 0
+            lightSpecsScratch.clear()
             if (previousRegion != 0L) {
                 freezeFrameEnabled = false
                 evictInactiveCachesOnRegionChange()
@@ -62,6 +63,7 @@ internal fun WorldRendererAvatarEffectsDelegate.syncLights(
         ) {
             lightSyncGate.invalidate()
             lastBudgetedLightCount = 0
+            lightSpecsScratch.clear()
             if (stats.lights != 0) {
                 stats = stats.copy(lights = 0)
             }

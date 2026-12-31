@@ -1122,6 +1122,7 @@
     <string name="settings_land_experiences_unsupported_title">Впечатления здесь не поддерживаются</string>
     <string name="settings_parcel_admin_auto_return_apply">Применить</string>
     <string name="settings_parcel_admin_auto_return_label">Минуты автовозврата (0 = выкл)</string>
+    <string name="settings_parcel_admin_category_actions_title">Подсветка и возврат по категориям</string>
     <string name="settings_parcel_admin_no_object_owners">На этом участке пока не найдено объектов.</string>
     <string name="settings_parcel_admin_no_object_owners_title">На участке нет объектов</string>
     <string name="settings_parcel_admin_object_owners_title">Владельцы объектов</string>
@@ -1129,6 +1130,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">Группа · Примы: %1$d</string>
     <string name="settings_parcel_admin_refresh_owners">Обновить</string>
     <string name="settings_parcel_admin_return_selected">Вернуть выбранные (%1$d)</string>
+    <string name="settings_parcel_admin_show_owner_category">Показать владельца</string>
     <string name="settings_parcel_bounds_area">Выбранная площадь: %1$s м²</string>
     <string name="settings_parcel_bounds_area_none">Выбранная площадь: —</string>
     <string name="settings_sound_music_stream_summary">Движок Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS и .pls/.m3u</string>
@@ -1969,6 +1971,22 @@
     <string name="world_lsl_script_editor_file_save_preprocessed">Сохранить предобработанный LSL…</string>
     <string name="world_lsl_script_editor_goto_action">Перейти</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Строка №</string>
+    <string name="world_lsl_script_editor_history_badge_compiled">Скомпилировано</string>
+    <string name="world_lsl_script_editor_history_badge_failed">Ошибка компиляции</string>
+    <string name="world_lsl_script_editor_history_button">История версий и различия</string>
+    <string name="world_lsl_script_editor_history_compare_current">с черновиком</string>
+    <string name="world_lsl_script_editor_history_compare_live">с исходником</string>
+    <string name="world_lsl_script_editor_history_current_vs_live">Текущий черновик и исходник в мире</string>
+    <string name="world_lsl_script_editor_history_diff_identical">Различий по строкам нет.</string>
+    <string name="world_lsl_script_editor_history_diff_summary">+%1$d / -%2$d</string>
+    <string name="world_lsl_script_editor_history_diff_truncated">Сравнение упрощено для большого скрипта.</string>
+    <string name="world_lsl_script_editor_history_empty">Сохранённых версий пока нет. Правки и компиляции будут появляться здесь автоматически.</string>
+    <string name="world_lsl_script_editor_history_kind_autosave">Автосохранение</string>
+    <string name="world_lsl_script_editor_history_kind_post_compile">Контрольная точка</string>
+    <string name="world_lsl_script_editor_history_kind_pre_save">Копия перед сохранением</string>
+    <string name="world_lsl_script_editor_history_rollback">Откатить</string>
+    <string name="world_lsl_script_editor_history_rolled_back">Версия восстановлена в редактор. Сохраните для компиляции или отмените действие.</string>
+    <string name="world_lsl_script_editor_history_title">История версий</string>
     <string name="world_lsl_script_editor_indent">Увеличить отступ</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Перейти к строке %1$d, столбцу %2$d</string>
     <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
@@ -1988,6 +2006,10 @@
     </plurals>
     <string name="world_lsl_script_editor_match_case">Учитывать регистр</string>
     <string name="world_lsl_script_editor_outdent">Уменьшить отступ</string>
+    <string name="world_lsl_script_editor_recovered_draft_compare">Сравнить</string>
+    <string name="world_lsl_script_editor_recovered_draft_dismiss">Скрыть</string>
+    <string name="world_lsl_script_editor_recovered_draft_restore">Восстановить</string>
+    <string name="world_lsl_script_editor_recovered_draft_title">Доступен сохранённый локальный черновик</string>
     <string name="world_lsl_script_editor_replace_toggle">Переключить элементы замены</string>
     <string name="world_lsl_script_editor_signature_hint_cd">Сигнатура параметров: %1$s</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua не поддерживается в этом регионе</string>
@@ -2073,6 +2095,19 @@
     <string name="world_perf_overlay_asset_http">HTTP: текс %1$s · меш %2$s · мат %3$s · скульпт %4$s</string>
     <string name="world_perf_overlay_asset_streamer">Поток: %1$s оч · %2$s акт · %3$s GPU (%4$sMB) · %5$s сбой</string>
     <string name="world_perf_overlay_hide_cd">Скрыть оверлей монитора производительности</string>
+    <string name="world_perf_overlay_mobile_health_data">Основной трафик: %1$s · %2$s</string>
+    <string name="world_perf_overlay_mobile_health_preset_balanced">Баланс</string>
+    <string name="world_perf_overlay_mobile_health_preset_strict">Строгий</string>
+    <string name="world_perf_overlay_mobile_health_preset_ultra">Ультра</string>
+    <string name="world_perf_overlay_mobile_health_thermal">Нагрев: %1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_off">Авто-нагрев: Выкл</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_on">Авто-нагрев: Вкл</string>
+    <string name="world_perf_overlay_mobile_health_thermal_cool">Норма</string>
+    <string name="world_perf_overlay_mobile_health_thermal_critical">Критично</string>
+    <string name="world_perf_overlay_mobile_health_thermal_hot">Горячо</string>
+    <string name="world_perf_overlay_mobile_health_thermal_stepdown">Снижение: %1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_warm">Тепло</string>
+    <string name="world_perf_overlay_mobile_health_title">Мобильное состояние</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (ср %3$s, макс %4$s)</string>
     <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Физ %3$s · Ag:%4$s Scr:%5$s</string>
     <string name="world_perf_overlay_network_sim_times">Время: кадр %1$s · сеть %2$s · физ %3$s · скр %4$s · аг %5$s · изобр %6$s</string>

@@ -25,6 +25,18 @@ data class LocalMicMeterState(
 private val IDLE_LOCAL_MIC_METER: StateFlow<LocalMicMeterState> = MutableStateFlow(LocalMicMeterState.IDLE)
 
 /**
+ * Passive cumulative transport byte counters collected from the active WebRTC voice stack
+ * for cellular data attribution without altering signaling or media routing.
+ */
+data class VoiceTransportStats(
+    val bytesReceived: Long = 0L,
+    val bytesSent: Long = 0L,
+) {
+    val totalBytes: Long
+        get() = bytesReceived.coerceAtLeast(0L) + bytesSent.coerceAtLeast(0L)
+}
+
+/**
  * The engine boundary: everything WebRTC-media lives behind these
  * interfaces, on the platform side. This core contains no WebRTC native
  * code and never will — it speaks SDP strings, ICE candidates and SLData
@@ -93,6 +105,25 @@ interface VoiceEngine {
 
     /** Stop Mic Check tuning mode and release any standalone capture resources. */
     fun stopMicCheck() {}
+
+    /**
+     * Returns cumulative passive WebRTC voice transport byte counters (RX + TX) observed across
+     * active and completed peer connections. Default no-op returns zeroes.
+     */
+    fun transportStatsSnapshot(): VoiceTransportStats = VoiceTransportStats()
+
+    /**
+     * Triggers a non-blocking asynchronous refresh of underlying WebRTC peer transport stats so
+     * [transportStatsSnapshot] reflects recent audio RX/TX bytes.
+     */
+    fun refreshTransportStats() {}
+
+    /**
+     * Applies an optional runtime maximum outbound voice audio bitrate in bits per second
+     * (e.g. under Cellular Data Saver), or `null` to restore unconstrained WebRTC defaults
+     * without mutating saved voice preferences.
+     */
+    fun setMaxAudioBitrateBps(maxBitrateBps: Int?) {}
 }
 
 /** One WebRTC peer connection, engine-side. See [VoiceEngine] for the contract. */

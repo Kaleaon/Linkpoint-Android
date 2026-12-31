@@ -5,11 +5,19 @@ import app.linkpoint.core.scene.BOUNCE_LIGHT_OFF
 import app.linkpoint.core.scene.BOUNCE_LIGHT_STRONG
 import app.linkpoint.core.scene.BOUNCE_LIGHT_TINT
 import app.linkpoint.core.scene.BounceLight
+import app.linkpoint.core.scene.FilamentLightSpec
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.LocalReflectionProbeAmbiance
+import app.linkpoint.core.scene.PROBE_SH_LUMINANCE_SCALE
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.clampBounceLightLevel
 import app.linkpoint.core.scene.exposureLuminanceProxy
+import app.linkpoint.core.scene.localExposureLuminanceProxy
+import app.linkpoint.core.scene.localLightExposureContribution
+import app.linkpoint.core.scene.localLightsExposureLuminance
 import app.linkpoint.core.scene.luminance709
+import app.linkpoint.core.scene.probeLuminanceFromSh
 import app.linkpoint.core.scene.resolveBounceLight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -229,5 +237,316 @@ class InteriorLightTest {
             "Disallowed governor optional post-FX budget disables adaptive exposure",
             FilamentRenderPolicy.resolveAdaptiveExposureEnabled(allowOptionalPostFx = false),
         )
+    }
+
+    @Test
+    fun probeLuminanceFromShExtractsBand0AndRejectsInvalidArrays() {
+        val sh = FloatArray(27).apply {
+            this[0] = 0.12f
+            this[1] = 0.15f
+            this[2] = 0.18f
+            this[3] = 99f // Higher-order directional band must not skew DC luminance.
+        }
+        val expected = luminance709(0.12f, 0.15f, 0.18f) * PROBE_SH_LUMINANCE_SCALE
+        assertEquals(expected, probeLuminanceFromSh(sh)!!, 1e-6f)
+        assertEquals(null, probeLuminanceFromSh(null))
+        assertEquals(null, probeLuminanceFromSh(FloatArray(2)))
+        assertEquals(null, probeLuminanceFromSh(floatArrayOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)))
+    }
+
+    @Test
+    fun localExposureLuminanceProxyBlendsProbeShAndFallsBackToSky() {
+        val skyOnly = exposureLuminanceProxy(daylightAmbient, daylightSun)
+        // Outdoors (ambiance = 1, no probe SH, no local lights) matches sky baseline identically.
+        assertEquals(
+            skyOnly,
+            localExposureLuminanceProxy(daylightAmbient, daylightSun),
+            1e-6f,
+        )
+
+        // Fully enclosed shaded probe (ambiance = 0) replaces outdoor sky with probe band-0 luminance.
+        val darkRoomSh = FloatArray(27).apply {
+            this[0] = 0.03f
+            this[1] = 0.03f
+            this[2] = 0.04f
+        }
+        val enclosed = localExposureLuminanceProxy(
+            ambient = daylightAmbient,
+            lightColor = daylightSun,
+            probeSh = darkRoomSh,
+            localProbeAmbiance = 0f,
+        )
+        val probeLum = probeLuminanceFromSh(darkRoomSh)!!
+        assertEquals(probeLum, enclosed, 1e-6f)
+        assertTrue("Enclosed dark probe must be much darker than daylight sky", enclosed < skyOnly * 0.25f)
+
+        // Partial ambiance blends smoothly between probe SH and outdoor sky.
+        val halfBlend = localExposureLuminanceProxy(
+            ambient = daylightAmbient,
+            lightColor = daylightSun,
+            probeSh = darkRoomSh,
+            localProbeAmbiance = 0.5f,
+        )
+        assertEquals(0.5f * skyOnly + 0.5f * probeLum, halfBlend, 1e-6f)
+
+        // Missing probe SH falls back cleanly to localProbeAmbiance-scaled sky luminance.
+        val noShFallback = localExposureLuminanceProxy(
+            ambient = daylightAmbient,
+            lightColor = daylightSun,
+            probeSh = null,
+            localProbeAmbiance = 0.25f,
+        )
+        assertEquals(skyOnly * 0.25f, noShFallback, 1e-6f)
+    }
+
+    @Test
+    fun localLightExposureContributionRespectsDistanceRadiusForwardWeightAndNanSafety() {
+        // Light directly in front at 2m contributes more than the same light at 8m or behind camera.
+        val nearFront = localLightExposureContribution(
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            fwdX = 1f,
+            fwdY = 0f,
+            fwdZ = 0f,
+            lightX = 2f,
+            lightY = 0f,
+            lightZ = 0f,
+            radius = 10f,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            intensity = 1f,
+        )
+        val farFront = localLightExposureContribution(
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            fwdX = 1f,
+            fwdY = 0f,
+            fwdZ = 0f,
+            lightX = 8f,
+            lightY = 0f,
+            lightZ = 0f,
+            radius = 10f,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            intensity = 1f,
+        )
+        val nearBehind = localLightExposureContribution(
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            fwdX = 1f,
+            fwdY = 0f,
+            fwdZ = 0f,
+            lightX = -2f,
+            lightY = 0f,
+            lightZ = 0f,
+            radius = 10f,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            intensity = 1f,
+        )
+        val outOfRange = localLightExposureContribution(
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            fwdX = 1f,
+            fwdY = 0f,
+            fwdZ = 0f,
+            lightX = 20f,
+            lightY = 0f,
+            lightZ = 0f,
+            radius = 10f,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            intensity = 1f,
+        )
+        val zeroDist = localLightExposureContribution(
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            fwdX = 1f,
+            fwdY = 0f,
+            fwdZ = 0f,
+            lightX = 0f,
+            lightY = 0f,
+            lightZ = 0f,
+            radius = 10f,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            intensity = 1f,
+        )
+        assertTrue(nearFront > farFront)
+        assertTrue(farFront > 0f)
+        assertTrue(nearFront > nearBehind)
+        assertTrue(nearBehind > 0f)
+        assertEquals(0f, outOfRange, 1e-6f)
+        assertTrue("Zero-distance light must stay finite and positive", zeroDist.isFinite() && zeroDist > nearFront)
+
+        // NaN, infinity, and negative radiance/radius inputs never produce NaN or negative values.
+        assertEquals(
+            0f,
+            localLightExposureContribution(
+                camX = Float.NaN,
+                camY = 0f,
+                camZ = 0f,
+                fwdX = 1f,
+                fwdY = 0f,
+                fwdZ = 0f,
+                lightX = 1f,
+                lightY = 0f,
+                lightZ = 0f,
+                radius = 5f,
+                colorR = 1f,
+                colorG = 1f,
+                colorB = 1f,
+                intensity = 1f,
+            ),
+            1e-6f,
+        )
+        assertEquals(
+            0f,
+            localLightExposureContribution(
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                fwdX = 1f,
+                fwdY = 0f,
+                fwdZ = 0f,
+                lightX = 1f,
+                lightY = 0f,
+                lightZ = 0f,
+                radius = Float.POSITIVE_INFINITY,
+                colorR = -1f,
+                colorG = Float.NaN,
+                colorB = 1f,
+                intensity = Float.NaN,
+            ),
+            1e-6f,
+        )
+
+        val proxyNanSafe = localExposureLuminanceProxy(
+            ambient = floatArrayOf(Float.NaN, -1f, Float.POSITIVE_INFINITY),
+            lightColor = floatArrayOf(Float.NEGATIVE_INFINITY, Float.NaN, 0f),
+            probeSh = floatArrayOf(Float.NaN, Float.NaN, Float.NaN),
+            localProbeAmbiance = Float.NaN,
+            localLightLuminance = Float.POSITIVE_INFINITY,
+        )
+        assertTrue("Combined proxy must stay finite and non-negative", proxyNanSafe.isFinite() && proxyNanSafe >= 0f)
+    }
+
+    @Test
+    fun frameCadenceSmoothingAdaptsSmoothlyIntoDarkProbeAndNearBrightLocalLights() {
+        val exposure = AdaptiveExposure()
+        val dt = 1f / 60f
+        val darkRoomSh = FloatArray(27).apply {
+            this[0] = 0.03f
+            this[1] = 0.03f
+            this[2] = 0.03f
+        }
+        // Entering a shaded probe under bright noon sky raises exposure smoothly frame by frame.
+        var prevEv = exposure.ev
+        repeat(60) {
+            val proxy = localExposureLuminanceProxy(
+                ambient = daylightAmbient,
+                lightColor = daylightSun,
+                probeSh = darkRoomSh,
+                localProbeAmbiance = 0f,
+            )
+            val _ = exposure.update(proxy, dt)
+            assertTrue("EV should rise monotonically into shaded probe", exposure.ev >= prevEv)
+            assertTrue("Single 60Hz step should not pop", exposure.ev - prevEv < 0.05f)
+            prevEv = exposure.ev
+        }
+        assertTrue("After 1s in shaded probe, EV should be clearly positive", exposure.ev > 0.25f)
+
+        // Exiting back outdoors converges smoothly back toward sky baseline without sudden pops.
+        val beforeExit = exposure.ev
+        repeat(120) {
+            val proxy = localExposureLuminanceProxy(
+                ambient = daylightAmbient,
+                lightColor = daylightSun,
+                probeSh = null,
+                localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+            )
+            val _ = exposure.update(proxy, dt)
+        }
+        assertTrue("Exiting to daylight sky should pull EV back down", exposure.ev < beforeExit)
+        assertTrue("Exiting to daylight sky should converge near or below 0 EV", exposure.ev <= 0f)
+
+        // Approaching bright local lights in a dark night scene lowers exposure smoothly.
+        val nightExposure = AdaptiveExposure()
+        val nightAmbient = floatArrayOf(0.01f, 0.01f, 0.015f)
+        val nightMoon = floatArrayOf(0.008f, 0.008f, 0.015f)
+        repeat(180) {
+            val _ = nightExposure.update(localExposureLuminanceProxy(nightAmbient, nightMoon), dt)
+        }
+        val darkBaselineEv = nightExposure.ev
+        assertTrue("Dark night room should adapt to positive EV", darkBaselineEv > 0.5f)
+
+        val brightLights = listOf(
+            FilamentLightSpec(
+                localId = 1L,
+                isSpot = false,
+                position = Vec3(2f, 0f, 0f),
+                direction = null,
+                colorR = 1f,
+                colorG = 1f,
+                colorB = 1f,
+                colorA = 1f,
+                intensityCandela = 100f,
+                falloff = 15f,
+                lightFalloff = 0f,
+                radius = 10f,
+                spotInner = 0f,
+                spotOuter = 0f,
+                projectionTexture = null,
+            ),
+            FilamentLightSpec(
+                localId = 2L,
+                isSpot = false,
+                position = Vec3(2.5f, 0.5f, 0f),
+                direction = null,
+                colorR = 1f,
+                colorG = 0.95f,
+                colorB = 0.9f,
+                colorA = 1f,
+                intensityCandela = 100f,
+                falloff = 15f,
+                lightFalloff = 0f,
+                radius = 10f,
+                spotInner = 0f,
+                spotOuter = 0f,
+                projectionTexture = null,
+            ),
+        )
+        val localLightLum = localLightsExposureLuminance(
+            lights = brightLights,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            fwdX = 1f,
+            fwdY = 0f,
+            fwdZ = 0f,
+        )
+        assertTrue("Nearby bright local lights must produce substantial luminance", localLightLum > 1f)
+        var prevNightEv = nightExposure.ev
+        repeat(60) {
+            val proxy = localExposureLuminanceProxy(
+                ambient = nightAmbient,
+                lightColor = nightMoon,
+                localLightLuminance = localLightLum,
+            )
+            val _ = nightExposure.update(proxy, dt)
+            assertTrue("EV should drop monotonically near bright lights", nightExposure.ev <= prevNightEv)
+            prevNightEv = nightExposure.ev
+        }
+        assertTrue("Bright local lights should pull EV well below dark baseline", nightExposure.ev < 0f)
     }
 }

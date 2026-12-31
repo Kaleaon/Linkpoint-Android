@@ -29,6 +29,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -201,27 +202,48 @@ class TemporaryAttachmentMetadataTest {
     // ---- 3. AttachmentStateReconciler exact world-attach matching & appearance/region filtering ----
 
     @Test
-    fun `consumePendingWorldAttach requires exact localId or fullId match`() {
+    fun `consumePendingWorldAttach requires exact localId or fullId match and preserves replace metadata`() {
         var nowMs = 1_000L
         val reconciler = AttachmentStateReconciler(clock = { nowMs })
         val worldFullId = UUID.randomUUID()
         val otherFullId = UUID.randomUUID()
+        val existingWornId = UUID.randomUUID()
 
-        reconciler.recordWorldAttach(localId = 42L, fullId = worldFullId)
+        reconciler.recordAttach(listOf(existingWornId), attachmentPt = 6)
+        reconciler.recordWorldAttach(localId = 42L, fullId = worldFullId, replace = true)
+
+        // Recording a replace-mode world attach must not optimistically detach worn items.
+        assertTrue(existingWornId in reconciler.wornAttachmentIds.value)
+        assertEquals(6, reconciler.tracker.fallbackPointId(existingWornId))
 
         // Unrelated object must NOT consume the pending slot.
-        assertFalse(reconciler.consumePendingWorldAttach(localId = 99L, fullId = otherFullId))
-        assertFalse(reconciler.consumePendingWorldAttach(localId = 99L, fullId = null))
+        assertNull(reconciler.consumePendingWorldAttach(localId = 99L, fullId = otherFullId))
+        assertNull(reconciler.consumePendingWorldAttach(localId = 99L, fullId = null))
 
-        // Exact localId or fullId match consumes the slot once.
-        assertTrue(reconciler.consumePendingWorldAttach(localId = 999L, fullId = worldFullId))
-        assertFalse(reconciler.consumePendingWorldAttach(localId = 42L, fullId = worldFullId))
+        // Exact localId or fullId match consumes the slot once and preserves replace = true.
+        val replaceMatch = reconciler.consumePendingWorldAttach(localId = 999L, fullId = worldFullId)
+        assertNotNull(replaceMatch)
+        assertEquals(42L, replaceMatch!!.localId)
+        assertEquals(worldFullId, replaceMatch.fullId)
+        assertTrue(replaceMatch.replace)
+        assertNull(reconciler.consumePendingWorldAttach(localId = 42L, fullId = worldFullId))
 
-        // Exact localId match also works when fullId is null.
+        // Exact localId match also works when fullId is null and defaults to replace = false.
         nowMs += 100L
         reconciler.recordWorldAttach(localId = 77L, fullId = null)
-        assertFalse(reconciler.consumePendingWorldAttach(localId = 88L, fullId = otherFullId))
-        assertTrue(reconciler.consumePendingWorldAttach(localId = 77L, fullId = null))
+        assertNull(reconciler.consumePendingWorldAttach(localId = 88L, fullId = otherFullId))
+        val addMatch = reconciler.consumePendingWorldAttach(localId = 77L, fullId = null)
+        assertNotNull(addMatch)
+        assertEquals(77L, addMatch!!.localId)
+        assertNull(addMatch.fullId)
+        assertFalse(addMatch.replace)
+
+        // Expired pending replace-mode world attach is discarded without mutating worn state.
+        reconciler.recordWorldAttach(localId = 88L, fullId = otherFullId, replace = true)
+        nowMs += AttachmentStateReconciler.DEFAULT_WORLD_ATTACH_MATCH_WINDOW_MS + 1L
+        assertNull(reconciler.consumePendingWorldAttach(localId = 88L, fullId = otherFullId))
+        assertTrue(existingWornId in reconciler.wornAttachmentIds.value)
+        assertEquals(6, reconciler.tracker.fallbackPointId(existingWornId))
     }
 
     @Test
@@ -423,7 +445,7 @@ class TemporaryAttachmentMetadataTest {
                 assertEquals(initialLinkCount, sim.receivedPackets.count { it.messageId == Msg.LinkInventoryItem })
 
                 // Pending world-attach slot must still be intact for the real world object.
-                assertTrue(session.attachmentStateReconciler.consumePendingWorldAttach(worldLocalId, worldObjFullId))
+                assertNotNull(session.attachmentStateReconciler.consumePendingWorldAttach(worldLocalId, worldObjFullId))
 
                 // Temp attachment sets an RLVa restriction via OwnerSay, then expires via KillObject.
                 sim.inject(encodeOwnerSay(tempFullId, agentId, "Temp HUD", "@fly=n"))

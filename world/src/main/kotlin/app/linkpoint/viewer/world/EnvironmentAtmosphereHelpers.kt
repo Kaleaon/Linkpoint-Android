@@ -100,14 +100,16 @@ internal fun updateAdaptiveExposureForSky(
     dtSeconds: Float,
     sky: Sky,
     look: CinematicLookSettings,
+    luminanceProxyOverride: Float? = null,
 ): Float {
     if (!enabled) {
         adaptiveExposure.reset()
         return 0f
     }
     val b = FilamentRenderPolicy.resolveEepCameraExposureBounds(sky, look)
+    val luminanceProxy = luminanceProxyOverride ?: exposureLuminanceProxy(lighting.ambient, lighting.lightColor)
     return adaptiveExposure.update(
-        exposureLuminanceProxy(lighting.ambient, lighting.lightColor),
+        luminanceProxy,
         dtSeconds,
         b.minEv,
         b.maxEv,

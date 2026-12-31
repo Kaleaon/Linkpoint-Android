@@ -124,7 +124,16 @@ fun AnimationExplorerPanel(
     // Request missing object/avatar metadata and animation headers for priority display when connected
     LaunchedEffect(isConnected, recentEntries) {
         if (!isConnected || recentEntries.isEmpty()) return@LaunchedEffect
-        val sourceIds = recentEntries.mapNotNull { it.sourceObjectId }.distinct()
+        val sourceIds = recentEntries
+            .flatMap { entry ->
+                if (entry.candidateSourceObjectIds.isNotEmpty()) {
+                    entry.candidateSourceObjectIds
+                } else {
+                    listOfNotNull(entry.sourceObjectId)
+                }
+            }
+            .filter { it != Messages.NULL_UUID }
+            .distinct()
         if (sourceIds.isNotEmpty()) {
             host.session.requestAnimationSourceMetadata(sourceIds)
         }
@@ -498,7 +507,7 @@ private fun AnimationExplorerRowItem(
                     style = if (expanded) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
                     fontWeight = if (expanded) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (row.hasKnownSource) cs.onSurface else cs.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = if (expanded && row.candidateSourceNames.size > 1) 3 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
