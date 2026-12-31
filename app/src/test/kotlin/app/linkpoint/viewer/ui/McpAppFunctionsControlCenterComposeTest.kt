@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.mcp.McpAppFunctionsSchema
 import app.linkpoint.core.mcp.McpApprovalChoice
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
@@ -75,7 +76,7 @@ class McpAppFunctionsControlCenterComposeTest {
             .assertTextContains("${total - 1} / $total", substring = true)
 
         // Engage Emergency Kill Switch -> synced count drops to 0
-        host.triggerMcpKillSwitch("Test")
+        host.triggerMcpKillSwitch(McpKillSwitchSource.USER)
         composeRule.waitForIdle()
         assertEquals(0, host.appFunctionsSyncState.value.enabledFunctionCount)
         composeRule.onNodeWithTag("mcp_app_functions_synced_count")
