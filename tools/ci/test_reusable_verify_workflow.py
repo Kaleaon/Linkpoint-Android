@@ -2047,13 +2047,18 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             s for s in unit_steps if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
         ]
         self.assertEqual(len(unit_junit_steps), 1)
+        self.assertEqual(unit_junit_steps[0].get("id"), "publish-app-junit")
         self.assertIn("!cancelled()", str(unit_junit_steps[0].get("if") or ""))
         self.assertIn("steps.app-unit-tests.outcome != 'skipped'", str(unit_junit_steps[0].get("if") or ""))
         unit_junit_run = str(unit_junit_steps[0].get("run") or "")
         self.assertIn("--write-shard-timings", unit_junit_run)
+        self.assertIn("--passing-classes-only", unit_junit_run)
         self.assertIn("--provenance-workflow", unit_junit_run)
         self.assertIn("--provenance-run-id", unit_junit_run)
         self.assertIn("--shard-count 4", unit_junit_run)
+        self.assertIn("-name '*.xml'", unit_junit_run)
+        self.assertIn("has_shard_timings=true", unit_junit_run)
+        self.assertNotIn('[ "${STEP_OUTCOME}" = "success" ]', unit_junit_run)
 
         unit_timing_upload_steps = [
             s
@@ -2063,8 +2068,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ]
         self.assertEqual(len(unit_timing_upload_steps), 1)
         timing_upload_if = str(unit_timing_upload_steps[0].get("if") or "")
+        self.assertIn("!cancelled()", timing_upload_if)
         self.assertIn("refs/heads/main", timing_upload_if)
-        self.assertIn("steps.app-unit-tests.outcome == 'success'", timing_upload_if)
+        self.assertIn("steps.app-unit-tests.outcome != 'skipped'", timing_upload_if)
+        self.assertIn("steps.publish-app-junit.outputs.has_shard_timings == 'true'", timing_upload_if)
+        self.assertNotIn("steps.app-unit-tests.outcome == 'success'", timing_upload_if)
         self.assertEqual(
             (unit_timing_upload_steps[0].get("with") or {}).get("retention-days"),
             14,
