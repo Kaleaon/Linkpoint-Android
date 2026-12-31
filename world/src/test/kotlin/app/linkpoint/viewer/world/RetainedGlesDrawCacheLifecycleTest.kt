@@ -1567,6 +1567,56 @@ class RetainedGlesDrawCacheLifecycleTest {
         assertFalse(cache.isDirty)
     }
 
+    @Test
+    fun regionScopedPendingTextureIndexAndCachePatchIsolateCollidingLocalIds() {
+        val sharedLocalId = 42L
+        val rootKey = RegionObjectKey(0L, sharedLocalId)
+        val eastHandle = (1001L * 256L shl 32) or (1000L * 256L)
+        val eastKey = RegionObjectKey(eastHandle, sharedLocalId)
+
+        val rootTex = UUID.randomUUID()
+        val eastTex = UUID.randomUUID()
+        val pending = GlesPendingTextureIndex()
+        pending.record(rootTex, rootKey)
+        pending.record(eastTex, eastKey)
+
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val rootItem = drawItem(localId = sharedLocalId, mesh = "root_prim", textureGlId = WHITE_TEX)
+        val eastItem = drawItem(localId = sharedLocalId, mesh = "east_prim", textureGlId = WHITE_TEX)
+            .copy(regionHandle = eastHandle, castShadows = false)
+        val initial = cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+            listOf(rootItem, eastItem)
+        }
+        assertEquals(2, initial.opaque.size)
+
+        // Uploading eastTex matches only eastKey; patching eastKey leaves root localId=42 untouched.
+        val affected = HashSet<RegionObjectKey>()
+        assertTrue(pending.collectAffectedObjects(setOf(eastTex), affected))
+        assertEquals(setOf(eastKey), affected)
+
+        pending.clearObject(eastKey)
+        val eastPatched = eastItem.copy(textureGlId = 77)
+        assertTrue(cache.replaceObjectItems(eastKey, listOf(eastPatched)))
+        val afterPatch = cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+            error("Incremental region-scoped patch must not trigger full rebuild")
+        }
+        assertEquals(1L, cache.rebuildCount)
+        assertEquals(WHITE_TEX, afterPatch.opaque.first { it.regionHandle == 0L && it.localId == sharedLocalId }.textureGlId)
+        assertEquals(77, afterPatch.opaque.first { it.regionHandle == eastHandle && it.localId == sharedLocalId }.textureGlId)
+
+        // Evicting/disabling the neighbor region removes only eastKey while keeping root pending & cached.
+        assertTrue(cache.replaceObjectItems(eastKey, emptyList()))
+        val afterEvict = cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+            error("Removing evicted neighbor key must not trigger full rebuild")
+        }
+        assertEquals(1, afterEvict.opaque.size)
+        assertEquals(0L, afterEvict.opaque[0].regionHandle)
+        assertEquals(sharedLocalId, afterEvict.opaque[0].localId)
+        affected.clear()
+        assertTrue(pending.collectAffectedObjects(setOf(rootTex), affected))
+        assertEquals(setOf(rootKey), affected)
+    }
+
     private data class FakeGlesTex(
         val glId: Int,
         val usedRgb565: Boolean,

@@ -20,6 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from canonical_workload_matrix import load_canonical_workload_tier_ids  # noqa: E402
 import detect_ci_changes as detector  # noqa: E402
 from export_sync_branches import REQUIRED_IMPORT_BUILD_FILES  # noqa: E402
 
@@ -3611,6 +3612,23 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
     def test_opensim_decision_step_handles_api_skip_run_fallback_and_events(self) -> None:
         live_pages: dict[str, tuple[int, object, dict[str, str] | None]] = {}
         api_url, _ = self._start_pr_files_server(live_pages)
+        expected_workload_profiles = load_canonical_workload_tier_ids()
+        self.assertIsInstance(expected_workload_profiles, list)
+        self.assertTrue(expected_workload_profiles)
+
+        def assert_decision_output(
+            out: dict[str, str],
+            *,
+            run_opensim: str,
+            big_oar: str,
+        ) -> None:
+            self.assertEqual(set(out.keys()), {"run_opensim", "big_oar", "workload_profiles"})
+            self.assertEqual(out["run_opensim"], run_opensim)
+            self.assertEqual(out["big_oar"], big_oar)
+            parsed_profiles = json.loads(out["workload_profiles"])
+            self.assertIsInstance(parsed_profiles, list)
+            self.assertTrue(parsed_profiles)
+            self.assertEqual(parsed_profiles, expected_workload_profiles)
 
         # App-only PR -> skip simulator
         live_pages["/repos/Kaleaon/Linkpoint-Android/pulls/101/files?per_page=100"] = (
@@ -3625,7 +3643,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             "PR_NUMBER": "101",
             "GITHUB_TOKEN": "tok",
         })
-        self.assertEqual(out, {"run_opensim": "false", "big_oar": "false"})
+        assert_decision_output(out, run_opensim="false", big_oar="false")
 
         # Core root, protocol, audio, and terrain PRs -> run simulator
         for pr_num, filename in (
@@ -3647,7 +3665,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     "PR_NUMBER": pr_num,
                     "GITHUB_TOKEN": "tok",
                 })
-                self.assertEqual(out, {"run_opensim": "true", "big_oar": "false"})
+                assert_decision_output(out, run_opensim="true", big_oar="false")
 
         # Non-protocol core PRs (mcp, wear, unit tests) -> skip simulator
         for pr_num, filename in (
@@ -3668,7 +3686,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     "PR_NUMBER": pr_num,
                     "GITHUB_TOKEN": "tok",
                 })
-                self.assertEqual(out, {"run_opensim": "false", "big_oar": "false"})
+                assert_decision_output(out, run_opensim="false", big_oar="false")
 
         # API error -> fallback to git diff / fail open to run simulator when HEAD^2 is absent
         single_commit_repo = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -3695,11 +3713,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             },
             cwd=single_commit_repo,
         )
-        self.assertEqual(out, {"run_opensim": "true", "big_oar": "false"})
+        assert_decision_output(out, run_opensim="true", big_oar="false")
 
         # merge_group without base sha -> fail open to run simulator
         out = self._run_opensim_decision_step({"EVENT_NAME": "merge_group"})
-        self.assertEqual(out, {"run_opensim": "true", "big_oar": "false"})
+        assert_decision_output(out, run_opensim="true", big_oar="false")
 
         # merge_group with explicit MERGE_GROUP_BASE_SHA -> diff against base sha
         base_sha = subprocess.run(
@@ -3721,17 +3739,17 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             },
             cwd=single_commit_repo,
         )
-        self.assertEqual(out, {"run_opensim": "true", "big_oar": "false"})
+        assert_decision_output(out, run_opensim="true", big_oar="false")
 
         # schedule -> run live gate without mandatory multi-GB big_oar download (nightly workload profiles run in matrix)
         out = self._run_opensim_decision_step({"EVENT_NAME": "schedule", "INPUT_BIG_OAR": "true"})
-        self.assertEqual(out, {"run_opensim": "true", "big_oar": "false"})
+        assert_decision_output(out, run_opensim="true", big_oar="false")
 
         # workflow_dispatch with big_oar=true and false
         out_big = self._run_opensim_decision_step({"EVENT_NAME": "workflow_dispatch", "INPUT_BIG_OAR": "true"})
-        self.assertEqual(out_big, {"run_opensim": "true", "big_oar": "true"})
+        assert_decision_output(out_big, run_opensim="true", big_oar="true")
         out_small = self._run_opensim_decision_step({"EVENT_NAME": "workflow_dispatch", "INPUT_BIG_OAR": "false"})
-        self.assertEqual(out_small, {"run_opensim": "true", "big_oar": "false"})
+        assert_decision_output(out_small, run_opensim="true", big_oar="false")
 
     def test_ci_and_pr_audit_workflow_contracts(self) -> None:
         ci_text = (self.REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")

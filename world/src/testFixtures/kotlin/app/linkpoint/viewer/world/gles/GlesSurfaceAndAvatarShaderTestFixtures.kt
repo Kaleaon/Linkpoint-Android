@@ -45,17 +45,41 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
         "uWaterClipZ",
     )
 
+    private val litExtPbrEs3Uniforms: List<String> = litPbrEs3Uniforms + listOf(
+        "uClearcoatMap",
+        "uClearcoatNormalMap",
+        "uSheenMap",
+        "uAnisotropyMap",
+        "uExtMapFlags",
+        "uExtMapFlipY",
+        "uExtChannelParams",
+        "uAnisotropyParams",
+        "uIridescenceParams",
+        "uKhrClearcoatXform",
+        "uKhrClearcoatRot",
+        "uKhrClearcoatNormalXform",
+        "uKhrClearcoatNormalRot",
+        "uKhrSheenXform",
+        "uKhrSheenRot",
+        "uKhrAnisotropyXform",
+        "uKhrAnisotropyRot",
+    )
+
     override val programIds: Set<GlesShaderProgramId> = setOf(
         GlesShaderProgramId.PRIM_LIT,
+        GlesShaderProgramId.PRIM_LIT_EXT,
         GlesShaderProgramId.PRIM_UNLIT,
         GlesShaderProgramId.RIGGED_MESH,
+        GlesShaderProgramId.RIGGED_MESH_EXT,
         GlesShaderProgramId.AVATAR_SILHOUETTE,
         GlesShaderProgramId.HUD,
         GlesShaderProgramId.PARTICLE,
     )
 
     override fun requiredUniforms(id: GlesShaderProgramId): List<String>? = when (id) {
-        GlesShaderProgramId.PRIM_LIT -> listOf(
+        GlesShaderProgramId.PRIM_LIT,
+        GlesShaderProgramId.PRIM_LIT_EXT,
+        -> listOf(
             "uViewProj",
             "uModel",
             "uTex",
@@ -109,7 +133,9 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uCameraPos",
         )
 
-        GlesShaderProgramId.RIGGED_MESH -> listOf(
+        GlesShaderProgramId.RIGGED_MESH,
+        GlesShaderProgramId.RIGGED_MESH_EXT,
+        -> listOf(
             "uViewProj",
             "uModel",
             "uBones",
@@ -199,9 +225,13 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
     override fun requiredEs3Uniforms(id: GlesShaderProgramId): List<String>? = when (id) {
         GlesShaderProgramId.PRIM_LIT -> litPbrEs3Uniforms
 
+        GlesShaderProgramId.PRIM_LIT_EXT -> litExtPbrEs3Uniforms
+
         GlesShaderProgramId.PRIM_UNLIT -> listOf("uWaterClipZ")
 
         GlesShaderProgramId.RIGGED_MESH -> litPbrEs3Uniforms
+
+        GlesShaderProgramId.RIGGED_MESH_EXT -> litExtPbrEs3Uniforms
 
         GlesShaderProgramId.AVATAR_SILHOUETTE -> listOf("uLinearOutput")
 
