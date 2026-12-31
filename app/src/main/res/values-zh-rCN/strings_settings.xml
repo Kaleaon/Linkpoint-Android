@@ -959,7 +959,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">将超过 1,023 字节的消息按词边界拆分为有序数据包</string>
     <string name="settings_chat_auto_split_long_messages_title">自动拆分长消息</string>
     <string name="settings_chat_bar_command_line_summary_off">聊天命令需要前导斜杠；普通词语将发送到本地聊天</string>
-    <string name="settings_chat_bar_command_line_summary_on">无需前导斜杠即可运行 Firestorm 命令（gth、gtp、flr、tp2cam、dd、cao、calc）</string>
+    <string name="settings_chat_bar_command_line_summary_on">无需前导斜杠即可运行 Firestorm 命令（gth、gtp、flr、tp2cam、rezplat、dd、cao、calc）</string>
     <string name="settings_chat_bar_command_line_title">聊天栏命令行</string>
     <string name="settings_chat_behavior_panel_title">聊天行为与输入</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">自动替换</string>
@@ -990,6 +990,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">关闭 — 在本地聊天输入时，虚拟形象保持当前姿势</string>
     <string name="settings_chat_play_typing_animation_summary_on">开启 — 在本地聊天输入时播放虚拟形象打字动画</string>
     <string name="settings_chat_play_typing_animation_title">播放打字动画</string>
+    <string name="settings_chat_rez_platform_size_summary">/rezplat 和 Build Studio 使用的默认宽度（米）</string>
+    <string name="settings_chat_rez_platform_size_title">默认平台尺寸</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">关闭 — 在一对一私聊期间隐藏你的输入状态指示</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">开启 — 在一对一私聊输入时通知对方居民</string>
     <string name="settings_chat_send_im_typing_indicators_title">发送私聊输入通知</string>

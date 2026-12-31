@@ -67,6 +67,8 @@ fun ParcelVenueProfileSheet(
     val batterySaverActive by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
+    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
 
     val savedProfile = venueState.savedProfile
     val currentLocation = venueState.currentLocation
@@ -89,11 +91,11 @@ fun ParcelVenueProfileSheet(
     }
     var justSaved by remember(savedProfile?.updatedAtEpochMs) { mutableStateOf(false) }
 
-    val graphicsSnapshot = remember(drawDistance, maxComplexity) {
-        host.currentGraphicsSnapshot()
-    }
-    val matchedPreset = remember(graphicsSnapshot) {
-        WorldRenderOptimization.matchingPreset(graphicsSnapshot)
+    val matchedPreset = remember(graphicsSnapshot, renderBackendStatus.activeBackend) {
+        WorldRenderOptimization.matchingWorldPreset(
+            snapshot = graphicsSnapshot,
+            activeBackend = renderBackendStatus.activeBackend,
+        )
     }
     val graphicsPresetLabel = matchedPreset?.let { stringResource(it.shortLabelRes) }
         ?: stringResource(R.string.venue_profile_graphics_custom)
