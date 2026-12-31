@@ -1649,6 +1649,7 @@ class GlesWorldRenderer(
                         planarMirrorPass?.releaseTargets()
                         envPasses?.releaseShadowTargets()
                         envPasses?.releaseTerrainPbrArrays()
+                        envPasses?.releaseWaterRippleField()
                         refreshGpuMemoryStatsAfterTrim()
                         refreshStatsAfterTrim()
                     }
@@ -1669,7 +1670,8 @@ class GlesWorldRenderer(
         localProbeCapturePass?.hasAllocatedTargets == true ||
         planarMirrorPass?.hasAllocatedTargets == true ||
         envPasses?.hasAllocatedShadowTargets == true ||
-        envPasses?.hasAllocatedTerrainPbrArrays == true
+        envPasses?.hasAllocatedTerrainPbrArrays == true ||
+        envPasses?.hasAllocatedWaterRippleField == true
 
     internal fun resetLocalProbeBindingState() {
         activeLocalProbeTexId = 0
