@@ -37,7 +37,6 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.ViewerExtendedIcons
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -158,7 +157,7 @@ internal fun TouchCockpitDrivePadColumn(
                     .testTag("world_touch_cockpit_horizontal_mode_toggle"),
             ) {
                 Icon(
-                    imageVector = if (isStrafe) ViewerExtendedIcons.SwapHoriz else LinkpointIcons.Action.Restart,
+                    imageVector = if (isStrafe) LinkpointIcons.Action.SwapHorizontal else LinkpointIcons.Action.Restart,
                     contentDescription = stringResource(
                         when {
                             isMouselookStrafeLocked -> R.string.world_joystick_mode_strafe
@@ -222,7 +221,7 @@ internal fun TouchCockpitDrivePadColumn(
                     ) {
                         DirectionalPadButton(
                             icon = if (isDpadStrafeMode) {
-                                ViewerExtendedIcons.KeyboardDoubleArrowLeft
+                                LinkpointIcons.Nav.DoubleChevronLeft
                             } else {
                                 LinkpointIcons.Nav.ChevronLeft
                             },
@@ -248,7 +247,7 @@ internal fun TouchCockpitDrivePadColumn(
                         Spacer(Modifier.size(LocalLinkpointDensity.current.minTouchTarget))
                         DirectionalPadButton(
                             icon = if (isDpadStrafeMode) {
-                                ViewerExtendedIcons.KeyboardDoubleArrowRight
+                                LinkpointIcons.Nav.DoubleChevronRight
                             } else {
                                 LinkpointIcons.Nav.ChevronRight
                             },

@@ -251,7 +251,13 @@ class QuickPrefsAndSoundAccordionsOverflowRobolectricTest {
         val _ = composeRule.onNodeWithTag("sound_bookmark_delete_$bookmarkId").performClick()
         composeRule.waitForIdle()
         assertTrue(
-            "Expected bookmark to be removed after tapping Delete in overflow menu",
+            "Expected bookmark to remain until delete confirmation dialog is accepted",
+            host.parcelAudio.bookmarks.value.any { it.id == bookmarkId },
+        )
+        val _ = composeRule.onNodeWithTag("sound_bookmark_delete_confirm").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected bookmark to be removed after confirming Delete dialog",
             host.parcelAudio.bookmarks.value.none { it.id == bookmarkId },
         )
 

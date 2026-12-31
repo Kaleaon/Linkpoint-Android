@@ -9,6 +9,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertRangeInfoEquals
@@ -435,5 +438,80 @@ class SegmentedMeterTest {
 
         assertEquals(8, stargateLtr.size)
         assertEquals(stargateLtr, stargateRtl)
+    }
+
+    @Test
+    fun capacitySegmentedMeterResolvesNominalWarningCriticalAndMutedStates() {
+        val nominal = resolveCapacitySegmentedMeterState(ratio = 0.69f, segments = 24)
+        assertEquals(SegmentedMeterTone.NOMINAL, nominal.tone)
+        assertEquals(17, nominal.filledSegments)
+
+        val warningBoundary = resolveCapacitySegmentedMeterState(ratio = 0.70f, segments = 24)
+        assertEquals(SegmentedMeterTone.WARNING, warningBoundary.tone)
+        assertEquals(17, warningBoundary.filledSegments)
+
+        val warningUpper = resolveCapacitySegmentedMeterState(ratio = 0.89f, segments = 24)
+        assertEquals(SegmentedMeterTone.WARNING, warningUpper.tone)
+
+        val criticalBoundary = resolveCapacitySegmentedMeterState(ratio = 0.90f, segments = 24)
+        assertEquals(SegmentedMeterTone.CRITICAL, criticalBoundary.tone)
+        assertEquals(22, criticalBoundary.filledSegments)
+
+        val criticalFull = resolveCapacitySegmentedMeterState(ratio = 1.0f, segments = 10)
+        assertEquals(SegmentedMeterTone.CRITICAL, criticalFull.tone)
+        assertEquals(10, criticalFull.filledSegments)
+
+        val absent = resolveCapacitySegmentedMeterState(ratio = null, segments = 24)
+        assertEquals(SegmentedMeterTone.MUTED, absent.tone)
+        assertEquals(0, absent.filledSegments)
+        assertNull(absent.clampedValue)
+
+        val nonFinite = resolveCapacitySegmentedMeterState(ratio = Float.NaN, segments = 24)
+        assertEquals(SegmentedMeterTone.MUTED, nonFinite.tone)
+        assertEquals(0, nonFinite.filledSegments)
+        assertNull(nonFinite.clampedValue)
+
+        val stale = resolveCapacitySegmentedMeterState(ratio = 0.82f, segments = 24, isLive = false)
+        assertEquals(SegmentedMeterTone.MUTED, stale.tone)
+        assertEquals(20, stale.filledSegments)
+    }
+
+    @Test
+    fun capacitySegmentedMeterExposesStateDescriptionAcrossSharpRoundedPilledAndChamferedPacks() {
+        val packs = listOf(
+            LayoutPacks.METRO,
+            LayoutPacks.POLISHED,
+            LayoutPacks.LCARS,
+            LayoutPacks.CYBERPUNK,
+        )
+        var activePack by mutableStateOf(packs.first())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                CapacitySegmentedMeter(
+                    ratio = 0.82f,
+                    segments = 24,
+                    contentDescription = "Parcel prim usage",
+                    stateDescription = "1,842 of 2,250 prims (82%)",
+                    modifier = Modifier.testTag("capacity_segmented_meter"),
+                )
+            }
+        }
+
+        for (pack in packs) {
+            composeRule.runOnUiThread { activePack = pack }
+            composeRule.waitForIdle()
+
+            val node = composeRule.onNodeWithTag("capacity_segmented_meter")
+            val _ = node.assertIsDisplayed()
+            val _ = node.assertContentDescriptionEquals("Parcel prim usage")
+            val _ = node.assertRangeInfoEquals(ProgressBarRangeInfo(0.82f, 0f..1f, 24))
+            val _ = node.assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    "1,842 of 2,250 prims (82%)",
+                ),
+            )
+        }
     }
 }

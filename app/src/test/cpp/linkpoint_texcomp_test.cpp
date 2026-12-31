@@ -266,6 +266,8 @@ void test_overflow_and_boundary_dimensions() {
         Format::kEtc2EacRgba8,
         Format::kEtc2Rgb8,
         Format::kRg8,
+        Format::kAstc6x6,
+        Format::kAstc8x8,
     };
 
     const int32_t kInt32Min = std::numeric_limits<int32_t>::min();
@@ -357,6 +359,215 @@ void test_overflow_and_boundary_dimensions() {
     }
 }
 
+// Reference Khronos ASTC 2D LDR decoder for the modes emitted by linkpoint_texcomp
+// (Void-Extent 0x1FC, 5x5 2-bit opaque 0x0E2 + CEM 8, 4x4 2-bit alpha 0x042 + CEM 12)
+// implementing exact Khronos Section C.2.18 weight infill.
+void decode_astc_nxn_ref(const uint8_t in[16], int bw, int bh, uint8_t* out_rgba) {
+    const uint64_t lo = load_le64(in);
+    const uint64_t hi = load_le64(in + 8);
+    const uint32_t mode = static_cast<uint32_t>(lo & 0x7FFULL);
+    if ((mode & 0x1FFU) == 0x1FCU) {
+        for (int i = 0; i < bw * bh; ++i) {
+            out_rgba[i * 4 + 0] = in[8];
+            out_rgba[i * 4 + 1] = in[10];
+            out_rgba[i * 4 + 2] = in[12];
+            out_rgba[i * 4 + 3] = in[14];
+        }
+        return;
+    }
+
+    const uint32_t cem = static_cast<uint32_t>((lo >> 13) & 0xFULL);
+    const int gw = (mode == 0x0E2U) ? 5 : 4;
+    const int gh = (mode == 0x0E2U) ? 5 : 4;
+    const uint8_t e0[4] = {
+        static_cast<uint8_t>((lo >> 17) & 0xFFULL),
+        static_cast<uint8_t>((lo >> 33) & 0xFFULL),
+        static_cast<uint8_t>((lo >> 49) & 0xFFULL),
+        (cem == 12U) ? static_cast<uint8_t>((hi >> 1) & 0xFFULL) : static_cast<uint8_t>(255),
+    };
+    const uint8_t e1[4] = {
+        static_cast<uint8_t>((lo >> 25) & 0xFFULL),
+        static_cast<uint8_t>((lo >> 41) & 0xFFULL),
+        static_cast<uint8_t>(((lo >> 57) & 0x7FULL) | ((hi & 1ULL) << 7)),
+        (cem == 12U) ? static_cast<uint8_t>((hi >> 9) & 0xFFULL) : static_cast<uint8_t>(255),
+    };
+
+    const uint64_t weight_mask = (gw == 5) ? 0xFFFFFFFFFFFFC000ULL : 0xFFFFFFFF00000000ULL;
+    const uint64_t weights_lsb = reverse_bits_u64(hi & weight_mask);
+    static constexpr int kUnquant2Bit[4] = {0, 21, 43, 64};
+    int grid[25] = {};
+    for (int i = 0; i < gw * gh; ++i) {
+        const uint32_t q = static_cast<uint32_t>((weights_lsb >> (i * 2)) & 3ULL);
+        grid[i] = kUnquant2Bit[q];
+    }
+
+    const int ds = (1024 + (bw / 2)) / (bw - 1);
+    const int dt = (1024 + (bh / 2)) / (bh - 1);
+    for (int t = 0; t < bh; ++t) {
+        const int ct = dt * t;
+        const int gt = (ct * (gh - 1) + 32) >> 6;
+        const int jt = gt >> 4;
+        const int ft = gt & 0xF;
+        for (int s = 0; s < bw; ++s) {
+            const int cs = ds * s;
+            const int gs = (cs * (gw - 1) + 32) >> 6;
+            const int js = gs >> 4;
+            const int fs = gs & 0xF;
+            const int v0 = js + jt * gw;
+            const int w11 = (fs * ft + 8) >> 4;
+            const int w10 = ft - w11;
+            const int w01 = fs - w11;
+            const int w00 = 16 - fs - ft + w11;
+            const int p00 = grid[v0];
+            const int p01 = (js + 1 < gw) ? grid[v0 + 1] : 0;
+            const int p10 = (jt + 1 < gh) ? grid[v0 + gw] : 0;
+            const int p11 = (js + 1 < gw && jt + 1 < gh) ? grid[v0 + gw + 1] : 0;
+            const int w = (p00 * w00 + p01 * w01 + p10 * w10 + p11 * w11 + 8) >> 4;
+            uint8_t* dst = out_rgba + (t * bw + s) * 4;
+            for (int c = 0; c < 4; ++c) {
+                dst[c] = static_cast<uint8_t>((static_cast<int>(e0[c]) * (64 - w) + static_cast<int>(e1[c]) * w + 32) >> 6);
+            }
+        }
+    }
+}
+
+void test_astc_6x6_and_8x8_byte_sizes_pot_and_npot() {
+    using linkpoint::texcomp::Format;
+    using linkpoint::texcomp::compressed_level_bytes;
+
+    // Power-of-two levels
+    CHECK(compressed_level_bytes(1024, 1024, Format::kAstc6x6) == 171ULL * 171ULL * 16ULL, "1024x1024 ASTC 6x6 bytes");
+    CHECK(compressed_level_bytes(1024, 1024, Format::kAstc8x8) == 128ULL * 128ULL * 16ULL, "1024x1024 ASTC 8x8 bytes");
+    CHECK(compressed_level_bytes(512, 512, Format::kAstc6x6) == 86ULL * 86ULL * 16ULL, "512x512 ASTC 6x6 bytes");
+    CHECK(compressed_level_bytes(512, 512, Format::kAstc8x8) == 64ULL * 64ULL * 16ULL, "512x512 ASTC 8x8 bytes");
+    CHECK(compressed_level_bytes(8, 8, Format::kAstc6x6) == 2ULL * 2ULL * 16ULL, "8x8 ASTC 6x6 bytes");
+    CHECK(compressed_level_bytes(8, 8, Format::kAstc8x8) == 16ULL, "8x8 ASTC 8x8 bytes");
+    CHECK(compressed_level_bytes(4, 4, Format::kAstc6x6) == 16ULL, "4x4 ASTC 6x6 bytes");
+    CHECK(compressed_level_bytes(4, 4, Format::kAstc8x8) == 16ULL, "4x4 ASTC 8x8 bytes");
+    CHECK(compressed_level_bytes(1, 1, Format::kAstc6x6) == 16ULL, "1x1 ASTC 6x6 bytes");
+    CHECK(compressed_level_bytes(1, 1, Format::kAstc8x8) == 16ULL, "1x1 ASTC 8x8 bytes");
+
+    // Non-power-of-two levels
+    CHECK(compressed_level_bytes(100, 50, Format::kAstc6x6) == 17ULL * 9ULL * 16ULL, "100x50 ASTC 6x6 bytes");
+    CHECK(compressed_level_bytes(100, 50, Format::kAstc8x8) == 13ULL * 7ULL * 16ULL, "100x50 ASTC 8x8 bytes");
+    CHECK(compressed_level_bytes(6, 6, Format::kAstc6x6) == 16ULL, "6x6 ASTC 6x6 bytes");
+    CHECK(compressed_level_bytes(7, 5, Format::kAstc6x6) == 2ULL * 1ULL * 16ULL, "7x5 ASTC 6x6 bytes");
+    CHECK(compressed_level_bytes(13, 7, Format::kAstc8x8) == 2ULL * 1ULL * 16ULL, "13x7 ASTC 8x8 bytes");
+}
+
+void test_astc_6x6_and_8x8_blocks_and_reconstruction() {
+    using linkpoint::texcomp::Format;
+    using linkpoint::texcomp::compress_level_rgba;
+
+    const struct {
+        Format format;
+        int bw;
+        int bh;
+    } cases[] = {
+        {Format::kAstc6x6, 6, 6},
+        {Format::kAstc8x8, 8, 8},
+    };
+
+    for (const auto& c : cases) {
+        const int pixels = c.bw * c.bh;
+
+        // 1. Uniform block -> lossless void-extent.
+        uint8_t uniform_in[8 * 8 * 4];
+        for (int i = 0; i < pixels; ++i) {
+            uniform_in[i * 4 + 0] = 33;
+            uniform_in[i * 4 + 1] = 144;
+            uniform_in[i * 4 + 2] = 211;
+            uniform_in[i * 4 + 3] = 255;
+        }
+        uint8_t out[16] = {};
+        CHECK(compress_level_rgba(uniform_in, c.bw, c.bh, c.format, out, sizeof(out)),
+              "uniform ASTC 6x6/8x8 compression succeeded");
+        CHECK(out[0] == 0xFC && out[1] == 0xFD, "uniform ASTC 6x6/8x8 uses void-extent");
+        uint8_t decoded[8 * 8 * 4] = {};
+        decode_astc_nxn_ref(out, c.bw, c.bh, decoded);
+        CHECK(std::memcmp(uniform_in, decoded, static_cast<size_t>(pixels) * 4) == 0,
+              "uniform ASTC 6x6/8x8 decodes losslessly");
+
+        // 2. Opaque smooth gradient -> mode 0x0E2 (5x5 2-bit weights), CEM 8, accurate reconstruction.
+        uint8_t grad_in[8 * 8 * 4];
+        for (int y = 0; y < c.bh; ++y) {
+            for (int x = 0; x < c.bw; ++x) {
+                uint8_t* p = grad_in + (y * c.bw + x) * 4;
+                p[0] = static_cast<uint8_t>(20 + (x * 200) / (c.bw - 1));
+                p[1] = static_cast<uint8_t>(220 - (x * 180) / (c.bw - 1));
+                p[2] = 100;
+                p[3] = 255;
+            }
+        }
+        std::memset(out, 0, sizeof(out));
+        CHECK(compress_level_rgba(grad_in, c.bw, c.bh, c.format, out, sizeof(out)),
+              "opaque gradient ASTC 6x6/8x8 compression succeeded");
+        const uint64_t lo_op = load_le64(out);
+        const uint64_t hi_op = load_le64(out + 8);
+        CHECK((lo_op & 0x7FFULL) == 0x0E2ULL, "expected opaque ASTC 6x6/8x8 block mode 0x0E2 (5x5 2-bit)");
+        CHECK(((lo_op >> 13) & 0xFULL) == 8ULL, "expected CEM 8 for opaque ASTC 6x6/8x8");
+        const uint8_t e0_r = static_cast<uint8_t>((lo_op >> 17) & 0xFFULL);
+        const uint8_t e1_r = static_cast<uint8_t>((lo_op >> 25) & 0xFFULL);
+        const uint8_t e0_g = static_cast<uint8_t>((lo_op >> 33) & 0xFFULL);
+        const uint8_t e1_g = static_cast<uint8_t>((lo_op >> 41) & 0xFFULL);
+        const uint8_t e0_b = static_cast<uint8_t>((lo_op >> 49) & 0xFFULL);
+        const uint8_t e1_b = static_cast<uint8_t>(((lo_op >> 57) & 0x7FULL) | ((hi_op & 1ULL) << 7));
+        CHECK(static_cast<int>(e1_r) + e1_g + e1_b >= static_cast<int>(e0_r) + e0_g + e0_b,
+              "blue-contraction invariant s1 >= s0 preserved for ASTC 6x6/8x8");
+
+        decode_astc_nxn_ref(out, c.bw, c.bh, decoded);
+        double sq_err = 0.0;
+        for (int i = 0; i < pixels; ++i) {
+            for (int ch = 0; ch < 3; ++ch) {
+                const double d = static_cast<double>(grad_in[i * 4 + ch]) - static_cast<double>(decoded[i * 4 + ch]);
+                sq_err += d * d;
+            }
+            CHECK(decoded[i * 4 + 3] == 255, "opaque ASTC 6x6/8x8 decodes alpha=255");
+        }
+        const double rmse = std::sqrt(sq_err / static_cast<double>(pixels * 3));
+        CHECK(rmse < 20.0, "opaque ASTC 6x6/8x8 gradient reconstruction RMSE must be low");
+
+        // 3. Alpha block -> mode 0x042 (4x4 2-bit weights), CEM 12, preserves alpha gradient.
+        uint8_t alpha_in[8 * 8 * 4];
+        for (int y = 0; y < c.bh; ++y) {
+            for (int x = 0; x < c.bw; ++x) {
+                uint8_t* p = alpha_in + (y * c.bw + x) * 4;
+                const bool hi_half = (x >= c.bw / 2);
+                p[0] = hi_half ? 210 : 40;
+                p[1] = hi_half ? 60 : 190;
+                p[2] = 128;
+                p[3] = hi_half ? 230 : 30;
+            }
+        }
+        std::memset(out, 0, sizeof(out));
+        CHECK(compress_level_rgba(alpha_in, c.bw, c.bh, c.format, out, sizeof(out)),
+              "alpha ASTC 6x6/8x8 compression succeeded");
+        const uint64_t lo_al = load_le64(out);
+        const uint64_t hi_al = load_le64(out + 8);
+        CHECK((lo_al & 0x7FFULL) == 0x042ULL, "expected alpha ASTC 6x6/8x8 block mode 0x042 (4x4 2-bit)");
+        CHECK(((lo_al >> 13) & 0xFULL) == 12ULL, "expected CEM 12 for alpha ASTC 6x6/8x8");
+        const uint8_t e0_a = static_cast<uint8_t>((hi_al >> 1) & 0xFFULL);
+        const uint8_t e1_a = static_cast<uint8_t>((hi_al >> 9) & 0xFFULL);
+        CHECK(e0_a != e1_a, "alpha ASTC 6x6/8x8 must preserve distinct alpha endpoints");
+
+        // 4. NPOT multi-block image (13x7) succeeds with exact byte length.
+        uint8_t npot_in[13 * 7 * 4];
+        for (int i = 0; i < 13 * 7; ++i) {
+            npot_in[i * 4 + 0] = static_cast<uint8_t>((i * 7) & 0xFF);
+            npot_in[i * 4 + 1] = static_cast<uint8_t>((i * 13) & 0xFF);
+            npot_in[i * 4 + 2] = static_cast<uint8_t>((i * 3) & 0xFF);
+            npot_in[i * 4 + 3] = 255;
+        }
+        const size_t npot_bytes = linkpoint::texcomp::compressed_level_bytes(13, 7, c.format);
+        uint8_t npot_out[16 * 6] = {};
+        CHECK(npot_bytes <= sizeof(npot_out), "npot buffer large enough");
+        CHECK(compress_level_rgba(npot_in, 13, 7, c.format, npot_out, npot_bytes),
+              "NPOT 13x7 ASTC 6x6/8x8 compression succeeded");
+        CHECK(!compress_level_rgba(npot_in, 13, 7, c.format, npot_out, npot_bytes - 1),
+              "NPOT 13x7 ASTC 6x6/8x8 rejects undersized output buffer");
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -367,6 +578,8 @@ int main() {
     test_tangent_normal_downsample_renormalizes_and_preserves_alpha();
     test_rg8_and_rgba8_level_packing();
     test_overflow_and_boundary_dimensions();
+    test_astc_6x6_and_8x8_byte_sizes_pot_and_npot();
+    test_astc_6x6_and_8x8_blocks_and_reconstruction();
     std::printf("All linkpoint_texcomp tests passed!\n");
     return 0;
 }

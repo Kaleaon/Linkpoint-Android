@@ -1649,6 +1649,7 @@
     <string name="inventory_hygiene_badge_keep">Behalten</string>
     <string name="inventory_hygiene_badge_no_copy_protected">Nicht kopierbar · Geschützt</string>
     <string name="inventory_hygiene_badge_worn_protected">Getragen · Geschützt</string>
+    <string name="inventory_hygiene_batch_limit_notice">Top %1$d von %2$d angezeigt — bereinige diesen Stapel, um weitere Ergebnisse anzuzeigen.</string>
     <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
     <string name="inventory_hygiene_bloat_empty">Noch keine gefüllten persönlichen Ordner zum Bewerten.</string>
     <string name="inventory_hygiene_bloat_rank">#%1$d</string>

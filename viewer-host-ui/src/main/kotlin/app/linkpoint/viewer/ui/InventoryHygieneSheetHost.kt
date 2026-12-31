@@ -62,14 +62,15 @@ fun buildHygieneTrashedEntrySnapshots(
 }
 
 /**
- * Builds an [InventoryUndoCommand.Trash] containing only the entries from [snapshots] that were
- * not listed in [BulkInventoryResult.failedIds], or `null` when nothing succeeded.
+ * Builds an [InventoryUndoCommand.Trash] containing only the entries from [snapshots] that are
+ * present in [BulkInventoryResult.succeededIds], or `null` when nothing succeeded.
  */
 fun buildHygieneTrashUndoCommand(
     snapshots: List<InventoryUndoCommand.TrashedEntry>,
     result: BulkInventoryResult,
 ): InventoryUndoCommand.Trash? {
-    val succeeded = snapshots.filter { it.id !in result.failedIds }
+    if (result.succeeded <= 0) return null
+    val succeeded = snapshots.filter { it.id in result.succeededIds }
     return if (succeeded.isNotEmpty()) InventoryUndoCommand.Trash(succeeded) else null
 }
 
@@ -202,7 +203,11 @@ fun InventoryHygieneSheetHost(
                                 onBulkTrashProgress?.invoke(done, total)
                             },
                         )
-                        val undoCommand = buildHygieneTrashUndoCommand(snapshotEntries, result)
+                        val undoCommand = if (result.succeeded > 0) {
+                            buildHygieneTrashUndoCommand(snapshotEntries, result)
+                        } else {
+                            null
+                        }
                         val undoRecorded = if (undoCommand != null) {
                             host.inventoryUndoCoordinator.recordIfCurrent(undoCommand, scopeGeneration)
                         } else {

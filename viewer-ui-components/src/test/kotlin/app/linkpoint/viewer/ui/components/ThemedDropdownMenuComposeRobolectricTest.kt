@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.Text
@@ -45,9 +46,11 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
@@ -1106,5 +1109,81 @@ class ThemedDropdownMenuComposeRobolectricTest {
             standardPolicy.surfaceColor.alpha,
             0.0001f,
         )
+    }
+
+    @Test
+    fun themedDropdownMenuItemUsesFrostedCalibratedTokensInsideFrostedBackdropScope() {
+        var renderedContentColor: androidx.compose.ui.graphics.Color? = null
+        var expectedFrostedColor: androidx.compose.ui.graphics.Color? = null
+        var frostedEnvelope: List<androidx.compose.ui.graphics.Color> = emptyList()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("aurora"),
+                layout = LayoutPacks.LIQUID_GLASS,
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val lp = LocalLinkpoint.current
+                val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else androidx.compose.ui.graphics.Color.Unspecified
+                val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+                val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+                frostedEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                    baseSurface = look.cardContrastSurface,
+                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    highlight = lp.specularHighlight,
+                    isLight = lp.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    overlayColor = overlayColor,
+                    overlayOpacity = overlayOpacity,
+                    overlayBlendMode = overlayBlendMode,
+                    minTextContrast = ColorContrast.WCAG_AA_TEXT,
+                )
+                expectedFrostedColor = ThemedControlStateTokens.resolve(
+                    look = look,
+                    colorScheme = cs,
+                    trackFill = lp.trackFill,
+                    highContrast = false,
+                    frostedBackdrop = true,
+                    isLight = lp.isLight,
+                    specularHighlight = lp.specularHighlight,
+                    glassEnabled = true,
+                ).dropdownUnselectedContentColor
+
+                FrostedBackdropScope(
+                    active = true,
+                    containerTint = look.viewportOverlaySurface,
+                    rawContentColor = cs.onSurface,
+                    glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                ) {
+                    ThemedDropdownMenuItem(
+                        text = {
+                            renderedContentColor = LocalContentColor.current
+                            Text("Frosted Option")
+                        },
+                        onClick = {},
+                        playInteractionSound = false,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val actual = requireNotNull(renderedContentColor) { "Dropdown item content color was not captured" }
+        val expected = requireNotNull(expectedFrostedColor) { "Expected frosted color was not captured" }
+        assertEquals(
+            "ThemedDropdownMenuItem inside FrostedBackdropScope must use frosted-calibrated dropdownUnselectedContentColor",
+            expected,
+            actual,
+        )
+        assertTrue("Frosted envelope must not be empty", frostedEnvelope.isNotEmpty())
+        frostedEnvelope.forEachIndexed { idx, bg ->
+            val ratio = ColorContrast.contrastRatio(actual, bg)
+            assertTrue(
+                "Frosted dropdown item label contrast vs envelope[$idx] was ${"%.2f".format(ratio)}:1 (< 4.5:1)",
+                ratio >= ColorContrast.WCAG_AA_TEXT - 0.01,
+            )
+        }
     }
 }

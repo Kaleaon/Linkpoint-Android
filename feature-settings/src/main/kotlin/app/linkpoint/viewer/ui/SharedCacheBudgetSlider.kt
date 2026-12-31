@@ -14,10 +14,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.cache.AssetCacheManager
-import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.CapacitySegmentedMeter
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
-import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -82,7 +81,7 @@ fun SharedCacheBudgetSlider(
 }
 
 /**
- * Visual capacity gauge bar pairing a determinate [ThemedLinearTrack] with used/limit summary
+ * Visual capacity gauge bar pairing a discrete [CapacitySegmentedMeter] with used/limit summary
  * and accessible progress semantics.
  */
 @Composable
@@ -93,17 +92,11 @@ fun CacheCapacityGaugeBar(
     gaugeTestTag: String = "offline_grid_cache_capacity_gauge",
 ) {
     val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
     val density = LocalLinkpointLook.current.densityTokens
     val fraction = computeCacheUtilizationFraction(usedBytes = usedBytes, limitMb = limitMb)
     val percent = (fraction * 100f).roundToInt().coerceIn(0, 100)
     val formattedUsed = AssetCacheManager.formatBytes(usedBytes.coerceAtLeast(0L))
     val formattedLimit = AssetCacheManager.formatMbBudget(limitMb)
-    val fillColor = when {
-        fraction >= 0.9f -> cs.error
-        fraction >= 0.75f -> lp.warn
-        else -> cs.primary
-    }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -132,9 +125,9 @@ fun CacheCapacityGaugeBar(
                 color = cs.onSurfaceVariant,
             )
         }
-        ThemedLinearTrack(
-            progress = fraction,
-            fillColor = fillColor,
+        CapacitySegmentedMeter(
+            ratio = fraction,
+            segments = 24,
             height = 10.dp,
             contentDescription = stringResource(FeatureSettingsR.string.offline_grid_cache_gauge_cd),
             stateDescription = stringResource(FeatureSettingsR.string.offline_grid_cache_gauge_state, formattedUsed, formattedLimit, percent),

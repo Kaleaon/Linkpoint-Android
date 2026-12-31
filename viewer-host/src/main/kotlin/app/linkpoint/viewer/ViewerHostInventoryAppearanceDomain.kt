@@ -114,7 +114,12 @@ interface ViewerHostInventoryAppearanceDomain {
         accountScope: String,
         block: suspend (OutfitLookbookStore.WriteEpoch) -> Unit,
     ): Job
-    fun openInventorySharePicker(recipientId: UUID, recipientName: String)
+    fun openInventorySharePicker(
+        recipientId: UUID,
+        recipientName: String,
+        initialFolderId: UUID? = null,
+        matchedListingFolderIds: List<UUID> = emptyList(),
+    )
     fun dismissInventorySharePicker()
     fun reportInventoryShareFeedback(
         recipientId: UUID,
@@ -707,9 +712,15 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
     internal fun recordCachedNotecardAsync(
         assetId: UUID,
         accountScope: String?,
+        persistenceScope: SessionPersistenceScope? = null,
+        requireActiveCacheGridMatch: Boolean = false,
     ): Job? {
         with(host) {
-            val targetScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val targetScope = (persistenceScope?.accountKey ?: accountScope)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return null
+            if (requireActiveCacheGridMatch && !OfflineInventorySnapshotStore.matchesGrid(targetScope, GridCacheKey.sanitize(caches.activeGridKey()))) {
+                return null
+            }
             val capturedTopologyEpoch = currentCacheTopologyEpoch()
             val inv = session.inventory.value
             val matchingItem = inv.items.values
@@ -728,8 +739,16 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
             )
             return trackInventorySnapshotWriteJob(targetScope) { epoch ->
                 if (currentCacheTopologyEpoch() != capturedTopologyEpoch) return@trackInventorySnapshotWriteJob
+                if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackInventorySnapshotWriteJob
+                if (requireActiveCacheGridMatch && !OfflineInventorySnapshotStore.matchesGrid(targetScope, GridCacheKey.sanitize(caches.activeGridKey()))) {
+                    return@trackInventorySnapshotWriteJob
+                }
                 gridCacheMutex.withLock {
                     if (currentCacheTopologyEpoch() != capturedTopologyEpoch) return@withLock
+                    if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@withLock
+                    if (requireActiveCacheGridMatch && !OfflineInventorySnapshotStore.matchesGrid(targetScope, GridCacheKey.sanitize(caches.activeGridKey()))) {
+                        return@withLock
+                    }
                     val _ = offlineInventorySnapshotStore.recordCachedNotecard(
                         accountScope = targetScope,
                         entry = entry,
@@ -744,7 +763,12 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
      * Open the shared inventory share picker sheet targeting [recipientId] when connected to a
      * simulator and targeting another resident (never self or `NULL_UUID`).
      */
-    override fun openInventorySharePicker(recipientId: UUID, recipientName: String) {
+    override fun openInventorySharePicker(
+        recipientId: UUID,
+        recipientName: String,
+        initialFolderId: UUID?,
+        matchedListingFolderIds: List<UUID>,
+    ) {
         with(host) {
             if (session.state.value != ConnectionState.CONNECTED) return
             if (recipientId == Messages.NULL_UUID || recipientId == session.selfId) return
@@ -768,6 +792,8 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
             inventoryShareTarget.value = InventoryShareTarget(
                 recipientId = recipientId,
                 recipientName = resolvedName,
+                initialFolderId = initialFolderId,
+                matchedListingFolderIds = matchedListingFolderIds,
             )
         }
     }

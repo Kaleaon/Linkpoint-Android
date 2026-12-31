@@ -1718,7 +1718,7 @@ _SCROLLABLE_BODY_TRUE_RE = re.compile(r"\bscrollableBody\s*=\s*true\b")
 _SCROLLABLE_BODY_EMBEDDED_RE = re.compile(r"\bscrollableBody\s*=\s*embeddedInSheet\b")
 _EMBEDDED_IN_SHEET_TRUE_RE = re.compile(r"\bembeddedInSheet\s*=\s*true\b")
 _VERTICAL_SCROLL_CALL_RE = re.compile(r"\.\s*verticalScroll\s*\(")
-_LAZY_COLUMN_CALL_RE = re.compile(r"\bLazyColumn\s*\(")
+_LAZY_COLUMN_CALL_RE = re.compile(r"\b(?:LazyColumn|CompactChromeAdaptiveList)\s*\(")
 _WEIGHT_1F_RE = re.compile(r"\.\s*weight\s*\(\s*1(?:\.0*)?[fF]\b")
 _ADAPTIVE_SHEET_LIST_HEIGHT_RE = re.compile(r"\.\s*adaptive(?:Sheet|Panel)ListHeight\s*\(")
 

@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.ServiceInfo
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.core.model.TeleportSessionState
@@ -115,6 +116,66 @@ internal fun updateNotificationImpl(
         if (privacyPolicy != null) {
             instance.lastPrivacyPolicy = privacyPolicy
         }
+        val wasMediaOnly = instance.mediaOnlyMode
+        val sessionActive = instance.isSessionActive()
+        if (!sessionActive && effectiveMedia) {
+            instance.mediaOnlyMode = true
+            instance.lastVoiceActive = false
+            instance.lastVoiceConnecting = false
+            instance.lastVoiceCallLabel = null
+            instance.syncMicrophoneForegroundServiceState()
+            instance.syncWifiLock()
+            if (!wasMediaOnly || instance.currentFgsType != ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) {
+                val mediaNotification = instance.buildMediaOnlyNotification(
+                    context = instance,
+                    nowPlaying = effectiveNowPlaying,
+                )
+                val _ = instance.applyMediaOnlyForegroundNotification(mediaNotification)
+                instance.cancelSessionNotification()
+            }
+            instance.publishCurrentPresenceSnapshot()
+            return true
+        }
+        if (sessionActive && wasMediaOnly) {
+            instance.mediaOnlyMode = false
+            instance.syncWifiLock()
+            if (instance.incomingCallRinging) {
+                instance.publishCurrentPresenceSnapshot(forceImmediate = true)
+                return true
+            }
+            val notification = instance.buildNotification(
+                context = instance,
+                statusText = resolvedStatus,
+                voiceActive = effectiveVoice,
+                mediaActive = effectiveMedia,
+                nowPlaying = effectiveNowPlaying,
+            )
+            val sdkInt = instance.currentSdkInt()
+            val baseType = ViewerService.computeBaseForegroundServiceType(sdkInt)
+            val desiredType = ViewerService.computeForegroundServiceType(
+                sdkInt = sdkInt,
+                voiceActive = effectiveVoice,
+                hasMicPerm = instance.hasRecordAudioPermission(),
+                mediaActive = effectiveMedia,
+                foregroundEligible = true,
+            ) and instance.timedOutFgsTypes.inv()
+            val _ = instance.applyForegroundNotification(
+                notification = notification,
+                requestedFgsType = desiredType,
+                baseFgsType = baseType,
+            )
+            if (effectiveMedia) {
+                ViewerService.clearMediaNotificationSyncCache()
+            }
+            instance.publishCurrentPresenceSnapshot(forceImmediate = true)
+            return true
+        }
+        if (!sessionActive && wasMediaOnly) {
+            instance.syncWifiLock()
+            instance.cancelSessionNotification()
+            instance.publishCurrentPresenceSnapshot()
+            return true
+        }
         instance.syncWifiLock()
         if (instance.incomingCallRinging) {
             instance.publishCurrentPresenceSnapshot()
@@ -165,7 +226,7 @@ private fun syncSessionNotificationImpl(
     val nowMs = instance?.currentTimeMillis() ?: System.currentTimeMillis()
     if (instance != null) {
         if (!instance.updateInstance(nowMs)) return true
-        if (instance.incomingCallRinging) return true
+        if (instance.incomingCallRinging || instance.mediaOnlyMode) return true
         val notification = instance.buildNotification(
             context = instance,
             statusText = instance.lastStatusText,

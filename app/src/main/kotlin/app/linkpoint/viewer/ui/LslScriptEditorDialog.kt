@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,6 +36,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,6 +69,9 @@ import app.linkpoint.core.script.ScriptLintDiagnostic
 import app.linkpoint.core.script.ScriptLintSeverity
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.ScriptRevision
+import app.linkpoint.viewer.data.ScriptRevisionKey
+import app.linkpoint.viewer.data.ScriptRevisionKind
 import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -90,9 +95,15 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+
+private const val SCRIPT_REVISION_AUTOSAVE_DEBOUNCE_MS = 1_500L
 
 /**
  * Full-screen/adaptive LSL Script Editor IDE modal for reading, editing, syntax-highlighting,
@@ -207,6 +218,7 @@ private fun LslScriptEditorDialogContent(
     var baselineFingerprint by rememberSaveable(itemId) {
         mutableStateOf(LslScriptEditorLogic.sourceFingerprint(""))
     }
+    var baselineSource by remember(itemId) { mutableStateOf<String?>(null) }
     var hasLoadedSource by rememberSaveable(itemId) { mutableStateOf(false) }
     var scriptTarget by rememberSaveable(itemId) {
         mutableStateOf(
@@ -295,6 +307,11 @@ private fun LslScriptEditorDialogContent(
     var statusIsError by remember(itemId) { mutableStateOf(false) }
     var showDiscardConfirm by remember(itemId) { mutableStateOf(false) }
     var showLoadOverwriteConfirm by remember(itemId) { mutableStateOf(false) }
+    var showHistoryDialog by remember(itemId) { mutableStateOf(false) }
+    var historyRevisions by remember(itemId) { mutableStateOf<List<ScriptRevision>>(emptyList()) }
+    var historyInitialRevisionId by remember(itemId) { mutableStateOf<String?>(null) }
+    var pendingRecoveredRevision by remember(itemId) { mutableStateOf<ScriptRevision?>(null) }
+    var checkedRecoveryForBaseline by remember(itemId) { mutableStateOf(false) }
     var pendingExportKind by rememberSaveable(itemId) { mutableStateOf(ScriptExportKind.SOURCE) }
     var pendingExportFileName by rememberSaveable(itemId) { mutableStateOf("") }
 
@@ -469,6 +486,19 @@ private fun LslScriptEditorDialogContent(
     val rlvaAllowsViewScript = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canViewScript()
     }
+    val revisionKey = remember(objectId, itemId) {
+        if (objectId != null) {
+            ScriptRevisionKey.Task(taskId = objectId, itemId = itemId)
+        } else {
+            ScriptRevisionKey.Inventory(itemId = itemId)
+        }
+    }
+    val revisionAccountKey = remember(itemId, objectId) { host.activeAccountKey() }
+    val canUseRevisions = canShowEditorTools &&
+        !isRestrictedTaskReadOnly &&
+        !effectiveReadOnly &&
+        rlvaAllowsViewScript &&
+        revisionAccountKey.isNotBlank()
     val effectiveHasLoadedSource = hasLoadedSource && !missingRestoredDraft
     val isDirty = !readOnly && (
         LslScriptEditorLogic.isDirty(
@@ -478,6 +508,85 @@ private fun LslScriptEditorDialogContent(
             baselineFingerprint = baselineFingerprint,
         ) || experienceController.state.isDirty
         )
+
+    // Detect a persisted local draft that differs from the fetched live baseline so the resident
+    // can restore or compare it after a process kill or disconnect without silently overwriting live source.
+    LaunchedEffect(canUseRevisions, baselineSource, checkedRecoveryForBaseline, revisionAccountKey, revisionKey) {
+        if (!canUseRevisions || baselineSource == null || checkedRecoveryForBaseline) return@LaunchedEffect
+        val latest = withContext(Dispatchers.IO) {
+            host.scriptRevisionStore.latestRevision(revisionAccountKey, revisionKey)
+        }
+        checkedRecoveryForBaseline = true
+        if (latest != null && latest.source != baselineSource && latest.source != source) {
+            pendingRecoveredRevision = latest
+        }
+    }
+
+    // Debounced local draft autosave to disk (survives process kills, disconnects, and memory trims).
+    LaunchedEffect(canUseRevisions, isDirty, source, scriptTarget, revisionAccountKey, revisionKey) {
+        if (!canUseRevisions || !isDirty) return@LaunchedEffect
+        delay(SCRIPT_REVISION_AUTOSAVE_DEBOUNCE_MS)
+        val snapshotSource = source
+        val snapshotTarget = scriptTarget.name
+        val _ = withContext(Dispatchers.IO) {
+            host.scriptRevisionStore.record(
+                accountKey = revisionAccountKey,
+                key = revisionKey,
+                source = snapshotSource,
+                kind = ScriptRevisionKind.AUTOSAVE,
+                target = snapshotTarget,
+            )
+        }
+    }
+
+    val latestCanUseRevisions by rememberUpdatedState(canUseRevisions)
+    val latestIsDirty by rememberUpdatedState(isDirty)
+    val latestSourceForDispose by rememberUpdatedState(source)
+    val latestTargetForDispose by rememberUpdatedState(scriptTarget.name)
+    DisposableEffect(revisionAccountKey, revisionKey) {
+        onDispose {
+            if (latestCanUseRevisions && latestIsDirty) {
+                val flushSource = latestSourceForDispose
+                val flushTarget = latestTargetForDispose
+                val _ = host.scope.launch(Dispatchers.IO) {
+                    val _ = host.scriptRevisionStore.record(
+                        accountKey = revisionAccountKey,
+                        key = revisionKey,
+                        source = flushSource,
+                        kind = ScriptRevisionKind.AUTOSAVE,
+                        target = flushTarget,
+                    )
+                }
+            }
+        }
+    }
+
+    val openHistoryDialog: (String?) -> Unit = { initialRevisionId ->
+        if (canUseRevisions) {
+            historyInitialRevisionId = initialRevisionId
+            val _ = scope.launch {
+                historyRevisions = withContext(Dispatchers.IO) {
+                    host.scriptRevisionStore.listRevisions(revisionAccountKey, revisionKey)
+                }
+                showHistoryDialog = true
+            }
+        }
+    }
+
+    val performRevisionRollback: (ScriptRevision) -> Unit = { revision ->
+        if (!effectiveReadOnly) {
+            dictationBindings.cancelActiveDictation()
+            applyEditorEdit(TextFieldValue(text = revision.source, selection = TextRange(0)), false)
+            compileErrors = emptyList()
+            compilePreprocessorDiagnostics = emptyList()
+            pendingRecoveredRevision = null
+            showHistoryDialog = false
+            updateStatus(
+                context.getString(FeatureWorldToolsR.string.world_lsl_script_editor_history_rolled_back),
+                false,
+            )
+        }
+    }
     val canSave = LslScriptEditorLogic.canSave(
         saving = saving,
         loading = loading,
@@ -532,6 +641,7 @@ private fun LslScriptEditorDialogContent(
         onRunningChange = { running = it },
         onScriptTargetChange = { scriptTarget = it },
         onBaselineFingerprintChange = { baselineFingerprint = it },
+        onBaselineSourceChange = { baselineSource = it },
         onEditorValueChange = { editorValue = it },
         onHistoryMutated = { historyVersion += 1 },
         onHasLoadedSourceChange = { hasLoadedSource = it },
@@ -599,6 +709,7 @@ private fun LslScriptEditorDialogContent(
                 val starter = LslScriptEditorLogic.defaultSourceFor(nextTarget)
                 updateSource(starter)
                 baselineFingerprint = LslScriptEditorLogic.sourceFingerprint(starter)
+                baselineSource = starter
                 editorValue = TextFieldValue(starter)
                 editHistory.clear()
                 historyVersion += 1
@@ -789,6 +900,24 @@ private fun LslScriptEditorDialogContent(
                             compilePreprocessorDiagnostics = preprocDiagnostics
                         },
                         onBaselineFingerprintChange = { baselineFingerprint = it },
+                        onBaselineSourceChange = { baselineSource = it },
+                        recordRevision = if (canUseRevisions) {
+                            { snapSource, kind, outcome, errCount ->
+                                val _ = withContext(Dispatchers.IO) {
+                                    host.scriptRevisionStore.record(
+                                        accountKey = revisionAccountKey,
+                                        key = revisionKey,
+                                        source = snapSource,
+                                        kind = kind,
+                                        target = scriptTarget.name,
+                                        compileOutcome = outcome,
+                                        errorCount = errCount,
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
                         onStatusChange = updateStatus,
                         onSavingFinished = { saving = false },
                     )
@@ -843,6 +972,19 @@ private fun LslScriptEditorDialogContent(
                     goToLineInput = goToLineInput,
                     onGoToLineInputChange = { goToLineInput = it },
                     performGoToLine = performGoToLine,
+                    showHistoryControl = canUseRevisions,
+                    onOpenHistory = { openHistoryDialog(null) },
+                    recoveredDraftTimestampMs = if (canUseRevisions) pendingRecoveredRevision?.timestampMs else null,
+                    onRestoreRecoveredDraft = {
+                        pendingRecoveredRevision?.let(performRevisionRollback)
+                    },
+                    onCompareRecoveredDraft = {
+                        val recovered = pendingRecoveredRevision
+                        if (recovered != null) {
+                            openHistoryDialog(recovered.id)
+                        }
+                    },
+                    onDismissRecoveredDraft = { pendingRecoveredRevision = null },
                 )
             }
 
@@ -989,6 +1131,19 @@ private fun LslScriptEditorDialogContent(
         state = experienceController.state,
         onDismiss = experienceController.onDismissProfile,
     )
+
+    if (showHistoryDialog && canUseRevisions) {
+        LslScriptRevisionHistoryDialog(
+            scriptName = scriptName,
+            revisions = historyRevisions,
+            currentSource = source,
+            baselineSource = baselineSource,
+            readOnly = effectiveReadOnly,
+            initialSelectedRevisionId = historyInitialRevisionId,
+            onRollback = performRevisionRollback,
+            onDismiss = { showHistoryDialog = false },
+        )
+    }
 }
 
 @Composable
@@ -1042,8 +1197,11 @@ private fun LslScriptEditorHeaderActions(
                     }
                 } catch (e: IllegalArgumentException) {
                     onStatusChange(
-                        e.message?.takeIf { it.isNotBlank() }
-                            ?: context.getString(R.string.world_build_studio_features_read_only),
+                        e.toUserFacingError(
+                            context,
+                            fallbackResId = R.string.world_build_studio_features_read_only,
+                            logTag = "LslScriptEditorDialog",
+                        ),
                         true,
                     )
                 }

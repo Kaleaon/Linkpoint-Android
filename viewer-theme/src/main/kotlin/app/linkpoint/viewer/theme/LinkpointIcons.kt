@@ -198,6 +198,8 @@ import app.linkpoint.viewer.theme.icons.filled.Inventory
 import app.linkpoint.viewer.theme.icons.filled.Inventory2
 import app.linkpoint.viewer.theme.icons.filled.Key
 import app.linkpoint.viewer.theme.icons.filled.Keyboard
+import app.linkpoint.viewer.theme.icons.filled.KeyboardDoubleArrowLeft
+import app.linkpoint.viewer.theme.icons.filled.KeyboardDoubleArrowRight
 import app.linkpoint.viewer.theme.icons.filled.Landscape
 import app.linkpoint.viewer.theme.icons.filled.Language
 import app.linkpoint.viewer.theme.icons.filled.Layers
@@ -281,6 +283,7 @@ import app.linkpoint.viewer.theme.icons.filled.Stop
 import app.linkpoint.viewer.theme.icons.filled.StopCircle
 import app.linkpoint.viewer.theme.icons.filled.Storage
 import app.linkpoint.viewer.theme.icons.filled.Straighten
+import app.linkpoint.viewer.theme.icons.filled.SwapHoriz
 import app.linkpoint.viewer.theme.icons.filled.SwapVert
 import app.linkpoint.viewer.theme.icons.filled.SwitchAccount
 import app.linkpoint.viewer.theme.icons.filled.Sync
@@ -317,7 +320,7 @@ import app.linkpoint.viewer.theme.icons.filled.ZoomOut
 
 /** Immutable canonical icon registry generated from linkpoint-design icon-registry.v1.json. */
 object LinkpointIcons {
-    const val ICON_COUNT: Int = 317
+    const val ICON_COUNT: Int = 323
 
     object Action {
         val Add: ImageVector
@@ -372,6 +375,8 @@ object LinkpointIcons {
             get() = Icons.Filled.VerticalAlignBottom
         val Edit: ImageVector
             get() = Icons.Filled.Edit
+        val EditPencil: ImageVector
+            get() = Icons.Filled.Edit
         val Eyedropper: ImageVector
             get() = Icons.Filled.Colorize
         val Favorite: ImageVector
@@ -390,6 +395,8 @@ object LinkpointIcons {
             get() = Icons.AutoMirrored.Filled.OpenInNew
         val Paste: ImageVector
             get() = Icons.Filled.ContentPaste
+        val Pencil: ImageVector
+            get() = Icons.Filled.Edit
         val Pin: ImageVector
             get() = Icons.Filled.PushPin
         val PlaylistAdd: ImageVector
@@ -434,6 +441,8 @@ object LinkpointIcons {
             get() = Icons.Filled.SortByAlpha
         val Straighten: ImageVector
             get() = Icons.Filled.Straighten
+        val SwapHorizontal: ImageVector
+            get() = Icons.Filled.SwapHoriz
         val SwapVertical: ImageVector
             get() = Icons.Filled.SwapVert
         val TouchInteract: ImageVector
@@ -724,6 +733,10 @@ object LinkpointIcons {
             get() = Icons.AutoMirrored.Filled.KeyboardArrowRight
         val ChevronUp: ImageVector
             get() = Icons.Filled.KeyboardArrowUp
+        val DoubleChevronLeft: ImageVector
+            get() = Icons.Filled.KeyboardDoubleArrowLeft
+        val DoubleChevronRight: ImageVector
+            get() = Icons.Filled.KeyboardDoubleArrowRight
         val ExpandLess: ImageVector
             get() = Icons.Filled.ExpandLess
         val ExpandMore: ImageVector
@@ -753,6 +766,8 @@ object LinkpointIcons {
     object Status {
         val Activity: ImageVector
             get() = Icons.AutoMirrored.Filled.ShowChart
+        val AlertCircle: ImageVector
+            get() = Icons.Filled.ErrorOutline
         val BadgeAlert: ImageVector
             get() = Icons.Filled.Error
         val CheckCircle: ImageVector

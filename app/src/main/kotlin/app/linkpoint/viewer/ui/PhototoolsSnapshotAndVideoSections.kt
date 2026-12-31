@@ -39,7 +39,6 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.ViewerExtendedIcons
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -478,7 +477,7 @@ internal fun CustomSnapshotDimensionsRow(
                         .testTag("${testTagPrefix}_custom_swap_orientation"),
                 ) {
                     Icon(
-                        imageVector = ViewerExtendedIcons.SwapHoriz,
+                        imageVector = LinkpointIcons.Action.SwapHorizontal,
                         contentDescription = swapCd,
                         tint = frostedCs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),

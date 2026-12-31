@@ -72,7 +72,6 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.ViewerExtendedIcons
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -1368,7 +1367,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     .testTag("world_one_handed_swap_button"),
                             ) {
                                 Icon(
-                                    imageVector = ViewerExtendedIcons.SwapHoriz,
+                                    imageVector = LinkpointIcons.Action.SwapHorizontal,
                                     contentDescription = null,
                                 )
                             }
