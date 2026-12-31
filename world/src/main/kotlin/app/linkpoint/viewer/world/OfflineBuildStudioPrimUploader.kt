@@ -150,6 +150,7 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
 
     val mirrorMask = Geometry.mirrorMask(obj.scale.x, obj.scale.y, obj.scale.z)
     val planarKey = PlanarUvProjector.cacheKey(obj.textures, obj.scale)
+    val flexibleRotationKey = canonicalFlexibleRotationKey(obj.flexible, worldRot)
     val faces = PlanarUvProjector.applyIfNeeded(unprojectedFaces, obj.scale, obj.textures)
     val uploadedFaces = ArrayList<UploadedStudioPrimFace<GpuFace>>(faces.size)
     val legacyMaterials = session.scene.localLegacyMaterialsFor(obj.localId)
@@ -269,6 +270,7 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
             mirrorMask = mirrorMask,
             planarUvCacheKey = planarKey,
             faces = uploadedFaces,
+            flexibleRotationKey = flexibleRotationKey,
         )
     }
 }
