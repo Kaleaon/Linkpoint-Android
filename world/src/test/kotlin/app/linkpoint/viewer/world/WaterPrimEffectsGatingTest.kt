@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.EffectsQualityTier
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.WaterPrimEffectsPolicy
 import app.linkpoint.core.scene.FaceAppearance
@@ -91,8 +92,8 @@ class WaterPrimEffectsGatingTest {
         val state = WaterPrimEffectsUniformState()
         val updates = ArrayList<Pair<Float, Boolean>>()
 
-        // Initial sync on unconstrained Mid preset: authored values pass through.
-        val unconstrained = WaterPrimEffectsPolicy.isEnabled(DeviceTier.STANDARD, presetLevel = 2)
+        // Initial sync unconstrained: authored values pass through.
+        val unconstrained = WaterPrimEffectsPolicy.isEnabled(DeviceTier.STANDARD)
         state.recordSync(rawCaustics = 7.5f, rawVolumetricLighting = true, effectsEnabled = unconstrained)
         assertEquals(7.5f, state.appliedCaustics, 1e-6f)
         assertTrue(state.appliedVolumetricLighting)
@@ -104,7 +105,6 @@ class WaterPrimEffectsGatingTest {
         // Battery Saver turns on mid-scene (while geometry sync is throttled) -> immediate zeroing.
         val batterySaver = WaterPrimEffectsPolicy.isEnabled(
             deviceTier = DeviceTier.STANDARD,
-            presetLevel = 2,
             batterySaverEnabled = true,
         )
         state.applyPolicy(effectsEnabled = batterySaver) { c, v -> updates += c to v }
@@ -115,7 +115,6 @@ class WaterPrimEffectsGatingTest {
         // Thermal throttling clears and Battery Saver turns off -> authored values recover.
         val recovered = WaterPrimEffectsPolicy.isEnabled(
             deviceTier = DeviceTier.STANDARD,
-            presetLevel = 2,
             batterySaverEnabled = false,
             thermalThrottling = false,
             conserveMode = false,
@@ -128,7 +127,6 @@ class WaterPrimEffectsGatingTest {
         // BudgetTier.CONSERVE engages -> immediately zeroes again.
         val conserve = WaterPrimEffectsPolicy.isEnabled(
             deviceTier = DeviceTier.HIGH_END,
-            presetLevel = 6,
             conserveMode = true,
         )
         state.applyPolicy(effectsEnabled = conserve) { c, v -> updates += c to v }
@@ -141,8 +139,8 @@ class WaterPrimEffectsGatingTest {
         assertEquals(6.5f, prim.caustics, 1e-5f)
         assertTrue(prim.volumetricLighting)
 
-        // Unconstrained HIGH_END preset 4 -> authored uniforms pass through.
-        val enabled = WaterPrimEffectsPolicy.isEnabled(DeviceTier.HIGH_END, presetLevel = 4)
+        // Unconstrained HIGH_END -> authored uniforms pass through.
+        val enabled = WaterPrimEffectsPolicy.isEnabled(DeviceTier.HIGH_END)
         val uwEnabled = GlesWaterUniformPolicy.resolvePrimUnderwater(
             prim = prim,
             cameraZ = 31.5f,
@@ -155,11 +153,11 @@ class WaterPrimEffectsGatingTest {
         // Every guardrail disables uVolumetric (uUnderwaterParams.z) and uCaustics (uWaterPassFlags.w)
         // while keeping underwater fog, isUnderwater, and Snell's window intact.
         val disabledPolicies = listOf(
-            WaterPrimEffectsPolicy.isEnabled(DeviceTier.CONSTRAINED, presetLevel = 6),
-            WaterPrimEffectsPolicy.isEnabled(DeviceTier.STANDARD, presetLevel = 1),
-            WaterPrimEffectsPolicy.isEnabled(DeviceTier.HIGH_END, presetLevel = 5, batterySaverEnabled = true),
-            WaterPrimEffectsPolicy.isEnabled(DeviceTier.HIGH_END, presetLevel = 5, thermalThrottling = true),
-            WaterPrimEffectsPolicy.isEnabled(DeviceTier.HIGH_END, presetLevel = 5, conserveMode = true),
+            WaterPrimEffectsPolicy.isEnabled(DeviceTier.CONSTRAINED),
+            WaterPrimEffectsPolicy.isEnabled(DeviceTier.STANDARD, effectsBudgetTier = EffectsQualityTier.LOW),
+            WaterPrimEffectsPolicy.isEnabled(DeviceTier.HIGH_END, batterySaverEnabled = true),
+            WaterPrimEffectsPolicy.isEnabled(DeviceTier.HIGH_END, thermalThrottling = true),
+            WaterPrimEffectsPolicy.isEnabled(DeviceTier.HIGH_END, conserveMode = true),
         )
         for (policyEnabled in disabledPolicies) {
             assertFalse(policyEnabled)
@@ -178,7 +176,7 @@ class WaterPrimEffectsGatingTest {
         }
 
         // Clearing throttling recovers authored values without re-syncing the water prim.
-        val recovered = WaterPrimEffectsPolicy.isEnabled(DeviceTier.STANDARD, presetLevel = 2)
+        val recovered = WaterPrimEffectsPolicy.isEnabled(DeviceTier.STANDARD)
         val uwRecovered = GlesWaterUniformPolicy.resolvePrimUnderwater(
             prim = prim,
             cameraZ = 31.5f,
