@@ -193,7 +193,13 @@ internal suspend fun <T> ViewerSession.runSessionAppearanceSave(
                     legacyBakeMutex.withLock {
                         currentCoroutineContext().ensureActive()
                     }
-                    block(markTerminalState)
+                    try {
+                        Result.success(block(markTerminalState))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        Result.failure(t)
+                    }
                 }
             } finally {
                 val clearedSelf = appearanceSaveJob.compareAndSet(selfJob, null)
@@ -211,7 +217,7 @@ internal suspend fun <T> ViewerSession.runSessionAppearanceSave(
         appearanceBakeCoordinator.cancelPendingBackgroundBake()
         prev?.cancel()
         val _ = deferred.start()
-        return deferred.await()
+        return deferred.await().getOrThrow()
     }
 }
 

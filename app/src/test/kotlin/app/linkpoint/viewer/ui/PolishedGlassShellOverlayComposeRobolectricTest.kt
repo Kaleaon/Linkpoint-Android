@@ -4552,6 +4552,86 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         }
     }
 
+    @Test
+    fun radialPieMenuClearsFloatingPolishedDockAndRemainsClickable() {
+        val viewportWidth = 411.dp
+        val viewportHeight = 800.dp
+        val selectedActions = mutableListOf<RadialPieAction>()
+        var moreActionsClicks = 0
+        val slices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = false,
+        )
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(viewportWidthDp = viewportWidth),
+                    ) {
+                        WorldRadialPieMenuContent(
+                            targetName = "Dockside Lamp",
+                            anchorXPx = with(density) { (viewportWidth * 0.5f).toPx() },
+                            anchorYPx = with(density) { (viewportHeight - 16.dp).toPx() },
+                            slices = slices,
+                            onSelectAction = { selectedActions += it },
+                            onMoreActions = { moreActionsClicks++ },
+                            onDismiss = {},
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val scrimBounds = composeRule.onNodeWithTag("world_radial_scrim").getUnclippedBoundsInRoot()
+        assertEquals(0f, scrimBounds.left.value, 1.0f)
+        assertEquals(viewportWidth.value, scrimBounds.right.value, 1.0f)
+        assertEquals(viewportHeight.value, scrimBounds.bottom.value, 1.0f)
+        assertTrue(
+            "Radial scrim bottom (${scrimBounds.bottom}) must extend behind floating dock top (${dockBounds.top})",
+            scrimBounds.bottom > dockBounds.top,
+        )
+
+        val ringBounds = composeRule.onNodeWithTag("world_radial_ring").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val moreBounds = composeRule.onNodeWithTag("world_radial_more_actions").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        assertFalse(
+            "Radial ring ($ringBounds) must not overlap shell_polished_dock ($dockBounds)",
+            rectsIntersect(ringBounds, dockBounds),
+        )
+        assertTrue(
+            "Radial ring bottom (${ringBounds.bottom}) must stay above shell_polished_dock top (${dockBounds.top})",
+            ringBounds.bottom <= dockBounds.top + 1.dp,
+        )
+        assertFalse(
+            "More Actions pill ($moreBounds) must not overlap shell_polished_dock ($dockBounds)",
+            rectsIntersect(moreBounds, dockBounds),
+        )
+        assertTrue(
+            "More Actions pill bottom (${moreBounds.bottom}) must stay above radial ring top (${ringBounds.top})",
+            moreBounds.bottom <= ringBounds.top + 1.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("world_radial_more_actions").assertIsEnabled().performClick()
+        val _ = composeRule.onNodeWithTag("world_radial_slice_inspect").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, moreActionsClicks)
+        assertEquals(listOf(RadialPieAction.INSPECT), selectedActions)
+    }
+
     private fun rectsIntersect(a: DpRect, b: DpRect): Boolean = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
         composeRule.waitForIdle()
