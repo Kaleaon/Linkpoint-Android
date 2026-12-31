@@ -837,8 +837,8 @@ private fun DateTimePickerTriggerCard(
     valueText: String,
     icon: ImageVector,
     onClick: () -> Unit,
-    compactLayout: Boolean = false,
     modifier: Modifier = Modifier,
+    compactLayout: Boolean = false,
 ) {
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current

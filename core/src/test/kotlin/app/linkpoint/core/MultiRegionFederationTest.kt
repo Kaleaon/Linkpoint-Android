@@ -412,9 +412,9 @@ class MultiRegionFederationTest {
                         simIp = "127.0.0.1",
                         simPort = east.socket.localPort,
                     )
-                    eastEntry.heightmap.put(TerrainPatch(x = 1, y = 1, heights = FloatArray(16 * 16) { 35f }))
+                    eastEntry.getOrCreateHeightmap().put(TerrainPatch(x = 1, y = 1, heights = FloatArray(16 * 16) { 35f }))
                     val preloadedEastPrimId = UUID.randomUUID()
-                    eastEntry.scene.putObject(
+                    eastEntry.getOrCreateScene().putObject(
                         SimObject(
                             localId = 202L,
                             fullId = preloadedEastPrimId,
@@ -462,8 +462,8 @@ class MultiRegionFederationTest {
                     // Departed west region must be demoted into worldRegions as a neighbor entry
                     val demotedWest = session.worldRegions.get(westHandle)
                     assertNotNull("Departed west region should be demoted into worldRegions", demotedWest)
-                    assertEquals(1, demotedWest?.heightmap?.patchCount)
-                    assertNotNull(demotedWest?.scene?.get(101L))
+                    assertEquals(1, demotedWest?.heightmapOrNull?.patchCount)
+                    assertNotNull(demotedWest?.sceneOrNull?.get(101L))
                 } finally {
                     session.logout()
                     scope.cancel()
@@ -547,11 +547,12 @@ class MultiRegionFederationTest {
                         what = "east child 0x4175 override applied",
                     ) { rev ->
                         rev > revBeforeChildOverride &&
-                            session.worldRegions.get(eastHandle)?.scene?.overridesFor(42L) != null
+                            session.worldRegions.get(eastHandle)?.sceneOrNull?.overridesFor(42L) != null
                     }
 
                     val eastEntry = session.worldRegions.get(eastHandle)!!
-                    assertEquals(0.85f, eastEntry.scene.overridesFor(42L)?.get(0)?.roughnessFactor ?: -1f, 0.001f)
+                    val eastScene = eastEntry.sceneOrNull!!
+                    assertEquals(0.85f, eastScene.overridesFor(42L)?.get(0)?.roughnessFactor ?: -1f, 0.001f)
                     assertEquals(
                         "Child 0x4175 override must not overwrite colliding root localId override",
                         0.2f,
@@ -562,7 +563,7 @@ class MultiRegionFederationTest {
                     // Malformed 0x4175 payload and unknown streaming method on child simulator must not
                     // clobber existing neighbor overrides; follow with a valid sentinel override to
                     // synchronize in-order delivery without wall-clock polling.
-                    val structuralBeforeMalformed = eastEntry.scene.structuralVersion
+                    val structuralBeforeMalformed = eastScene.structuralVersion
                     val revBeforeSentinel = session.worldRegions.revision.value
                     east.inject(
                         Outgoing(
@@ -593,7 +594,7 @@ class MultiRegionFederationTest {
                         what = "east child sentinel 0x4175 override applied",
                     ) { rev ->
                         rev > revBeforeSentinel &&
-                            eastEntry.scene.overridesFor(999L) != null
+                            eastScene.overridesFor(999L) != null
                     }
                     assertTrue(
                         "Unknown streaming method on child simulator should be recorded",
@@ -602,12 +603,12 @@ class MultiRegionFederationTest {
                     assertEquals(
                         "Only the valid sentinel override should bump neighbor structuralVersion",
                         structuralBeforeMalformed + 1L,
-                        eastEntry.scene.structuralVersion,
+                        eastScene.structuralVersion,
                     )
                     assertEquals(
                         "Malformed 0x4175 payload must preserve prior neighbor override",
                         0.85f,
-                        eastEntry.scene.overridesFor(42L)?.get(0)?.roughnessFactor ?: -1f,
+                        eastScene.overridesFor(42L)?.get(0)?.roughnessFactor ?: -1f,
                         0.001f,
                     )
                 } finally {

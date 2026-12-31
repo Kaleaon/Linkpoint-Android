@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.shared
 import android.view.MotionEvent
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AvatarPose
+import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.LIGHT_MAX_RADIUS
 import app.linkpoint.core.scene.LightParams
@@ -42,6 +43,17 @@ enum class MeasurePinId {
 enum class GizmoCoordFrame {
     WORLD,
     LOCAL,
+    REFERENCE,
+    ;
+
+    companion object {
+        /** Maps a Build Studio [BuildCoordinateFrame] to its corresponding [GizmoCoordFrame]. */
+        fun fromBuildCoordinateFrame(frame: BuildCoordinateFrame): GizmoCoordFrame = when (frame) {
+            BuildCoordinateFrame.WORLD -> WORLD
+            BuildCoordinateFrame.LOCAL -> LOCAL
+            BuildCoordinateFrame.REFERENCE -> REFERENCE
+        }
+    }
 }
 
 /** Canonical primary axis of a 3D transform or joint rotation gizmo. */
@@ -472,6 +484,7 @@ object ViewportGizmoProjector {
         hoveredHandle: GizmoHandleId? = null,
         activeHandle: GizmoHandleId? = null,
         deltaLabel: String? = null,
+        referenceRotation: Quat? = null,
     ): ProjectedGizmoState {
         fun projectPt(worldPt: Vec3): WorldLabelProjector.ScreenPoint? = WorldLabelProjector.projectWorldPoint(
             worldPoint = worldPt,
@@ -486,7 +499,11 @@ object ViewportGizmoProjector {
         )
 
         val safeDensity = density.coerceAtLeast(1f)
-        val basisRot = if (coordFrame == GizmoCoordFrame.LOCAL) pivotRotation else Quat.IDENTITY
+        val basisRot = resolveBasisRotation(
+            coordFrame = coordFrame,
+            pivotRotation = pivotRotation,
+            referenceRotation = referenceRotation,
+        )
 
         // 1. Project ruler endpoints, segment, perpendicular end ticks, and frame-aware deltas.
         val projectedA = pointAWorld?.let { pt ->
@@ -515,7 +532,7 @@ object ViewportGizmoProjector {
         val ruler: ProjectedMeasureRuler? = if (pointAWorld != null || pointBWorld != null) {
             val hasSegment = pointAWorld != null && pointBWorld != null
             val rawDelta = if (hasSegment) pointBWorld - pointAWorld else Vec3.ZERO
-            val frameDelta = if (hasSegment && coordFrame == GizmoCoordFrame.LOCAL) {
+            val frameDelta = if (hasSegment && coordFrame != GizmoCoordFrame.WORLD) {
                 basisRot.inverse().rotate(rawDelta)
             } else {
                 rawDelta
@@ -781,9 +798,20 @@ object ViewportGizmoProjector {
         return worldLen.coerceIn(MIN_WORLD_HANDLE_METERS, MAX_WORLD_HANDLE_METERS)
     }
 
+    private fun resolveBasisRotation(
+        coordFrame: GizmoCoordFrame,
+        pivotRotation: Quat,
+        referenceRotation: Quat?,
+    ): Quat = when (coordFrame) {
+        GizmoCoordFrame.LOCAL -> pivotRotation
+        GizmoCoordFrame.REFERENCE -> referenceRotation ?: Quat.IDENTITY
+        GizmoCoordFrame.WORLD -> Quat.IDENTITY
+    }
+
     /**
      * Projects Build Studio translate arrows, rotation arcs, or scale handles at [pivotWorld]
-     * in either [GizmoCoordFrame.WORLD] or [GizmoCoordFrame.LOCAL] orientation.
+     * in [GizmoCoordFrame.WORLD], [GizmoCoordFrame.LOCAL], or [GizmoCoordFrame.REFERENCE]
+     * orientation.
      */
     fun projectBuildGizmo(
         pivotWorld: Vec3,
@@ -804,6 +832,7 @@ object ViewportGizmoProjector {
         hoveredHandle: GizmoHandleId? = null,
         activeHandle: GizmoHandleId? = null,
         deltaLabel: String? = null,
+        referenceRotation: Quat? = null,
     ): ProjectedGizmoState {
         val originScreen = WorldLabelProjector.projectWorldPoint(
             worldPoint = pivotWorld,
@@ -826,7 +855,11 @@ object ViewportGizmoProjector {
             viewportHeight = height,
             targetScreenPx = targetDp * safeDensity,
         )
-        val basisRot = if (coordFrame == GizmoCoordFrame.LOCAL) pivotRotation else Quat.IDENTITY
+        val basisRot = resolveBasisRotation(
+            coordFrame = coordFrame,
+            pivotRotation = pivotRotation,
+            referenceRotation = referenceRotation,
+        )
         val handles = buildAxisHandles(
             pivotWorld = pivotWorld,
             originScreen = originScreen,

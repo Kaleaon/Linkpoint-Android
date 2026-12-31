@@ -1032,6 +1032,10 @@
         <item quantity="other">Adiado %1$d min</item>
     </plurals>
     <string name="group_mute_status_until_relog">Até reconectar</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">Itens do Traje Atual não podem ser anexados a avisos de grupo.</string>
+    <string name="group_notice_attachment_blocked_library_item">Itens da Biblioteca não podem ser anexados a avisos de grupo. Copie o item para seu inventário primeiro.</string>
+    <string name="group_notice_attachment_blocked_link_item">Links de inventário não podem ser anexados a avisos de grupo.</string>
+    <string name="group_notice_attachment_blocked_trash_item">Mova este item para fora da Lixeira antes de anexá-lo a um aviso de grupo.</string>
     <string name="group_notice_attachment_picker_close_cd">Fechar seletor de anexos</string>
     <string name="group_notice_attachment_picker_title">Anexar item do inventário</string>
     <string name="group_notice_load_failed">Não foi possível carregar o texto do aviso.</string>
@@ -1167,6 +1171,10 @@
     <string name="group_roles_panel_subtitle">Gerencie títulos de função, descrições e permissões de membros</string>
     <string name="group_roles_panel_title">Funções do grupo</string>
     <string name="group_roles_this_group">este grupo</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">O item de inventário anexado não está mais disponível.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">ID de anexo inválido.</string>
+    <string name="group_scheduled_notice_error_invalid_group">ID de grupo inválido.</string>
+    <string name="group_scheduled_notice_error_send_failed">Não foi possível enviar o aviso de grupo.</string>
     <string name="group_search_clear_cd">Limpar busca de grupos</string>
     <string name="group_search_empty_title">Nenhum grupo corresponde a “%1$s”.</string>
     <string name="group_search_members_generic">Buscar membros…</string>
@@ -2227,6 +2235,11 @@
     <string name="notecard_asset_type_settings">Configurações</string>
     <string name="notecard_asset_type_sound">Som</string>
     <string name="notecard_asset_type_texture">Textura</string>
+    <string name="notecard_attach_blocked_library_item">Itens da Biblioteca não podem ser incorporados em notecards.</string>
+    <string name="notecard_attach_blocked_link_item">Links de inventário não podem ser incorporados em notecards.</string>
+    <string name="notecard_attach_blocked_no_copy">Itens sem cópia não podem ser incorporados em notecards.</string>
+    <string name="notecard_attach_blocked_no_transfer">Itens intransferíveis não podem ser incorporados em notecards.</string>
+    <string name="notecard_attach_blocked_trash_item">Itens na Lixeira não podem ser incorporados em notecards.</string>
     <string name="notecard_attach_picker_attach">Anexar</string>
     <string name="notecard_attach_picker_back_cd">Subir para a pasta pai</string>
     <string name="notecard_attach_picker_empty">Nenhum item nesta pasta.</string>

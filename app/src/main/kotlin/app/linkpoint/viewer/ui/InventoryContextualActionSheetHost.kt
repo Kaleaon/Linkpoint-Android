@@ -581,8 +581,12 @@ internal fun InventoryContextualActionSheetHost(
                     if (host.session.state.value != ConnectionState.CONNECTED) {
                         outfitNotice = disconnectedMsg
                     } else {
-                        runMutation(ctx.getString(R.string.inventory_copied_to_suitcase_notice, LocaleFormatters.isolateBidi(item.name))) {
+                        runMutation("copy to My Suitcase") {
                             val _ = host.session.copyInventoryItemAsync(item.id, suitcaseId)
+                            outfitNotice = ctx.getString(
+                                R.string.inventory_copied_to_suitcase_notice,
+                                LocaleFormatters.isolateBidi(item.name),
+                            )
                         }
                     }
                 },
@@ -591,8 +595,42 @@ internal fun InventoryContextualActionSheetHost(
                     if (host.session.state.value != ConnectionState.CONNECTED) {
                         outfitNotice = disconnectedMsg
                     } else {
-                        runMutation(ctx.getString(R.string.inventory_moved_to_suitcase_notice, LocaleFormatters.isolateBidi(item.name))) {
-                            host.session.moveInventoryItemAsync(item.id, suitcaseId)
+                        val noticeMessage = ctx.getString(
+                            R.string.inventory_moved_to_suitcase_notice,
+                            LocaleFormatters.isolateBidi(item.name),
+                        )
+                        val canUndoMove = item.parentId != suitcaseId && inv.isValidDestinationFolder(
+                            destinationFolderId = item.parentId,
+                            movingFolderId = null,
+                            allowTrash = false,
+                        )
+                        if (canUndoMove) {
+                            val destinationName = inv.folders[suitcaseId]?.name
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "My Suitcase"
+                            runReversibleMutation(
+                                "move to My Suitcase",
+                                InventoryUndoCommand.Move(
+                                    entries = listOf(
+                                        InventoryUndoCommand.MovedEntry(
+                                            id = item.id,
+                                            isFolder = false,
+                                            name = item.name,
+                                            previousParentId = item.parentId,
+                                        ),
+                                    ),
+                                    destinationFolderId = suitcaseId,
+                                    destinationName = destinationName,
+                                ),
+                                noticeMessage,
+                            ) {
+                                host.session.moveInventoryItemAsync(item.id, suitcaseId)
+                            }
+                        } else {
+                            runMutation("move to My Suitcase") {
+                                host.session.moveInventoryItemAsync(item.id, suitcaseId)
+                                outfitNotice = noticeMessage
+                            }
                         }
                     }
                 },

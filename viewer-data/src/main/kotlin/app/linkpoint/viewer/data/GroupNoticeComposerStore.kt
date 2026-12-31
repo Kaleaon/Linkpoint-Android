@@ -47,6 +47,21 @@ enum class ScheduledNoticeStatus {
     CANCELLED,
 }
 
+/** Persisted, locale-independent failure reason for a failed scheduled group notice. */
+@Serializable
+enum class ScheduledNoticeFailureCode {
+    INVALID_GROUP_ID,
+    RLVA_RESTRICTED,
+    INVALID_ATTACHMENT_ID,
+    ATTACHMENT_NOT_FOUND,
+    ATTACHMENT_LIBRARY_ITEM,
+    ATTACHMENT_CURRENT_OUTFIT_ITEM,
+    ATTACHMENT_TRASH_ITEM,
+    ATTACHMENT_LINK_ITEM,
+    ATTACHMENT_MISSING_COPY_OR_TRANSFER,
+    SEND_FAILED,
+}
+
 /** Locally persisted scheduled group notice entry (never stores account credentials). */
 @Serializable
 data class ScheduledGroupNotice(
@@ -61,6 +76,7 @@ data class ScheduledGroupNotice(
     val scheduledAtMs: Long,
     val status: ScheduledNoticeStatus = ScheduledNoticeStatus.PENDING,
     val lastError: String? = null,
+    val lastErrorCode: ScheduledNoticeFailureCode? = null,
     val createdAtMs: Long = 0L,
     val sentAtMs: Long? = null,
 )
