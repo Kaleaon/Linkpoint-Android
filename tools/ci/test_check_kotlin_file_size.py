@@ -4,20 +4,14 @@
 from __future__ import annotations
 
 import io
-import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from check_kotlin_file_size import (
-    ALLOWLIST_HEADER,
-    ALLOWLIST_REL_PATH,
     check_kotlin_file_sizes,
-    compare_allowlist_against_base,
     main,
-    write_allowlist,
-    write_allowlist_ratcheted,
 )
 
 
@@ -28,100 +22,41 @@ def _write_kt(root: Path, rel_path: str, line_count: int) -> None:
     target.write_text(body, encoding="utf-8")
 
 
-def _write_allowlist_file(root: Path, entries: list[str]) -> Path:
-    allowlist = root / ALLOWLIST_REL_PATH
-    allowlist.parent.mkdir(parents=True, exist_ok=True)
-    allowlist.write_text(ALLOWLIST_HEADER + "".join(f"{line}\n" for line in entries), encoding="utf-8")
-    return allowlist
-
-
 class CheckKotlinFileSizeTest(unittest.TestCase):
-    def test_passes_when_all_files_within_ceiling_and_allowlist_budgets(self) -> None:
+    def test_passes_when_all_files_within_ceiling(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write_kt(root, "core/src/main/kotlin/app/linkpoint/core/model/Models.kt", 120)
-            _write_kt(root, "world/src/main/kotlin/app/linkpoint/viewer/world/LegacyBig.kt", 250)
-            _write_allowlist_file(
-                root,
-                ["world/src/main/kotlin/app/linkpoint/viewer/world/LegacyBig.kt 250"],
-            )
+            _write_kt(root, "world/src/main/kotlin/app/linkpoint/viewer/world/AtCeiling.kt", 200)
 
-            violations, total_files, allowlisted = check_kotlin_file_sizes(root, max_lines=200)
+            violations, total_files = check_kotlin_file_sizes(root, max_lines=200)
             self.assertEqual(violations, [])
             self.assertEqual(total_files, 2)
-            self.assertEqual(allowlisted, 1)
 
-    def test_rejects_unlisted_oversized_main_file(self) -> None:
+    def test_rejects_oversized_main_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write_kt(root, "core/src/main/kotlin/app/linkpoint/core/model/NewBig.kt", 205)
-            _write_allowlist_file(root, [])
 
-            violations, _, _ = check_kotlin_file_sizes(root, max_lines=200)
+            violations, total_files = check_kotlin_file_sizes(root, max_lines=200)
+            self.assertEqual(total_files, 1)
             self.assertEqual(len(violations), 1)
             self.assertIn("NewBig.kt", violations[0])
             self.assertIn("exceeds the 200-line ceiling", violations[0])
-
-    def test_rejects_allowlisted_file_growing_past_budget(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            _write_kt(root, "core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt", 260)
-            _write_allowlist_file(
-                root,
-                ["core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 250"],
-            )
-
-            violations, _, _ = check_kotlin_file_sizes(root, max_lines=200)
-            self.assertEqual(len(violations), 1)
-            self.assertIn("ViewerSession.kt", violations[0])
-            self.assertIn("ratchet budget of 250", violations[0])
-
-    def test_rejects_stale_allowlist_entry_when_file_shrinks_below_ceiling(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            _write_kt(root, "core/src/main/kotlin/app/linkpoint/core/model/Models.kt", 180)
-            _write_allowlist_file(
-                root,
-                ["core/src/main/kotlin/app/linkpoint/core/model/Models.kt 300"],
-            )
-
-            violations, _, _ = check_kotlin_file_sizes(root, max_lines=200)
-            self.assertEqual(len(violations), 1)
-            self.assertIn("stale allowlist entry", violations[0])
-            self.assertIn("Models.kt", violations[0])
-
-    def test_rejects_stale_allowlist_entry_for_deleted_file(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            _write_allowlist_file(
-                root,
-                ["core/src/main/kotlin/app/linkpoint/core/Deleted.kt 300"],
-            )
-
-            violations, _, _ = check_kotlin_file_sizes(root, max_lines=200)
-            self.assertEqual(len(violations), 1)
-            self.assertIn("file no longer exists", violations[0])
 
     def test_ignores_test_source_sets(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write_kt(root, "core/src/test/kotlin/app/linkpoint/core/HugeTest.kt", 500)
-            _write_allowlist_file(root, [])
 
-            violations, total_files, _ = check_kotlin_file_sizes(root, max_lines=200)
+            violations, total_files = check_kotlin_file_sizes(root, max_lines=200)
             self.assertEqual(violations, [])
             self.assertEqual(total_files, 0)
 
-    def test_write_allowlist_and_cli_exit_codes(self) -> None:
+    def test_cli_exit_codes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/Small.kt", 50)
-            _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/Big.kt", 240)
-            allowlist = root / ALLOWLIST_REL_PATH
-            allowlist.parent.mkdir(parents=True, exist_ok=True)
-
-            written = write_allowlist(root, allowlist, max_lines=200)
-            self.assertEqual(written, 1)
 
             out = io.StringIO()
             err = io.StringIO()
@@ -131,146 +66,14 @@ class CheckKotlinFileSizeTest(unittest.TestCase):
             self.assertIn("OK:", out.getvalue())
             self.assertEqual(err.getvalue(), "")
 
-    def test_compare_allowlist_against_base_rejects_increases_and_new_entries(self) -> None:
-        base = {
-            "app/src/main/kotlin/app/linkpoint/viewer/LegacyA.kt": 250,
-            "app/src/main/kotlin/app/linkpoint/viewer/LegacyB.kt": 300,
-        }
-        current = {
-            "app/src/main/kotlin/app/linkpoint/viewer/LegacyA.kt": 260,
-            "app/src/main/kotlin/app/linkpoint/viewer/LegacyB.kt": 280,
-            "app/src/main/kotlin/app/linkpoint/viewer/NewBig.kt": 210,
-        }
-        violations = compare_allowlist_against_base(current, base, base_label="main")
-        self.assertEqual(len(violations), 2)
-        self.assertTrue(any("LegacyA.kt" in v and "increased from 250" in v for v in violations))
-        self.assertTrue(any("NewBig.kt" in v and "new allowlist entry" in v for v in violations))
-
-    def test_compare_allowlist_against_base_allows_shrinking_and_removal(self) -> None:
-        base = {
-            "app/src/main/kotlin/app/linkpoint/viewer/LegacyA.kt": 250,
-            "app/src/main/kotlin/app/linkpoint/viewer/LegacyB.kt": 300,
-        }
-        current = {
-            "app/src/main/kotlin/app/linkpoint/viewer/LegacyA.kt": 220,
-        }
-        self.assertEqual(compare_allowlist_against_base(current, base, base_label="main"), [])
-
-    def test_base_ref_git_comparison_blocks_budget_raise_and_new_entry_and_allows_shrink(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            subprocess.run(["git", "-C", str(root), "init"], check=True, capture_output=True)
-            subprocess.run(["git", "-C", str(root), "config", "user.email", "test@example.com"], check=True)
-            subprocess.run(["git", "-C", str(root), "config", "user.name", "Test"], check=True)
-
-            _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/BigA.kt", 250)
-            _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/BigB.kt", 240)
-            _write_allowlist_file(
-                root,
-                [
-                    "app/src/main/kotlin/app/linkpoint/viewer/BigA.kt 250",
-                    "app/src/main/kotlin/app/linkpoint/viewer/BigB.kt 240",
-                ],
-            )
-            subprocess.run(["git", "-C", str(root), "add", "."], check=True)
-            subprocess.run(["git", "-C", str(root), "commit", "-m", "base"], check=True, capture_output=True)
-            base_sha = subprocess.run(
-                ["git", "-C", str(root), "rev-parse", "HEAD"],
-                check=True,
-                capture_output=True,
-                text=True,
-            ).stdout.strip()
-
-            # 1. Lowering budget & removing shrunk file passes against base_sha
-            _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/BigA.kt", 230)
-            _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/BigB.kt", 190)
-            _write_allowlist_file(
-                root,
-                ["app/src/main/kotlin/app/linkpoint/viewer/BigA.kt 230"],
-            )
-            out, err = io.StringIO(), io.StringIO()
+            _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/Big.kt", 240)
+            out = io.StringIO()
+            err = io.StringIO()
             with redirect_stdout(out), redirect_stderr(err):
-                code = main(["--repo-root", str(root), "--max-lines", "200", "--base-ref", base_sha])
-            self.assertEqual(code, 0, err.getvalue())
-
-            # 2. Raising BigA budget above base_sha fails
-            _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/BigA.kt", 265)
-            _write_allowlist_file(
-                root,
-                ["app/src/main/kotlin/app/linkpoint/viewer/BigA.kt 265"],
-            )
-            out, err = io.StringIO(), io.StringIO()
-            with redirect_stdout(out), redirect_stderr(err):
-                code = main(["--repo-root", str(root), "--max-lines", "200", "--base-ref", base_sha])
+                code = main(["--repo-root", str(root), "--max-lines", "200"])
             self.assertEqual(code, 1)
-            self.assertIn("allowlist budget increased from 250", err.getvalue())
-
-            # 3. Adding a brand-new allowlist entry fails
-            _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/BigA.kt", 250)
-            _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/NewBig.kt", 220)
-            _write_allowlist_file(
-                root,
-                [
-                    "app/src/main/kotlin/app/linkpoint/viewer/BigA.kt 250",
-                    "app/src/main/kotlin/app/linkpoint/viewer/NewBig.kt 220",
-                ],
-            )
-            out, err = io.StringIO(), io.StringIO()
-            with redirect_stdout(out), redirect_stderr(err):
-                code = main(["--repo-root", str(root), "--max-lines", "200", "--base-ref", base_sha])
-            self.assertEqual(code, 1)
-            self.assertIn("new allowlist entry", err.getvalue())
-            self.assertIn("NewBig.kt", err.getvalue())
-
-    def test_write_allowlist_only_lowers_and_removes_unless_override_passed(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/Grew.kt", 270)
-            _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/Shrunk.kt", 220)
-            _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/NowSmall.kt", 180)
-            _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/NewBig.kt", 215)
-            allowlist = _write_allowlist_file(
-                root,
-                [
-                    "app/src/main/kotlin/app/linkpoint/viewer/Grew.kt 250",
-                    "app/src/main/kotlin/app/linkpoint/viewer/NowSmall.kt 230",
-                    "app/src/main/kotlin/app/linkpoint/viewer/Shrunk.kt 260",
-                ],
-            )
-
-            # Default --write-allowlist refuses increase and new entry, but lowers Shrunk and removes NowSmall
-            out, err = io.StringIO(), io.StringIO()
-            with redirect_stdout(out), redirect_stderr(err):
-                code = main(["--repo-root", str(root), "--max-lines", "200", "--write-allowlist"])
-            self.assertEqual(code, 1)
-            self.assertIn("refusing to increase allowlist budget from 250 to 270", err.getvalue())
-            self.assertIn("refusing to add new allowlist entry", err.getvalue())
-
-            content = allowlist.read_text(encoding="utf-8")
-            self.assertIn("Grew.kt 250", content)
-            self.assertNotIn("Grew.kt 270", content)
-            self.assertIn("Shrunk.kt 220", content)
-            self.assertNotIn("NowSmall.kt", content)
-            self.assertNotIn("NewBig.kt", content)
-
-            # Once breaching files are fixed, --write-allowlist exits 0
-            _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/Grew.kt", 240)
-            _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/NewBig.kt", 150)
-            out, err = io.StringIO(), io.StringIO()
-            with redirect_stdout(out), redirect_stderr(err):
-                code = main(["--repo-root", str(root), "--max-lines", "200", "--write-allowlist"])
-            self.assertEqual(code, 0, err.getvalue())
-            self.assertIn("Grew.kt 240", allowlist.read_text(encoding="utf-8"))
-
-            # Emergency override --allow-increase permits increases and new entries
-            _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/Grew.kt", 280)
-            _write_kt(root, "app/src/main/kotlin/app/linkpoint/viewer/NewBig.kt", 215)
-            count, refused = write_allowlist_ratcheted(root, allowlist, max_lines=200, allow_increase=True)
-            self.assertEqual(refused, [])
-            self.assertEqual(count, 3)
-            override_content = allowlist.read_text(encoding="utf-8")
-            self.assertIn("Grew.kt 280", override_content)
-            self.assertIn("NewBig.kt 215", override_content)
+            self.assertIn("Big.kt", err.getvalue())
+            self.assertIn("exceeds the 200-line ceiling", err.getvalue())
 
 
 if __name__ == "__main__":
