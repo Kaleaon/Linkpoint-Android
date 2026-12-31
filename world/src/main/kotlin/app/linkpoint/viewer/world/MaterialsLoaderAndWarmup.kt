@@ -261,6 +261,10 @@ internal fun Materials.coreWarmupMaterialForName(name: String): Material? = when
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN -> primLitRefractThin
 
+    RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2 -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2]
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2 -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2]
+
     RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> avatarSkinSss
 
     RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> avatarSkinSssMask
@@ -300,6 +304,8 @@ internal fun Materials.warmOptionalVariantImpl(
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS -> primLitExtProbeBlend2Pass
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN -> primLitRefractThin
+        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2 -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2]
+        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2 -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2]
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> avatarSkinSss
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> avatarSkinSssMask
         else -> null
