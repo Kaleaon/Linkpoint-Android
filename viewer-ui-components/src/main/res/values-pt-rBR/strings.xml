@@ -2054,6 +2054,16 @@
     <string name="parcel_audio_bar_play_cd">Reproduzir música da parcela</string>
     <string name="parcel_audio_bar_retry_cd">Tentar novamente a transmissão de música da parcela</string>
     <string name="parcel_audio_bar_unmuted_state">Com som</string>
+    <string name="parcel_video_bar_mute_cd">Silenciar ou reativar som do vídeo do terreno</string>
+    <string name="parcel_video_bar_pause_cd">Pausar vídeo do terreno no mundo</string>
+    <string name="parcel_video_bar_play_cd">Reproduzir vídeo do terreno no mundo</string>
+    <string name="parcel_video_bar_pop_out_cd">Abrir vídeo do terreno no reprodutor 2D</string>
+    <string name="parcel_video_bar_status_blocked">Mídia do terreno · Bloqueado</string>
+    <string name="parcel_video_bar_status_buffering">Mídia do terreno · Carregando</string>
+    <string name="parcel_video_bar_status_paused">Mídia do terreno · Pausado</string>
+    <string name="parcel_video_bar_status_playing">Mídia do terreno · Reproduzindo</string>
+    <string name="parcel_video_bar_status_stopped">Mídia do terreno · Pronto</string>
+    <string name="parcel_video_bar_title_fallback">Vídeo do terreno</string>
     <string name="quick_reply_channel_group_im">Grupo</string>
     <string name="quick_reply_channel_private_im">MI direto</string>
     <string name="quick_reply_dismiss">Descartar</string>

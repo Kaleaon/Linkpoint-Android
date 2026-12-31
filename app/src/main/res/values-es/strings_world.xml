@@ -2697,6 +2697,7 @@
     <string name="world_screen_parcel_media_no_media_on">No hay medios disponibles en %1$s</string>
     <string name="world_screen_parcel_media_none_available">No hay medios de parcela disponibles</string>
     <string name="world_screen_parcel_media_opening">Abriendo medios de la parcela</string>
+    <string name="world_screen_parcel_media_paused">Medios de parcela pausados</string>
     <string name="world_screen_parcel_media_playing">Reproduciendo medios de la parcela</string>
     <string name="world_screen_parcel_media_stopped">Medios de la parcela detenidos</string>
     <string name="world_screen_parcel_media_unable_open">No se pudieron abrir los medios de la parcela</string>
@@ -2808,12 +2809,15 @@
     <string name="world_sound_media_kind_audio">Audio</string>
     <string name="world_sound_media_kind_video_or_web">Vídeo o página web</string>
     <string name="world_sound_media_meta_loops">%1$s · en bucle</string>
+    <string name="world_sound_mute_in_world">Silenciar vídeo</string>
     <string name="world_sound_mute_world_audio">Silenciar audio del mundo</string>
     <string name="world_sound_open_externally">Abierto externamente</string>
     <string name="world_sound_parcel_media_none_subtitle">Ninguno en la parcela</string>
     <string name="world_sound_parcel_media_panel_title">Medios de la parcela (Audio y vídeo)</string>
     <string name="world_sound_parcel_media_volume_label">Volumen de medios de la parcela</string>
     <string name="world_sound_parcel_video_stream_title">Transmisión de vídeo de la parcela</string>
+    <string name="world_sound_pause_in_world">Pausar en el mundo</string>
+    <string name="world_sound_play_in_world">Reproducir en el mundo</string>
     <string name="world_sound_play_media">Reproducir medios</string>
     <string name="world_sound_radar_blip_cd">%1$s, a %2$s. Toca para abrir los controles rápidos de volumen y silencio.</string>
     <string name="world_sound_radar_open_mixer">Abrir mezclador</string>
@@ -2847,6 +2851,7 @@
     <string name="world_sound_texture_only_no_url">(solo textura, sin URL)</string>
     <string name="world_sound_this_parcel_has_no_media">Esta parcela no tiene transmisión multimedia.</string>
     <string name="world_sound_underwater_rolloff_factor">Atenuación submarina</string>
+    <string name="world_sound_unmute_in_world">Activar sonido del vídeo</string>
     <string name="world_sound_unmute_world_audio">Activar audio del mundo</string>
     <string name="world_sound_uuid_clip_label">UUID del sonido</string>
     <string name="world_sound_video_playback_error">Error de reproducción de video: %1$s</string>

@@ -3216,6 +3216,7 @@
     <string name="world_screen_parcel_media_no_media_on">لا توجد وسائط متاحة على %1$s</string>
     <string name="world_screen_parcel_media_none_available">لا توجد وسائط قطعة أرض متاحة</string>
     <string name="world_screen_parcel_media_opening">جارٍ فتح وسائط قطعة الأرض</string>
+    <string name="world_screen_parcel_media_paused">تم إيقاف وسائط القطعة مؤقتًا</string>
     <string name="world_screen_parcel_media_playing">جارٍ تشغيل وسائط قطعة الأرض</string>
     <string name="world_screen_parcel_media_stopped">تم إيقاف وسائط قطعة الأرض</string>
     <string name="world_screen_parcel_media_unable_open">تعذر فتح وسائط قطعة الأرض</string>
@@ -3333,12 +3334,15 @@
     <string name="world_sound_media_kind_audio">صوت</string>
     <string name="world_sound_media_kind_video_or_web">فيديو أو صفحة ويب</string>
     <string name="world_sound_media_meta_loops">%1$s · متكرر</string>
+    <string name="world_sound_mute_in_world">كتم صوت الفيديو</string>
     <string name="world_sound_mute_world_audio">كتم صوت العالم</string>
     <string name="world_sound_open_externally">مفتوح خارجياً</string>
     <string name="world_sound_parcel_media_none_subtitle">لا توجد وسائط في القطعة</string>
     <string name="world_sound_parcel_media_panel_title">وسائط القطعة (صوت وفيديو)</string>
     <string name="world_sound_parcel_media_volume_label">مستوى صوت وسائط القطعة</string>
     <string name="world_sound_parcel_video_stream_title">بث فيديو القطعة</string>
+    <string name="world_sound_pause_in_world">إيقاف مؤقت داخل العالم</string>
+    <string name="world_sound_play_in_world">تشغيل داخل العالم</string>
     <string name="world_sound_play_media">تشغيل الوسائط</string>
     <string name="world_sound_radar_blip_cd">%1$s، على بُعد %2$s. انقر للتحكم السريع بمستوى الصوت والكتم.</string>
     <string name="world_sound_radar_open_mixer">فتح المازج</string>
@@ -3372,6 +3376,7 @@
     <string name="world_sound_texture_only_no_url">(نسيج فقط، بدون رابط)</string>
     <string name="world_sound_this_parcel_has_no_media">لا تحتوي قطعة الأرض هذه على بث وسائط.</string>
     <string name="world_sound_underwater_rolloff_factor">التضاؤل تحت الماء</string>
+    <string name="world_sound_unmute_in_world">إلغاء كتم صوت الفيديو</string>
     <string name="world_sound_unmute_world_audio">إلغاء كتم صوت العالم</string>
     <string name="world_sound_uuid_clip_label">UUID الصوت</string>
     <string name="world_sound_video_playback_error">خطأ في تشغيل الفيديو: %1$s</string>

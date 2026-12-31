@@ -2351,6 +2351,7 @@
     <string name="world_screen_parcel_media_no_media_on">%1$s 上没有可用媒体</string>
     <string name="world_screen_parcel_media_none_available">没有可用的地块媒体</string>
     <string name="world_screen_parcel_media_opening">正在打开地块媒体</string>
+    <string name="world_screen_parcel_media_paused">地块媒体已暂停</string>
     <string name="world_screen_parcel_media_playing">正在播放地块媒体</string>
     <string name="world_screen_parcel_media_stopped">已停止地块媒体</string>
     <string name="world_screen_parcel_media_unable_open">无法打开地块媒体</string>
@@ -2458,12 +2459,15 @@
     <string name="world_sound_media_kind_audio">音频</string>
     <string name="world_sound_media_kind_video_or_web">视频或网页</string>
     <string name="world_sound_media_meta_loops">%1$s · 循环</string>
+    <string name="world_sound_mute_in_world">静音视频</string>
     <string name="world_sound_mute_world_audio">静音世界音频</string>
     <string name="world_sound_open_externally">外部打开</string>
     <string name="world_sound_parcel_media_none_subtitle">地块上无媒体</string>
     <string name="world_sound_parcel_media_panel_title">地块媒体（音频与视频）</string>
     <string name="world_sound_parcel_media_volume_label">地块媒体音量</string>
     <string name="world_sound_parcel_video_stream_title">地块视频流</string>
+    <string name="world_sound_pause_in_world">在世界中暂停</string>
+    <string name="world_sound_play_in_world">在世界中播放</string>
     <string name="world_sound_play_media">播放媒体</string>
     <string name="world_sound_radar_blip_cd">%1$s，距离 %2$s。点按打开快速音量与静音控制。</string>
     <string name="world_sound_radar_open_mixer">打开混音器</string>
@@ -2497,6 +2501,7 @@
     <string name="world_sound_texture_only_no_url">（仅纹理，无链接）</string>
     <string name="world_sound_this_parcel_has_no_media">此地块没有媒体流。</string>
     <string name="world_sound_underwater_rolloff_factor">水下衰减</string>
+    <string name="world_sound_unmute_in_world">取消视频静音</string>
     <string name="world_sound_unmute_world_audio">取消静音世界音频</string>
     <string name="world_sound_uuid_clip_label">声音 UUID</string>
     <string name="world_sound_video_playback_error">视频播放错误：%1$s</string>

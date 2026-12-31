@@ -2524,6 +2524,7 @@
     <string name="world_screen_parcel_media_no_media_on">Keine Medien verfügbar auf %1$s</string>
     <string name="world_screen_parcel_media_none_available">Keine Parcel-Medien verfügbar</string>
     <string name="world_screen_parcel_media_opening">Parcel-Medien werden geöffnet</string>
+    <string name="world_screen_parcel_media_paused">Parzellenmedien pausiert</string>
     <string name="world_screen_parcel_media_playing">Parcel-Medien werden abgespielt</string>
     <string name="world_screen_parcel_media_stopped">Parcel-Medien gestoppt</string>
     <string name="world_screen_parcel_media_unable_open">Parcel-Medien konnten nicht geöffnet werden</string>
@@ -2633,12 +2634,15 @@
     <string name="world_sound_media_kind_audio">Audio</string>
     <string name="world_sound_media_kind_video_or_web">Video oder Webseite</string>
     <string name="world_sound_media_meta_loops">%1$s · Schleife</string>
+    <string name="world_sound_mute_in_world">Video stummschalten</string>
     <string name="world_sound_mute_world_audio">Welt-Audio stummschalten</string>
     <string name="world_sound_open_externally">Extern offen</string>
     <string name="world_sound_parcel_media_none_subtitle">Keine auf der Parzelle</string>
     <string name="world_sound_parcel_media_panel_title">Parzellenmedien (Audio &amp; Video)</string>
     <string name="world_sound_parcel_media_volume_label">Parzellenmedien-Lautstärke</string>
     <string name="world_sound_parcel_video_stream_title">Parzellen-Videostream</string>
+    <string name="world_sound_pause_in_world">In der Welt pausieren</string>
+    <string name="world_sound_play_in_world">In der Welt abspielen</string>
     <string name="world_sound_play_media">Medien abspielen</string>
     <string name="world_sound_radar_blip_cd">%1$s, %2$s entfernt. Tippen für schnelle Lautstärke- und Stummschaltsteuerung.</string>
     <string name="world_sound_radar_open_mixer">Mixer öffnen</string>
@@ -2672,6 +2676,7 @@
     <string name="world_sound_texture_only_no_url">(nur Textur, keine URL)</string>
     <string name="world_sound_this_parcel_has_no_media">Diese Parzelle hat keinen Medienstream.</string>
     <string name="world_sound_underwater_rolloff_factor">Unterwasser-Abfall</string>
+    <string name="world_sound_unmute_in_world">Video-Stummschaltung aufheben</string>
     <string name="world_sound_unmute_world_audio">Welt-Audio einschalten</string>
     <string name="world_sound_uuid_clip_label">Sound-UUID</string>
     <string name="world_sound_video_playback_error">Videowiedergabefehler: %1$s</string>

@@ -2054,6 +2054,16 @@
     <string name="parcel_audio_bar_play_cd">Riproduci musica della parcella</string>
     <string name="parcel_audio_bar_retry_cd">Riprova stream musicale della parcella</string>
     <string name="parcel_audio_bar_unmuted_state">Attivo</string>
+    <string name="parcel_video_bar_mute_cd">Silenzia o riattiva l\'audio del video della parcella</string>
+    <string name="parcel_video_bar_pause_cd">Metti in pausa il video della parcella</string>
+    <string name="parcel_video_bar_play_cd">Riproduci video della parcella nel mondo</string>
+    <string name="parcel_video_bar_pop_out_cd">Apri il video della parcella nel lettore 2D</string>
+    <string name="parcel_video_bar_status_blocked">Media parcella · Bloccato</string>
+    <string name="parcel_video_bar_status_buffering">Media parcella · Buffering</string>
+    <string name="parcel_video_bar_status_paused">Media parcella · In pausa</string>
+    <string name="parcel_video_bar_status_playing">Media parcella · In riproduzione</string>
+    <string name="parcel_video_bar_status_stopped">Media parcella · Pronto</string>
+    <string name="parcel_video_bar_title_fallback">Video della parcella</string>
     <string name="quick_reply_channel_group_im">Gruppo</string>
     <string name="quick_reply_channel_private_im">IM diretto</string>
     <string name="quick_reply_dismiss">Ignora</string>

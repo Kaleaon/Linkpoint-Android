@@ -1934,6 +1934,16 @@
     <string name="parcel_audio_bar_play_cd">播放地块音乐</string>
     <string name="parcel_audio_bar_retry_cd">重试地块音乐流</string>
     <string name="parcel_audio_bar_unmuted_state">未静音</string>
+    <string name="parcel_video_bar_mute_cd">静音或取消静音地块视频</string>
+    <string name="parcel_video_bar_pause_cd">在世界中暂停地块视频</string>
+    <string name="parcel_video_bar_play_cd">在世界中播放地块视频</string>
+    <string name="parcel_video_bar_pop_out_cd">在 2D 播放器中打开地块视频</string>
+    <string name="parcel_video_bar_status_blocked">地块媒体 · 已阻止</string>
+    <string name="parcel_video_bar_status_buffering">地块媒体 · 正在缓冲</string>
+    <string name="parcel_video_bar_status_paused">地块媒体 · 已暂停</string>
+    <string name="parcel_video_bar_status_playing">地块媒体 · 正在播放</string>
+    <string name="parcel_video_bar_status_stopped">地块媒体 · 已就绪</string>
+    <string name="parcel_video_bar_title_fallback">地块视频</string>
     <string name="quick_reply_channel_group_im">群组</string>
     <string name="quick_reply_channel_private_im">私聊</string>
     <string name="quick_reply_dismiss">关闭</string>

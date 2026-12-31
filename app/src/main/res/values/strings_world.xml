@@ -2531,6 +2531,7 @@
     <string name="world_screen_parcel_media_no_media_on">No media available on %1$s</string>
     <string name="world_screen_parcel_media_none_available">No parcel media available</string>
     <string name="world_screen_parcel_media_opening">Opening parcel media</string>
+    <string name="world_screen_parcel_media_paused">Parcel media paused</string>
     <string name="world_screen_parcel_media_playing">Playing parcel media</string>
     <string name="world_screen_parcel_media_stopped">Stopped parcel media</string>
     <string name="world_screen_parcel_media_unable_open">Unable to open parcel media</string>
@@ -2640,12 +2641,15 @@
     <string name="world_sound_media_kind_audio">Audio</string>
     <string name="world_sound_media_kind_video_or_web">Video or web page</string>
     <string name="world_sound_media_meta_loops">%1$s · loops</string>
+    <string name="world_sound_mute_in_world">Mute Video</string>
     <string name="world_sound_mute_world_audio">Mute world audio</string>
     <string name="world_sound_open_externally">Open Externally</string>
     <string name="world_sound_parcel_media_none_subtitle">None on parcel</string>
     <string name="world_sound_parcel_media_panel_title">Parcel Media (Audio &amp; Video)</string>
     <string name="world_sound_parcel_media_volume_label">Parcel media volume</string>
     <string name="world_sound_parcel_video_stream_title">Parcel Video Stream</string>
+    <string name="world_sound_pause_in_world">Pause In-World</string>
+    <string name="world_sound_play_in_world">Play In-World</string>
     <string name="world_sound_play_media">Play Media</string>
     <string name="world_sound_radar_blip_cd">%1$s, %2$s away. Tap for quick volume and mute controls.</string>
     <string name="world_sound_radar_open_mixer">Open Mixer</string>
@@ -2679,6 +2683,7 @@
     <string name="world_sound_texture_only_no_url">(texture only, no URL)</string>
     <string name="world_sound_this_parcel_has_no_media">This parcel has no media stream.</string>
     <string name="world_sound_underwater_rolloff_factor">Underwater rolloff</string>
+    <string name="world_sound_unmute_in_world">Unmute Video</string>
     <string name="world_sound_unmute_world_audio">Unmute world audio</string>
     <string name="world_sound_uuid_clip_label">Sound UUID</string>
     <string name="world_sound_video_playback_error">Video playback error: %1$s</string>

@@ -25,6 +25,7 @@ import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -237,6 +238,30 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 session.markMediaTextureCreated(event.objectId, event.faceIndex)
                 mediaFrameCreated = true
             }
+        }
+        val changedParcelMediaIds = HashSet<UUID>()
+        for (evictId in session.drainParcelVideoEvictions()) {
+            if (gpuTextures.evictMedia(evictId)) {
+                val _ = changedParcelMediaIds.add(evictId)
+            }
+        }
+        for (event in session.drainParcelVideoFrames()) {
+            val wasResident = gpuTextures.hasResidentMedia(event.mediaId)
+            if (gpuTextures.updateMediaFrame(
+                    event.mediaId,
+                    event.frame,
+                    event.backgroundColorArgb,
+                    event.clearFirst,
+                )
+            ) {
+                if (!wasResident || event.clearFirst) {
+                    val _ = changedParcelMediaIds.add(event.mediaId)
+                }
+            }
+        }
+        if (changedParcelMediaIds.isNotEmpty()) {
+            val _ = preparedStaticCandidateCache.markDirtyForTextures(changedParcelMediaIds)
+            mediaFrameCreated = true
         }
         if (mediaFrameCreated) {
             forceSync = true

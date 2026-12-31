@@ -380,6 +380,8 @@ internal fun <T> drainAndUploadGlesMediaFrames(
     textures = textures,
     retainedDrawCache = retainedDrawCache,
     nowMs = nowMs,
+    drainParcelVideoFrames = session::drainParcelVideoFrames,
+    drainParcelVideoEvictions = session::drainParcelVideoEvictions,
 )
 
 /**
@@ -388,7 +390,7 @@ internal fun <T> drainAndUploadGlesMediaFrames(
  *
  * Must be called on the active EGL render thread after `makeCurrent` succeeds.
  *
- * @return `true` if at least one media texture was newly created or replaced.
+ * @return `true` if at least one media texture was newly created, replaced, or evicted.
  */
 internal fun <T> drainAndUploadGlesMediaFrames(
     drainFrames: () -> List<ObjectMediaPlayback.MediaFrameEvent>,
@@ -397,6 +399,8 @@ internal fun <T> drainAndUploadGlesMediaFrames(
     textures: GlesTextureCache,
     retainedDrawCache: RetainedGlesDrawCache<T>,
     nowMs: Long = System.currentTimeMillis(),
+    drainParcelVideoFrames: () -> List<ObjectMediaPlayback.ParcelVideoFrameEvent> = { emptyList() },
+    drainParcelVideoEvictions: () -> Set<UUID> = { emptySet() },
 ): Boolean {
     textures.pruneMediaTextures(nowMs)
     var mediaTextureCreatedOrReplaced = false
@@ -413,6 +417,27 @@ internal fun <T> drainAndUploadGlesMediaFrames(
             markMediaTextureCreated(event.objectId, event.faceIndex)
             val currentGlId = textures.peekResident(impl.mediaTextureId)?.glId
             if (previousGlId != currentGlId) {
+                mediaTextureCreatedOrReplaced = true
+            }
+        }
+    }
+    for (evictId in drainParcelVideoEvictions()) {
+        if (textures.evictMedia(evictId)) {
+            mediaTextureCreatedOrReplaced = true
+        }
+    }
+    for (event in drainParcelVideoFrames()) {
+        val wasResident = textures.hasResidentMedia(event.mediaId)
+        val previousGlId = textures.peekResident(event.mediaId)?.glId
+        if (textures.updateMediaFrame(
+                id = event.mediaId,
+                frameData = event.frame,
+                backgroundColorArgb = event.backgroundColorArgb,
+                clearFirst = event.clearFirst,
+            )
+        ) {
+            val currentGlId = textures.peekResident(event.mediaId)?.glId
+            if (!wasResident || event.clearFirst || previousGlId != currentGlId) {
                 mediaTextureCreatedOrReplaced = true
             }
         }

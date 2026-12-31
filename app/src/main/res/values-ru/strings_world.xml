@@ -2870,6 +2870,7 @@
     <string name="world_screen_parcel_media_no_media_on">Нет доступных медиа на %1$s</string>
     <string name="world_screen_parcel_media_none_available">Медиа участка недоступно</string>
     <string name="world_screen_parcel_media_opening">Открытие медиа участка</string>
+    <string name="world_screen_parcel_media_paused">Медиа участка на паузе</string>
     <string name="world_screen_parcel_media_playing">Воспроизведение медиа участка</string>
     <string name="world_screen_parcel_media_stopped">Медиа участка остановлено</string>
     <string name="world_screen_parcel_media_unable_open">Не удалось открыть медиа участка</string>
@@ -2983,12 +2984,15 @@
     <string name="world_sound_media_kind_audio">Аудио</string>
     <string name="world_sound_media_kind_video_or_web">Видео или веб-страница</string>
     <string name="world_sound_media_meta_loops">%1$s · повтор</string>
+    <string name="world_sound_mute_in_world">Выключить звук видео</string>
     <string name="world_sound_mute_world_audio">Отключить звук мира</string>
     <string name="world_sound_open_externally">Открыть во внешнем плеере</string>
     <string name="world_sound_parcel_media_none_subtitle">Нет на участке</string>
     <string name="world_sound_parcel_media_panel_title">Медиа участка (аудио и видео)</string>
     <string name="world_sound_parcel_media_volume_label">Громкость медиа участка</string>
     <string name="world_sound_parcel_video_stream_title">Видеопоток участка</string>
+    <string name="world_sound_pause_in_world">Пауза в мире</string>
+    <string name="world_sound_play_in_world">Воспроизвести в мире</string>
     <string name="world_sound_play_media">Воспроизвести медиа</string>
     <string name="world_sound_radar_blip_cd">%1$s, на расстоянии %2$s. Нажмите для быстрого управления громкостью и заглушением.</string>
     <string name="world_sound_radar_open_mixer">Открыть микшер</string>
@@ -3022,6 +3026,7 @@
     <string name="world_sound_texture_only_no_url">(только текстура, без URL)</string>
     <string name="world_sound_this_parcel_has_no_media">На этом участке нет медиапотока.</string>
     <string name="world_sound_underwater_rolloff_factor">Подводное затухание</string>
+    <string name="world_sound_unmute_in_world">Включить звук видео</string>
     <string name="world_sound_unmute_world_audio">Включить звук мира</string>
     <string name="world_sound_uuid_clip_label">UUID звука</string>
     <string name="world_sound_video_playback_error">Ошибка воспроизведения видео: %1$s</string>
