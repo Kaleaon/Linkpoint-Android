@@ -22,6 +22,7 @@ import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.core.scene.WaterPrimTracker
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.ResolvedLandmark
+import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaVisionSphereState
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -618,8 +619,33 @@ internal fun ViewerSession.setRlvaEnabledImpl(enabled: Boolean) {
 }
 
 internal fun ViewerSession.releaseRlvaObjectImpl(objectId: UUID) {
+    releaseRlvaObjectAndDispatch(objectId)
+}
+
+internal fun ViewerSession.releaseRlvaObjectAndDispatch(
+    objectId: UUID,
+    publishOnlyWhenEnabled: Boolean = false,
+) {
     val effects = rlva.releaseObjectWithEffects(objectId)
-    publishRlvaRestrictionsState()
+    dispatchRlvaReleaseEffects(effects, publishOnlyWhenEnabled = publishOnlyWhenEnabled)
+}
+
+internal fun ViewerSession.releaseRlvaObjectsAndDispatch(
+    objectIds: Collection<UUID>,
+    publishOnlyWhenEnabled: Boolean = false,
+) {
+    if (objectIds.isEmpty()) return
+    val effects = rlva.releaseObjectsWithEffects(objectIds)
+    dispatchRlvaReleaseEffects(effects, publishOnlyWhenEnabled = publishOnlyWhenEnabled)
+}
+
+internal fun ViewerSession.dispatchRlvaReleaseEffects(
+    effects: List<RlvaEffect>,
+    publishOnlyWhenEnabled: Boolean = false,
+) {
+    if (!publishOnlyWhenEnabled || rlva.enabled) {
+        publishRlvaRestrictionsState()
+    }
     if (effects.isNotEmpty()) {
         dispatchRlvaEffects(effects)
     }
