@@ -518,6 +518,7 @@ fun DesktopMenuBarTrigger(
         contentColor = resolvedContentColor,
         border = triggerBorder,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = isIdleTransparent,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
