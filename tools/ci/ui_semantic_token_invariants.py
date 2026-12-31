@@ -4730,6 +4730,10 @@ def check_ui_semantic_token_invariants(
         else:
             violations.extend(motion_hits)
 
+        # Zero-count-ceiling structural guardrail: no hardcoded ColorContrast.WCAG_AA_TEXT /
+        # ColorContrast.WCAG_AA_CHROME literals passed to contrast resolvers or ratio checks.
+        violations.extend(find_hardcoded_aa_contrast_floor_violations(source, display))
+
         # Multi-module per-modifier-chain unthemed audio-interactive guardrail:
         # every .audioClickable/.audioSelectable/.audioToggleable chain must pair
         # .themedInteractiveState (or use .themedAudio*) unless file-allowlisted.
@@ -4949,6 +4953,7 @@ def check_ui_semantic_token_invariants(
                 )
             )
             violations.extend(find_non_exhaustive_nav_chrome_when_violations(source, display))
+            violations.extend(find_hardcoded_aa_contrast_floor_violations(source, display))
 
     # --- Non-UI modules: zero LCARS references (except explicit UI contract descriptor files) ---
     matched_non_ui_lcars_contracts: set[str] = set()
@@ -5755,4 +5760,130 @@ def find_motion_token_bypass_violations(
             )
 
     return violations
+
+
+_HARDCODED_AA_CONTRAST_FLOOR_RE = re.compile(
+    r"\bColorContrast\.WCAG_AA_(?:TEXT|CHROME)\b"
+)
+_HARDCODED_AA_DEFAULT_PARAM_RE = re.compile(
+    r":\s*Double\s*=\s*(?:app\.linkpoint\.viewer\.theme\.)?ColorContrast\.WCAG_AA_(?:TEXT|CHROME)\b"
+)
+_HARDCODED_AA_NULLABLE_FALLBACK_RE = re.compile(
+    r"\?:\s*(?:app\.linkpoint\.viewer\.theme\.)?ColorContrast\.WCAG_AA_(?:TEXT|CHROME)\b"
+)
+_HARDCODED_AA_HIGH_CONTRAST_BRANCH_RE = re.compile(
+    r"\b(?:highContrast|effectiveHighContrast|HIGH_CONTRAST)\b"
+)
+_HARDCODED_AA_FLOOR_GUARD_RE = re.compile(
+    r"(?:\bmaxOf\s*\(|\b(?:minRatio|textFloor|chromeFloor)\s*>)"
+)
+_HARDCODED_AA_CONTRAST_EXEMPT_FILENAMES = frozenset(
+    {
+        "ColorContrast.kt",
+        "CustomTheme.kt",
+        "LinkpointThemeModel.kt",
+    }
+)
+
+
+def find_hardcoded_aa_contrast_floor_violations(
+    source: str,
+    display_path: str,
+) -> list[str]:
+    """Flag hardcoded ColorContrast.WCAG_AA_TEXT / ColorContrast.WCAG_AA_CHROME floors in UI/theme code.
+
+    Zero-count-ceiling structural invariant: production UI and theme contrast resolvers must thread
+    `look.textFloor` / `look.chromeFloor` (or `ColorContrast.textFloor(highContrast)` /
+    `ColorContrast.chromeFloor(highContrast)`) instead of hardcoding AA floor constants.
+
+    Permits:
+    - `ColorContrast.kt`, `CustomTheme.kt`, and `LinkpointThemeModel.kt` (definitions & palette builders).
+    - Kotlin parameter/property default values (`textFloor: Double = ColorContrast.WCAG_AA_TEXT`).
+    - Explicit `highContrast` conditional branches (`if (highContrast) ... else ColorContrast.WCAG_AA_*`).
+    - Nullable `look`/policy fallbacks (`look?.textFloor ?: ColorContrast.WCAG_AA_TEXT`).
+    - Floor-clamping guards (`maxOf(..., ColorContrast.WCAG_AA_*)` or `minRatio > ColorContrast.WCAG_AA_*`).
+    """
+    if "WCAG_AA_TEXT" not in source and "WCAG_AA_CHROME" not in source:
+        return []
+    filename = display_path.rsplit("/", 1)[-1]
+    if filename in _HARDCODED_AA_CONTRAST_EXEMPT_FILENAMES:
+        return []
+
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    violations: list[str] = []
+    for idx, mline in enumerate(masked_lines):
+        if _HARDCODED_AA_CONTRAST_FLOOR_RE.search(mline) is None:
+            continue
+        if _HARDCODED_AA_DEFAULT_PARAM_RE.search(mline) is not None:
+            continue
+        if _HARDCODED_AA_NULLABLE_FALLBACK_RE.search(mline) is not None:
+            continue
+        if _HARDCODED_AA_FLOOR_GUARD_RE.search(mline) is not None:
+            continue
+        # Allow explicit `if (highContrast) ... else ColorContrast.WCAG_AA_*` (same-line or multi-line).
+        ctx_start = max(0, idx - 4)
+        branch_context = "\n".join(masked_lines[ctx_start : idx + 1])
+        if (
+            "else" in branch_context
+            and _HARDCODED_AA_HIGH_CONTRAST_BRANCH_RE.search(branch_context) is not None
+        ):
+            continue
+        raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+        violations.append(
+            f"{display_path}:{idx + 1}: hardcoded ColorContrast.WCAG_AA_* floor bypasses High Contrast "
+            f"mode (thread look.textFloor / look.chromeFloor or ColorContrast.textFloor(highContrast) / "
+            f"ColorContrast.chromeFloor(highContrast)): {raw_line}"
+        )
+    return violations
+
+
+def _collect_ui_sources(
+    repo_root: Path,
+    manifest: UiTokenExemptionManifest,
+) -> tuple[dict[str, str], dict[str, str]]:
+    ui_sources: dict[str, str] = {}
+    ui_display_paths: dict[str, str] = {}
+    for root_str in manifest.ui_kotlin_source_roots:
+        root_dir = repo_root / root_str
+        if not root_dir.is_dir():
+            continue
+        for kt_file in sorted(
+            (p for p in root_dir.rglob("*.kt") if p.is_file()),
+            key=lambda p: p.relative_to(root_dir).as_posix(),
+        ):
+            rel_ui = kt_file.relative_to(root_dir).as_posix()
+            rel_repo = kt_file.relative_to(repo_root).as_posix()
+            source_key = rel_ui if rel_ui not in ui_sources else rel_repo
+            ui_sources[source_key] = kt_file.read_text(encoding="utf-8")
+            ui_display_paths[source_key] = rel_repo
+    return ui_sources, ui_display_paths
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    repo_root = Path(argv[0]).resolve() if argv else Path(__file__).resolve().parents[2]
+    manifest, manifest_errors = load_ui_token_exemption_manifest(
+        repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+    )
+    ui_sources, ui_display_paths = _collect_ui_sources(repo_root, manifest)
+    violations = list(manifest_errors)
+    violations.extend(
+        check_ui_semantic_token_invariants(
+            repo_root,
+            ui_sources,
+            manifest,
+            ui_display_paths=ui_display_paths,
+        )
+    )
+    if violations:
+        for violation in violations:
+            print(violation)
+        print(f"UI semantic token invariants failed ({len(violations)} violation(s)).")
+        return 1
+    print(f"UI semantic token invariants passed ({len(ui_sources)} UI files checked).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
 
