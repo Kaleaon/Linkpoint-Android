@@ -1648,6 +1648,25 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         robo_skipped = detector.format_job_summary("app-roborazzi", skipped_flags, "Detected 1 changed file(s).")
         self.assertIn("skipping Android SDK and Roborazzi visual snapshots", robo_skipped)
 
+    def test_format_job_summary_for_app_checks(self) -> None:
+        enabled_flags = detector.classify_changed_files(["app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt"])
+        skipped_flags = detector.classify_changed_files(["wear/src/main/AndroidManifest.xml"])
+        matc_only_flags = {**detector.ALL_FALSE_FLAGS, "filament_matc": True}
+
+        enabled_msg = detector.format_job_summary("app-checks", enabled_flags, "Detected 1 changed file(s).")
+        self.assertIn("Android app checks", enabled_msg)
+        self.assertIn("design token parity", enabled_msg)
+        self.assertIn("native host tests", enabled_msg)
+        self.assertNotIn("matc", enabled_msg.lower())
+        self.assertNotIn("library unit tests", enabled_msg.lower())
+
+        for label, flags in (("non-app", skipped_flags), ("filament_matc-only", matc_only_flags)):
+            with self.subTest(case=label):
+                skipped_msg = detector.format_job_summary("app-checks", flags, "Detected 1 changed file(s).")
+                self.assertIn("skipping Android SDK, Android app checks, and native host tests", skipped_msg)
+                self.assertNotIn("matc", skipped_msg.lower())
+                self.assertNotIn("library unit tests", skipped_msg.lower())
+
     def test_import_build_manifest_exporter_and_sync_workflow_trigger_import_build_only(self) -> None:
         for path in (
             "tools/ci/import_build_manifest.py",
