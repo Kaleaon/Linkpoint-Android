@@ -6,14 +6,17 @@ import java.io.File
  * Static scanner enforcing Linkpoint's user-facing UI error mapping contract across
  * `app/src/main/kotlin/app/linkpoint/viewer/ui/`:
  *
- * 1. **Zero reflection class names (`::class.simpleName`)**: UI code must never expose Kotlin
- *    reflection class names (e.g. `err::class.simpleName`) in user-facing error text. Diagnostic
- *    `Log.*` calls are ignored.
- * 2. **Ratcheted raw `Throwable.message` guardrail**: UI code must route caught exceptions through
- *    `Throwable.toUserFacingError(...)` instead of surfacing raw `Throwable.message` strings
- *    directly to users. Only the documented remaining legacy files in [LEGACY_RAW_MESSAGE_ALLOWLIST]
- *    are permitted, each capped at its exact current count; adding a new file, exceeding a cap, or
- *    leaving a stale entry for an already-clean file fails CI.
+ * 1. **Zero reflection class names (`::class.simpleName` / `::class.java.simpleName`)**: UI code
+ *    and UI-facing controllers must never expose Kotlin/Java reflection class names (e.g.
+ *    `err::class.simpleName`, `err::class.java.simpleName`) in user-facing error text. Diagnostic
+ *    `Log.*` and `recordBreadcrumb` calls are ignored.
+ * 2. **Ratcheted raw `Throwable.message` guardrail**: UI code and UI-facing controllers must route
+ *    caught exceptions through `Throwable.toUserFacingError(...)` (or an injected error formatter
+ *    backed by it) instead of surfacing raw `Throwable.message` strings directly to users. Only the
+ *    documented remaining legacy files in [LEGACY_RAW_MESSAGE_ALLOWLIST] and
+ *    [LEGACY_CONTROLLER_RAW_MESSAGE_ALLOWLIST] are permitted, each capped at its exact current
+ *    count; adding a new file, exceeding a cap, or leaving a stale entry for an already-clean file
+ *    fails CI.
  *
  * Structured domain error objects that expose a `.message` property (such as
  * `ErrorRecoveryComponents.kt` and `WorldChatBar.kt`), `Log.*` diagnostic calls, and boolean
@@ -34,11 +37,11 @@ object UiErrorMappingScanner {
     ) {
         override fun toString(): String = when (kind) {
             ViolationKind.CLASS_SIMPLE_NAME ->
-                "$filePath:$lineNumber: ::class.simpleName must not be exposed in UI error text; " +
+                "$filePath:$lineNumber: ::class.simpleName / ::class.java.simpleName must not be exposed in UI error text; " +
                     "route through Throwable.toUserFacingError() -> ${line.trim()}"
 
             ViolationKind.RAW_THROWABLE_MESSAGE ->
-                "$filePath:$lineNumber: raw Throwable.message in UI code; " +
+                "$filePath:$lineNumber: raw Throwable.message in UI/controller code; " +
                     "route through Throwable.toUserFacingError() -> ${line.trim()}"
         }
     }
@@ -57,11 +60,11 @@ object UiErrorMappingScanner {
 
         fun formatFailures(): String = buildString {
             if (classSimpleNameViolations.isNotEmpty()) {
-                appendLine("Disallowed ::class.simpleName usages in viewer/ui/:")
+                appendLine("Disallowed ::class.simpleName / ::class.java.simpleName usages:")
                 classSimpleNameViolations.forEach { appendLine("  - $it") }
             }
             if (unallowlistedRawMessageViolations.isNotEmpty()) {
-                appendLine("Unallowlisted raw Throwable.message usages in viewer/ui/:")
+                appendLine("Unallowlisted raw Throwable.message usages:")
                 unallowlistedRawMessageViolations.forEach { appendLine("  - $it") }
             }
             if (overCeilingFiles.isNotEmpty()) {
@@ -87,42 +90,39 @@ object UiErrorMappingScanner {
      */
     val LEGACY_RAW_MESSAGE_ALLOWLIST: Map<String, Int> = mapOf(
         "AddCustomGridDialog.kt" to 2,
-        "BuildStudioMediaSection.kt" to 2,
-        "BuildStudioPbrSection.kt" to 1,
-        "BuildStudioScriptRecompileSheet.kt" to 1,
-        "CockpitDragAndDrop.kt" to 1,
-        "EepCameraLightingCaptureDialog.kt" to 1,
-        "GestureEditorDialog.kt" to 4,
         "GridSplashPanel.kt" to 2,
-        "InventoryLinkManagerSheet.kt" to 2,
         "InventoryMediaPreviewSheet.kt" to 1,
-        "InventorySharePickerSheet.kt" to 4,
-        "LslScriptEditorDialog.kt" to 4,
         "MeshAssetIntegrityScannerPanel.kt" to 1,
         "MyEnvironmentsPickerSheet.kt" to 1,
         "NotecardReaderSheet.kt" to 2,
-        "OfflineCompanionHubScreen.kt" to 2,
-        "OfflineGridCards.kt" to 6,
+        "OfflineGridCards.kt" to 4,
         "OutfitBomDialogs.kt" to 1,
         "PlacesDrawer.kt" to 2,
-        "PlanetScreen.kt" to 1,
-        "PoserDrawer.kt" to 1,
         "ChatLogHistorySheet.kt" to 2,
         "ProfileSocialSheets.kt" to 3,
         "ReportAbuseDialog.kt" to 1,
         "SavedOutfitContentsList.kt" to 1,
         "SettingsLocalRegionPanel.kt" to 1,
-        "SettingsScreen.kt" to 1,
         "WorldCameraPassthrough.kt" to 1,
         "lens/VisualLensHost.kt" to 1,
         "poser/PoseCaptureDialog.kt" to 3,
         "poser/PoserPublishDialog.kt" to 2,
     )
 
+    /**
+     * Ratcheted legacy allowlist of UI-facing controller files directly under
+     * `app/linkpoint/viewer/` across manifest viewer roots that still read raw
+     * `Throwable.message` outside diagnostic calls, mapped to their exact observed line count.
+     */
+    val LEGACY_CONTROLLER_RAW_MESSAGE_ALLOWLIST: Map<String, Int> = mapOf(
+        "QuickReplyToastController.kt" to 1,
+        "ViewerHostMcpController.kt" to 2,
+    )
+
     private const val CENTRAL_ERROR_MAPPER_FILE = "LocalizedCoreMessages.kt"
 
-    private val CLASS_SIMPLE_NAME_REGEX = Regex("""::class\.simpleName\b""")
-    private val LOG_CALL_REGEX = Regex("""\bLog\.(?:v|d|i|w|e|wtf)\s*\(""")
+    private val CLASS_SIMPLE_NAME_REGEX = Regex("""::class(?:\.java)?\.simpleName\b""")
+    private val DIAGNOSTIC_CALL_REGEX = Regex("""(?:\bLog\.(?:v|d|i|w|e|wtf)|\brecordBreadcrumb)\s*\(""")
     private val CATCH_BLOCK_REGEX = Regex("""\bcatch\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*:[^)]*\)\s*\{""")
     private val FAILURE_CALLBACK_REGEX = Regex(
         """(?:\.onFailure|\bonFailure\s*=|\bonError\s*=)\s*\{\s*(?:([A-Za-z_][A-Za-z0-9_]*)\s*->)?""",
@@ -139,16 +139,39 @@ object UiErrorMappingScanner {
 
     fun resolveUiDir(): File = resolveUiDirs().first()
 
-    fun scanDirectories(
-        uiDirs: List<File> = resolveUiDirs(),
-        allowlist: Map<String, Int> = LEGACY_RAW_MESSAGE_ALLOWLIST,
+    /**
+     * Resolve top-level UI-facing `*Controller.kt` files directly under `app/linkpoint/viewer/`
+     * across all manifest viewer roots (e.g. `app`, `viewer-ui-state`, `viewer-host`).
+     */
+    fun resolveViewerControllerFiles(
+        repoRoot: File = UiSourceRootManifest.resolveRepoRoot(),
+    ): List<Pair<String, File>> {
+        val result = mutableListOf<Pair<String, File>>()
+        val seen = HashSet<String>()
+        for (viewerRoot in UiSourceRootManifest.resolveViewerRoots(repoRoot)) {
+            if (!viewerRoot.isDirectory) continue
+            viewerRoot.listFiles()
+                ?.filter { it.isFile && it.name.endsWith("Controller.kt") }
+                ?.sortedBy { it.name }
+                ?.forEach { file ->
+                    if (seen.add(file.canonicalPath)) {
+                        result += file.name to file
+                    }
+                }
+        }
+        return result
+    }
+
+    fun scanFiles(
+        files: List<Pair<String, File>>,
+        allowlist: Map<String, Int>,
     ): DirectoryScanReport {
         val classSimpleNameViolations = mutableListOf<Violation>()
         val unallowlistedRawMessageViolations = mutableListOf<Violation>()
         val overCeilingFiles = linkedMapOf<String, Pair<Int, Int>>()
         val observedCounts = linkedMapOf<String, Int>()
 
-        for ((relativePath, file) in UiSourceRootManifest.listKotlinFiles(uiDirs)) {
+        for ((relativePath, file) in files) {
             val found = scanSource(relativePath, file.readText())
             val simpleNameHits = found.filter { it.kind == ViolationKind.CLASS_SIMPLE_NAME }
             val rawMessageHits = found.filter { it.kind == ViolationKind.RAW_THROWABLE_MESSAGE }
@@ -184,6 +207,22 @@ object UiErrorMappingScanner {
         )
     }
 
+    fun scanDirectories(
+        uiDirs: List<File> = resolveUiDirs(),
+        allowlist: Map<String, Int> = LEGACY_RAW_MESSAGE_ALLOWLIST,
+    ): DirectoryScanReport = scanFiles(
+        files = UiSourceRootManifest.listKotlinFiles(uiDirs),
+        allowlist = allowlist,
+    )
+
+    fun scanViewerControllers(
+        controllerFiles: List<Pair<String, File>> = resolveViewerControllerFiles(),
+        allowlist: Map<String, Int> = LEGACY_CONTROLLER_RAW_MESSAGE_ALLOWLIST,
+    ): DirectoryScanReport = scanFiles(
+        files = controllerFiles,
+        allowlist = allowlist,
+    )
+
     fun scanDirectory(
         uiDir: File,
         allowlist: Map<String, Int> = LEGACY_RAW_MESSAGE_ALLOWLIST,
@@ -196,19 +235,24 @@ object UiErrorMappingScanner {
         val masked = maskCommentsAndStrings(source)
         val rawLines = source.lines()
         val maskedLines = masked.lines()
+        val diagnosticRanges = computeDiagnosticCallRanges(masked)
         val violations = mutableListOf<Violation>()
 
-        // 1. Disallow ::class.simpleName in user-facing UI code (outside Log.* calls).
-        for (idx in maskedLines.indices) {
-            val maskedLine = maskedLines[idx]
-            if (CLASS_SIMPLE_NAME_REGEX.containsMatchIn(maskedLine) && !LOG_CALL_REGEX.containsMatchIn(maskedLine)) {
-                violations += Violation(
-                    filePath = filePath,
-                    lineNumber = idx + 1,
-                    kind = ViolationKind.CLASS_SIMPLE_NAME,
-                    line = rawLines.getOrElse(idx) { "" },
-                )
-            }
+        fun isInsideDiagnosticCall(offset: Int): Boolean = diagnosticRanges.any { offset in it }
+
+        // 1. Disallow ::class.simpleName and ::class.java.simpleName outside diagnostic calls.
+        val simpleNameLines = linkedSetOf<Int>()
+        for (match in CLASS_SIMPLE_NAME_REGEX.findAll(masked)) {
+            if (isInsideDiagnosticCall(match.range.first)) continue
+            simpleNameLines += countNewlinesBefore(masked, match.range.first) + 1
+        }
+        for (lineNumber in simpleNameLines.sorted()) {
+            violations += Violation(
+                filePath = filePath,
+                lineNumber = lineNumber,
+                kind = ViolationKind.CLASS_SIMPLE_NAME,
+                line = rawLines.getOrElse(lineNumber - 1) { "" },
+            )
         }
 
         if (filePath == CENTRAL_ERROR_MAPPER_FILE) {
@@ -229,9 +273,9 @@ object UiErrorMappingScanner {
             val slice = masked.substring(startOffset, safeEnd)
             for (match in messageAccessRegex.findAll(slice)) {
                 val absolutePos = startOffset + match.range.first
+                if (isInsideDiagnosticCall(absolutePos)) continue
                 val lineNumber = countNewlinesBefore(masked, absolutePos) + 1
                 val maskedLine = maskedLines.getOrElse(lineNumber - 1) { "" }
-                if (LOG_CALL_REGEX.containsMatchIn(maskedLine)) continue
                 if (predicateRegex.containsMatchIn(maskedLine)) continue
                 rawMessageLineNumbers += lineNumber
             }
@@ -254,11 +298,9 @@ object UiErrorMappingScanner {
         }
 
         for (match in EXCEPTION_OR_NULL_MESSAGE_REGEX.findAll(masked)) {
+            if (isInsideDiagnosticCall(match.range.first)) continue
             val lineNumber = countNewlinesBefore(masked, match.range.first) + 1
-            val maskedLine = maskedLines.getOrElse(lineNumber - 1) { "" }
-            if (!LOG_CALL_REGEX.containsMatchIn(maskedLine)) {
-                rawMessageLineNumbers += lineNumber
-            }
+            rawMessageLineNumbers += lineNumber
         }
 
         for (match in EXCEPTION_OR_NULL_VAL_REGEX.findAll(masked)) {
@@ -300,6 +342,31 @@ object UiErrorMappingScanner {
         }
 
         return violations
+    }
+
+    private fun computeDiagnosticCallRanges(masked: String): List<IntRange> {
+        val ranges = mutableListOf<IntRange>()
+        for (match in DIAGNOSTIC_CALL_REGEX.findAll(masked)) {
+            val openParen = match.range.last
+            val closeParen = findMatchingParen(masked, openParen)
+            ranges += openParen..closeParen
+        }
+        return ranges
+    }
+
+    private fun findMatchingParen(source: String, openIndex: Int): Int {
+        var depth = 0
+        for (i in openIndex until source.length) {
+            when (source[i]) {
+                '(' -> depth++
+
+                ')' -> {
+                    depth--
+                    if (depth == 0) return i
+                }
+            }
+        }
+        return source.length - 1
     }
 
     private fun findMatchingBrace(source: String, openIndex: Int): Int {

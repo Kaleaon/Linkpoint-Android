@@ -1234,9 +1234,7 @@ class LitMaterialTest {
         )
         val transparentLitPolicies = mapOf(
             "prim_lit_blend.mat" to ("add" to "default"),
-            "prim_lit_blend_instanced.mat" to ("add" to "default"),
             "prim_lit_blend_2pass.mat" to ("add" to "default"),
-            "prim_lit_blend_2pass_instanced.mat" to ("add" to "default"),
             "prim_lit_ext_blend.mat" to ("add" to "default"),
             "prim_lit_ext_blend_2pass.mat" to ("add" to "default"),
             "prim_lit_ext_probe_blend.mat" to ("add" to "default"),
@@ -2215,9 +2213,7 @@ class LitMaterialTest {
             "prim_lit_mask.mat",
             "prim_lit_mask_instanced.mat",
             "prim_lit_blend.mat",
-            "prim_lit_blend_instanced.mat",
             "prim_lit_blend_2pass.mat",
-            "prim_lit_blend_2pass_instanced.mat",
         )
         val subsurfaceProbeVariants = listOf(
             "avatar_skin_sss.mat",
@@ -2231,10 +2227,10 @@ class LitMaterialTest {
             "prim_lit_ext_probe_blend.mat",
             "prim_lit_ext_probe_blend_2pass.mat",
         )
-        val allSixteen = coreLitProbeVariants + subsurfaceProbeVariants + extProbeVariants
-        assertEquals("Expected 16 FL1 lit local-probe variants", 16, allSixteen.size)
+        val allFourteen = coreLitProbeVariants + subsurfaceProbeVariants + extProbeVariants
+        assertEquals("Expected 14 FL1 lit local-probe variants", 14, allFourteen.size)
 
-        for (fileName in allSixteen) {
+        for (fileName in allFourteen) {
             val expanded = mat(fileName)
             val parsed = MatFileParser.parse(expanded)
             val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }

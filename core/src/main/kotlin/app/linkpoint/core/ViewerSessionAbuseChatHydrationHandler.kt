@@ -163,59 +163,29 @@ internal fun ViewerSession.sendChatResultImpl(text: String, chatType: Int = 1, c
 internal fun ViewerSession.setLocalChatTypingImpl(typing: Boolean) {
     val c = circuit ?: run {
         if (!typing) {
-            synchronized(outgoingTypingLock) {
-                localTypingIndicatorSent = false
-                updateTypingAgentStateLocked(false)
-                activeTypingAnimationId = null
-            }
+            stopOutgoingLocalTyping()
         }
         return
     }
-    if (!rlva.canSendChat(0)) {
-        var clearedTyping = false
-        synchronized(outgoingTypingLock) {
-            if (localTypingIndicatorSent) {
-                localTypingIndicatorSent = false
-                updateTypingAgentStateLocked(false)
-                clearedTyping = true
-            }
-            if (!typing) {
-                activeTypingAnimationId = null
-            }
-        }
-        if (clearedTyping) {
-            sendAgentUpdate()
-        }
+    if (!rlva.canSendChat(0) || !typing) {
+        stopOutgoingLocalTyping()
         return
     }
     var chatTypeToSend: Int? = null
     var animToSend: Pair<UUID, Boolean>? = null
     var typingStateChanged = false
     synchronized(outgoingTypingLock) {
-        if (typing) {
-            val settings = typingSettingsBacking
-            if (settings.sendLocalTypingIndicators && !localTypingIndicatorSent) {
-                localTypingIndicatorSent = true
-                updateTypingAgentStateLocked(true)
-                chatTypeToSend = ChatType.START_TYPING
-                typingStateChanged = true
-            }
-            if (settings.playTypingAnimation && activeTypingAnimationId == null) {
-                val targetAnim = typingAnimationOverrideProvider?.invoke() ?: AvatarAnimations.TYPE_ANIM_ID
-                activeTypingAnimationId = targetAnim
-                animToSend = targetAnim to true
-            }
-        } else {
-            if (localTypingIndicatorSent) {
-                localTypingIndicatorSent = false
-                updateTypingAgentStateLocked(false)
-                chatTypeToSend = ChatType.STOP_TYPING
-                typingStateChanged = true
-            }
-            activeTypingAnimationId?.let { prevAnim ->
-                activeTypingAnimationId = null
-                animToSend = prevAnim to false
-            }
+        val settings = typingSettingsBacking
+        if (settings.sendLocalTypingIndicators && !localTypingIndicatorSent) {
+            localTypingIndicatorSent = true
+            updateTypingAgentStateLocked(true)
+            chatTypeToSend = ChatType.START_TYPING
+            typingStateChanged = true
+        }
+        if (settings.playTypingAnimation && activeTypingAnimationId == null) {
+            val targetAnim = typingAnimationOverrideProvider?.invoke() ?: AvatarAnimations.TYPE_ANIM_ID
+            activeTypingAnimationId = targetAnim
+            animToSend = targetAnim to true
         }
     }
     chatTypeToSend?.let { chatType ->

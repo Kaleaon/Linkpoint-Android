@@ -341,9 +341,6 @@ class MirrorCacheAndTierShaderUnloadTest {
 
         val disabledInstancedNames = resolveDisabledInstancedTintMaterialNames(disabledNames)
         val expectedInstancedNames = setOf(
-            Materials.MATERIAL_PRIM_BLEND_2PASS_INSTANCED,
-            Materials.MATERIAL_PRIM_LIT_BLEND_INSTANCED,
-            Materials.MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
             MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
@@ -355,7 +352,7 @@ class MirrorCacheAndTierShaderUnloadTest {
             Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
         )
-        assertEquals(13, disabledInstancedNames.size)
+        assertEquals(10, disabledInstancedNames.size)
         assertEquals(expectedInstancedNames, disabledInstancedNames)
 
         // Non-downgraded tiers disable nothing, and individual extended PBR base names include their projector, FL2, and FL3 instanced variants.

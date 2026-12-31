@@ -824,21 +824,15 @@ class LitShaderContractTest {
             "prim_lit_blend",
             "prim_lit_blend_2pass",
             "prim_lit_ext",
-            "prim_lit_ext_instanced",
             "prim_lit_ext_mask",
-            "prim_lit_ext_mask_instanced",
             "prim_lit_ext_blend",
             "prim_lit_ext_blend_2pass",
             "prim_lit_ext_probe",
-            "prim_lit_ext_probe_instanced",
             "prim_lit_ext_probe_mask",
-            "prim_lit_ext_probe_mask_instanced",
             "prim_lit_ext_probe_blend",
             "prim_lit_ext_probe_blend_2pass",
             "prim_lit_ext_proj",
-            "prim_lit_ext_proj_instanced",
             "prim_lit_ext_proj_mask",
-            "prim_lit_ext_proj_mask_instanced",
             "prim_lit_ext_proj_blend",
             "prim_lit_ext_proj_blend_2pass",
             "prim_lit_refract",
@@ -850,6 +844,20 @@ class LitShaderContractTest {
             "prim_mirror",
             "terrain",
             "terrain_low",
+            "prim_instanced",
+            "prim_mask_instanced",
+            "prim_lit_instanced",
+            "prim_lit_low_instanced",
+            "prim_lit_mask_instanced",
+            "prim_lit_mask_low_instanced",
+            "prim_lit_ext_instanced",
+            "prim_lit_ext_mask_instanced",
+            "prim_lit_ext_probe_instanced",
+            "prim_lit_ext_probe_mask_instanced",
+            "prim_lit_ext_proj_instanced",
+            "prim_lit_ext_proj_mask_instanced",
+            "prim_lit_ext_fl2_instanced",
+            "prim_lit_ext_fl2_mask_instanced",
         )
         for (name in (skinnedShadowCasters + staticShadowCasters).sorted()) {
             val filamat = File(assetDir, "$name.filamat")
@@ -898,6 +906,15 @@ class LitShaderContractTest {
             if (name in skinnedShadowCasters) {
                 assertTrue(
                     "$name.filamat MAT_SPIR must contain vertex shader variant 0x2c (SKN | MNT | DEP) for skinned shadow casters (issue #3979)",
+                    hasVsSkinnedDepthMnt,
+                )
+            } else if (name.endsWith("_instanced")) {
+                assertTrue(
+                    "$name.filamat MAT_VFLT must filter UserVariantFilterBit.SKINNING for static instanced materials",
+                    (variantFilterMask and Material.UserVariantFilterBit.SKINNING) != 0,
+                )
+                assertFalse(
+                    "$name.filamat MAT_SPIR must omit vertex shader variant 0x2c (SKN | MNT | DEP) for static instanced materials",
                     hasVsSkinnedDepthMnt,
                 )
             }
@@ -1511,9 +1528,7 @@ class LitShaderContractTest {
             "prim_lit_mask.mat",
             "prim_lit_mask_instanced.mat",
             "prim_lit_blend.mat",
-            "prim_lit_blend_instanced.mat",
             "prim_lit_blend_2pass.mat",
-            "prim_lit_blend_2pass_instanced.mat",
         )
         val subsurfaceProbeVariants = listOf(
             "avatar_skin_sss.mat",
@@ -1527,10 +1542,10 @@ class LitShaderContractTest {
             "prim_lit_ext_probe_blend.mat",
             "prim_lit_ext_probe_blend_2pass.mat",
         )
-        val allSixteen = coreLitProbeVariants + subsurfaceProbeVariants + extProbeVariants
-        assertEquals("Expected 16 FL1 lit local-probe variants", 16, allSixteen.size)
+        val allFourteen = coreLitProbeVariants + subsurfaceProbeVariants + extProbeVariants
+        assertEquals("Expected 14 FL1 lit local-probe variants", 14, allFourteen.size)
 
-        for (fileName in allSixteen) {
+        for (fileName in allFourteen) {
             val expanded = mat(fileName)
             val parsed = MatFileParser.parse(expanded)
             val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }

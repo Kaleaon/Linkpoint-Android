@@ -82,6 +82,7 @@
         <item quantity="other">已将 %1$d 帧保存到 Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">已保存样片表：%1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">已关闭样片表工作室以释放内存。</string>
     <string name="contact_sheet_status_upload_unavailable">请连接到支持上传的网格，以将其上传到 SL 相册。</string>
     <string name="contact_sheet_status_uploaded_sl">已将样片表上传到 SL 相册。</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -265,7 +266,7 @@
     <string name="group_eject_failed">无法从组中弹出成员 。</string>
     <string name="group_enrollment_invite_only">只邀请</string>
     <string name="group_enrollment_open">开放入学</string>
-    <string name="group_fetching_profile">正在获取组宪章和名册数据( T)…</string>
+    <string name="group_fetching_profile">正在获取群组章程与成员名册统计…</string>
     <string name="group_filter_role_all">所有角色</string>
     <string name="group_filter_roles_cd">按角色过滤成员</string>
     <string name="group_filter_roles_state_active">已按 %1$s 筛选</string>
@@ -420,6 +421,35 @@
     <string name="hud_toolbar_button_style_label">按钮样式</string>
     <string name="hud_toolbar_style_icons_and_labels">图标和标签</string>
     <string name="hud_toolbar_style_icons_only">仅图标</string>
+    <string name="im_merchant_context_collapse_cd">收起买家购买记录</string>
+    <string name="im_merchant_context_expand_cd">展开买家购买记录</string>
+    <string name="im_merchant_purchase_fallback_description">已收到付款</string>
+    <string name="im_merchant_purchases_show_all">显示全部 (%1$d)</string>
+    <string name="im_merchant_purchases_show_less">收起部分</string>
+    <plurals name="im_merchant_purchases_summary">
+        <item quantity="other">%1$d 笔购买 · 最近 %2$s</item>
+    </plurals>
+    <string name="im_merchant_redeliver_action">重新发货</string>
+    <string name="im_merchant_redeliver_cd">重新发货 %1$s</string>
+    <string name="im_merchant_template_body_hint">回复内容</string>
+    <string name="im_merchant_template_delete_cd">删除模板 %1$s</string>
+    <string name="im_merchant_template_edit_cd">编辑模板 %1$s</string>
+    <string name="im_merchant_template_insert_cd">插入模板 %1$s</string>
+    <string name="im_merchant_template_item_fallback">您的商品</string>
+    <string name="im_merchant_template_label_hint">模板名称</string>
+    <string name="im_merchant_template_move_down_cd">下移模板 %1$s</string>
+    <string name="im_merchant_template_move_up_cd">上移模板 %1$s</string>
+    <string name="im_merchant_template_placeholders_hint">点击插入占位符：{buyer}、{item}、{amount}</string>
+    <string name="im_merchant_templates_add_action">添加模板</string>
+    <string name="im_merchant_templates_close_cd">关闭回复模板</string>
+    <string name="im_merchant_templates_edit_heading">编辑回复模板</string>
+    <string name="im_merchant_templates_empty_hint">暂无保存的回复模板。</string>
+    <string name="im_merchant_templates_heading">回复模板</string>
+    <string name="im_merchant_templates_manage_action">管理</string>
+    <string name="im_merchant_templates_manager_title">商家回复模板</string>
+    <string name="im_merchant_templates_new_heading">新建回复模板</string>
+    <string name="im_merchant_templates_toggle_cd">切换商家回复模板</string>
+    <string name="im_merchant_templates_update_action">保存更改</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="other">已跳过 %1$d 张超过 %2$d MB 的图片。</item>
     </plurals>
@@ -650,7 +680,7 @@
     <string name="inventory_properties_everyone_copy">允许每个人复制</string>
     <string name="inventory_properties_for_sale">销售</string>
     <string name="inventory_properties_group_copy">与组共享( Copy)</string>
-    <string name="inventory_properties_group_everyone">组( E)</string>
+    <string name="inventory_properties_group_everyone">群组与所有人</string>
     <string name="inventory_properties_identifiers">标识符</string>
     <string name="inventory_properties_item_uuid">物品 UUID</string>
     <string name="inventory_properties_linked_target_uuid">链接目标 UUID</string>
@@ -710,6 +740,7 @@
     <string name="inventory_share_picker_item_confirm_body">要将“%1$s”发送给 %2$s 吗？</string>
     <string name="inventory_share_picker_open_cd">向 %1$s 分享库存</string>
     <string name="inventory_share_picker_title">分享给 %1$s</string>
+    <string name="inventory_share_quick_access_heading">快速访问</string>
     <string name="inventory_share_search_placeholder">过滤朋友或附近…</string>
     <string name="inventory_share_subtree_load_failed">无法加载所有子文件夹内容。请在分享前重试。</string>
     <string name="inventory_share_success">为%2$s提供\"%1$s\".</string>
@@ -719,7 +750,7 @@
     <string name="inventory_share_uuid_action">按 UUID 分享</string>
     <string name="inventory_share_uuid_label">居民 UUID（可选）</string>
     <string name="inventory_share_verifying_subfolders">正在检查子文件夹内容…</string>
-    <string name="inventory_tab_all">全部( A)</string>
+    <string name="inventory_tab_all">全部</string>
     <string name="inventory_tab_inbox">收件箱</string>
     <string name="inventory_tab_library">库</string>
     <string name="inventory_tab_marketplace">市场</string>
@@ -878,6 +909,7 @@
     <string name="offline_grid_oar_preview_title">OAR 归档预览</string>
     <string name="offline_grid_oar_working">正在处理 OAR 存档…</string>
     <string name="offline_grid_password">密码</string>
+    <string name="offline_grid_pfs_working">正在处理 PFS 项目…</string>
     <string name="offline_grid_recovery_attempt_badge">第 %1$d/%2$d 次</string>
     <string name="offline_grid_recovery_attempting">正在尝试重新连接（第 %1$d/%2$d 次）…</string>
     <string name="offline_grid_recovery_cancel_btn">取消</string>
@@ -1030,6 +1062,7 @@
     <string name="phototools_turnaround_action_cancel">取消样片</string>
     <string name="phototools_turnaround_action_capture">拍摄样片</string>
     <string name="phototools_turnaround_backdrop_title">影棚背景</string>
+    <string name="phototools_turnaround_constrained_cap">受限设备 — 仅限较低单格分辨率的 4 角度造型表。</string>
     <string name="phototools_turnaround_preset_4">4 角度造型表 (2×2)</string>
     <string name="phototools_turnaround_preset_6">6 角度商品表 (3×2)</string>
     <string name="phototools_turnaround_preset_8">8 角度 360° (4×2)</string>
@@ -1256,6 +1289,7 @@
     <string name="snapshot_preview_close_cd">关闭快照预览</string>
     <string name="snapshot_preview_confirm_upload_fee">确认上传( %1$d 美元)</string>
     <string name="snapshot_preview_confirm_upload_free">确认上传( 自由)</string>
+    <string name="snapshot_preview_copy_style_card_action">复制穿搭卡片</string>
     <string name="snapshot_preview_cutout_label">透明抠图</string>
     <string name="snapshot_preview_cutout_summary">抠除绿幕背景并抑制边缘绿边溢色</string>
     <string name="snapshot_preview_cutout_tolerance_label">抠像灵敏度</string>
@@ -1272,11 +1306,12 @@
     <string name="snapshot_preview_dest_profile_feed_name">Second Life 个人资料动态</string>
     <string name="snapshot_preview_destination">目标:%1$s</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000（SL 上传） ·  %3$d × %4$d · %5$s</string>
-    <string name="snapshot_preview_encoding_quote">编码 JPEG2000 请求费用报价( A)…</string>
+    <string name="snapshot_preview_encoding_quote">正在编码 JPEG2000 并请求费用报价…</string>
     <string name="snapshot_preview_fee_free">收费:免费</string>
     <string name="snapshot_preview_fee_paid">支付:%1$d美元</string>
     <string name="snapshot_preview_fee_pending">费用：上传时报价</string>
     <string name="snapshot_preview_fee_quoted">收费:%1$d</string>
+    <string name="snapshot_preview_flickr_add_creator_tags_action">添加创作者标签</string>
     <string name="snapshot_preview_flickr_api_key_label">Flickr API 密钥</string>
     <string name="snapshot_preview_flickr_api_keys_action">API 密钥</string>
     <string name="snapshot_preview_flickr_api_secret_label">Flickr API 密钥密文</string>
@@ -1289,12 +1324,17 @@
     <string name="snapshot_preview_flickr_connected_banner">已连接 Flickr 账号 %1$s。</string>
     <string name="snapshot_preview_flickr_connecting">正在连接 Flickr…</string>
     <string name="snapshot_preview_flickr_copy_link_action">复制照片链接</string>
+    <string name="snapshot_preview_flickr_creator_tags_added">已将创作者标签添加到 Flickr 标签。</string>
     <string name="snapshot_preview_flickr_credentials_missing">请输入 Flickr API 密钥和密文以进行连接。</string>
     <string name="snapshot_preview_flickr_description_placeholder">添加说明或故事…</string>
     <string name="snapshot_preview_flickr_disconnect_action">断开连接</string>
     <string name="snapshot_preview_flickr_disconnected_banner">已断开 Flickr 账号连接。</string>
     <string name="snapshot_preview_flickr_failed">无法发布到 Flickr：%1$s</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_label">包含创作者标签</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_summary">上传时将署名创作者名称添加到 Flickr 照片标签</string>
     <string name="snapshot_preview_flickr_include_location_summary">添加 maps.secondlife.com SLURL 和区域标签</string>
+    <string name="snapshot_preview_flickr_include_outfit_credits_summary">将选中的穿搭署名附加到 Flickr 描述和 XMP 元数据</string>
+    <string name="snapshot_preview_flickr_insert_style_card_action">插入穿搭卡片</string>
     <string name="snapshot_preview_flickr_link_clip_label">Flickr 照片链接</string>
     <string name="snapshot_preview_flickr_link_copied">已复制 Flickr 照片链接。</string>
     <string name="snapshot_preview_flickr_post_action">发布到 Flickr</string>
@@ -1304,6 +1344,7 @@
     <string name="snapshot_preview_flickr_safety_moderate">中等</string>
     <string name="snapshot_preview_flickr_safety_restricted">受限</string>
     <string name="snapshot_preview_flickr_safety_safe">安全</string>
+    <string name="snapshot_preview_flickr_style_card_inserted">已将穿搭卡片添加到 Flickr 描述。</string>
     <string name="snapshot_preview_flickr_tags_label">标签</string>
     <string name="snapshot_preview_flickr_tags_placeholder">secondlife, 虚拟摄影, 日落</string>
     <string name="snapshot_preview_flickr_title_label">标题</string>
@@ -1319,6 +1360,8 @@
     <string name="snapshot_preview_image_cd">冻结3D 视图端口快照预览</string>
     <string name="snapshot_preview_include_location_label">包含位置与 SLURL</string>
     <string name="snapshot_preview_include_location_summary">在照片元数据和分享文案中嵌入区域、地块和 SLURL</string>
+    <string name="snapshot_preview_include_outfit_credits_label">包含穿搭署名</string>
+    <string name="snapshot_preview_include_outfit_credits_summary">将穿戴的服装与非 HUD 附件添加到分享、XMP 元数据和日志</string>
     <string name="snapshot_preview_include_photographer_label">包含摄影师名称</string>
     <string name="snapshot_preview_include_photographer_summary">将您的化身名称添加到照片元数据和明信片徽章中</string>
     <string name="snapshot_preview_loop_badge">循环</string>
@@ -1326,6 +1369,12 @@
     <string name="snapshot_preview_motion_photo_label">动态照片</string>
     <string name="snapshot_preview_motion_photo_summary">附加最近的回放片段以在 Google 相册和图库中播放</string>
     <string name="snapshot_preview_name_label">快照名称</string>
+    <string name="snapshot_preview_outfit_credits_empty">此快照未检测到穿戴的服装或附件。</string>
+    <string name="snapshot_preview_outfit_credits_hide_huds">隐藏 HUD (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_selected_count">已选 %1$d / %2$d 项</string>
+    <string name="snapshot_preview_outfit_credits_show_huds">显示 HUD (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
+    <string name="snapshot_preview_outfit_credits_unknown_creator">未知创作者</string>
     <string name="snapshot_preview_postcard_failed">无法发送明信片：%1$s</string>
     <string name="snapshot_preview_postcard_label">明信片徽章</string>
     <string name="snapshot_preview_postcard_message_label">正文</string>
@@ -1352,7 +1401,7 @@
     <string name="snapshot_preview_profile_unavailable_disconnected">请先登录 Second Life 区域以发布到个人资料动态。</string>
     <string name="snapshot_preview_profile_unavailable_grid">当前网格不支持发布到个人资料动态。</string>
     <string name="snapshot_preview_quoting">正在报价…</string>
-    <string name="snapshot_preview_retake">重取( E)</string>
+    <string name="snapshot_preview_retake">重拍</string>
     <string name="snapshot_preview_save_device">保存到设备</string>
     <string name="snapshot_preview_share">分享</string>
     <string name="snapshot_preview_share_chooser_title">分享快照</string>
@@ -1367,6 +1416,8 @@
     <string name="snapshot_preview_sticker_webp_format">贴纸 WebP</string>
     <string name="snapshot_preview_sticker_webp_label">贴纸 WebP (512×512)</string>
     <string name="snapshot_preview_sticker_webp_summary">导出 512×512 透明 WebP 聊天贴纸</string>
+    <string name="snapshot_preview_style_card_clip_label">穿搭署名卡片</string>
+    <string name="snapshot_preview_style_card_copied">穿搭卡片已复制到剪贴板。</string>
     <string name="snapshot_preview_title">快照预览</string>
     <string name="snapshot_preview_unavailable_disconnected">签名到一个区域上传快照 。</string>
     <string name="snapshot_preview_unavailable_region">区域无法上传网格资产 。</string>

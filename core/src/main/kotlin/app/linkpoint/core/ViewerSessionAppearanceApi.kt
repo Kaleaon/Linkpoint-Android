@@ -357,6 +357,12 @@ interface ViewerSessionAppearanceApi {
 
     /** Detach all currently worn HUD attachments while keeping body attachments worn, respecting RLVa `@detach=n`. */
     fun detachAllHudsResult(): OutfitActionResult
+    fun attachWorldObjectResult(
+        localId: Long,
+        attachmentPt: Int = 0,
+        add: Boolean = true,
+        rotation: Quat = Quat.IDENTITY,
+    ): OutfitActionResult
     fun attachWorldObject(
         localId: Long,
         attachmentPt: Int = 0,

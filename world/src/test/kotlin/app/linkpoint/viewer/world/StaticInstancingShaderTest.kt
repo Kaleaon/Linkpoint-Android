@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.MatFileParser
+import app.linkpoint.core.scene.RenderTierPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -34,10 +38,6 @@ class StaticInstancingShaderTest {
         "prim_instanced.mat",
         "prim_lit_mask_instanced.mat",
         "prim_mask_instanced.mat",
-        "prim_lit_blend_instanced.mat",
-        "prim_blend_instanced.mat",
-        "prim_lit_blend_2pass_instanced.mat",
-        "prim_blend_2pass_instanced.mat",
         "prim_lit_low_instanced.mat",
         "prim_lit_mask_low_instanced.mat",
         "prim_lit_ext_instanced.mat",
@@ -46,6 +46,16 @@ class StaticInstancingShaderTest {
         "prim_lit_ext_probe_mask_instanced.mat",
         "prim_lit_ext_proj_instanced.mat",
         "prim_lit_ext_proj_mask_instanced.mat",
+    )
+
+    private val instancedFl2PrimMats = listOf(
+        "prim_lit_ext_fl2_instanced.mat",
+        "prim_lit_ext_fl2_mask_instanced.mat",
+    )
+
+    private val instancedFl3PrimMats = listOf(
+        "prim_lit_ext_fl3_instanced.mat",
+        "prim_lit_ext_fl3_mask_instanced.mat",
     )
 
     private fun locateMaterialsDir(): File = listOf(File("materials"), File("../materials")).firstOrNull { it.isDirectory }
@@ -116,6 +126,10 @@ class StaticInstancingShaderTest {
                 colorsParam.arraySize,
             )
             assertTrue("$fileName must index uInstanceColors by getInstanceIndex()", expanded.contains("getInstanceIndex()"))
+            assertTrue(
+                "$fileName must filter unused skinning variants from static instanced shaders",
+                parsed.variantFilter.contains("skinning"),
+            )
             assertFalse(
                 "$fileName must not strip vsm from variantFilter",
                 parsed.variantFilter.contains("vsm"),
@@ -128,6 +142,34 @@ class StaticInstancingShaderTest {
             assertTrue(
                 "$fileName must stay within FL1 9-sampler budget (found $samplerCount)",
                 samplerCount <= 9,
+            )
+        }
+    }
+
+    @Test
+    fun `all active instanced prim shaders filter skinning while dead blend instanced bundles are removed`() {
+        val materialsDir = locateMaterialsDir()
+        val allActiveInstanced = instancedTintPrimMats + instancedFl2PrimMats + instancedFl3PrimMats
+        assertEquals("Expected 16 active *_instanced.mat files", 16, allActiveInstanced.size)
+
+        for (fileName in allActiveInstanced) {
+            val expanded = expandMatFile(materialsDir, fileName)
+            val parsed = MatFileParser.parse(expanded)
+            assertTrue("$fileName must filter skinning", parsed.variantFilter.contains("skinning"))
+            assertFalse("$fileName must not filter vsm", parsed.variantFilter.contains("vsm"))
+            assertFalse("$fileName must not filter ssr", parsed.variantFilter.contains("ssr"))
+        }
+
+        val removedBlendInstanced = listOf(
+            "prim_blend_instanced.mat",
+            "prim_blend_2pass_instanced.mat",
+            "prim_lit_blend_instanced.mat",
+            "prim_lit_blend_2pass_instanced.mat",
+        )
+        for (fileName in removedBlendInstanced) {
+            assertFalse(
+                "Dead blend instanced bundle $fileName must be removed",
+                File(materialsDir, fileName).exists(),
             )
         }
     }
@@ -154,7 +196,11 @@ class StaticInstancingShaderTest {
             )
         }
 
-        val blendedExtPaths = listOf(
+        val blendedPaths = listOf(
+            WorldRenderOptimization.SHADER_PATH_PRIM_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_2PASS,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND,
@@ -163,12 +209,88 @@ class StaticInstancingShaderTest {
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS,
         )
-        for (path in blendedExtPaths) {
+        for (path in blendedPaths) {
             assertFalse("$path must not support per-instance tint", StaticInstancingPolicy.supportsPerInstanceTint(path))
             assertFalse(
                 "$path must stay excluded from static instancing",
                 StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf(path)),
             )
         }
+    }
+
+    @Test
+    fun `blended faces are rejected before instanced tint resolution and never load instanced tint materials`() {
+        val litBlendAlpha = AlphaResolver.resolve(
+            hud = false,
+            isInvisibleTexture = false,
+            faceAlpha = 0.5f,
+            isBom = false,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.BLEND,
+            pbrAlphaCutoff = 0.5f,
+            legacyAlphaMode = null,
+            legacyAlphaCutoff = 0f,
+        )
+        val litBlendShader = WorldRenderOptimization.selectFilamentFaceShader(
+            resolvedAlpha = litBlendAlpha,
+            fullbright = false,
+            hud = false,
+            allowLitBlend = true,
+            allowLit = true,
+        )
+        val unlitBlendShader = WorldRenderOptimization.selectFilamentFaceShader(
+            resolvedAlpha = litBlendAlpha,
+            fullbright = true,
+            hud = false,
+            allowLitBlend = true,
+            allowLit = true,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.BLEND_LIT, litBlendShader)
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND, unlitBlendShader)
+        assertFalse(StaticInstancingPolicy.isFaceShaderEligibleForStaticInstancing(litBlendShader))
+        assertFalse(StaticInstancingPolicy.isFaceShaderEligibleForStaticInstancing(unlitBlendShader))
+
+        for (shader in WorldRenderOptimization.FilamentFaceShader.entries) {
+            val expectedEligible = shader != WorldRenderOptimization.FilamentFaceShader.BLEND_LIT &&
+                shader != WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND
+            assertEquals(
+                "Eligibility mismatch for $shader",
+                expectedEligible,
+                StaticInstancingPolicy.isFaceShaderEligibleForStaticInstancing(shader),
+            )
+        }
+
+        val loadedAssets = mutableListOf<String>()
+        val blendedBaseNames = listOf(
+            "prim_blend",
+            RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
+        )
+        for (tier in DeviceTier.entries) {
+            for (baseName in blendedBaseNames) {
+                assertNull(
+                    "$baseName must not resolve an instanced tint material on $tier",
+                    Materials.resolveInstancedTintMaterialName(baseName, tier),
+                )
+                val selection = resolveLitInstancedTintSelection(
+                    cacheKind = Materials.CacheKind.LIT_BLEND,
+                    useExtendedPbr = false,
+                    useExtendedPbrProbe = false,
+                    useExtendedPbrProj = false,
+                    defaultBaseName = baseName,
+                    stripTint = true,
+                    deviceTier = tier,
+                ) { assetName ->
+                    loadedAssets += assetName
+                    assetName
+                }
+                assertNull(selection.instancedTintMaterial)
+                assertFalse(selection.useInstancedTint)
+                assertFalse(selection.effectiveStripTint)
+            }
+        }
+        assertTrue("Blended faces must never trigger instanced tint material loads", loadedAssets.isEmpty())
     }
 }
