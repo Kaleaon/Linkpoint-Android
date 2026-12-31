@@ -2548,7 +2548,6 @@
     <string name="split_detail_inventory_trash_confirm_body">نقل \"%1$s\" إلى سلة المهملات؟</string>
     <string name="split_detail_inventory_trash_failed">تعذر نقل \"%1$s\" إلى سلة المهملات</string>
     <string name="split_detail_inventory_trashed_notice">تم نقل \"%1$s\" إلى سلة المهملات</string>
-    <string name="split_detail_inventory_wear_failed">تعذر ارتداء \"%1$s\"</string>
     <string name="split_detail_label_area">المساحة</string>
     <string name="split_detail_label_balance">الرصيد</string>
     <string name="split_detail_label_blocked_objects">الكائنات</string>
