@@ -623,11 +623,6 @@ class LiveRegionsAndPanelFocusTest {
                 "LiveRegionMode.Assertive",
                 "my_environments_error",
             ),
-            "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt" to listOf(
-                "ThemedInlineStatusBanner(",
-                "LiveRegionMode.Assertive",
-                "map_search_error",
-            ),
             "src/main/kotlin/app/linkpoint/viewer/ui/NotificationCardSections.kt" to listOf(
                 "ThemedInlineStatusBanner(",
                 "LiveRegionMode.Assertive",
@@ -661,6 +656,22 @@ class LiveRegionsAndPanelFocusTest {
                     token in source,
                 )
             }
+        }
+
+        val mapSearchSource = KotlinPackageSourceLookup.readSymbolSource(
+            "app",
+            "app.linkpoint.viewer.ui",
+            "WorldMapFloatingSearchResultsOverlay",
+        )
+        assertFalse(
+            "WorldMapFloatingSearchResultsOverlay must not use deprecated View.announceForAccessibility",
+            "announceForAccessibility" in mapSearchSource,
+        )
+        for (token in listOf("ThemedInlineStatusBanner(", "LiveRegionMode.Assertive", "map_search_error")) {
+            assertTrue(
+                "WorldMapFloatingSearchResultsOverlay must wire live-region contract token '$token'",
+                token in mapSearchSource,
+            )
         }
 
         val lslEditorSource = readUiPackageSource()

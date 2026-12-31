@@ -3347,7 +3347,6 @@ class UiSemanticTokenGuardrailTest {
     private val preExistingRawDisabledColorAlphaAllowlist = mapOf(
         "PipBoyInventoryParityHelpers.kt" to 1,
         "ScriptDialogInteractionContent.kt" to 1,
-        "WorldTouchCockpit.kt" to 1,
         "components/ThemedTextFields.kt" to 1,
     )
 
