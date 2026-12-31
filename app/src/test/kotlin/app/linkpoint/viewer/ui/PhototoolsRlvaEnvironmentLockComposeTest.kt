@@ -19,10 +19,12 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.env.WeatherPreset
+import app.linkpoint.core.scene.LiveSplitWipeAvailability
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import org.junit.After
@@ -65,6 +67,7 @@ class PhototoolsRlvaEnvironmentLockComposeTest {
     @Test
     fun envLockedByRlvaDisablesAtmosphereAuroraFogAndWeatherControls() {
         val host = createHost()
+        host.setGlowOn(true)
         host.auroraWeather.setWeatherPreset(WeatherPreset.THUNDERSTORM)
         var envLocked by mutableStateOf(true)
 
@@ -101,6 +104,8 @@ class PhototoolsRlvaEnvironmentLockComposeTest {
             "phototools_god_rays_slider",
             "phototools_aurora_intensity",
             "phototools_fog_density",
+            "phototools_bloom_strength",
+            "phototools_bloom_lens_flare",
             "phototools_weather_clear",
             "phototools_weather_thunderstorm",
             "phototools_weather_intensity",
@@ -119,6 +124,89 @@ class PhototoolsRlvaEnvironmentLockComposeTest {
         composeRule.waitForIdle()
 
         for (tag in gatedTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsEnabled()
+        }
+    }
+
+    @Test
+    fun envLockedByRlvaDisablesLookTabControlsAndShowsBannerWhilePreservingPresetSaveAndDelete() {
+        val host = createHost()
+        host.auroraWeather.saveCurrentLookPreset("Saved Portrait")
+        val savedPresetId = host.savedLookPresets.value.single().id
+        var envLocked by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val labels = rememberRenderBackendLabels()
+                val status = RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.FILAMENT,
+                    activeBackend = RenderEngineBackend.FILAMENT,
+                )
+                val controlCap = resolveGraphicsControlCapabilities(
+                    status = status,
+                    deviceTier = DeviceTier.STANDARD,
+                    batterySaverEnabled = false,
+                    labels = labels,
+                    thermalProtectionActive = false,
+                )
+                val backendCapability = resolvePhototoolsBackendCapability(
+                    status = status,
+                    batterySaverEnabled = false,
+                    thermalProtectionActive = false,
+                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    PhototoolsLookTabContent(
+                        host = host,
+                        controlCap = controlCap,
+                        backendCapability = backendCapability,
+                        offscreenPostEnabled = true,
+                        envLockedByRlva = envLocked,
+                        liveSplitAvailability = LiveSplitWipeAvailability(available = false),
+                        lookPresetName = "New Look",
+                        onLookPresetNameChange = {},
+                        studioLightThermalCapActive = false,
+                        liveDofFocusDistanceMeters = null,
+                        liveDofFocusDistanceMetersFlow = null,
+                        cameraPassthroughState = CameraPassthroughState(),
+                        cameraPassthroughNotice = null,
+                        onSelectStudioBackdrop = null,
+                        onToggleCameraPassthroughLens = {},
+                        onRecenterCameraPassthrough = {},
+                        onToggleLiveLightMatch = {},
+                        onResetArCoreAnchor = {},
+                        expandedAccordions = setOf("look_grading", "look_dof", "look_vignette", "look_studio"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val gatedLookTags = listOf(
+            "phototools_look_golden_film",
+            "phototools_tone_aces",
+            "phototools_exposure",
+            "phototools_saved_look_$savedPresetId",
+            "phototools_dof_switch",
+            "phototools_vignette_switch",
+            "phototools_isolate_self",
+            "phototools_backdrop_studio_white",
+            "phototools_studio_light",
+        )
+
+        val _ = composeRule.onNodeWithTag("phototools_look_rlva_env_locked").assertExists()
+        for (tag in gatedLookTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsNotEnabled()
+        }
+        val _ = composeRule.onNodeWithTag("phototools_save_look_button").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("phototools_delete_look_$savedPresetId").performScrollTo().assertIsEnabled()
+
+        composeRule.runOnIdle {
+            envLocked = false
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("phototools_look_rlva_env_locked").assertDoesNotExist()
+        for (tag in gatedLookTags) {
             val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsEnabled()
         }
     }

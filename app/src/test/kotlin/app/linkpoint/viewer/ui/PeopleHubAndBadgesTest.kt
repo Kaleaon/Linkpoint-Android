@@ -118,11 +118,19 @@ class PeopleHubAndBadgesTest {
 
     @Test
     fun linkpointBadgeUsesThemeTokensWithZeroHardcodedHexColors() {
-        val badgeSrc = File(uiDir(), "ui/components/LinkpointBadge.kt").readText()
+        val badgeFile = listOf(
+            File("viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/LinkpointBadge.kt"),
+            File("../viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/LinkpointBadge.kt"),
+        ).first { it.isFile }
+        val badgeSrc = badgeFile.readText()
         assertTrue("LocalLinkpoint.current" in badgeSrc)
+        assertTrue("LocalLinkpointLook.current" in badgeSrc)
+        assertTrue("LocalHighContrastEnabled.current" in badgeSrc)
+        assertTrue("ThemedSurfaceRole.BADGE" in badgeSrc)
+        assertTrue("scaledAvatarSize(" in badgeSrc)
         assertTrue(".badge" in badgeSrc)
         assertTrue(".onBadge" in badgeSrc)
-        assertTrue("SettingsThemeStyle.badgeShape" in badgeSrc)
+        assertTrue("look.badgeShape" in badgeSrc)
         assertFalse("LinkpointBadge must not hardcode hex colors", "Color(0x" in badgeSrc)
     }
 
