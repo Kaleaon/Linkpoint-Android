@@ -658,6 +658,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 progressiveAvatarStreaming = auroraSettings.progressiveAvatarStreaming,
                 distanceMeters = dist,
                 meshRadiusMeters = meshRadius(o),
+                fovDegrees = effectiveLodFovDegrees(),
             )
             sceneSyncDelegate.meshRequestTracker.recordRequested(o.localId, assetId, lod, meshes)
             val _ = meshes.request(assetId, preferredLod = lod, priority = priority, ownerId = o.localId)

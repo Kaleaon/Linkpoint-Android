@@ -767,6 +767,8 @@
     <string name="settings_graphics_hw_bone_skinning">Skinning de huesos por hardware (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">Avatares con esqueleto y Animesh se procesan en GPU mediante materiales básicos de Filament</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">Desactivado — respaldo de skinning de vértices en CPU para todas las mallas con esqueleto</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">Mantener las mallas lejanas en su LOD base al acercar el zoom para reducir la carga de GPU</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_title">Ignorar zoom de FOV para LOD</string>
     <string name="settings_graphics_imu_head_tracking">Seguimiento de cabeza por IMU de hardware</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">Usa el sensor de rotación del dispositivo para orientar la vista estéreo</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">No se detectó sensor de vector de rotación en este dispositivo</string>

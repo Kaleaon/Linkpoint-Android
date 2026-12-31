@@ -23,6 +23,7 @@ import app.linkpoint.viewer.data.frameRateCapKey
 import app.linkpoint.viewer.data.governorDegradationPriorityKey
 import app.linkpoint.viewer.data.gpuSkinningEnabled
 import app.linkpoint.viewer.data.highlightFriendsNameplates
+import app.linkpoint.viewer.data.ignoreFovZoomForLods
 import app.linkpoint.viewer.data.lodFactor
 import app.linkpoint.viewer.data.maxAttachmentsPerAvatar
 import app.linkpoint.viewer.data.maxAvatarComplexity
@@ -108,6 +109,7 @@ internal object RenderingPrefBindings {
         ),
         RenderingPrefBinding("max_drawn_objects", tierDependent = true, { it.maxDrawnObjects }, { it.maxDrawnObjects }),
         RenderingPrefBinding("mesh_lod_factor", tierDependent = true, { it.lodFactor }, { it.lodFactor }),
+        RenderingPrefBinding("ignore_fov_zoom_for_lods", tierDependent = false, { it.ignoreFovZoomForLods }, { it.ignoreFovZoomForLods }),
         RenderingPrefBinding("dynamic_resolution_enabled", tierDependent = false, { it.dynamicResolutionEnabled }, { it.dynamicResolutionEnabled }),
         RenderingPrefBinding("battery_saver_enabled", tierDependent = false, { it.batterySaverEnabled }, { it.batterySaverEnabled }),
         RenderingPrefBinding("vsync_mode", tierDependent = false, { VSyncMode.byKey(it.vsyncModeKey) }, { it.vsyncMode }),

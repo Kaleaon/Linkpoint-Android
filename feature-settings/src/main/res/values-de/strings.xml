@@ -767,6 +767,8 @@
     <string name="settings_graphics_hw_bone_skinning">Hardware-Bone-Skinning (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">Geriggte Avatare &amp; Animesh werden per GPU über Filaments Prim-Kernmaterialien berechnet</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">Aus — CPU-Vertex-Skinning-Fallback für alle geriggten Meshes</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">Entfernte Meshes beim Heranzoomen auf Basis-LOD halten, um die GPU-Last zu senken</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_title">FOV-Zoom für LODs ignorieren</string>
     <string name="settings_graphics_imu_head_tracking">Hardware-IMU-Kopftracking</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">Nutzt den Geräterotationssensor zur Steuerung der Stereoansicht</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">Kein Rotationsvektor-Sensor auf diesem Gerät erkannt</string>

@@ -767,6 +767,8 @@
     <string name="settings_graphics_hw_bone_skinning">Skinning osseux matériel (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">Avatars riggés et Animesh traités sur GPU via les matériaux de base Filament</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">Désactivé — repli vers le skinning de sommets CPU pour tous les maillages riggés</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">Conserver les maillages distants au LOD de base lors du zoom pour réduire la charge GPU</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_title">Ignorer le zoom FOV pour les LOD</string>
     <string name="settings_graphics_imu_head_tracking">Suivi de tête matériel par IMU</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">Utilise le capteur de rotation de l\'appareil pour orienter la vue stéréo</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">Aucun capteur de vecteur de rotation détecté sur cet appareil</string>

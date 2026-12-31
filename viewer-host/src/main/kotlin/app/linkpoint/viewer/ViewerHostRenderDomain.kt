@@ -120,6 +120,7 @@ interface ViewerHostRenderDomain {
     val renderFriendsOnly: MutableStateFlow<Boolean>
     val shadowResolutionScale: MutableStateFlow<Float>
     val lodFactor: MutableStateFlow<Float>
+    val ignoreFovZoomForLods: MutableStateFlow<Boolean>
     val vsyncMode: MutableStateFlow<VSyncMode>
     val _frameRateCap: MutableStateFlow<FrameRateCap>
     val frameRateCap: StateFlow<FrameRateCap>
@@ -233,6 +234,7 @@ interface ViewerHostRenderDomain {
     fun restoreTemporaryDerenders(entries: List<AssetBlacklistEntry>): Int
     fun setShadowResolutionScale(scale: Float)
     fun setLodFactor(factor: Float)
+    fun setIgnoreFovZoomForLods(ignore: Boolean)
     fun setVSyncMode(mode: VSyncMode)
     fun setFrameRateCap(cap: FrameRateCap)
     fun setGovernorDegradationPriority(priority: app.linkpoint.core.scene.GovernorDegradationPriority)
@@ -513,6 +515,9 @@ internal class ViewerHostRenderDomainImpl(
 
     /** Mesh Level-of-Detail bias factor (0.5x..2.0x). */
     override val lodFactor = MutableStateFlow(prefs.lodFactor)
+
+    /** Mirror of Second Life's `IgnoreFOVZoomForLODs` (false = scale mesh LOD by camera FOV zoom). */
+    override val ignoreFovZoomForLods = MutableStateFlow(prefs.ignoreFovZoomForLods)
 
     /** V-Sync & frame pacing mode (Adaptive, Strict, Low Latency). */
     override val vsyncMode = MutableStateFlow(VSyncMode.byKey(prefs.vsyncModeKey))
@@ -1313,6 +1318,13 @@ internal class ViewerHostRenderDomainImpl(
         with(host) {
             prefs.lodFactor = factor
             lodFactor.value = prefs.lodFactor
+        }
+    }
+
+    override fun setIgnoreFovZoomForLods(ignore: Boolean) {
+        with(host) {
+            prefs.ignoreFovZoomForLods = ignore
+            ignoreFovZoomForLods.value = prefs.ignoreFovZoomForLods
         }
     }
 

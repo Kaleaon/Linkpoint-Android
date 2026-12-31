@@ -767,6 +767,8 @@
     <string name="settings_graphics_hw_bone_skinning">Skinning osseo hardware (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">Avatar con rig e Animesh calcolati su GPU tramite i materiali principali Filament</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">Disattivato — fallback skinning vertici su CPU per tutte le mesh con rig</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">Mantieni le mesh distanti al LOD base durante lo zoom per ridurre il carico della GPU</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_title">Ignora zoom FOV per i LOD</string>
     <string name="settings_graphics_imu_head_tracking">Tracciamento testa IMU hardware</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">Usa il sensore di rotazione del dispositivo per orientare la vista stereo</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">Nessun sensore vettore di rotazione rilevato su questo dispositivo</string>

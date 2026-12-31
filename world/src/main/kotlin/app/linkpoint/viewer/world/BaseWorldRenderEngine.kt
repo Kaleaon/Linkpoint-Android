@@ -148,6 +148,9 @@ abstract class BaseWorldRenderEngine internal constructor(
             cameraRig.fovDegrees = CameraRig.clampFovDegrees(v)
         }
 
+    /** Active FOV degrees used for mesh LOD selection (respects [ignoreFovZoomForLods]). */
+    internal fun effectiveLodFovDegrees(): Float = if (ignoreFovZoomForLods) CameraRig.DEFAULT_FOV_DEGREES else fovDegrees
+
     /** OpenXR-ready side-by-side stereo rendering preview (split viewport). */
     @Volatile
     override var stereoPreviewEnabled: Boolean = false
@@ -541,6 +544,7 @@ abstract class BaseWorldRenderEngine internal constructor(
         animeshPoseProvider = { animeshPoseFor(it) },
         avatarPoseProvider = { avatarPoseFor(it) },
         heightmapProvider = { session.heightmap },
+        fovDegreesProvider = { effectiveLodFovDegrees() },
     )
 
     @Volatile

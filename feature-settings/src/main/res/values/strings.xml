@@ -770,6 +770,8 @@
     <string name="settings_graphics_hw_bone_skinning">Hardware Bone Skinning (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">Rigged avatars &amp; Animesh skin on GPU via Filament\'s core prim materials</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">Off — CPU vertex skinning fallback for all rigged meshes</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">Keep distant meshes at base LOD when zoomed in to reduce GPU load</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_title">Ignore FOV zoom for LODs</string>
     <string name="settings_graphics_imu_head_tracking">Hardware IMU Head Tracking</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">Uses device rotation sensor to steer stereo view</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">No rotation-vector sensor detected on this device</string>

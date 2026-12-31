@@ -767,6 +767,8 @@
     <string name="settings_graphics_hw_bone_skinning">하드웨어 본 스키닝 (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">리깅 아바타와 Animesh를 Filament 기본 머티리얼로 GPU 스키닝 처리</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">꺼짐 — 모든 리깅 메시에 CPU 정점 스키닝 대체 사용</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">확대 시 원거리 메시를 기본 LOD로 유지하여 GPU 부하를 줄입니다</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_title">LOD에 FOV 줌 무시</string>
     <string name="settings_graphics_imu_head_tracking">하드웨어 IMU 헤드 트래킹</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">기기 회전 센서를 사용해 스테레오 시점을 제어합니다</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">이 기기에서 회전 벡터 센서가 감지되지 않았습니다</string>

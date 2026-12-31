@@ -767,6 +767,8 @@
     <string name="settings_graphics_hw_bone_skinning">Аппаратный скиннинг костей (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">Аватары с ригом и Animesh обрабатываются на GPU базовыми материалами Filament</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">Выкл. — резервный скиннинг вершин на CPU для всех риггированных мешей</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">Сохранять базовый уровень LOD для дальних мешей при приближении для снижения нагрузки на GPU</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_title">Игнорировать зум FOV для LOD</string>
     <string name="settings_graphics_imu_head_tracking">Аппаратный IMU-трекинг головы</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">Использует датчик вращения устройства для управления стереовидом</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">На этом устройстве не обнаружен датчик вектора вращения</string>

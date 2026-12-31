@@ -767,6 +767,8 @@
     <string name="settings_graphics_hw_bone_skinning">ハードウェアボーンスキニング (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">リグ付きアバターとAnimeshをFilamentの基本マテリアルでGPUスキニング処理</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">オフ — 全リグ付きメッシュでCPU頂点スキニングにフォールバック</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">ズーム時に遠景メッシュを基本LODのまま維持し、GPU負荷を軽減します</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_title">LODにFOVズームを無視する</string>
     <string name="settings_graphics_imu_head_tracking">ハードウェア IMU ヘッドトラッキング</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">端末の回転センサーでステレオ視点を操作します</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">この端末では回転ベクトルセンサーが検出されませんでした</string>

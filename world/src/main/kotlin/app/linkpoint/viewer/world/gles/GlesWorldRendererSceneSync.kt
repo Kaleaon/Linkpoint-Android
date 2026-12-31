@@ -639,6 +639,10 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         forceSync = true
         retainedDrawCache.invalidate()
     }
+    val effectiveLodFov = effectiveLodFovDegrees()
+    if (fovLodSyncDebouncer.shouldTriggerSync(effectiveLodFov, nowNanos)) {
+        forceSync = true
+    }
     val jellyDollStateVer = avatarTracker.jellyDollStateVersion
     val shouldRunSceneSync = shouldRunGlesSceneSync(
         forceSync = forceSync,
@@ -657,6 +661,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             lastJellyDollStateVersion = jellyDollStateVer
             lastSyncNanos = nowNanos
             forceSync = false
+            fovLodSyncDebouncer.recordSynced(effectiveLodFov, nowNanos)
             syncSceneObjects(selfAv?.localId, nowNanos)
             if (!frozen && patchActiveMovingTransforms(nowNanos)) {
                 sunShadowSceneMotionDirty = true
@@ -791,6 +796,7 @@ internal fun GlesWorldRenderer.patchMovedDrawnTransforms(movedIds: LongArray, no
     var resortTransparentDrawCache = false
     var anyDrawnMoved = false
     val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+    val lodFovDegrees = effectiveLodFovDegrees()
     val avatarQuality = resolveAvatarQualityPolicy()
     for (i in movedIds.indices) {
         val localId = movedIds[i]
@@ -834,7 +840,13 @@ internal fun GlesWorldRenderer.patchMovedDrawnTransforms(movedIds: LongArray, no
             val rawRad = maxOf(abs(o.scale.x), abs(o.scale.y), abs(o.scale.z), 0.5f)
             val rad = if (ownerAv != null) maxOf(rawRad, AVATAR_ATTACHMENT_MIN_RADIUS) else rawRad
             val objectLodFactor = if (ownerAv != null) avatarQuality.effectiveAvatarLodFactor else effectiveLodFactor
-            val desiredLod = MeshLod.selectLodName(dist, rad, objectLodFactor, currentLod = d.meshLod)
+            val desiredLod = MeshLod.selectLodName(
+                dist,
+                rad,
+                objectLodFactor,
+                currentLod = d.meshLod,
+                fovDegrees = lodFovDegrees,
+            )
             if (desiredLod != d.meshLod) {
                 forceSync = true
                 invalidateDrawCache = true
@@ -1183,6 +1195,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     lastAppliedMaxBonesSupported = maxBonesSupported
     val canGpuSkin = gpuSkinningEnabled && useEs3Pipeline && glContext.supportsHardwareSkinning
     val effectiveLodFactor = (lodFactor * budget.lodScaleMultiplier).coerceAtLeast(0.25f)
+    val lodFovDegrees = effectiveLodFovDegrees()
 
     val totalKeepLimit = maxObjects + secondaryBudget
     for (c in budgetedCandidates) {
@@ -1196,7 +1209,13 @@ internal fun GlesWorldRenderer.syncSceneObjects(
         val objectLodFactor = if (ownerAv != null) avatarQuality.effectiveAvatarLodFactor else effectiveLodFactor
         val lod =
             if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode))) {
-                MeshLod.selectLodName(dist, rad, objectLodFactor, currentLod = drawn[o.localId]?.meshLod)
+                MeshLod.selectLodName(
+                    dist,
+                    rad,
+                    objectLodFactor,
+                    currentLod = drawn[o.localId]?.meshLod,
+                    fovDegrees = lodFovDegrees,
+                )
             } else {
                 null
             }
