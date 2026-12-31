@@ -1,2 +1,0 @@
-world_gestures_sheet|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='world_gestures_sheet'
-world_gestures_sheet|overlay_catalog_foldable_tabletop_600dp|vertical_clipping|tag='world_gestures_sheet'
