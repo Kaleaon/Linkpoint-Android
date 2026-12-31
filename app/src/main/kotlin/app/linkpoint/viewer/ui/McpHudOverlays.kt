@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,7 +24,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -417,33 +415,31 @@ fun McpApprovalOverlayCard(
                         .testTag("mcp_approval_extension_status"),
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                ) {
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                leading = {
                     Icon(LinkpointIcons.System.AutomationBot, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
+                },
+                title = {
                     Text(
                         text = cardTitle,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
                     )
-                }
-                Text(
-                    text = if (queueCount > 1) {
-                        pluralStringResource(R.plurals.shell_mcp_hud_queued_countdown, queueCount - 1, remainingSec, queueCount - 1)
-                    } else {
-                        "${remainingSec}s"
-                    },
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                    color = if (isWarningPhase) cs.error else cs.tertiary,
-                )
-            }
+                },
+                trailing = {
+                    Text(
+                        text = if (queueCount > 1) {
+                            pluralStringResource(R.plurals.shell_mcp_hud_queued_countdown, queueCount - 1, remainingSec, queueCount - 1)
+                        } else {
+                            "${remainingSec}s"
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                        color = if (isWarningPhase) cs.error else cs.tertiary,
+                    )
+                },
+            )
 
             Text(
                 text = stringResource(

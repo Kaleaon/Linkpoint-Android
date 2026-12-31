@@ -82,6 +82,7 @@ class AndroidHandoffSettingsAndIntentTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
 
+        val certPin = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"
         val payload = HandoffPayload(
             tab = "MAP",
             moreScreen = null,
@@ -92,6 +93,7 @@ class AndroidHandoffSettingsAndIntentTest {
             z = 26,
             localServiceId = "lp-ho-a1b2c3d4",
             localNonce = "opaque-one-time-token",
+            localCertPin = certPin,
         )
         val bundle = HandoffPayloadCodec.toPersistableBundle(payload)
         val intent = Intent(Intent.ACTION_MAIN).apply {
@@ -106,6 +108,7 @@ class AndroidHandoffSettingsAndIntentTest {
         assertEquals("Ahern", parsed.regionName)
         assertEquals("lp-ho-a1b2c3d4", parsed.localServiceId)
         assertEquals("opaque-one-time-token", parsed.localNonce)
+        assertEquals(certPin, parsed.localCertPin)
 
         HandoffPayloadCodec.clearFromIntent(intent)
         assertNull(HandoffPayloadCodec.parseFromIntent(intent))
@@ -115,6 +118,7 @@ class AndroidHandoffSettingsAndIntentTest {
         assertEquals("Ahern", host.pendingLoginDestination.value?.region)
         assertEquals("Ahern", host.pendingHandoffSession.value?.regionName)
         assertEquals("lp-ho-a1b2c3d4", host.pendingHandoffSession.value?.localServiceId)
+        assertEquals(certPin, host.pendingHandoffSession.value?.localCertPin)
 
         // Simulate fallback to already_logged_in and verify guided retry controls render on LoginScreen
         host.loginUi.value = LoginUi.Failed(
@@ -168,5 +172,25 @@ class AndroidHandoffSettingsAndIntentTest {
         assertEquals("aditi", host.pendingHandoffSession.value?.gridKey)
         assertEquals("Morris", host.pendingHandoffSession.value?.regionName)
         val _ = composeRule.onNodeWithTag("login_grid_selector").assertTextContains(Grid.ADITI.label, substring = true)
+    }
+
+    @Test
+    fun `legacy handoff intent missing localCertPin drops incomplete token while preserving navigation`() {
+        val intent = Intent(Intent.ACTION_MAIN).apply {
+            putExtra(HandoffPayloadCodec.KEY_VERSION, HandoffPayloadCodec.PROTOCOL_VERSION.toString())
+            putExtra(HandoffPayloadCodec.KEY_TAB, "WORLD")
+            putExtra(HandoffPayloadCodec.KEY_REGION, "Ahern")
+            putExtra(HandoffPayloadCodec.KEY_LOCAL_SERVICE_ID, "lp-ho-a1b2c3d4")
+            putExtra(HandoffPayloadCodec.KEY_LOCAL_NONCE, "legacy-nonce")
+        }
+
+        val parsed = HandoffPayloadCodec.parseFromIntent(intent)
+        assertNotNull(parsed)
+        assertEquals("WORLD", parsed!!.tab)
+        assertEquals("Ahern", parsed.regionName)
+        assertNull(parsed.localServiceId)
+        assertNull(parsed.localNonce)
+        assertNull(parsed.localCertPin)
+        assertFalse(parsed.hasLocalReleaseToken)
     }
 }
