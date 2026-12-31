@@ -89,7 +89,17 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         }
     }
     LaunchedEffect(isActive, imeVisible) {
-        if (wasImeVisible && !imeVisible && isActive && !anyOverlayOpen && !desktopFloaterFocused) {
+        if (shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = wasImeVisible,
+                imeVisible = imeVisible,
+                isActive = isActive,
+                isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                worldInputOverlaySuppressed = worldInputOverlaySuppressed,
+                desktopFloaterFocused = desktopFloaterFocused,
+                isSplitCockpitDocked = currentSplitCockpitDocked,
+                dockedPanelOpen = dockedPanelOpen,
+            )
+        ) {
             requestViewportFocus(clearComposeFocus = true)
         }
         wasImeVisible = imeVisible

@@ -1189,14 +1189,28 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         // Unsaved draft edit is preserved across layout switch
         val _ = composeRule.onNodeWithTag("theme_studio_name_counter").assertTextContains("15/48")
 
-        // Void override banner and contrast warnings appear
+        // Void override banner appears without false contrast warnings on unmodified palette
         val _ = composeRule.onNodeWithTag("theme_studio_void_override_banner")
             .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains(voidLayout.name, substring = true)
+        composeRule.onNodeWithTag("theme_studio_contrast_warning").assertDoesNotExist()
+
+        // Editing Primary to a dark color on OLED Void triggers runtime-adjusted contrast warning
+        val _ = composeRule.onNodeWithTag("theme_token_pri")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("color_picker_hex_input").performTextClearance()
+        composeRule.onNodeWithTag("color_picker_hex_input").performTextInput("#101A1C")
+        val _ = composeRule.onNodeWithTag("color_picker_done")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("theme_studio_contrast_warning")
             .performScrollTo()
             .assertIsDisplayed()
+            .assertTextContains("Primary on background", substring = true)
+            .assertTextContains(app.getString(R.string.theme_studio_low_contrast_adjusted_note), substring = true)
 
         // Overridden light-palette tokens show void override indicator; accent tokens do not
         for (overriddenKey in listOf("bg", "surf", "surf2", "ink", "ink2")) {
@@ -1220,6 +1234,50 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         composeRule.onNodeWithTag("theme_studio_void_override_banner").assertDoesNotExist()
         composeRule.onNodeWithTag("theme_token_bg_void_override", useUnmergedTree = true).assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("theme_studio_name_counter").assertTextContains("15/48")
+    }
+
+    @Test
+    fun unmodifiedCanonicalPaletteShowsNoContrastWarningInNormalAndHighContrastModes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.resetCustomTheme()
+        app.host.setPalette("ink")
+        app.host.setLayout(LayoutPacks.DEFAULT.key)
+        var highContrastOverride by mutableStateOf(false)
+
+        composeRule.setContent {
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.DEFAULT,
+                customTheme = customTheme,
+                highContrastOverride = highContrastOverride,
+            ) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("theme_studio_contrast_warning").assertDoesNotExist()
+
+        highContrastOverride = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("theme_studio_contrast_warning").assertDoesNotExist()
+
+        // Editing ink2 to match surf still triggers warning with runtime-adjusted explanation
+        val _ = composeRule.onNodeWithTag("theme_token_ink2")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("color_picker_hex_input").performTextClearance()
+        composeRule.onNodeWithTag("color_picker_hex_input").performTextInput("#101A1C")
+        val _ = composeRule.onNodeWithTag("color_picker_done")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("theme_studio_contrast_warning")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Muted text on surface: 1.0:1", substring = true)
+            .assertTextContains(app.getString(R.string.theme_studio_low_contrast_adjusted_note), substring = true)
     }
 
     @Test

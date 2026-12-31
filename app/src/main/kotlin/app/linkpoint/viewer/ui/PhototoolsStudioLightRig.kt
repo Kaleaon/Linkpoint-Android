@@ -71,6 +71,7 @@ import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -89,6 +90,7 @@ import kotlin.math.sin
 internal fun PhototoolsStudioLightRigSection(
     studioLight: StudioLightState,
     thermalCapActive: Boolean,
+    enabled: Boolean = true,
     onStudioLightChange: (StudioLightState) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -102,8 +104,11 @@ internal fun PhototoolsStudioLightRigSection(
         title = stringResource(R.string.world_phototools_studio_light_title),
         summary = stringResource(R.string.world_phototools_studio_light_summary),
         checked = studioLight.enabled,
-        onCheckedChange = { enabled ->
-            onStudioLightChange(studioLight.copy(enabled = enabled))
+        enabled = enabled,
+        onCheckedChange = { nextEnabled ->
+            if (enabled) {
+                onStudioLightChange(studioLight.copy(enabled = nextEnabled))
+            }
         },
         modifier = Modifier.testTag("phototools_studio_light"),
     )
@@ -113,6 +118,7 @@ internal fun PhototoolsStudioLightRigSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .themedEnabledState(enabled)
             .testTag("phototools_studio_rig_controls"),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
@@ -127,8 +133,11 @@ internal fun PhototoolsStudioLightRigSection(
             for (preset in StudioLightPreset.entries) {
                 ThemedChip(
                     selected = studioLight.activePresetId == preset.id,
+                    enabled = enabled,
                     onClick = {
-                        onStudioLightChange(StudioLightState.fromPreset(preset, enabled = true))
+                        if (enabled) {
+                            onStudioLightChange(StudioLightState.fromPreset(preset, enabled = true))
+                        }
                     },
                     label = { Text(stringResource(studioLightPresetLabelRes(preset))) },
                     modifier = Modifier.testTag("phototools_studio_preset_${preset.id}"),
@@ -213,10 +222,13 @@ internal fun PhototoolsStudioLightRigSection(
                 stringResource(studioLightSlotLabelRes(selectedSlot)),
             ),
             checked = activeSlotState.enabled,
-            onCheckedChange = { enabled ->
-                onStudioLightChange(
-                    studioLight.withSlot(selectedSlot, activeSlotState.copy(enabled = enabled)),
-                )
+            enabled = enabled,
+            onCheckedChange = { slotEnabled ->
+                if (enabled) {
+                    onStudioLightChange(
+                        studioLight.withSlot(selectedSlot, activeSlotState.copy(enabled = slotEnabled)),
+                    )
+                }
             },
             modifier = Modifier.testTag("phototools_studio_slot_enabled"),
         )
@@ -230,17 +242,20 @@ internal fun PhototoolsStudioLightRigSection(
             StudioLightOrbitPad(
                 studioLight = studioLight,
                 selectedSlot = selectedSlot,
+                enabled = enabled,
                 onOrbitChange = { azimuth, elevation ->
-                    onStudioLightChange(
-                        studioLight.withSlot(
-                            selectedSlot,
-                            activeSlotState.copy(
-                                enabled = true,
-                                azimuthDegrees = azimuth,
-                                elevationDegrees = elevation,
+                    if (enabled) {
+                        onStudioLightChange(
+                            studioLight.withSlot(
+                                selectedSlot,
+                                activeSlotState.copy(
+                                    enabled = true,
+                                    azimuthDegrees = azimuth,
+                                    elevationDegrees = elevation,
+                                ),
                             ),
-                        ),
-                    )
+                        )
+                    }
                 },
             )
             Text(
@@ -287,22 +302,25 @@ internal fun PhototoolsStudioLightRigSection(
                                 selected = isSwatchSelected
                             }
                             .themedAudioClickable(
+                                enabled = enabled,
                                 interactionSource = interactionSource,
                                 indication = LocalIndication.current,
                                 role = Role.Button,
                                 shape = look.badgeShape,
                             ) {
-                                onStudioLightChange(
-                                    studioLight.withSlot(
-                                        selectedSlot,
-                                        activeSlotState.copy(
-                                            gelR = swatch.r,
-                                            gelG = swatch.g,
-                                            gelB = swatch.b,
-                                            gelBlend = swatch.blend,
+                                if (enabled) {
+                                    onStudioLightChange(
+                                        studioLight.withSlot(
+                                            selectedSlot,
+                                            activeSlotState.copy(
+                                                gelR = swatch.r,
+                                                gelG = swatch.g,
+                                                gelB = swatch.b,
+                                                gelBlend = swatch.blend,
+                                            ),
                                         ),
-                                    ),
-                                )
+                                    )
+                                }
                             }
                             .testTag("phototools_studio_gel_${swatch.id}"),
                         contentAlignment = Alignment.Center,
@@ -324,7 +342,9 @@ internal fun PhototoolsStudioLightRigSection(
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_phototools_studio_light_gel_hue),
                 value = currentHue,
+                enabled = enabled,
                 onValueChange = { hue ->
+                    if (!enabled) return@ThemedLabeledSlider
                     val (r, g, b) = StudioLight.hsvToRgb(hue, saturation = 0.88f, value = 1f)
                     val nextBlend = if (activeSlotState.gelBlend < 0.05f) 0.75f else activeSlotState.gelBlend
                     onStudioLightChange(
@@ -346,7 +366,9 @@ internal fun PhototoolsStudioLightRigSection(
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_phototools_studio_light_gel_blend),
                 value = activeSlotState.gelBlend * 100f,
+                enabled = enabled,
                 onValueChange = { pct ->
+                    if (!enabled) return@ThemedLabeledSlider
                     onStudioLightChange(
                         studioLight.withSlot(
                             selectedSlot,
@@ -365,7 +387,9 @@ internal fun PhototoolsStudioLightRigSection(
         ThemedLabeledSlider(
             label = stringResource(R.string.world_phototools_studio_light_intensity),
             value = activeSlotState.intensityCandela,
+            enabled = enabled,
             onValueChange = { candela ->
+                if (!enabled) return@ThemedLabeledSlider
                 onStudioLightChange(
                     studioLight.withSlot(
                         selectedSlot,
@@ -396,7 +420,9 @@ internal fun PhototoolsStudioLightRigSection(
         ThemedLabeledSlider(
             label = stringResource(R.string.world_phototools_studio_light_distance),
             value = activeSlotState.distanceMeters,
+            enabled = enabled,
             onValueChange = { distance ->
+                if (!enabled) return@ThemedLabeledSlider
                 onStudioLightChange(
                     studioLight.withSlot(
                         selectedSlot,
@@ -412,7 +438,9 @@ internal fun PhototoolsStudioLightRigSection(
         ThemedLabeledSlider(
             label = stringResource(R.string.world_phototools_studio_light_color_temperature),
             value = activeSlotState.colorTemperatureKelvin,
+            enabled = enabled,
             onValueChange = { kelvin ->
+                if (!enabled) return@ThemedLabeledSlider
                 onStudioLightChange(
                     studioLight.withSlot(
                         selectedSlot,
@@ -434,6 +462,7 @@ private const val ORBIT_PAD_ELEVATION_STEP_DEGREES = 10f
 private fun StudioLightOrbitPad(
     studioLight: StudioLightState,
     selectedSlot: StudioLightSlot,
+    enabled: Boolean = true,
     onOrbitChange: (azimuthDegrees: Float, elevationDegrees: Float) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -452,12 +481,15 @@ private fun StudioLightOrbitPad(
     val performUiAudio = rememberUiAudioPerformer()
     val latestSlotState by rememberUpdatedState(activeSlotState)
     val latestOnOrbitChange by rememberUpdatedState(onOrbitChange)
+    val latestEnabled by rememberUpdatedState(enabled)
     val stepOrbit: (Float, Float) -> Unit = { deltaAzimuth, deltaElevation ->
-        val nextAzimuth = (latestSlotState.azimuthDegrees + deltaAzimuth)
-            .coerceIn(StudioLightState.MIN_AZIMUTH_DEGREES, StudioLightState.MAX_AZIMUTH_DEGREES)
-        val nextElevation = (latestSlotState.elevationDegrees + deltaElevation)
-            .coerceIn(StudioLightState.MIN_ELEVATION_DEGREES, StudioLightState.MAX_ELEVATION_DEGREES)
-        latestOnOrbitChange(nextAzimuth, nextElevation)
+        if (latestEnabled) {
+            val nextAzimuth = (latestSlotState.azimuthDegrees + deltaAzimuth)
+                .coerceIn(StudioLightState.MIN_AZIMUTH_DEGREES, StudioLightState.MAX_AZIMUTH_DEGREES)
+            val nextElevation = (latestSlotState.elevationDegrees + deltaElevation)
+                .coerceIn(StudioLightState.MIN_ELEVATION_DEGREES, StudioLightState.MAX_ELEVATION_DEGREES)
+            latestOnOrbitChange(nextAzimuth, nextElevation)
+        }
     }
 
     ThemedSurface(
@@ -515,7 +547,8 @@ private fun StudioLightOrbitPad(
                     },
                 )
             }
-            .pointerInput(selectedSlot) {
+            .pointerInput(selectedSlot, enabled) {
+                if (!enabled) return@pointerInput
                 detectTapGestures { offset ->
                     val (az, el) = orbitPadOffsetToSpherical(
                         offsetX = offset.x,
@@ -526,7 +559,8 @@ private fun StudioLightOrbitPad(
                     latestOnOrbitChange(az, el)
                 }
             }
-            .pointerInput(selectedSlot) {
+            .pointerInput(selectedSlot, enabled) {
+                if (!enabled) return@pointerInput
                 detectDragGestures(
                     onDragStart = { offset ->
                         val (az, el) = orbitPadOffsetToSpherical(
