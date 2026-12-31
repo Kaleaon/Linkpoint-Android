@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -10,8 +11,10 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -99,5 +102,55 @@ class HairlineChipTabTokensTest {
             shape = RectangleShape,
         )
         assertEquals(2.dp, tokens.underlineWidth)
+    }
+
+    @Test
+    fun hairlineRoutingGatesToNonToggleableTabsInChipDisabledPacks() {
+        assertTrue(
+            shouldRouteThemedChipToHairlineTab(
+                chipsEnabled = false,
+                role = Role.Tab,
+                checked = null,
+            ),
+        )
+        assertFalse(
+            shouldRouteThemedChipToHairlineTab(
+                chipsEnabled = true,
+                role = Role.Tab,
+                checked = null,
+            ),
+        )
+        assertFalse(
+            shouldRouteThemedChipToHairlineTab(
+                chipsEnabled = false,
+                role = Role.Tab,
+                checked = true,
+            ),
+        )
+        assertFalse(
+            shouldRouteThemedChipToHairlineTab(
+                chipsEnabled = false,
+                role = Role.Tab,
+                checked = false,
+            ),
+        )
+        for (nonTabRole in listOf(null, Role.Button, Role.Checkbox, Role.Switch, Role.RadioButton)) {
+            assertFalse(
+                "Expected role=$nonTabRole to stay on framed FilterChip/AssistChip path",
+                shouldRouteThemedChipToHairlineTab(
+                    chipsEnabled = false,
+                    role = nonTabRole,
+                    checked = null,
+                ),
+            )
+            assertFalse(
+                "Expected checked role=$nonTabRole to stay on framed FilterChip path",
+                shouldRouteThemedChipToHairlineTab(
+                    chipsEnabled = false,
+                    role = nonTabRole,
+                    checked = true,
+                ),
+            )
+        }
     }
 }

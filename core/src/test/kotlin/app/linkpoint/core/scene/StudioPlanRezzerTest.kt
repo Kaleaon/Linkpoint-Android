@@ -5729,6 +5729,156 @@ class StudioPlanRezzerTest {
     }
 
     @Test
+    fun quoteAssetUploadsRejectsMalformedGltfMaterialsWithoutQuotingAndKeepsValidMaterialsQuotable() = runTest {
+        val malformedJsonMatId = UUID.fromString("53000000-0000-4000-8000-000000000011")
+        val invalidUtf8MatId = UUID.fromString("53000000-0000-4000-8000-000000000012")
+        val emptyMaterialsArrayMatId = UUID.fromString("53000000-0000-4000-8000-000000000013")
+        val missingMaterialsFieldMatId = UUID.fromString("53000000-0000-4000-8000-000000000014")
+        val validPbrMatId = UUID.fromString("53000000-0000-4000-8000-000000000015")
+        val validRawGltfMatId = UUID.fromString("53000000-0000-4000-8000-000000000016")
+        val validRawGltfJson = GltfMaterial().toGltfJson()
+
+        val prim = LocalScenePrim(
+            localId = 1L,
+            name = "MixedGltfQuotePrim",
+            x = 0f,
+            y = 0f,
+            z = 0f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            materialIds = listOf(
+                malformedJsonMatId,
+                invalidUtf8MatId,
+                emptyMaterialsArrayMatId,
+                missingMaterialsFieldMatId,
+                validPbrMatId,
+                validRawGltfMatId,
+            ),
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-quote-gltf-validation", projectName = "Quote glTF Validation"),
+            prims = listOf(prim),
+            pbrMaterials = mapOf(validPbrMatId to GltfMaterial()),
+            assets = mapOf(
+                malformedJsonMatId to PfsBundledAsset(
+                    id = malformedJsonMatId,
+                    extension = "gltf",
+                    bytes = "{not-valid-gltf".toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+                invalidUtf8MatId to PfsBundledAsset(
+                    id = invalidUtf8MatId,
+                    extension = "gltf",
+                    bytes = byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0xFD.toByte()),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+                emptyMaterialsArrayMatId to PfsBundledAsset(
+                    id = emptyMaterialsArrayMatId,
+                    extension = "gltf",
+                    bytes = """{"asset":{"version":"2.0"},"materials":[]}""".toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+                missingMaterialsFieldMatId to PfsBundledAsset(
+                    id = missingMaterialsFieldMatId,
+                    extension = "gltf",
+                    bytes = """{"asset":{"version":"2.0"}}""".toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+                validRawGltfMatId to PfsBundledAsset(
+                    id = validRawGltfMatId,
+                    extension = "gltf",
+                    bytes = validRawGltfJson.toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+            ),
+        )
+
+        val session = FakeStudioPlanRezSession()
+        val quotedMaterialNames = Collections.synchronizedList(ArrayList<String>())
+        session.onQuoteMaterial = { name ->
+            val _ = quotedMaterialNames.add(name)
+        }
+
+        val coordinator = StudioPlanRezCoordinator(session = session)
+        val quote = coordinator.quoteAssetUploads(project)
+
+        assertEquals(
+            listOf(
+                malformedJsonMatId,
+                invalidUtf8MatId,
+                emptyMaterialsArrayMatId,
+                missingMaterialsFieldMatId,
+            ),
+            quote.missingMaterialPayloadIds,
+        )
+        assertEquals(setOf(validPbrMatId, validRawGltfMatId), quote.materialQuotesByLocalId.keys)
+        assertEquals(2, quotedMaterialNames.size)
+        assertEquals(
+            setOf(
+                "Material ${validPbrMatId.toString().take(8)}",
+                "Material ${validRawGltfMatId.toString().take(8)}",
+            ),
+            quotedMaterialNames.toSet(),
+        )
+        assertTrue(
+            "Expected no quoteMat calls for malformed materials, got ${session.callLog}",
+            session.callLog.filter { it.startsWith("quoteMat:") }.size == 2,
+        )
+    }
+
+    @Test
+    fun quoteAssetUploadsSkipsAlreadyPromotedMalformedMaterialWithoutFlaggingMissing() = runTest {
+        val promotedMalformedMatId = UUID.fromString("53000000-0000-4000-8000-000000000021")
+        val promotedServerMatId = UUID.fromString("63000000-0000-4000-8000-000000000021")
+        val prim = LocalScenePrim(
+            localId = 1L,
+            name = "PromotedMalformedMatPrim",
+            x = 0f,
+            y = 0f,
+            z = 0f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            materialIds = listOf(promotedMalformedMatId),
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-promoted-malformed-mat", projectName = "Promoted Malformed"),
+            prims = listOf(prim),
+            assets = mapOf(
+                promotedMalformedMatId to PfsBundledAsset(
+                    id = promotedMalformedMatId,
+                    extension = "gltf",
+                    bytes = "{not-valid-gltf".toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+            ),
+        )
+
+        val session = FakeStudioPlanRezSession()
+        val provenance = StudioBuildManifestProvenance.VerifiedToken("test-token")
+        val manifest = StudioBuildSyncManifest(
+            accountScope = "test-account",
+            projectId = project.manifest.projectId,
+            projectName = project.manifest.projectName,
+            regionId = canonicalRegionIdentity(session.region.value),
+            provenanceToken = "test-token",
+            promotedMaterials = mapOf(promotedMalformedMatId.toString() to promotedServerMatId.toString()),
+        )
+
+        val coordinator = StudioPlanRezCoordinator(session = session)
+        val quote = coordinator.quoteAssetUploads(
+            project = project,
+            manifest = manifest,
+            provenance = provenance,
+        )
+
+        assertTrue(quote.missingMaterialPayloadIds.isEmpty())
+        assertTrue(quote.materialQuotesByLocalId.isEmpty())
+        assertTrue(session.callLog.none { it.startsWith("quoteMat:") })
+    }
+
+    @Test
     fun uploadBundledAssetsFalseSanitizesNewestRichSurfaceTextureRoutesAndBoundFallback() = runTest {
         val session = FakeStudioPlanRezSession()
         val blocked = UUID.fromString("31000000-0000-4000-8000-000000000011")
@@ -6265,6 +6415,303 @@ class StudioPlanRezzerTest {
         )
         assertTrue("Expected Completed, got $approved", approved is StudioPlanRezOutcome.Completed)
         assertTrue(session.sentRenames.any { it.second == "Renamed Column" })
+    }
+
+    @Test
+    fun rezOrReconcileProjectBlocksPreUploadWhenPromotedTextureTriggersInPlaceUpdate() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(session, manifestStore = manifestStore, accountScope = "acct")
+        val bundledTexId = UUID.fromString("61000000-0000-4000-8000-000000000001")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-upload-approval-tex", projectName = "Upload Approval Tex"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Textured Column",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 3f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(bundledTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                bundledTexId to PfsBundledAsset(bundledTexId, "png", validTestPng(1), PfsAssetKind.TEXTURE),
+            ),
+        )
+
+        // Initial sync without uploading bundled assets leaves bundledTexId unpromoted in the manifest.
+        val initialOutcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = false,
+        )
+        assertTrue("Expected Completed, got $initialOutcome", initialOutcome is StudioPlanRezOutcome.Completed)
+        val manifest = requireNotNull(coordinator.findMatchingManifest(project))
+        val verifiedProvenance = StudioBuildManifestProvenance.VerifiedToken(manifest.provenanceToken)
+        assertTrue(manifest.promotedTextures.isEmpty())
+
+        var textureUploads = 0
+        session.onUploadTexture = { _, _ -> textureUploads += 1 }
+        session.sentTextureEntries.clear()
+        session.sentTransforms.clear()
+        session.sentRenames.clear()
+
+        val quote = coordinator.quoteAssetUploads(project, provenance = verifiedProvenance)
+        assertEquals(1, quote.quotesByLocalId.size)
+
+        // Re-running with uploadBundledAssets = true and approveInPlaceUpdates = false must block
+        // before Phase 1 spends any L$ upload fees or mutates the live prim.
+        val blocked = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedTextureUploads = quote.quotesByLocalId,
+            approvedUploadFeeLinden = quote.totalUploadPrice,
+            manifestProvenance = verifiedProvenance,
+            approveInPlaceUpdates = false,
+        )
+        assertTrue("Expected Blocked, got $blocked", blocked is StudioPlanRezOutcome.Blocked)
+        val blockers = (blocked as StudioPlanRezOutcome.Blocked).preflight.blockers
+        assertTrue(
+            "Expected InPlaceUpdateApprovalRequired(1) in $blockers",
+            StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired(1) in blockers,
+        )
+        assertEquals("Pre-upload block must spend zero texture uploads", 0, textureUploads)
+        assertTrue("Pre-upload block must not send texture edits", session.sentTextureEntries.isEmpty())
+        assertTrue("Pre-upload block must not send transforms", session.sentTransforms.isEmpty())
+        assertTrue("Pre-upload block must not send renames", session.sentRenames.isEmpty())
+
+        // Retrying with explicit in-place update approval uploads the texture and updates the prim.
+        val approved = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedTextureUploads = quote.quotesByLocalId,
+            approvedUploadFeeLinden = quote.totalUploadPrice,
+            manifestProvenance = verifiedProvenance,
+            approveInPlaceUpdates = true,
+        )
+        assertTrue("Expected Completed, got $approved", approved is StudioPlanRezOutcome.Completed)
+        val completed = approved as StudioPlanRezOutcome.Completed
+        assertEquals(1, textureUploads)
+        assertEquals(1, completed.uploadedTexturesCount)
+        assertEquals(1, completed.updatedCount)
+        assertTrue(session.sentTextureEntries.isNotEmpty())
+    }
+
+    @Test
+    fun rezOrReconcileProjectBlocksPreUploadWhenPromotedMaterialTriggersInPlaceUpdate() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(session, manifestStore = manifestStore, accountScope = "acct")
+        val bundledMatId = UUID.fromString("62000000-0000-4000-8000-000000000001")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-upload-approval-mat", projectName = "Upload Approval Mat"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "PBR Pillar",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 3f,
+                    materialIds = listOf(bundledMatId),
+                ),
+            ),
+            pbrMaterials = mapOf(bundledMatId to GltfMaterial()),
+        )
+
+        val initialOutcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = false,
+        )
+        assertTrue("Expected Completed, got $initialOutcome", initialOutcome is StudioPlanRezOutcome.Completed)
+        val manifest = requireNotNull(coordinator.findMatchingManifest(project))
+        val verifiedProvenance = StudioBuildManifestProvenance.VerifiedToken(manifest.provenanceToken)
+
+        var materialUploads = 0
+        session.onUploadMaterial = { _, _ -> materialUploads += 1 }
+        session.appliedFaceMaterials.clear()
+
+        val quote = coordinator.quoteAssetUploads(project, provenance = verifiedProvenance)
+        assertEquals(1, quote.materialQuotesByLocalId.size)
+
+        val blocked = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedMaterialUploads = quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = quote.totalUploadPrice,
+            manifestProvenance = verifiedProvenance,
+            approveInPlaceUpdates = false,
+        )
+        assertTrue("Expected Blocked, got $blocked", blocked is StudioPlanRezOutcome.Blocked)
+        val blockers = (blocked as StudioPlanRezOutcome.Blocked).preflight.blockers
+        assertTrue(
+            "Expected InPlaceUpdateApprovalRequired(1) in $blockers",
+            StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired(1) in blockers,
+        )
+        assertEquals("Pre-upload block must spend zero material uploads", 0, materialUploads)
+        assertTrue("Pre-upload block must not apply face materials", session.appliedFaceMaterials.isEmpty())
+
+        val approved = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedMaterialUploads = quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = quote.totalUploadPrice,
+            manifestProvenance = verifiedProvenance,
+            approveInPlaceUpdates = true,
+        )
+        assertTrue("Expected Completed, got $approved", approved is StudioPlanRezOutcome.Completed)
+        val completed = approved as StudioPlanRezOutcome.Completed
+        assertEquals(1, materialUploads)
+        assertEquals(1, completed.uploadedMaterialsCount)
+        assertEquals(1, completed.updatedCount)
+        assertTrue(session.appliedFaceMaterials.isNotEmpty())
+    }
+
+    @Test
+    fun rezOrReconcileProjectDoesNotBlockFreshBuildWithQueuedUploadsWhenInPlaceUpdatesNotApproved() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(session, manifestStore = manifestStore, accountScope = "acct")
+        val bundledTexId = UUID.fromString("63000000-0000-4000-8000-000000000001")
+        val bundledMatId = UUID.fromString("63000000-0000-4000-8000-000000000002")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-fresh-upload-no-approval", projectName = "Fresh Upload"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Fresh Prim",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(bundledTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                    materialIds = listOf(bundledMatId),
+                ),
+            ),
+            pbrMaterials = mapOf(bundledMatId to GltfMaterial()),
+            assets = mapOf(
+                bundledTexId to PfsBundledAsset(bundledTexId, "png", validTestPng(1), PfsAssetKind.TEXTURE),
+            ),
+        )
+
+        val quote = coordinator.quoteAssetUploads(project)
+        val outcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedTextureUploads = quote.quotesByLocalId,
+            prequotedMaterialUploads = quote.materialQuotesByLocalId,
+            approvedUploadFeeLinden = quote.totalUploadPrice,
+            approveInPlaceUpdates = false,
+        )
+        assertTrue("Expected Completed for fresh build, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(1, completed.uploadedTexturesCount)
+        assertEquals(1, completed.uploadedMaterialsCount)
+        assertEquals(1, completed.rezzedCount)
+        assertEquals(0, completed.updatedCount)
+    }
+
+    @Test
+    fun rezOrReconcileProjectBlocksPostUploadReplanDefenseInDepthBeforePhase3() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(session, manifestStore = manifestStore, accountScope = "acct")
+        val bundledTexId = UUID.fromString("64000000-0000-4000-8000-000000000001")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-post-upload-guard", projectName = "Post Upload Guard"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Late Streamed Prim",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 2f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(bundledTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                bundledTexId to PfsBundledAsset(bundledTexId, "png", validTestPng(1), PfsAssetKind.TEXTURE),
+            ),
+        )
+
+        val initialOutcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = false,
+        )
+        assertTrue("Expected Completed, got $initialOutcome", initialOutcome is StudioPlanRezOutcome.Completed)
+        val manifest = requireNotNull(coordinator.findMatchingManifest(project))
+        val verifiedProvenance = StudioBuildManifestProvenance.VerifiedToken(manifest.provenanceToken)
+        val liveLocalId = requireNotNull(manifest.prims[1L]?.lastGridLocalId)
+        val savedLiveObj = requireNotNull(session.scene.get(liveLocalId))
+
+        // Simulate the existing live object not yet streamed into SceneStore before Phase 1,
+        // so both initialPlan and pre-upload predictedPlan classify it as REZ_NEW (updateCount == 0).
+        val _ = session.scene.removeObjectLocal(liveLocalId)
+
+        var textureUploads = 0
+        session.onUploadTexture = { _, _ ->
+            textureUploads += 1
+            // While Phase 1 upload is in flight, the simulator streams the live object back into SceneStore.
+            session.scene.objects[liveLocalId] = savedLiveObj
+        }
+        session.sentTextureEntries.clear()
+        session.sentTransforms.clear()
+        session.sentRenames.clear()
+
+        val quote = coordinator.quoteAssetUploads(project, provenance = verifiedProvenance)
+        val blocked = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedTextureUploads = quote.quotesByLocalId,
+            approvedUploadFeeLinden = quote.totalUploadPrice,
+            manifestProvenance = verifiedProvenance,
+            approveInPlaceUpdates = false,
+        )
+        assertTrue("Expected Blocked after post-upload replan, got $blocked", blocked is StudioPlanRezOutcome.Blocked)
+        val blockers = (blocked as StudioPlanRezOutcome.Blocked).preflight.blockers
+        assertTrue(
+            "Expected InPlaceUpdateApprovalRequired(1) in $blockers",
+            StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired(1) in blockers,
+        )
+        assertEquals(1, textureUploads)
+        assertTrue("Post-upload block must stop before Phase 3 texture edits", session.sentTextureEntries.isEmpty())
+        assertTrue("Post-upload block must stop before Phase 3 transforms", session.sentTransforms.isEmpty())
+        assertTrue("Post-upload block must stop before Phase 3 renames", session.sentRenames.isEmpty())
+
+        // The promoted texture UUID was already persisted before replanning, so an approved retry
+        // completes the in-place update without re-uploading or spending additional L$.
+        session.onUploadTexture = { _, _ -> textureUploads += 1 }
+        val retry = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            manifestProvenance = verifiedProvenance,
+            approveInPlaceUpdates = true,
+        )
+        assertTrue("Expected Completed on approved retry, got $retry", retry is StudioPlanRezOutcome.Completed)
+        val completed = retry as StudioPlanRezOutcome.Completed
+        assertEquals("Approved retry must reuse persisted promoted texture without re-uploading", 1, textureUploads)
+        assertEquals(0, completed.uploadedTexturesCount)
+        assertEquals(1, completed.updatedCount)
+        assertTrue(session.sentTextureEntries.isNotEmpty())
     }
 
     @Test

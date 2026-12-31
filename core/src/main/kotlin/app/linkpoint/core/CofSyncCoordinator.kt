@@ -222,24 +222,36 @@ internal class CofSyncCoordinator(
             } else {
                 null
             }
+        val needsNewBaseOutfitLink = effectiveBaseOutfitFolder != null && preservedBaseOutfitLinkId == null
+        val staleBaseOutfitLinkIds = if (shouldClearBaseOutfitLinks) {
+            existingCof.asSequence()
+                .filter { cofEntry ->
+                    cofEntry.assetType == ViewerSession.AT_LINK_FOLDER &&
+                        cofEntry.id != preservedBaseOutfitLinkId
+                }
+                .map { it.id }
+                .distinct()
+                .toList()
+        } else {
+            emptyList()
+        }
+        val deferredBaseOutfitLinkIds = if (needsNewBaseOutfitLink) staleBaseOutfitLinkIds else emptyList()
+        val deferredBaseOutfitLinkIdSet = deferredBaseOutfitLinkIds.toSet()
         val staleLinks = buildList {
             if (replacedItemIds.isNotEmpty()) {
                 for (cofEntry in existingCof) {
-                    if (cofEntry.id in replacedItemIds ||
-                        (cofEntry.assetType == ViewerSession.AT_LINK && cofEntry.assetId in replacedItemIds)
+                    if (cofEntry.id !in deferredBaseOutfitLinkIdSet &&
+                        (
+                            cofEntry.id in replacedItemIds ||
+                                (cofEntry.assetType == ViewerSession.AT_LINK && cofEntry.assetId in replacedItemIds)
+                            )
                     ) {
                         add(cofEntry.id)
                     }
                 }
             }
-            if (shouldClearBaseOutfitLinks) {
-                for (cofEntry in existingCof) {
-                    if (cofEntry.assetType == ViewerSession.AT_LINK_FOLDER &&
-                        cofEntry.id != preservedBaseOutfitLinkId
-                    ) {
-                        add(cofEntry.id)
-                    }
-                }
+            if (!needsNewBaseOutfitLink) {
+                addAll(staleBaseOutfitLinkIds)
             }
         }.distinct()
         var staleRemoved = false
@@ -253,13 +265,10 @@ internal class CofSyncCoordinator(
 
         val currentCof = inventoryFlow.value.items[cofId].orEmpty()
         val existingTargetIds = HashSet<UUID>()
-        var hasExistingBaseOutfitLink = false
         for (entry in currentCof) {
             existingTargetIds += entry.id
             if (entry.assetType == ViewerSession.AT_LINK && entry.assetId != null) {
                 existingTargetIds += entry.assetId
-            } else if (entry.assetType == ViewerSession.AT_LINK_FOLDER) {
-                hasExistingBaseOutfitLink = true
             }
         }
         val nextLayerIndexBySlot = HashMap<WearableType, Int>()
@@ -315,8 +324,8 @@ internal class CofSyncCoordinator(
                 flags = resolved.flags,
             )
         }
-        if (effectiveBaseOutfitFolder != null && !hasExistingBaseOutfitLink) {
-            pendingLinks += PendingCofLink(
+        val pendingBaseOutfitLink = if (needsNewBaseOutfitLink) {
+            PendingCofLink(
                 request = AisLinkRequest(
                     targetId = effectiveBaseOutfitFolder.id.toString(),
                     assetType = ViewerSession.AT_LINK_FOLDER,
@@ -326,8 +335,11 @@ internal class CofSyncCoordinator(
                 ),
                 targetId = effectiveBaseOutfitFolder.id,
                 flags = 0,
-            )
+            ).also { pendingLinks += it }
+        } else {
+            null
         }
+        var baseOutfitLinkConfirmed = false
 
         val repo = repositoryProvider()
         val beforeCofItemIds = inventoryFlow.value.items[cofId].orEmpty().mapTo(HashSet()) { it.id }
@@ -402,6 +414,9 @@ internal class CofSyncCoordinator(
                         continue
                     }
                     confirmedLinkIds += parsed
+                    if (pending === pendingBaseOutfitLink) {
+                        baseOutfitLinkConfirmed = true
+                    }
                     addedEntries +=
                         InventoryItem(
                             id = parsed,
@@ -471,6 +486,9 @@ internal class CofSyncCoordinator(
                     ?: candidates.firstOrNull()
                 if (matched != null) {
                     matchedIds += matched.id
+                    if (pending === pendingBaseOutfitLink) {
+                        baseOutfitLinkConfirmed = true
+                    }
                 } else {
                     missingCount++
                 }
@@ -482,6 +500,14 @@ internal class CofSyncCoordinator(
                         "Server did not confirm $missingCount Current Outfit Folder link(s) after refresh.",
                     )
                 }
+            }
+        }
+
+        if (deferredBaseOutfitLinkIds.isNotEmpty() && baseOutfitLinkConfirmed) {
+            if (removeLinksByIdsLocked(cofId, deferredBaseOutfitLinkIds)) {
+                staleRemoved = true
+            } else {
+                allSucceeded = false
             }
         }
 

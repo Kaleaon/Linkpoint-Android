@@ -702,6 +702,7 @@ internal fun resolveStringResChunk3(name: String): Int = when (name) {
     "core_disconnect_simulator_unresponsive" -> R.string.core_disconnect_simulator_unresponsive
     "core_error_capability_unavailable" -> R.string.core_error_capability_unavailable
     "core_error_generic" -> R.string.core_error_generic
+    "core_error_insufficient_permissions" -> R.string.core_error_insufficient_permissions
     "core_error_offline" -> R.string.core_error_offline
     "core_error_server_request_failed" -> R.string.core_error_server_request_failed
     "core_error_timeout" -> R.string.core_error_timeout
@@ -741,6 +742,7 @@ internal fun resolveStringResChunk3(name: String): Int = when (name) {
     "core_notice_ancestor_contains_worn_item_add_object" -> R.string.core_notice_ancestor_contains_worn_item_add_object
     "core_notice_ancestor_contains_worn_item_delete" -> R.string.core_notice_ancestor_contains_worn_item_delete
     "core_notice_ancestor_contains_worn_item_empty" -> R.string.core_notice_ancestor_contains_worn_item_empty
+    "core_notice_ancestor_contains_worn_item_rez" -> R.string.core_notice_ancestor_contains_worn_item_rez
     "core_notice_ancestor_contains_worn_item_share" -> R.string.core_notice_ancestor_contains_worn_item_share
     "core_notice_attachment_limit_reached" -> R.string.core_notice_attachment_limit_reached
     "core_notice_cannot_copy_link" -> R.string.core_notice_cannot_copy_link
@@ -940,6 +942,8 @@ internal fun resolveStringResChunk4(name: String): Int = when (name) {
     "core_notice_worn_item_cannot_add_object_generic" -> R.string.core_notice_worn_item_cannot_add_object_generic
     "core_notice_worn_item_cannot_delete" -> R.string.core_notice_worn_item_cannot_delete
     "core_notice_worn_item_cannot_delete_generic" -> R.string.core_notice_worn_item_cannot_delete_generic
+    "core_notice_worn_item_cannot_rez" -> R.string.core_notice_worn_item_cannot_rez
+    "core_notice_worn_item_cannot_rez_generic" -> R.string.core_notice_worn_item_cannot_rez_generic
     "core_notice_worn_item_cannot_share" -> R.string.core_notice_worn_item_cannot_share
     "core_notice_worn_item_cannot_share_generic" -> R.string.core_notice_worn_item_cannot_share_generic
     "core_notice_worn_item_cannot_trash" -> R.string.core_notice_worn_item_cannot_trash

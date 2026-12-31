@@ -1343,6 +1343,7 @@ internal suspend fun ViewerSession.purgeInventoryFolderInternal(
         WornItemBlockedAction.TRASH,
         WornItemBlockedAction.SHARE,
         WornItemBlockedAction.ADD_TO_OBJECT,
+        WornItemBlockedAction.REZ,
         -> InventoryRlvaGuard.FolderMutationAction.PURGE
     }
     requireRlvaFolderMutationAllowed(folderId, rlvaAction)

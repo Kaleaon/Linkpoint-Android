@@ -257,7 +257,11 @@ fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.STARGATE_CHEVRONS -> {
-            val stargateColors = stargateTacticalColors(cs, surfaceBackground = look.cardSurface)
+            val stargateColors = stargateTacticalColors(
+                colorScheme = cs,
+                surfaceBackground = look.cardSurface,
+                highContrast = look.highContrast,
+            )
             val headerLabel = viewerStringResource("shell_login_sgc_dialing_console_grid_link", "SGC DIALING CONSOLE // GRID LINK")
             Column(
                 modifier = Modifier
@@ -269,6 +273,7 @@ fun ColumnScope.LoginBrandHeader(
                     activeSector = StargateChevronSector.GATE_ROOM,
                     destinationLabel = headerLabel,
                     surfaceBackground = look.cardSurface,
+                    highContrast = look.highContrast,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(10.dp),
@@ -316,7 +321,7 @@ fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.WINAMP_DECK -> {
-            val winampHeaderColors = resolveWinampLoginHeaderColors(cs)
+            val winampHeaderColors = resolveWinampLoginHeaderColors(cs, textFloor = look.textFloor)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

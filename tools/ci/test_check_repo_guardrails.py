@@ -27,6 +27,7 @@ FIXTURE_DIRS = (
     "core/src/liveTest",
     "gradle/wrapper",
     "tools/ci",
+    "tools/opensim",
 )
 
 SNAPSHOT_DIRS = (
@@ -76,7 +77,6 @@ FIXTURE_FILES = (
     "mockgrid/build.gradle.kts",
     "settings.gradle.kts",
     "tools/compile_materials.sh",
-    "tools/opensim/install_libgdiplus.sh",
     "viewer-contracts/build.gradle.kts",
     "viewer-data/build.gradle.kts",
     "viewer-data/src/test/kotlin/app/linkpoint/viewer/data/TestViewerDataApp.kt",
@@ -601,6 +601,60 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result_partial.returncode, 0)
         self.assertIn("check_test_shard_timings_manifest error", result_partial.stderr)
         self.assertIn("runId", result_partial.stderr)
+
+    def test_helper_test_shard_timings_strict_and_drift_guardrail(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        manifest_path = fixture / "tools/ci/helper_test_shard_timings.json"
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        data.pop("provenance", None)
+        manifest_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        # Strict mode fails when provenance is absent.
+        result_strict_fail = self._run_guardrails(
+            fixture,
+            env_overrides={"HELPER_TEST_SHARD_TIMINGS_STRICT": "1"},
+        )
+        self.assertNotEqual(result_strict_fail.returncode, 0)
+        self.assertIn("check_helper_test_shard_timings_manifest error", result_strict_fail.stderr)
+        self.assertIn("provenance", result_strict_fail.stderr)
+
+        # Partial provenance auto-ratchets and fails even without strict env var.
+        partial_data = dict(data)
+        partial_data["provenance"] = {"workflow": "CI"}
+        manifest_path.write_text(json.dumps(partial_data, indent=2) + "\n", encoding="utf-8")
+        result_partial = self._run_guardrails(
+            fixture,
+            env_overrides={"HELPER_TEST_SHARD_TIMINGS_STRICT": "0"},
+        )
+        self.assertNotEqual(result_partial.returncode, 0)
+        self.assertIn("check_helper_test_shard_timings_manifest error", result_partial.stderr)
+        self.assertIn("runId", result_partial.stderr)
+
+        # Valid provenance passes strict mode.
+        valid_data = dict(data)
+        valid_data["provenance"] = {
+            "workflow": "CI",
+            "runId": "52900012345",
+            "commitSha": "a" * 40,
+            "shardCount": 4,
+        }
+        manifest_path.write_text(json.dumps(valid_data, indent=2) + "\n", encoding="utf-8")
+        result_strict_pass = self._run_guardrails(
+            fixture,
+            env_overrides={"HELPER_TEST_SHARD_TIMINGS_STRICT": "1"},
+        )
+        self.assertEqual(
+            result_strict_pass.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result_strict_pass.stdout}\nstderr:\n{result_strict_pass.stderr}",
+        )
+
+        # Deleting a helper test module without updating the manifest fails guardrails.
+        (fixture / "tools/ci/test_baseline_common.py").unlink()
+        result_stale = self._run_guardrails(fixture)
+        self.assertNotEqual(result_stale.returncode, 0)
+        self.assertIn("check_helper_test_shard_timings_manifest error", result_stale.stderr)
+        self.assertIn("stale module entry", result_stale.stderr)
 
     def test_jvm_benchmark_rejects_mismatched_digest_even_without_strict_mode(
         self,
