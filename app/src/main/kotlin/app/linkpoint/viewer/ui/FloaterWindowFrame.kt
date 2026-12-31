@@ -594,7 +594,7 @@ internal fun FloaterWindowFrame(
                 Column(modifier = containerSizeModifier) {
                     var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
                     val titlebarFocusShape = chrome.titleBarFocusShape
-                    val headerDecorationModifier = resolveFloaterHeaderDecorationModifier(
+                    val headerDecorationModifier = Modifier.floaterHeaderDecoration(
                         chrome = chrome,
                         look = look,
                         isSharpBevel = isSharpBevel,

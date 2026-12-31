@@ -485,11 +485,11 @@ fun WorldMinimapOverlay(
             rlvaCanShowLocation = rlvaCanShowLocation,
             headerFocusRequester = headerFocusRequester,
             miniMapLabel = miniMapLabel,
-            widthModifier = widthModifier,
-            heightConstraintModifier = heightConstraintModifier,
-            onFocusChanged = { panelHasFocus = it },
             onClose = onClose,
-            modifier = modifier,
+            modifier = modifier
+                .onFocusChanged { panelHasFocus = it.hasFocus }
+                .then(widthModifier)
+                .then(heightConstraintModifier),
         )
         return
     }
@@ -1061,18 +1061,12 @@ private fun WorldMinimapCollapsedPill(
     rlvaCanShowLocation: Boolean,
     headerFocusRequester: FocusRequester,
     miniMapLabel: String,
-    widthModifier: Modifier,
-    heightConstraintModifier: Modifier,
-    onFocusChanged: (Boolean) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedHudSurface(
         modifier = modifier
-            .onFocusChanged { onFocusChanged(it.hasFocus) }
-            .then(widthModifier)
-            .then(heightConstraintModifier)
             .defaultMinSize(minHeight = HUD_MINIMAP_COLLAPSED_PILL_HEIGHT)
             .semantics { paneTitle = miniMapLabel }
             .testTag("world_minimap_overlay"),

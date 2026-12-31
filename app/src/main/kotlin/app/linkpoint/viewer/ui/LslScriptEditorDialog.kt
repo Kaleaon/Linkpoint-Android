@@ -706,7 +706,7 @@ private fun LslScriptEditorDialogContent(
             val editorPaneFocusController = rememberMovableFocusController(useTwoColumnLayout)
             val codeEditorSlot = rememberMovableSlot<Modifier> { paneModifier ->
                 LslScriptEditorCodePane(
-                    paneModifier = paneModifier,
+                    modifier = paneModifier,
                     host = host,
                     scope = scope,
                     isRestrictedTaskReadOnly = isRestrictedTaskReadOnly,
@@ -1089,7 +1089,6 @@ private fun LslScriptEditorHeaderActions(
 
 @Composable
 private fun LslScriptEditorCodePane(
-    paneModifier: Modifier,
     host: ViewerHost,
     scope: kotlinx.coroutines.CoroutineScope,
     isRestrictedTaskReadOnly: Boolean,
@@ -1103,7 +1102,7 @@ private fun LslScriptEditorCodePane(
     preprocConfig: app.linkpoint.core.lsl.LslPreprocessorConfig,
     preprocResult: LslPreprocessorResult?,
     preprocRunning: Boolean,
-    lslTransformation: androidx.compose.ui.text.input.VisualTransformation,
+    lslTransformation: LslSyntaxTransformation,
     lineCount: Int,
     vScroll: androidx.compose.foundation.ScrollState,
     hScroll: androidx.compose.foundation.ScrollState,
@@ -1113,12 +1112,13 @@ private fun LslScriptEditorCodePane(
     textLayoutResult: TextLayoutResult?,
     onTextLayout: (TextLayoutResult) -> Unit,
     onEditorValueChange: (TextFieldValue) -> Unit,
-    editorPaneFocusController: app.linkpoint.viewer.ui.components.MovableFocusController,
+    editorPaneFocusController: app.linkpoint.viewer.ui.components.MovableFocusController?,
+    modifier: Modifier = Modifier,
 ) {
     val frostedCs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     Box(
-        modifier = paneModifier
+        modifier = modifier
             .fillMaxWidth()
             .background(frostedCs.surfaceContainerLowest),
     ) {

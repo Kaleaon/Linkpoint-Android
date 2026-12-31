@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
@@ -994,7 +995,7 @@ fun WorldChatBar(
                             showChannelBadge,
                         ->
                         WorldChatInputRow(
-                            rowModifier = rowModifier,
+                            modifier = rowModifier,
                             isCompact = isCompact,
                             showChannelBadge = showChannelBadge,
                             chatInputFocusController = chatInputFocusController,
@@ -1088,24 +1089,23 @@ fun WorldChatBar(
 
 @Composable
 private fun WorldChatInputRow(
-    rowModifier: Modifier,
     isCompact: Boolean,
     showChannelBadge: Boolean,
-    chatInputFocusController: MovableFocusController<Int?>,
+    chatInputFocusController: MovableFocusController,
     resolvedTargetSize: Dp,
     contentCs: androidx.compose.material3.ColorScheme,
     activeChannelLabel: String,
-    look: app.linkpoint.viewer.theme.LookSpec,
+    look: app.linkpoint.viewer.theme.ResolvedLook,
     fieldValue: androidx.compose.ui.text.input.TextFieldValue,
     onFieldValueChange: (androidx.compose.ui.text.input.TextFieldValue) -> Unit,
     text: String,
     canSend: Boolean,
     oocMode: Boolean,
-    oocStyle: app.linkpoint.core.prefs.RoleplayOocStyle,
+    oocStyle: app.linkpoint.core.chat.OocBracketStyle,
     range: LocalChatRange,
     chatBarContentColors: WorldChatBarContentColors,
     focusRequester: FocusRequester,
-    worldInput: app.linkpoint.viewer.ui.components.WorldInputController,
+    worldInput: app.linkpoint.viewer.input.WorldInputController,
     focusManager: androidx.compose.ui.focus.FocusManager,
     inputFocused: Boolean,
     onInputFocusedChange: (Boolean) -> Unit,
@@ -1114,9 +1114,10 @@ private fun WorldChatInputRow(
     onSend: () -> Unit,
     onDismissed: () -> Unit,
     onHandlePreviewKeyEvent: (androidx.compose.ui.input.key.KeyEvent) -> Boolean,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = rowModifier
+        modifier = modifier
             .movableFocusPreserving(chatInputFocusController)
             .defaultMinSize(minHeight = resolvedTargetSize)
             .padding(
@@ -1239,7 +1240,7 @@ private fun WorldChatInputRow(
 private fun WorldChatBarLayoutContent(
     compactLayout: Boolean,
     resolvedTargetSize: Dp,
-    look: app.linkpoint.viewer.theme.LookSpec,
+    look: app.linkpoint.viewer.theme.ResolvedLook,
     rangeLabel: String,
     rangeShortLabel: String,
     activeChannelLabel: String,
@@ -1259,14 +1260,14 @@ private fun WorldChatBarLayoutContent(
     translateActionLabel: String,
     showHistoryRecallTrigger: Boolean,
     chatBarContentColors: WorldChatBarContentColors,
-    chatInputFocusController: MovableFocusController<Int?>,
+    chatInputFocusController: MovableFocusController,
     historyToggleButton: @Composable () -> Unit,
     chatInputRow: @Composable (Modifier, Boolean, Boolean) -> Unit,
     onCycleRange: () -> Unit,
     onRecallPrevious: () -> Unit,
     onEmojiToggleClick: () -> Unit,
     onDictateClick: () -> Unit,
-    onDictateLongClick: () -> Unit,
+    onDictateLongClick: (() -> Unit)?,
     onTranslateToggleClick: () -> Unit,
     onRoleplayToggleClick: () -> Unit,
     onSendClick: () -> Unit,

@@ -1027,7 +1027,7 @@ private fun OutfitLookbookOutfitCard(
     folder: InventoryFolder,
     outfitsSnapshot: app.linkpoint.core.model.OutfitsInventorySnapshot,
     invSnapshot: InventoryState,
-    wornWearables: Map<Int, app.linkpoint.core.model.WornWearable>,
+    wornWearables: Map<app.linkpoint.core.model.WearableType, List<app.linkpoint.core.model.WornWearable>>,
     wornAttachmentIds: Set<UUID>,
     isConnected: Boolean,
     isOutfitSwapBusy: Boolean,

@@ -1263,7 +1263,7 @@ private fun PlacesQuickHeaderContent(
 @Composable
 private fun PlacesDrawerDialogsHost(
     host: ViewerHost,
-    landmarkTree: app.linkpoint.core.model.PlacesLandmarkTree,
+    landmarkTree: app.linkpoint.core.model.LandmarkFolderTree,
     isConnected: Boolean,
     hasTrashFolder: Boolean,
     isMutatingLandmark: Boolean,

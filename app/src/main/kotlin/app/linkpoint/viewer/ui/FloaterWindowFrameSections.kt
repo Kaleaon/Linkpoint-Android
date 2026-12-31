@@ -26,9 +26,9 @@ import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LinkpointLook
 import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
@@ -39,9 +39,9 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 
-internal fun resolveFloaterHeaderDecorationModifier(
+internal fun Modifier.floaterHeaderDecoration(
     chrome: ResolvedFloaterChrome,
-    look: LinkpointLook,
+    look: ResolvedLook,
     isSharpBevel: Boolean,
     isRoundedBevel: Boolean,
     isFrostedChrome: Boolean,
@@ -50,12 +50,12 @@ internal fun resolveFloaterHeaderDecorationModifier(
     titleBarBackground: Color,
     shaded: Boolean,
 ): Modifier = when {
-    isSharpBevel -> Modifier
+    isSharpBevel -> this
 
-    isRoundedBevel -> Modifier
+    isRoundedBevel -> this
 
     isFrostedChrome ->
-        Modifier
+        this
             .background(titleBarBackground)
             .drawBehind {
                 drawLine(
@@ -66,13 +66,13 @@ internal fun resolveFloaterHeaderDecorationModifier(
                 )
             }
 
-    isMacAquaChrome || isMacAqua -> Modifier.macAquaPinstripe(
+    isMacAquaChrome || isMacAqua -> this.macAquaPinstripe(
         base = titleBarBackground,
         stripeColor = chrome.titleBarForeground,
     )
 
     else -> when (chrome.headerStyle) {
-        DesktopHeaderStyle.GLASS -> Modifier.drawBehind {
+        DesktopHeaderStyle.GLASS -> this.drawBehind {
             drawLine(
                 color = chrome.titleBarForeground.copy(alpha = 0.24f),
                 start = Offset(0f, 0.5.dp.toPx()),
@@ -86,7 +86,7 @@ internal fun resolveFloaterHeaderDecorationModifier(
                 isActive = chrome.isActive,
                 highContrast = look.highContrast,
             )
-            Modifier.drawBehind {
+            this.drawBehind {
                 val stroke = ruleStrokeWidth.toPx()
                 drawLine(
                     color = chrome.headerAccentRuleColor,
@@ -104,7 +104,7 @@ internal fun resolveFloaterHeaderDecorationModifier(
                 highContrast = look.highContrast,
             )
             if (ruleGeometry != null) {
-                Modifier.drawBehind {
+                this.drawBehind {
                     val primaryStroke = ruleGeometry.primaryStrokeWidth.toPx()
                     val secondaryStroke = ruleGeometry.secondaryStrokeWidth.toPx()
                     val gap = ruleGeometry.gap.toPx()
@@ -126,7 +126,7 @@ internal fun resolveFloaterHeaderDecorationModifier(
                     )
                 }
             } else {
-                Modifier
+                this
             }
         }
 
@@ -136,7 +136,7 @@ internal fun resolveFloaterHeaderDecorationModifier(
                 shaded = shaded,
             )
             if (ruleStrokeWidth > 0.dp) {
-                Modifier.drawBehind {
+                this.drawBehind {
                     val stroke = ruleStrokeWidth.toPx()
                     drawLine(
                         color = chrome.headerAccentRuleColor,
@@ -146,7 +146,7 @@ internal fun resolveFloaterHeaderDecorationModifier(
                     )
                 }
             } else {
-                Modifier
+                this
             }
         }
 
@@ -154,7 +154,7 @@ internal fun resolveFloaterHeaderDecorationModifier(
         DesktopHeaderStyle.LCARS_ELBOW,
         DesktopHeaderStyle.FLAT,
         DesktopHeaderStyle.STANDARD,
-        -> Modifier
+        -> this
     }
 }
 
@@ -370,7 +370,7 @@ internal fun FloaterTitleBarCaptionActions(
 internal fun ColumnScope.FloaterExpandedBodySection(
     panelId: String,
     chrome: ResolvedFloaterChrome,
-    look: LinkpointLook,
+    look: ResolvedLook,
     cs: ColorScheme,
     isFocused: Boolean,
     isGeometricSteppedChrome: Boolean,

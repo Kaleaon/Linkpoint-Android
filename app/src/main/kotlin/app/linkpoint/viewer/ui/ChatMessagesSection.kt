@@ -1030,7 +1030,7 @@ private fun ImThreadHeaderAndBanners(
     imShareFeedback: AsyncActionFeedback,
     onDismissShareFeedback: () -> Unit,
     onBack: () -> Unit,
-    onOpenFullLog: () -> Unit,
+    onOpenFullLog: (() -> Unit)?,
     onCloseThread: () -> Unit,
     onImError: (String) -> Unit,
     onAddToConference: () -> Unit,
