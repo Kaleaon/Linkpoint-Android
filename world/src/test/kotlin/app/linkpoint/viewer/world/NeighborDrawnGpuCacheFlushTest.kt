@@ -233,18 +233,23 @@ class NeighborDrawnGpuCacheFlushTest {
         setField(renderer, "parcelOverlayEntities", ArrayList<Int>())
         setField(renderer, "categoryBeaconEntities", ArrayList<Int>())
         setField(renderer, "categoryBeaconMaterials", java.util.EnumMap<BeaconCategory, MaterialInstance>(BeaconCategory::class.java))
-        val session = unsafe.allocateInstance(ViewerSession::class.java) as ViewerSession
         setField(
             renderer,
             "physicsOverlayRenderer",
             FilamentPhysicsOverlayRenderer(
-                session = session,
+                session = unsafe.allocateInstance(ViewerSession::class.java) as ViewerSession,
                 meshes = unsafe.allocateInstance(MeshFetcher::class.java) as MeshFetcher,
             ),
         )
         setField(renderer, "arrayGhostOverlayRenderer", FilamentArrayGhostOverlayRenderer())
-        setField(renderer, "parcelHighlightOverlayRenderer", FilamentParcelHighlightOverlayRenderer(session))
-        setField(renderer, "cubemapGgxPrefilterPass", CubemapGgxPrefilterPass(engine = engine, materialProvider = { null }))
+        setField(
+            renderer,
+            "parcelHighlightOverlayRenderer",
+            FilamentParcelHighlightOverlayRenderer(
+                unsafe.allocateInstance(ViewerSession::class.java) as ViewerSession,
+            ),
+        )
+        setField(renderer, "cubemapGgxPrefilterPass", CubemapGgxPrefilterPass(engine) { null })
         setField(renderer, "avatarSilhouetteOverlays", HashMap<Long, Any>())
         setField(renderer, "ownedDrawnGeometryTracker", OwnedDrawnGeometryTracker())
         setField(renderer, "meshCache", BoundedGpuGeometryCache<MeshCacheKey, GpuFace>(32, 4L * 1024L * 1024L) { it.estimatedGpuBytes() })

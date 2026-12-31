@@ -164,8 +164,49 @@ class SafeListItemLayoutTest {
                 "Content maxWidth must be >= minWidth (was ${contentConstraints.maxWidth})",
                 contentConstraints.maxWidth >= contentConstraints.minWidth,
             )
-            assertEquals("Content maxWidth should clamp to 0 when trailing fills row", 0, contentConstraints.maxWidth)
+            // available = 360 - 32 = 328; leadingOccupied = 12 + 12 = 24 -> stacked content gets 304
+            assertEquals("Content maxWidth should preserve headline width by stacking wide trailing", 304, contentConstraints.maxWidth)
+            val contentBottom = content.lastPlaceable!!.placedAt!!.y + content.lastPlaceable!!.height
+            val trailingTop = trailing.lastPlaceable!!.placedAt!!.y
+            assertTrue(
+                "Stacked trailing ($trailingTop) must be placed below content ($contentBottom)",
+                trailingTop >= contentBottom,
+            )
         }
+    }
+
+    @Test
+    fun measureStacksWideTrailingOnNarrowPhoneWithoutStarvingHeadline() {
+        val policy = SafeListItemMeasurePolicy(
+            horizontalPadding = 16.dp,
+            verticalPadding = 10.dp,
+            itemSpacing = 12.dp,
+            minHeight = 56.dp,
+            minContentWidth = 120.dp,
+        )
+        val scope = FakeMeasureScope(density = 1f, fontScale = 2.0f)
+        val content = FakeMeasurable(SAFE_LIST_SLOT_CONTENT, desiredWidth = 220, desiredHeight = 44)
+        val trailing = FakeMeasurable(SAFE_LIST_SLOT_TRAILING, desiredWidth = 190, desiredHeight = 48)
+
+        // 320dp phone: available = 288, single-row content would be 288 - (190 + 12) = 86 < 120 -> stack
+        val result = with(policy) {
+            scope.measure(
+                measurables = listOf(content, trailing),
+                constraints = Constraints(minWidth = 320, maxWidth = 320),
+            )
+        }
+        result.placeChildren()
+
+        assertEquals(320, result.width)
+        assertEquals(288, content.receivedConstraints!!.maxWidth)
+        assertEquals(16, content.lastPlaceable!!.placedAt!!.x)
+        assertEquals(10, content.lastPlaceable!!.placedAt!!.y)
+        // Stacked below top row: y = vPad(10) + topRowHeight(44) + spacing(12) = 66
+        assertEquals(66, trailing.lastPlaceable!!.placedAt!!.y)
+        // Right-aligned: x = 320 - 16 - 190 = 114
+        assertEquals(114, trailing.lastPlaceable!!.placedAt!!.x)
+        // Total height: vPad*2(20) + 44 + 12 + 48 = 124
+        assertEquals(124, result.height)
     }
 
     @Test

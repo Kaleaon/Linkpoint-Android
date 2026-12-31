@@ -41,6 +41,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
+import app.linkpoint.viewer.ui.components.ThemedSectionHeaderRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
@@ -117,66 +118,64 @@ internal fun AppearancePhysicsHeaderRow(
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(BodyShapeEditorLogic.sexFilterCaptionRes(isMale)),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = LocalLinkpointDensity.current.listSpacing)
-                .testTag("appearance_physics_sex_filter_caption"),
-        )
-        ThemedButton(
-            onClick = {
-                val itemId = wornItemId
-                val current = host.appearanceDraft.state.value
-                val previousWearable = current.activeWearableFor(WearableType.PHYSICS, itemId)
-                val previousParams = current.params.copyOf()
-                val wasSlotDirty = current.isSlotDirty(WearableType.PHYSICS, itemId)
-                val resetParams = VisualParams.resetWearableSlotToDefaults(previousParams, WearableType.PHYSICS)
-                var resetWearable = previousWearable
-                if (resetWearable != null) {
-                    for (spec in VisualParams.slidersFor(WearableType.PHYSICS)) {
-                        resetWearable = resetWearable?.withSliderNormalized(
-                            spec,
-                            VisualParams.readSlider(resetParams, spec),
-                        )
-                    }
-                }
-                onApplyPreview(resetWearable, resetParams)
-                onStatusChanged(ctx.getString(R.string.settings_outfits_appearance_physics_reset_status))
-                val msg = ctx.getString(R.string.settings_outfits_appearance_physics_reset_undo)
-                val undoLabel = ctx.getString(R.string.shell_undo_action)
-                scope.launch {
-                    val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                        val restored =
-                            host.appearanceDraft.restoreSlotSnapshot(
-                                slot = WearableType.PHYSICS,
-                                previousWearable = previousWearable,
-                                previousParams = previousParams,
-                                wasSlotDirty = wasSlotDirty,
-                                itemId = itemId,
+    ThemedSectionHeaderRow(
+        titleContent = {
+            Text(
+                text = stringResource(BodyShapeEditorLogic.sexFilterCaptionRes(isMale)),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("appearance_physics_sex_filter_caption"),
+            )
+        },
+        horizontalSpacing = LocalLinkpointDensity.current.listSpacing,
+        trailingAction = {
+            ThemedButton(
+                onClick = {
+                    val itemId = wornItemId
+                    val current = host.appearanceDraft.state.value
+                    val previousWearable = current.activeWearableFor(WearableType.PHYSICS, itemId)
+                    val previousParams = current.params.copyOf()
+                    val wasSlotDirty = current.isSlotDirty(WearableType.PHYSICS, itemId)
+                    val resetParams = VisualParams.resetWearableSlotToDefaults(previousParams, WearableType.PHYSICS)
+                    var resetWearable = previousWearable
+                    if (resetWearable != null) {
+                        for (spec in VisualParams.slidersFor(WearableType.PHYSICS)) {
+                            resetWearable = resetWearable?.withSliderNormalized(
+                                spec,
+                                VisualParams.readSlider(resetParams, spec),
                             )
-                        onStatusChanged(ctx.getString(R.string.social_outfits_status_restored_sliders))
-                        onErrorCleared()
-                        applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
+                        }
                     }
-                }
-            },
-            enabled = canEditSliders,
-            variant = ThemedButtonVariant.OUTLINED,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("physics_reset_defaults"),
-        ) {
-            Text(stringResource(R.string.settings_outfits_appearance_reset_neutral))
-        }
-    }
+                    onApplyPreview(resetWearable, resetParams)
+                    onStatusChanged(ctx.getString(R.string.settings_outfits_appearance_physics_reset_status))
+                    val msg = ctx.getString(R.string.settings_outfits_appearance_physics_reset_undo)
+                    val undoLabel = ctx.getString(R.string.shell_undo_action)
+                    scope.launch {
+                        val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                            val restored =
+                                host.appearanceDraft.restoreSlotSnapshot(
+                                    slot = WearableType.PHYSICS,
+                                    previousWearable = previousWearable,
+                                    previousParams = previousParams,
+                                    wasSlotDirty = wasSlotDirty,
+                                    itemId = itemId,
+                                )
+                            onStatusChanged(ctx.getString(R.string.social_outfits_status_restored_sliders))
+                            onErrorCleared()
+                            applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
+                        }
+                    }
+                },
+                enabled = canEditSliders,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("physics_reset_defaults"),
+            ) {
+                Text(stringResource(R.string.settings_outfits_appearance_reset_neutral))
+            }
+        },
+    )
 }
 
 @Composable
