@@ -1,10 +1,13 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v2.json",
   "schemaVersion": 2,
+  "sourceCommit": "35617e794f0e59e721aa9e4d888f4266fefcd711",
+  "contentHash": "sha256:66c31d442dc0287a599b22029b4e6d629c5ca86858467ce781a3340af3aae4c8",
+  "sourceContentHash": "sha256:66c31d442dc0287a599b22029b4e6d629c5ca86858467ce781a3340af3aae4c8",
   "metadata": {
     "id": "linkpoint-skin-contracts-v2",
-    "name": "Linkpoint Canonical Skin-Control, Chamfer, Border-Floor, Search-Preset & AGSL Shader Contracts (v2)",
-    "description": "Canonical v2 contract modeling all 6 SkinControlProfile axes (96 interactive control variants), all 21 NavChrome per-pack control profiles (including LIQUID_GLASS high-contrast frosted downgrade), 3 ChamferMode geometry policies with cut/tick stroke bounds, controlBorderFloorPolicy, searchInputPreset, and AGSL shader contracts.",
+    "name": "Linkpoint Canonical Skin-Control, Chamfer, Border-Floor, Contrast, Search-Preset, Adaptive Layout & AGSL Shader Contracts (v2)",
+    "description": "Canonical cross-platform behavioral contracts (v2) combining all 6 SkinControlProfile axes (96 interactive control variants), all 21 NavChrome per-pack control profiles, 3 ChamferMode geometry policies, controlBorderFloorPolicy, searchInputPreset, AGSL shader contracts, and declarative rules for ThemedInlineStatusBanner, tactile bevel forwarding surfaces, Mac Aqua / Liquid Glass / Pip-Boy contrast policies, ThemedButtonStateSemantics, ThemedTextFieldErrorPolicy, and adaptive layouts.",
     "version": "2.0.0",
     "references": {
       "layoutSchema": "docs/layout-schema.v3.json",
@@ -15,7 +18,9 @@
       "androidControlResolver": "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookControlAndSegmentResolver.kt",
       "androidSkinProgressControl": "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinProgressControl.kt",
       "androidThemedTextFields": "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedTextFields.kt",
-      "appleTheme": "Linkpoint/Theme.swift"
+      "appleTheme": "Linkpoint/Theme.swift",
+      "androidSkinControls": "app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt",
+      "tokenSchemaV7": "schemas/android-canonical-tokens.schema.v7.json"
     }
   },
   "shaders": {
@@ -32,8 +37,14 @@
           "name": "uResolution",
           "glslType": "float2",
           "unit": "px",
-          "min": [1, 1],
-          "default": [360, 120],
+          "min": [
+            1,
+            1
+          ],
+          "default": [
+            360,
+            120
+          ],
           "description": "Surface width and height in pixels, clamped to >= (1.0, 1.0)."
         },
         {
@@ -58,9 +69,24 @@
           "name": "uCornerRadii",
           "glslType": "float4",
           "unit": "px",
-          "min": [0, 0, 0, 0],
-          "max": [128, 128, 128, 128],
-          "default": [22, 22, 22, 22],
+          "min": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "max": [
+            128,
+            128,
+            128,
+            128
+          ],
+          "default": [
+            22,
+            22,
+            22,
+            22
+          ],
           "description": "Per-corner physical rounded-rectangle SDF radii in pixels ordered as (topLeft, topRight, bottomRight, bottomLeft), each clamped to min(halfSize.x, halfSize.y) and 128px."
         },
         {
@@ -131,8 +157,14 @@
           "name": "uResolution",
           "glslType": "float2",
           "unit": "px",
-          "min": [1, 1],
-          "default": [360, 120],
+          "min": [
+            1,
+            1
+          ],
+          "default": [
+            360,
+            120
+          ],
           "description": "Surface width and height in pixels, clamped to >= (1.0, 1.0)."
         },
         {
@@ -1100,25 +1132,34 @@
     },
     {
       "name": "BEVEL",
-      "webCardLooks": ["bevel"],
+      "webCardLooks": [
+        "bevel"
+      ],
       "shaderId": null,
       "description": "Directional raised/inset 3D bevel surface matching retroBevelRaised/bevel in docs/shared/look.js."
     },
     {
       "name": "GLOSS",
-      "webCardLooks": ["gloss"],
+      "webCardLooks": [
+        "gloss"
+      ],
       "shaderId": "FRUTIGER_AERO_GLOSS_AGSL",
       "description": "Curved wet-glass specular horizon surface matching gloss in docs/shared/look.js."
     },
     {
       "name": "FROSTED",
-      "webCardLooks": ["frosted", "soft"],
+      "webCardLooks": [
+        "frosted",
+        "soft"
+      ],
       "shaderId": "REFRACTIVE_GLASS_AGSL",
       "description": "Translucent frosted refractive glass surface matching frosted/soft in docs/shared/look.js."
     },
     {
       "name": "AQUA_PORCELAIN",
-      "webCardLooks": ["soft"],
+      "webCardLooks": [
+        "soft"
+      ],
       "shaderId": null,
       "description": "Opaque Mac OS Aqua brushed porcelain sheen with preserved elevated shadows matching soft in docs/shared/look.js."
     }
@@ -1186,13 +1227,240 @@
   },
   "accessibilityGuardrails": {
     "minTouchTargetDp": 48,
+    "appleHostMinTouchTargetPt": 44,
     "minChromeContrastRatio": 3,
     "minTextContrastRatio": 4.5,
+    "highContrastChromeRatio": 4.5,
+    "highContrastTextRatio": 7,
     "requiredSemantics": [
       "Role.Switch",
       "TalkBack contentDescription / stateDescription",
       "48dp minimum interactive touch target",
-      "Reduced-motion / glass-effects toggle fallback"
+      "Reduced-motion / glass-effects toggle fallback",
+      "Non-color disabled and error presentation"
     ]
+  },
+  "inlineStatusBanner": {
+    "tones": {
+      "ERROR": {
+        "containerSource": "subtleErrorTint",
+        "borderRole": "error",
+        "contentRole": "error",
+        "iconTintRole": "contentColor",
+        "liveRegionPriority": "ASSERTIVE"
+      },
+      "WARNING": {
+        "containerSource": "surfaceContainerLow",
+        "borderRole": "warn",
+        "contentRole": "onSurface",
+        "iconTintRole": "warn",
+        "liveRegionPriority": "POLITE"
+      },
+      "POSITIVE": {
+        "containerSource": "surfaceContainerLow",
+        "borderRole": "ok",
+        "contentRole": "onSurface",
+        "iconTintRole": "ok",
+        "liveRegionPriority": "POLITE"
+      },
+      "PRIMARY": {
+        "containerSource": "subtlePrimaryTint",
+        "borderRole": "primary",
+        "contentRole": "primary",
+        "iconTintRole": "contentColor",
+        "liveRegionPriority": "POLITE"
+      },
+      "NEUTRAL": {
+        "containerSource": "surfaceContainerLow",
+        "borderRole": "outlineVariant",
+        "contentRole": "onSurfaceVariant",
+        "iconTintRole": "contentColor",
+        "liveRegionPriority": "POLITE"
+      }
+    },
+    "tonalBorderSuppression": {
+      "suppressedWhenCardStyleIs": "TONAL",
+      "restoredInHighContrast": true,
+      "tonalSemanticBlendFraction": 0.16
+    },
+    "liveRegion": {
+      "errorPriority": "ASSERTIVE",
+      "defaultPriority": "POLITE",
+      "callerOverrideWins": true
+    },
+    "actionSlotPadding": {
+      "trailingOnlyVerticalPadding": 6,
+      "defaultVerticalPadding": 10,
+      "iconSize": 18
+    },
+    "surfaceRoleRouting": {
+      "cardRoleCardStyles": [
+        "RULE",
+        "QUIET"
+      ],
+      "defaultRole": "TILE"
+    }
+  },
+  "tactileBevelSurfaces": {
+    "forwardingSurfaces": [
+      {
+        "name": "FLOATER_CAPTION_BUTTON",
+        "forwardsEnabled": true,
+        "forwardsHighContrast": true,
+        "description": "Floater caption buttons forward enabled and highContrast state to rounded tactile bevel."
+      },
+      {
+        "name": "DESKTOP_TASKBAR_TOGGLE",
+        "forwardsEnabled": true,
+        "forwardsHighContrast": true,
+        "description": "Desktop taskbar toggles forward enabled and highContrast state to rounded tactile bevel."
+      },
+      {
+        "name": "SEGMENTED_SELECTOR",
+        "forwardsEnabled": true,
+        "forwardsHighContrast": true,
+        "description": "Segmented selector controls forward enabled and highContrast state to rounded tactile bevel."
+      },
+      {
+        "name": "THEMED_SURFACE",
+        "forwardsEnabled": true,
+        "forwardsHighContrast": true,
+        "description": "ThemedSurface bevel containers forward enabled and highContrast state."
+      },
+      {
+        "name": "TEXT_FIELD_WELL",
+        "forwardsEnabled": true,
+        "forwardsHighContrast": true,
+        "description": "Inset text field wells forward enabled and highContrast state with sunken bevel polarity."
+      }
+    ],
+    "previewCardBevelChrome": "SKEUOMORPH_TACTILE",
+    "disabledAlphaScale": 0.38,
+    "highContrastAlphaScale": 0,
+    "normalRimWidth": 1,
+    "highContrastRimWidthFloor": 2,
+    "disabledConveyedByBevelAlphaAlone": false
+  },
+  "themeContrastPolicies": {
+    "macAqua": {
+      "standardTextFloor": 4.5,
+      "standardChromeFloor": 3,
+      "highContrastTextFloor": 7,
+      "highContrastChromeFloor": 4.5,
+      "suppressEffectsWhenHighContrastOrGlassDisabled": true,
+      "forceOpaqueContainerWhenSuppressed": true,
+      "suppressedEffects": [
+        "pinstripe",
+        "porcelainHighlights",
+        "gelSpecular"
+      ]
+    },
+    "liquidGlass": {
+      "standardTextFloor": 4.5,
+      "standardChromeFloor": 3,
+      "highContrastTextFloor": 7,
+      "highContrastChromeFloor": 4.5,
+      "highContrastCollapsesToOpaqueSurfaceContainerHigh": true,
+      "sectionAlpha": 0.78,
+      "sectionRefraction": 0.85,
+      "chromeTokens": [
+        "foreground",
+        "secondaryForeground",
+        "accentForeground",
+        "rimBorder",
+        "activePillBorder"
+      ]
+    },
+    "pipBoy": {
+      "lightBackgroundLuminanceThreshold": 0.35,
+      "outgoingFillMinSeparation": 1.2,
+      "outgoingLiveFillMinSeparation": 1.28,
+      "minTouchTarget": 48,
+      "compassTickCount": 16,
+      "joystickTickCount": 8,
+      "crosshairAlpha": 0.55,
+      "shoutRingAlpha": 0.58,
+      "chatRingAlpha": 0.55,
+      "whisperRingAlpha": 0.85,
+      "darkTerrainScrimAlpha": 0.72,
+      "lightTerrainScrimAlpha": 0.28,
+      "standardTextFloor": 4.5,
+      "highContrastTextFloor": 7,
+      "standardChromeFloor": 3,
+      "highContrastChromeFloor": 4.5
+    }
+  },
+  "controlSemantics": {
+    "themedButtonStateSemantics": {
+      "checkedAndSelectedMutuallyExclusive": true,
+      "roles": [
+        "BUTTON",
+        "RADIO_BUTTON"
+      ],
+      "menuItemSupportsChecked": false,
+      "iconToggleActiveFillOpacity": 0.14,
+      "iconToggleDisabledBorderOpacity": 0.38,
+      "stateConveyedByColorAlone": false
+    },
+    "themedTextFieldErrorPolicy": {
+      "errorIsColorOnly": false,
+      "requiresNonColorAffordance": true,
+      "effectiveErrorIncludesNonBlankMessage": true,
+      "callerSupportingTextTakesPrecedence": true,
+      "liveRegionPriority": "POLITE",
+      "deduplicateAnnouncements": true,
+      "androidMinTouchTargetDp": 48,
+      "appleMinTouchTargetPt": 44,
+      "cacheLimitBounds": {
+        "minGb": 0.25,
+        "maxGb": 100,
+        "minMb": 256,
+        "maxMb": 102400
+      }
+    }
+  },
+  "adaptiveLayouts": {
+    "adaptiveSplitCockpit": {
+      "wideLayoutMinWidth": 840,
+      "minPaneWidth": 320,
+      "maxPaneWidth": 420,
+      "preferredPaneFraction": 0.36,
+      "maxViewportFraction": 0.5,
+      "androidMinTouchTargetDp": 48,
+      "appleMinTouchTargetPt": 44,
+      "headerBackgroundRoles": {
+        "LCARS_SPLIT_FRAME": "surface",
+        "BOTTOM_TERMINAL": "background",
+        "PIP_BOY": "background",
+        "ORBITAL_HUD": "surfaceContainerHigh",
+        "LIQUID_GLASS": "surfaceContainerHigh",
+        "M3_EXPRESSIVE": "surfaceContainerHigh",
+        "STARGATE_COMMAND": "surfaceContainerLow",
+        "DEFAULT": "surfaceContainerLow"
+      }
+    },
+    "adaptiveComposerInputBar": {
+      "compactWidthThreshold": 400,
+      "compactFontScaleThreshold": 1.3,
+      "minComposerInputWidth": 160,
+      "maxHorizontalSpacing": 6,
+      "minTouchTarget": 48
+    },
+    "adaptiveCardActionBar": {
+      "compactWidthThreshold": 400,
+      "compactFontScaleThreshold": 1.3,
+      "fourColumnMetricStripMinWidth": 600,
+      "strategies": [
+        "OVERFLOW_SECONDARY",
+        "STACKED_ROWS"
+      ],
+      "minTouchTarget": 48
+    },
+    "hingeSafeModalFrame": {
+      "minCreaseGap": 16,
+      "minPaneSize": 120,
+      "minTabletopImePaneHeight": 200,
+      "nestedReusesAncestorMetrics": true
+    }
   }
 }
