@@ -504,6 +504,18 @@ jobs:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-cache-v2-${{ runner.os }}-core-${{ github.sha }}-${{ github.run_attempt }}
 
+      - name: Prune transient build-logic test outputs before config cache save (core-and-mockgrid)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.core-mockgrid-tests.outputs.save_config_cache == 'true'
+        run: |
+          rm -rf \
+            build-logic/build/test-results \
+            build-logic/build/reports \
+            build-logic/build/tmp \
+            build-logic/build/classes/kotlin/test \
+            build-logic/build/classes/java/test \
+            build-logic/build/resources/test \
+            build-logic/build/kotlin/compileTestKotlin
+
       - name: Save Gradle configuration cache (core-and-mockgrid)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.core-mockgrid-tests.outputs.save_config_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
