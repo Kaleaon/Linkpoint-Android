@@ -27,12 +27,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -75,6 +73,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PreserveScrollTopOnFold
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -93,6 +92,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberMovableHeaderSlot
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -219,6 +219,11 @@ internal fun OfflineOutboxTab(
     val look = LocalLinkpointLook.current
     val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
     val useUnifiedScroll = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
+    PreserveScrollTopOnFold(
+        folded = useUnifiedScroll,
+        isAtTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
+        requestScrollToTop = { listState.requestScrollToItem(0) },
+    )
 
     val controlsContent: @Composable () -> Unit = {
         Column(
@@ -357,9 +362,8 @@ internal fun OfflineOutboxTab(
         }
     }
 
-    val latestControlsContent by rememberUpdatedState(controlsContent)
-    val movableControlsContent = remember {
-        movableContentOf { latestControlsContent() }
+    val movableControlsContent = rememberMovableHeaderSlot(transitionKey = useUnifiedScroll) {
+        controlsContent()
     }
 
     Box(modifier = Modifier.fillMaxSize()) {

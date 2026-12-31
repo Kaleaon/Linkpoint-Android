@@ -158,9 +158,13 @@ _NON_COMPOSABLE_PASCAL_RE = re.compile(
     r")\b"
 )
 
-# Detects `val <name> = remember(...) { ... movableContentOf ... }` declarations.
+# Detects `val <name> = remember(...) { ... movableContentOf ... }` or
+# `val <name> = rememberMovableHeaderSlot(...)` declarations.
 _MOVABLE_DECL_RE = re.compile(
-    r"\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*remember\b[^{]*\{[^}]*\bmovableContentOf\b",
+    r"\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:"
+    r"remember\b[^{]*\{[^}]*\bmovableContentOf\b|"
+    r"rememberMovableHeaderSlot\b"
+    r")",
     re.DOTALL,
 )
 
@@ -462,7 +466,9 @@ def analyze_kotlin_source(source: str, rel_path: str) -> list[BranchSwapFinding]
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
     movable_names = (
-        frozenset(_MOVABLE_DECL_RE.findall(masked)) if "movableContentOf" in masked else frozenset()
+        frozenset(_MOVABLE_DECL_RE.findall(masked))
+        if ("movableContentOf" in masked or "rememberMovableHeaderSlot" in masked)
+        else frozenset()
     )
     brace_map = _build_delimiter_map(masked, _BRACE_RE, "{")
     paren_map = _build_delimiter_map(masked, _PAREN_RE, "(")

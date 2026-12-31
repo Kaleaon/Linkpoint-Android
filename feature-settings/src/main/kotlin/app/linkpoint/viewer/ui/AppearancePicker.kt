@@ -867,7 +867,7 @@ private fun AppearanceStudioTwoPaneTab(
     MovableTwoPaneLayout(
         primaryContent = previewContent,
         secondaryContent = packsContent,
-        layoutKey = twoColumn,
+        layoutKey = Pair(unifiedScroll, twoColumn),
     ) { movablePreview, movablePacks ->
         if (unifiedScroll) {
             // Unified scroll: the sheet itself scrolls, so panes render
