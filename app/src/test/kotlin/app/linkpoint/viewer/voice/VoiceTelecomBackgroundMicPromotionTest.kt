@@ -2,10 +2,12 @@ package app.linkpoint.viewer.voice
 
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestSignal
 import app.linkpoint.core.TestTimeoutRule
@@ -15,12 +17,15 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerService
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -32,6 +37,11 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.LooperMode
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Behavioral tests verifying background Jetpack `core-telecom` `onAnswer` microphone foreground
@@ -61,6 +71,7 @@ class VoiceTelecomBackgroundMicPromotionTest {
         val loggedWarnings = CopyOnWriteArrayList<String>()
         var cancelIncomingCallCount = 0
         var startForegroundThrower: ((Int, Int) -> Throwable?)? = null
+        var onStartForeground: ((Int, Int) -> Unit)? = null
 
         override fun currentSdkInt(): Int = fakeSdkInt
 
@@ -82,6 +93,7 @@ class VoiceTelecomBackgroundMicPromotionTest {
             val err = startForegroundThrower?.invoke(notificationId, fgsType)
             if (err != null) throw err
             foregroundCalls += notificationId to fgsType
+            onStartForeground?.invoke(notificationId, fgsType)
             activitySignal.signal()
         }
 
@@ -713,6 +725,239 @@ class VoiceTelecomBackgroundMicPromotionTest {
             voiceContinuity.value = originalContinuity
             voiceState.value = originalVoiceState
             sessionState.value = originalState
+        }
+    }
+
+    private fun newGatedIoDispatcher(
+        threadNamePrefix: String,
+        gate: CountDownLatch,
+        dispatchedThreads: CopyOnWriteArrayList<Thread>,
+    ): Pair<ExecutorService, CoroutineDispatcher> {
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "$threadNamePrefix-1").apply { isDaemon = true }
+        }
+        val base = executor.asCoroutineDispatcher()
+        val gated = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                base.dispatch(context) {
+                    val _ = gate.await(5, TimeUnit.SECONDS)
+                    val _ = dispatchedThreads.add(Thread.currentThread())
+                    block.run()
+                }
+            }
+        }
+        return executor to gated
+    }
+
+    @Test
+    fun `Main-thread accept promotes microphone synchronously while notificationIoDispatcher is gated`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val shadowNm = shadowOf(nm)
+        val sessionStateField = host.session.javaClass.getDeclaredField("_state")
+        sessionStateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val sessionState = sessionStateField.get(host.session) as MutableStateFlow<ConnectionState>
+        val originalState = sessionState.value
+        val voiceStateField = host.session.voice.javaClass.getDeclaredField("_state")
+        voiceStateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val voiceState = voiceStateField.get(host.session.voice) as MutableStateFlow<VoiceSessionState>
+        val originalVoiceState = voiceState.value
+        val originalNotificationIoDispatcher = host.notificationIoDispatcher
+
+        val mainThread = Looper.getMainLooper().thread
+        val ioGate = CountDownLatch(1)
+        val dispatchedThreads = CopyOnWriteArrayList<Thread>()
+        val (executor, gatedDispatcher) = newGatedIoDispatcher(
+            threadNamePrefix = "test-main-accept-io",
+            gate = ioGate,
+            dispatchedThreads = dispatchedThreads,
+        )
+        host.notificationIoDispatcher = gatedDispatcher
+
+        val micFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        val service = startRunningService()
+        val call = sampleIncomingCall("main-accept-gated-1")
+        var startedActivity = false
+        try {
+            sessionState.value = ConnectionState.CONNECTED
+            voiceState.value = VoiceSessionState.IDLE
+            host.session.voice.onIncomingCallInvite(call)
+            assertTrue(service.showIncomingCallInInstance(Notification()))
+            assertTrue(service.incomingCallRinging)
+            nm.notify(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL, Notification())
+            assertNotNull(shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL))
+
+            // Match VoiceCallAcceptActivity.onStart: foreground activity starts and accepts on Main
+            // before notificationIoDispatcher has run dismissIncomingCall.
+            host.onActivityStarted()
+            startedActivity = true
+            host.acceptIncomingVoiceCall(call.callId)
+
+            assertFalse(
+                "Main-thread accept must clear incomingCallRinging synchronously before IO dismissal",
+                service.incomingCallRinging,
+            )
+            assertEquals(
+                "Main-thread accept must promote FOREGROUND_SERVICE_TYPE_MICROPHONE synchronously",
+                micFgsType,
+                service.currentFgsType,
+            )
+            assertEquals(
+                ViewerService.NOTIFICATION_ID to micFgsType,
+                service.foregroundCalls.last(),
+            )
+            assertEquals(
+                "Main-thread accept must not synchronously cancel incoming call notification",
+                0,
+                service.cancelIncomingCallCount,
+            )
+            assertNotNull(
+                "NOTIFICATION_ID_INCOMING_CALL cancellation must remain offloaded on notificationIoDispatcher",
+                shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL),
+            )
+
+            val foregroundCallCountBeforeIo = service.foregroundCalls.size
+            ioGate.countDown()
+            val _ = executor.submit {}.get(5, TimeUnit.SECONDS)
+
+            assertNull(
+                "NOTIFICATION_ID_INCOMING_CALL must be cancelled once notificationIoDispatcher runs",
+                shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL),
+            )
+            assertEquals(
+                "Delayed IO dismissal must not overwrite promoted FOREGROUND_SERVICE_TYPE_MICROPHONE",
+                micFgsType,
+                service.currentFgsType,
+            )
+            assertEquals(
+                "Delayed IO dismissal must not re-invoke startForegroundCompat after ringing was cleared",
+                foregroundCallCountBeforeIo,
+                service.foregroundCalls.size,
+            )
+            assertTrue(dispatchedThreads.isNotEmpty())
+            assertTrue(dispatchedThreads.all { it != mainThread && it.name.startsWith("test-main-accept-io") })
+        } finally {
+            ioGate.countDown()
+            if (startedActivity) {
+                host.onActivityStopped()
+            }
+            val _ = host.session.voice.rejectIncomingCall(call.callId)
+            VoiceCallNotifications.clearTrackedNotificationsForTest()
+            host.notificationIoDispatcher = originalNotificationIoDispatcher
+            voiceState.value = originalVoiceState
+            sessionState.value = originalState
+            val _ = executor.shutdownNow()
+        }
+    }
+
+    @Test
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    fun `Background Telecom accept promotes microphone while notificationIoDispatcher is gated and does not regress on delayed IO dismissal`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val shadowNm = shadowOf(nm)
+        val sessionStateField = host.session.javaClass.getDeclaredField("_state")
+        sessionStateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val sessionState = sessionStateField.get(host.session) as MutableStateFlow<ConnectionState>
+        val originalState = sessionState.value
+        val voiceStateField = host.session.voice.javaClass.getDeclaredField("_state")
+        voiceStateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val voiceState = voiceStateField.get(host.session.voice) as MutableStateFlow<VoiceSessionState>
+        val originalVoiceState = voiceState.value
+        val pendingField = host.javaClass.getDeclaredField("backgroundTelecomPromotionPending")
+        pendingField.isAccessible = true
+        val originalNotificationIoDispatcher = host.notificationIoDispatcher
+
+        val ioGate = CountDownLatch(1)
+        val dispatchedThreads = CopyOnWriteArrayList<Thread>()
+        val (executor, gatedDispatcher) = newGatedIoDispatcher(
+            threadNamePrefix = "test-telecom-accept-io",
+            gate = ioGate,
+            dispatchedThreads = dispatchedThreads,
+        )
+        host.notificationIoDispatcher = gatedDispatcher
+
+        val micFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        val service = startRunningService()
+        val call = sampleIncomingCall("telecom-accept-gated-1")
+        try {
+            sessionState.value = ConnectionState.CONNECTED
+            voiceState.value = VoiceSessionState.IDLE
+            assertFalse("Host should start backgrounded", host.appInForeground.value)
+
+            host.session.voice.onIncomingCallInvite(call)
+            assertTrue(service.showIncomingCallInInstance(Notification()))
+            assertTrue(service.incomingCallRinging)
+            nm.notify(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL, Notification())
+            assertNotNull(shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL))
+
+            // Transition voice to CONNECTED once promoteSyncJob promotes MICROPHONE so the
+            // credential-less test fixture does not immediately demote on accept failure while
+            // we verify delayed IO dismissal behavior.
+            service.onStartForeground = { _, fgsType ->
+                if (fgsType == micFgsType) {
+                    voiceState.value = VoiceSessionState.CONNECTED
+                }
+            }
+
+            host.acceptIncomingVoiceCall(call.callId, fromTelecomAnswer = true)
+
+            service.activitySignal.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "promoteSyncJob must promote FOREGROUND_SERVICE_TYPE_MICROPHONE while IO gate is closed " +
+                    "(foregroundCalls=${service.foregroundCalls}, currentFgsType=${service.currentFgsType})",
+            ) {
+                service.foregroundCalls.any { it.second == micFgsType } &&
+                    !pendingField.getBoolean(host)
+            }
+            flushMainLooper(app)
+
+            assertFalse(
+                "promoteSyncJob must clear incomingCallRinging before IO dismissal runs",
+                service.incomingCallRinging,
+            )
+            assertEquals(
+                "Background Telecom accept must promote FOREGROUND_SERVICE_TYPE_MICROPHONE while IO is gated",
+                micFgsType,
+                service.currentFgsType,
+            )
+            assertNotNull(
+                "NOTIFICATION_ID_INCOMING_CALL cancellation must remain offloaded while IO gate is closed",
+                shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL),
+            )
+
+            ioGate.countDown()
+            val _ = executor.submit {}.get(5, TimeUnit.SECONDS)
+            flushMainLooper(app)
+
+            assertNull(
+                "NOTIFICATION_ID_INCOMING_CALL must be cancelled once delayed IO dismissal completes",
+                shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL),
+            )
+            assertFalse(service.incomingCallRinging)
+            assertEquals(
+                "Delayed IO dismissal must not regress FOREGROUND_SERVICE_TYPE_MICROPHONE",
+                micFgsType,
+                service.currentFgsType,
+            )
+            assertTrue(dispatchedThreads.isNotEmpty())
+        } finally {
+            ioGate.countDown()
+            pendingField.setBoolean(host, false)
+            val _ = host.session.voice.rejectIncomingCall(call.callId)
+            VoiceCallNotifications.clearTrackedNotificationsForTest()
+            host.notificationIoDispatcher = originalNotificationIoDispatcher
+            voiceState.value = originalVoiceState
+            sessionState.value = originalState
+            val _ = executor.shutdownNow()
         }
     }
 }
