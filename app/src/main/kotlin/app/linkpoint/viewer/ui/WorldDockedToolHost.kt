@@ -295,6 +295,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     activeTool = ActiveWorldTool.NONE
                                     enterHud2dEditLayoutMode()
                                 },
+                                showPhoneClock = !isTabletViewport,
                                 modifier = Modifier.fillMaxWidth(),
                             )
 
