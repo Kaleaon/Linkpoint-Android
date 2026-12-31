@@ -17,6 +17,7 @@ enum class DesktopHeaderStyle {
     LCARS_ELBOW,
     FLAT,
     EDITORIAL,
+    STARGATE_TACTICAL,
 }
 
 /** Desktop window corner style from `layout-schema.v3.json` (`desktopAdaptation.windowChrome.cornerStyle`). */

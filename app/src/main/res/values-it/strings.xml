@@ -5948,6 +5948,7 @@
     <string name="spatial_pin_slurl_copied">SLURL del segnaposto copiata</string>
     <string name="spatial_pin_waypoint_set">Punto di passaggio impostato su %1$s</string>
     <string name="split_detail_action_pay_again">Paga di nuovo</string>
+    <string name="split_detail_chat_thread_context_title">Contesto della conversazione</string>
     <string name="split_detail_empty_mute_list">Seleziona un residente, oggetto o suono bloccato per ispezionare le regole di silenziamento.</string>
     <string name="split_detail_empty_objects">Seleziona un oggetto vicino per ispezionarne dettagli e azioni.</string>
     <string name="split_detail_empty_outfits">Seleziona un completo salvato per ispezionarne elementi e controlli.</string>

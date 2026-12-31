@@ -5735,6 +5735,7 @@
     <string name="spatial_pin_slurl_copied">Pin SLURL copied</string>
     <string name="spatial_pin_waypoint_set">Waypoint set to %1$s</string>
     <string name="split_detail_action_pay_again">Pay Again</string>
+    <string name="split_detail_chat_thread_context_title">Thread Context</string>
     <string name="split_detail_empty_mute_list">Select a blocked resident, object, or sound to inspect mute rules.</string>
     <string name="split_detail_empty_objects">Select a nearby object to inspect its details and actions.</string>
     <string name="split_detail_empty_outfits">Select a saved outfit to inspect its items and wear controls.</string>

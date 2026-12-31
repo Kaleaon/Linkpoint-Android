@@ -889,6 +889,8 @@ data class ResolvedFloaterChrome(
     val titleLetterSpacingEm: Float,
     val headerAccentRuleColor: Color = Color.Transparent,
     val headerSecondaryRuleColor: Color = headerAccentRuleColor,
+    val stargateChevronLockColor: Color = Color.Unspecified,
+    val stargateTacticalDividerColor: Color = Color.Unspecified,
     val useMonospaceTitle: Boolean = false,
     val showElbowBar: Boolean = false,
     val elbowWidth: Dp = 30.dp,

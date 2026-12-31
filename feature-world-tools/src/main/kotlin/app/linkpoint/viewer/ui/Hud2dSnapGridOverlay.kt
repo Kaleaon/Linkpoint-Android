@@ -52,6 +52,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -65,6 +66,10 @@ data class Hud2dSnapGridStyle(
     val activeCellCornerDp: Dp,
     val chamferMode: ChamferMode = ChamferMode.NONE,
 )
+
+fun resolveHud2dSnapDeflectionRawCellStrokeWidth(highContrast: Boolean): Dp = resolveHighContrastHairlineWidth(highContrast = highContrast, baseWidth = 1.25.dp)
+
+fun resolveHud2dSnapDeflectionConnectorStrokeWidth(highContrast: Boolean): Dp = resolveHighContrastHairlineWidth(highContrast = highContrast, baseWidth = 1.5.dp)
 
 fun resolveHud2dSnapGridStyle(
     layout: LayoutPack,
@@ -500,6 +505,8 @@ fun Hud2dSnapGridOverlay(
                     val rawTop = (rawDp.top * density.density).coerceIn(top, bottom)
                     val rawW = (rawDp.width * density.density).coerceIn(0f, right - rawLeft)
                     val rawH = (rawDp.height * density.density).coerceIn(0f, bottom - rawTop)
+                    val rawCellStrokePx = resolveHud2dSnapDeflectionRawCellStrokeWidth(look.highContrast).toPx()
+                    val connectorStrokePx = resolveHud2dSnapDeflectionConnectorStrokeWidth(look.highContrast).toPx()
                     drawHudOverlayFrame(
                         cornerStyle = gridStyle.cornerStyle,
                         path = framePath,
@@ -507,7 +514,7 @@ fun Hud2dSnapGridOverlay(
                         topLeft = Offset(rawLeft, rawTop),
                         size = Size(rawW, rawH),
                         cornerSizePx = gridStyle.activeCellCornerDp.toPx(),
-                        stroke = Stroke(width = 1.25.dp.toPx(), pathEffect = deflectDash),
+                        stroke = Stroke(width = rawCellStrokePx, pathEffect = deflectDash),
                         chamferMode = gridStyle.chamferMode,
                     )
                     val rawCenter = Offset(rawLeft + rawW * 0.5f, rawTop + rawH * 0.5f)
@@ -516,14 +523,14 @@ fun Hud2dSnapGridOverlay(
                         color = targetHaloColor,
                         start = rawCenter,
                         end = resolvedCenter,
-                        strokeWidth = 1.5.dp.toPx() + haloPadPx,
+                        strokeWidth = connectorStrokePx + haloPadPx,
                         pathEffect = deflectDash,
                     )
                     drawLine(
                         color = targetStrokeColor,
                         start = rawCenter,
                         end = resolvedCenter,
-                        strokeWidth = 1.5.dp.toPx(),
+                        strokeWidth = connectorStrokePx,
                         pathEffect = deflectDash,
                     )
                 }

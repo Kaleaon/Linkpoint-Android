@@ -5478,6 +5478,7 @@
     <string name="spatial_pin_slurl_copied">ピンのSLURLをコピーしました</string>
     <string name="spatial_pin_waypoint_set">ウェイポイントを %1$s に設定しました</string>
     <string name="split_detail_action_pay_again">もう一度支払う</string>
+    <string name="split_detail_chat_thread_context_title">スレッドコンテキスト</string>
     <string name="split_detail_empty_mute_list">ブロック済みの住人、オブジェクト、またはサウンドを選択してミュート設定を確認します。</string>
     <string name="split_detail_empty_objects">近くのオブジェクトを選択して詳細と操作を確認します。</string>
     <string name="split_detail_empty_outfits">保存済みアウトフィットを選択して内容と着用操作を確認します。</string>

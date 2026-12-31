@@ -719,7 +719,7 @@ private fun TouchCockpitHeader(
                         tickColor = cyberpunkColors.tick,
                         cutSize = headerFrameStyle.chamferSize,
                         armLength = 8.dp,
-                        strokeWidth = 1.5.dp,
+                        strokeWidth = look.cornerTickStrokeWidth(baseWidth = 1.5.dp),
                     )
 
                     else -> Modifier

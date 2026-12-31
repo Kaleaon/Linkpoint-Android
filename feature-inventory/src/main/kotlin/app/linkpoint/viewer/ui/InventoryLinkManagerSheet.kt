@@ -28,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,6 +71,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -88,9 +89,30 @@ data class LinkBulkAttempt(
     val replacementTargetId: UUID? = null,
 )
 
-private val LinkManagerUuidSetSaver = listSaver<Set<UUID>, String>(
-    save = { set -> set.map(UUID::toString) },
-    restore = { saved -> saved.mapNotNullTo(LinkedHashSet()) { runCatching { UUID.fromString(it) }.getOrNull() } },
+const val LINK_MANAGER_SAVED_UUID_CAP: Int = 512
+const val LINK_SCAN_DEBOUNCE_MS: Long = 300L
+
+val LinkManagerUuidSetSaver: Saver<Set<UUID>, LongArray> = Saver(
+    save = { set ->
+        val count = minOf(set.size, LINK_MANAGER_SAVED_UUID_CAP)
+        val packed = LongArray(count * 2)
+        var index = 0
+        for (uuid in set) {
+            if (index >= count) break
+            packed[index * 2] = uuid.mostSignificantBits
+            packed[index * 2 + 1] = uuid.leastSignificantBits
+            index++
+        }
+        packed
+    },
+    restore = { saved ->
+        val pairCount = minOf(saved.size / 2, LINK_MANAGER_SAVED_UUID_CAP)
+        val restored = LinkedHashSet<UUID>(pairCount)
+        for (i in 0 until pairCount) {
+            val _ = restored.add(UUID(saved[i * 2], saved[i * 2 + 1]))
+        }
+        restored
+    },
 )
 
 private val LinkManagerNullableUuidSaver: Saver<UUID?, Any> = Saver(
@@ -98,16 +120,6 @@ private val LinkManagerNullableUuidSaver: Saver<UUID?, Any> = Saver(
     restore = { saved ->
         (saved as? String)?.takeIf { it.isNotEmpty() }?.let { raw ->
             runCatching { UUID.fromString(raw) }.getOrNull()
-        }
-    },
-)
-
-private val LinkManagerNullableUuidListSaver: Saver<List<UUID>?, Any> = Saver(
-    save = { list -> list?.map(UUID::toString) ?: false },
-    restore = { saved ->
-        val rawList = saved as? List<*> ?: return@Saver null
-        rawList.mapNotNull { entry ->
-            (entry as? String)?.let { raw -> runCatching { UUID.fromString(raw) }.getOrNull() }
         }
     },
 )
@@ -430,6 +442,9 @@ fun InventoryLinkManagerSheetContent(
     onDismiss: () -> Unit,
     scanDispatcher: CoroutineDispatcher = Dispatchers.Default,
     twoColumn: Boolean = LocalAdaptiveSheetSpec.current.twoColumn,
+    findAllLinks: (InventoryState, UUID, () -> Boolean) -> List<LinkMatch> = InventoryLinkScanner::findAllLinks,
+    findBrokenLinks: (InventoryState, BrokenLinkScope, Boolean, () -> Boolean) -> List<BrokenLinkEntry> =
+        InventoryLinkScanner::findBrokenLinks,
 ) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -443,9 +458,12 @@ fun InventoryLinkManagerSheetContent(
     var brokenScope by rememberSaveable(request) { mutableStateOf(request.initialBrokenScope) }
 
     var linkMatches by remember { mutableStateOf<List<LinkMatch>>(emptyList()) }
+    var scannedFindSourceId by remember { mutableStateOf<UUID?>(null) }
     var brokenLinks by remember { mutableStateOf<List<BrokenLinkEntry>>(emptyList()) }
+    var hasScannedBrokenLinks by remember { mutableStateOf(false) }
     var selectedFindLinkIds by rememberSaveable(stateSaver = LinkManagerUuidSetSaver) { mutableStateOf<Set<UUID>>(emptySet()) }
-    var selectedReplaceLinkIds by rememberSaveable(stateSaver = LinkManagerUuidSetSaver) { mutableStateOf<Set<UUID>>(emptySet()) }
+    var replaceSelectionDefaultAll by rememberSaveable(request) { mutableStateOf(true) }
+    var replaceSelectionDeltaIds by rememberSaveable(stateSaver = LinkManagerUuidSetSaver) { mutableStateOf<Set<UUID>>(emptySet()) }
     var initializedReplaceSourceId by rememberSaveable(request, stateSaver = LinkManagerNullableUuidSaver) {
         mutableStateOf<UUID?>(null)
     }
@@ -455,54 +473,131 @@ fun InventoryLinkManagerSheetContent(
     var bulkProgress by remember { mutableStateOf<LinkBulkProgress?>(null) }
     var lastResult by remember { mutableStateOf<LinkBulkOperationResult?>(null) }
     var lastAttempt by remember(request) { mutableStateOf<LinkBulkAttempt?>(null) }
-    var pendingDeleteConfirmIds by rememberSaveable(stateSaver = LinkManagerNullableUuidListSaver) {
-        mutableStateOf<List<UUID>?>(null)
-    }
-    val pendingDeleteConfirmLinks = remember(inv, pendingDeleteConfirmIds) {
-        pendingDeleteConfirmIds?.mapNotNull(inv::findItem)?.takeIf { it.isNotEmpty() }
+    var pendingDeleteConfirmSource by rememberSaveable(request) { mutableStateOf<LinkManagerTab?>(null) }
+    val pendingDeleteConfirmLinks = remember(
+        pendingDeleteConfirmSource,
+        linkMatches,
+        brokenLinks,
+        selectedFindLinkIds,
+        replaceSelectionDefaultAll,
+        replaceSelectionDeltaIds,
+        selectedBrokenLinkIds,
+    ) {
+        when (pendingDeleteConfirmSource) {
+            LinkManagerTab.FIND_LINKS -> {
+                linkMatches
+                    .filter { it.isMutableInBulk && it.linkItem.id in selectedFindLinkIds }
+                    .map { it.linkItem }
+                    .takeIf { it.isNotEmpty() }
+            }
+
+            LinkManagerTab.REPLACE -> {
+                linkMatches
+                    .filter {
+                        it.isMutableInBulk && if (replaceSelectionDefaultAll) {
+                            it.linkItem.id !in replaceSelectionDeltaIds
+                        } else {
+                            it.linkItem.id in replaceSelectionDeltaIds
+                        }
+                    }
+                    .map { it.linkItem }
+                    .takeIf { it.isNotEmpty() }
+            }
+
+            LinkManagerTab.BROKEN_LINKS -> {
+                brokenLinks
+                    .filter { it.isDeletableInBulk && it.linkItem.id in selectedBrokenLinkIds }
+                    .map { it.linkItem }
+                    .takeIf { it.isNotEmpty() }
+            }
+
+            null -> null
+        }
     }
     var pickerMode by rememberSaveable { mutableStateOf<LinkManagerPickerMode?>(null) }
 
     val isRunning = activeJob?.isActive == true
     val isCrawlComplete = InventoryActionLogic.isFullCrawlComplete(inv, crawlProgress)
+    val isCrawling = crawlProgress.isCrawling
+    val isFindOrReplaceTab = activeTab == LinkManagerTab.FIND_LINKS || activeTab == LinkManagerTab.REPLACE
+    val isBrokenTab = activeTab == LinkManagerTab.BROKEN_LINKS
 
-    // On-demand reverse-link scan on a background dispatcher (no persistent index).
+    // On-demand reverse-link scan gated on Find Links / Replace tabs and debounced during crawls.
     val sourceTargetId = source?.targetId
-    LaunchedEffect(inv, sourceTargetId) {
+    var lastFindTabActive by remember { mutableStateOf(false) }
+    var lastFindSourceId by remember { mutableStateOf(sourceTargetId) }
+    LaunchedEffect(isFindOrReplaceTab, inv, sourceTargetId, isCrawling) {
+        if (!isFindOrReplaceTab) {
+            lastFindTabActive = false
+            return@LaunchedEffect
+        }
+        val tabSwitchedToFindOrReplace = !lastFindTabActive
+        val sourceChanged = lastFindSourceId != sourceTargetId
+        lastFindTabActive = true
+        lastFindSourceId = sourceTargetId
+
         val currentSourceId = sourceTargetId
+        if (currentSourceId == null) {
+            linkMatches = emptyList()
+            scannedFindSourceId = null
+            initializedReplaceSourceId = null
+            replaceSelectionDefaultAll = true
+            replaceSelectionDeltaIds = emptySet()
+            selectedFindLinkIds = emptySet()
+            return@LaunchedEffect
+        }
+
+        if (isCrawling && !tabSwitchedToFindOrReplace && !sourceChanged) {
+            delay(LINK_SCAN_DEBOUNCE_MS)
+        }
         val scannedMatches = withContext(scanDispatcher) {
-            if (currentSourceId != null) {
-                InventoryLinkScanner.findAllLinks(inv, currentSourceId)
-            } else {
-                emptyList()
-            }
+            val ctx = coroutineContext
+            findAllLinks(inv, currentSourceId) { ctx.isActive }
         }
         linkMatches = scannedMatches
-        val mutableMatchIds = scannedMatches.filter { it.isMutableInBulk }.mapTo(LinkedHashSet()) { it.linkItem.id }
-        if (currentSourceId == null) {
-            initializedReplaceSourceId = null
-            selectedReplaceLinkIds = emptySet()
-        } else if (initializedReplaceSourceId != currentSourceId) {
-            selectedReplaceLinkIds = mutableMatchIds
+        scannedFindSourceId = currentSourceId
+        if (initializedReplaceSourceId != currentSourceId) {
+            replaceSelectionDefaultAll = true
+            replaceSelectionDeltaIds = emptySet()
             initializedReplaceSourceId = currentSourceId
-        } else {
-            selectedReplaceLinkIds = selectedReplaceLinkIds.intersect(mutableMatchIds)
         }
-        selectedFindLinkIds = selectedFindLinkIds.intersect(mutableMatchIds)
+        if (replaceSelectionDeltaIds.isNotEmpty() || selectedFindLinkIds.isNotEmpty()) {
+            val mutableMatchIds = scannedMatches.filter { it.isMutableInBulk }.mapTo(LinkedHashSet()) { it.linkItem.id }
+            if (replaceSelectionDeltaIds.isNotEmpty()) {
+                replaceSelectionDeltaIds = replaceSelectionDeltaIds.intersect(mutableMatchIds)
+            }
+            if (selectedFindLinkIds.isNotEmpty()) {
+                selectedFindLinkIds = selectedFindLinkIds.intersect(mutableMatchIds)
+            }
+        }
     }
 
-    // On-demand broken-link scan on a background dispatcher (no persistent index).
-    LaunchedEffect(inv, brokenScope, isCrawlComplete) {
+    // On-demand broken-link scan gated on the Broken Links tab and debounced during crawls.
+    var lastBrokenTabActive by remember { mutableStateOf(false) }
+    var lastBrokenScope by remember { mutableStateOf(brokenScope) }
+    LaunchedEffect(isBrokenTab, inv, brokenScope, isCrawlComplete, isCrawling) {
+        if (!isBrokenTab) {
+            lastBrokenTabActive = false
+            return@LaunchedEffect
+        }
+        val tabSwitchedToBroken = !lastBrokenTabActive
+        val scopeChanged = lastBrokenScope != brokenScope
+        lastBrokenTabActive = true
+        lastBrokenScope = brokenScope
+
+        if (isCrawling && !tabSwitchedToBroken && !scopeChanged) {
+            delay(LINK_SCAN_DEBOUNCE_MS)
+        }
         val scannedBroken = withContext(scanDispatcher) {
-            InventoryLinkScanner.findBrokenLinks(
-                state = inv,
-                scope = brokenScope,
-                isCrawlComplete = isCrawlComplete,
-            )
+            val ctx = coroutineContext
+            findBrokenLinks(inv, brokenScope, isCrawlComplete) { ctx.isActive }
         }
         brokenLinks = scannedBroken
-        val deletableBrokenIds = scannedBroken.filter { it.isDeletableInBulk }.mapTo(LinkedHashSet()) { it.linkItem.id }
-        selectedBrokenLinkIds = selectedBrokenLinkIds.intersect(deletableBrokenIds)
+        hasScannedBrokenLinks = true
+        if (selectedBrokenLinkIds.isNotEmpty()) {
+            val deletableBrokenIds = scannedBroken.filter { it.isDeletableInBulk }.mapTo(LinkedHashSet()) { it.linkItem.id }
+            selectedBrokenLinkIds = selectedBrokenLinkIds.intersect(deletableBrokenIds)
+        }
     }
 
     fun launchDelete(links: List<InventoryItem>) {
@@ -652,9 +747,14 @@ fun InventoryLinkManagerSheetContent(
         // 2. Three-option Segmented Tab Bar
         LinkManagerSegmentedTabs(
             activeTab = activeTab,
-            findCount = if (source != null) linkMatches.size else null,
-            brokenCount = brokenLinks.size,
-            onSelectTab = { activeTab = it },
+            findCount = if (source != null && scannedFindSourceId == source?.targetId) linkMatches.size else null,
+            brokenCount = if (hasScannedBrokenLinks) brokenLinks.size else 0,
+            onSelectTab = { newTab ->
+                if (newTab != activeTab) {
+                    pendingDeleteConfirmSource = null
+                    activeTab = newTab
+                }
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
@@ -863,7 +963,7 @@ fun InventoryLinkManagerSheetContent(
                 if (selectedFindLinks.isNotEmpty()) {
                     StickySheetFooter {
                         ThemedButton(
-                            onClick = { pendingDeleteConfirmIds = selectedFindLinks.map { it.id } },
+                            onClick = { pendingDeleteConfirmSource = LinkManagerTab.FIND_LINKS },
                             enabled = !isRunning,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = cs.error,
@@ -891,19 +991,45 @@ fun InventoryLinkManagerSheetContent(
                     replacementItem = replacementItem,
                     deleteLinksOnly = deleteLinksOnly,
                     linkMatches = linkMatches,
-                    selectedReplaceLinkIds = selectedReplaceLinkIds,
+                    replaceSelectionDefaultAll = replaceSelectionDefaultAll,
+                    replaceSelectionDeltaIds = replaceSelectionDeltaIds,
                     isRunning = isRunning,
                     onPickSource = { pickerMode = LinkManagerPickerMode.SOURCE },
                     onPickReplacement = { pickerMode = LinkManagerPickerMode.REPLACEMENT },
                     onDeleteLinksOnlyChange = { deleteLinksOnly = it },
                     onToggleLinkSelection = { linkId, checked ->
-                        selectedReplaceLinkIds = if (checked) {
-                            selectedReplaceLinkIds - linkId
+                        if (replaceSelectionDefaultAll) {
+                            val nextExcluded = if (checked) {
+                                replaceSelectionDeltaIds + linkId
+                            } else {
+                                replaceSelectionDeltaIds - linkId
+                            }
+                            val anyRemainingSelected = linkMatches.any {
+                                it.isMutableInBulk && it.linkItem.id !in nextExcluded
+                            }
+                            if (anyRemainingSelected) {
+                                replaceSelectionDeltaIds = nextExcluded
+                            } else {
+                                replaceSelectionDefaultAll = false
+                                replaceSelectionDeltaIds = emptySet()
+                            }
                         } else {
-                            selectedReplaceLinkIds + linkId
+                            val nextIncluded = if (checked) {
+                                replaceSelectionDeltaIds - linkId
+                            } else {
+                                replaceSelectionDeltaIds + linkId
+                            }
+                            val allMutableSelected = linkMatches.any { it.isMutableInBulk } &&
+                                linkMatches.all { !it.isMutableInBulk || it.linkItem.id in nextIncluded }
+                            if (allMutableSelected) {
+                                replaceSelectionDefaultAll = true
+                                replaceSelectionDeltaIds = emptySet()
+                            } else {
+                                replaceSelectionDeltaIds = nextIncluded
+                            }
                         }
                     },
-                    onRequestDelete = { links -> pendingDeleteConfirmIds = links.map { it.id } },
+                    onRequestDelete = { _ -> pendingDeleteConfirmSource = LinkManagerTab.REPLACE },
                     onLaunchReplace = { links, target -> launchReplace(links, target) },
                 )
             }
@@ -925,11 +1051,12 @@ fun InventoryLinkManagerSheetContent(
                         }
                     },
                     onReplaceSource = { linkItem ->
+                        pendingDeleteConfirmSource = null
                         source = linkManagerSourceForItem(inv, linkItem)
                         deleteLinksOnly = false
                         activeTab = LinkManagerTab.REPLACE
                     },
-                    onRequestDelete = { links -> pendingDeleteConfirmIds = links.map { it.id } },
+                    onRequestDelete = { _ -> pendingDeleteConfirmSource = LinkManagerTab.BROKEN_LINKS },
                 )
             }
         }
@@ -948,10 +1075,10 @@ fun InventoryLinkManagerSheetContent(
             confirmTestTag = "link_manager_confirm_delete_ok",
             dismissTestTag = "link_manager_confirm_delete_cancel",
             onConfirm = {
-                pendingDeleteConfirmIds = null
+                pendingDeleteConfirmSource = null
                 launchDelete(pendingLinks)
             },
-            onDismiss = { pendingDeleteConfirmIds = null },
+            onDismiss = { pendingDeleteConfirmSource = null },
         )
     }
 
@@ -973,6 +1100,7 @@ fun InventoryLinkManagerSheetContent(
             scanDispatcher = scanDispatcher,
             onSelect = { item ->
                 if (mode == LinkManagerPickerMode.SOURCE) {
+                    pendingDeleteConfirmSource = null
                     source = linkManagerSourceForItem(inv, item)
                 } else {
                     replacementItemId = item.id

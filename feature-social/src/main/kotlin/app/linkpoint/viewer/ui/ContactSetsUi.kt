@@ -446,6 +446,7 @@ fun ContactSetsManagerContent(
                                                     color = cs.onSurface,
                                                     width = look.emphasisBorderWidth(2.5.dp),
                                                     shape = swatchShape,
+                                                    allowOnTonal = true,
                                                 )
                                             } else {
                                                 Modifier

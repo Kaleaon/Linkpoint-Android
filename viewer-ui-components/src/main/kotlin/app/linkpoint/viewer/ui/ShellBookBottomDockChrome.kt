@@ -350,6 +350,7 @@ fun DecoratedChromeSurface(
         shape = shape,
         border = border,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = true,
         tonalElevation = surfaceStyle.tonalElevation,
         shadowElevation = surfaceStyle.shadowElevation,
         applySurfaceTreatment = false,

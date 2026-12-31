@@ -252,6 +252,11 @@ internal fun M3ExpressiveShell(
                         .testTag("shell_m3_expressive_top_bar"),
                 ) {
                     val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
+                    val soundButtonVerticalInset = if (collapseHeader) {
+                        LocalLinkpointDensity.current.compactSpacing.coerceAtMost(5.dp)
+                    } else {
+                        0.dp
+                    }
                     ShellHeaderRow(
                         state = state,
                         titleStyle = if (collapseHeader) {
@@ -264,6 +269,12 @@ internal fun M3ExpressiveShell(
                         subtitleStyle = MaterialTheme.typography.labelSmall,
                         subtitleColor = cs.primary,
                         subtitleFontWeight = FontWeight.SemiBold,
+                        trailingActions = {
+                            HeaderActionIcons(
+                                state = state,
+                                soundButtonVerticalInset = soundButtonVerticalInset,
+                            )
+                        },
                         minHeight = packGeometry.toolbarHeightDp.dp,
                         collapseToSingleLine = collapseHeader,
                         modifier = Modifier.padding(
@@ -421,6 +432,7 @@ internal fun M3ExpressiveShell(
                     shape = bodySheetShape,
                     containerColor = cs.background,
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = true,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     applySurfaceTreatment = false,

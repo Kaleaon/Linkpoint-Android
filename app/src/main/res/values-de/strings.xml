@@ -5713,6 +5713,7 @@
     <string name="spatial_pin_slurl_copied">Pin-SLURL kopiert</string>
     <string name="spatial_pin_waypoint_set">Wegpunkt auf %1$s gesetzt</string>
     <string name="split_detail_action_pay_again">Erneut bezahlen</string>
+    <string name="split_detail_chat_thread_context_title">Thread-Kontext</string>
     <string name="split_detail_empty_mute_list">Wähle einen blockierten Bewohner, ein Objekt oder einen Ton aus, um Stummschaltregeln zu prüfen.</string>
     <string name="split_detail_empty_objects">Wähle ein Objekt in der Nähe aus, um Details und Aktionen zu prüfen.</string>
     <string name="split_detail_empty_outfits">Wähle ein gespeichertes Outfit aus, um Inhalte und Anziehoptionen zu prüfen.</string>

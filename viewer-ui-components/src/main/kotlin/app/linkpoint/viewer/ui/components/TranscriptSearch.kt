@@ -59,6 +59,7 @@ import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.TextInputFocusController
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -520,7 +521,17 @@ fun InlineTranscriptSearchBar(
                             } else {
                                 Modifier
                                     .clip(inputShape)
-                                    .background(inputCs.surfaceContainerHigh)
+                                    .background(
+                                        resolveLinkpointInlineTextFieldContainerColor(
+                                            look = inputLook,
+                                            colorScheme = inputCs,
+                                            explicitContainerColor = if (inputLook.look.card == CardStyle.TONAL) {
+                                                null
+                                            } else {
+                                                inputCs.surfaceContainerHigh
+                                            },
+                                        ),
+                                    )
                                     .themedBorder(color = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant, shape = inputShape)
                                     .padding(start = LocalLinkpointDensity.current.screenPadding, end = 2.dp)
                             },

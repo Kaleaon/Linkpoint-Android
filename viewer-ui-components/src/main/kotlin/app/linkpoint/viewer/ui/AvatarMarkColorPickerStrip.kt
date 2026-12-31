@@ -116,6 +116,7 @@ fun AvatarMarkColorPickerStrip(
                                 color = if (isSelected) contentCs.onSurface else contentCs.outlineVariant,
                                 width = if (isSelected) look.emphasisBorderWidth() else 1.dp,
                                 shape = swatchShape,
+                                allowOnTonal = true,
                             ),
                         contentAlignment = Alignment.Center,
                     ) {

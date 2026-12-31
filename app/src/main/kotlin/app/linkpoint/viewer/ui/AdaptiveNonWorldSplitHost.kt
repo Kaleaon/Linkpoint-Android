@@ -1131,7 +1131,7 @@ internal fun NonWorldDetailSidePane(
 
     val (panelTitle, panelSubtitle, summaryLine) = when (destination) {
         NavDestination.CHAT -> Triple(
-            stringResource(R.string.tab_chat),
+            stringResource(R.string.split_detail_chat_thread_context_title),
             region?.name ?: "—",
             nearbySummary,
         )

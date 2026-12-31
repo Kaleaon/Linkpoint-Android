@@ -5948,6 +5948,7 @@
     <string name="spatial_pin_slurl_copied">SLURL del pin copiada</string>
     <string name="spatial_pin_waypoint_set">Punto de ruta fijado en %1$s</string>
     <string name="split_detail_action_pay_again">Pagar de nuevo</string>
+    <string name="split_detail_chat_thread_context_title">Contexto del hilo</string>
     <string name="split_detail_empty_mute_list">Selecciona un residente, objeto o sonido bloqueado para inspeccionar las reglas de silencio.</string>
     <string name="split_detail_empty_objects">Selecciona un objeto cercano para inspeccionar sus detalles y acciones.</string>
     <string name="split_detail_empty_outfits">Selecciona un atuendo guardado para inspeccionar sus elementos y controles.</string>

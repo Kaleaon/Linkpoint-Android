@@ -5948,6 +5948,7 @@
     <string name="spatial_pin_slurl_copied">SLURL do pin copiada</string>
     <string name="spatial_pin_waypoint_set">Ponto de passagem definido para %1$s</string>
     <string name="split_detail_action_pay_again">Pagar novamente</string>
+    <string name="split_detail_chat_thread_context_title">Contexto da conversa</string>
     <string name="split_detail_empty_mute_list">Selecione um residente, objeto ou som bloqueado para inspecionar regras de silenciamento.</string>
     <string name="split_detail_empty_objects">Selecione um objeto próximo para inspecionar detalhes e ações.</string>
     <string name="split_detail_empty_outfits">Selecione um traje salvo para inspecionar itens e controles de uso.</string>

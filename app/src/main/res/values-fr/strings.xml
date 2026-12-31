@@ -5948,6 +5948,7 @@
     <string name="spatial_pin_slurl_copied">SLURL de l\'épingle copiée</string>
     <string name="spatial_pin_waypoint_set">Point de passage défini sur %1$s</string>
     <string name="split_detail_action_pay_again">Payer à nouveau</string>
+    <string name="split_detail_chat_thread_context_title">Contexte du fil</string>
     <string name="split_detail_empty_mute_list">Sélectionnez un résident, un objet ou un son bloqué pour inspecter les règles de sourdine.</string>
     <string name="split_detail_empty_objects">Sélectionnez un objet proche pour inspecter ses détails et actions.</string>
     <string name="split_detail_empty_outfits">Sélectionnez une tenue enregistrée pour inspecter ses éléments et actions.</string>

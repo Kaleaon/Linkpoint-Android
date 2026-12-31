@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -290,6 +291,8 @@ fun RadarElevationBadge(
                 warn = lp.warn,
                 outlineVariant = cs.outlineVariant,
                 blendFraction = 0.22f,
+                brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+                highContrast = look.highContrast,
             )
             containerColor = badgeColors.containerColor
             borderColor = badgeColors.borderColor
@@ -327,6 +330,7 @@ fun resolveRadarDistanceChipColors(
     parentSurface: Color,
     colorScheme: ColorScheme,
     linkpointColors: LinkpointColors,
+    brutalist: Boolean = false,
     textFloor: Double = ColorContrast.WCAG_AA_TEXT,
     chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): RadarDistanceChipColors {
@@ -341,6 +345,7 @@ fun resolveRadarDistanceChipColors(
             parentSurface = parentSurface,
             tintSource = tintSource,
             blendFraction = 0.14f,
+            brutalist = brutalist,
         )
         return RadarDistanceChipColors(
             containerColor = badgeColors.containerColor,
@@ -384,6 +389,7 @@ fun RadarDistanceChip(
         parentSurface = parentSurface,
         colorScheme = cs,
         linkpointColors = lp,
+        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
         textFloor = look.textFloor,
         chromeFloor = look.chromeFloor,
     )
