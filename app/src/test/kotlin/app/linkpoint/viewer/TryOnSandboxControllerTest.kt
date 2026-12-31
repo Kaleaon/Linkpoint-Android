@@ -26,6 +26,8 @@ import java.util.UUID
 class TryOnSandboxControllerTest {
 
     private class FakeTryOnSandboxGateway : TryOnSandboxGateway {
+        var crowdDietActive = false
+        var crowdDietNotice = "Restore your Crowd Diet outfit before starting Try-On."
         var captureCount = 0
         var revertSnapshots = mutableListOf<TryOnOutfitSnapshot>()
         var restoreWearableSlotOrderCalls = mutableListOf<Pair<TryOnOutfitSnapshot, WearableType>>()
@@ -65,6 +67,10 @@ class TryOnSandboxControllerTest {
                 percentDelta = 15,
             ),
         )
+
+        override fun isCrowdDietActive(): Boolean = crowdDietActive
+
+        override fun crowdDietActiveNotice(): String = crowdDietNotice
 
         override fun captureSnapshot(): TryOnOutfitSnapshot {
             captureCount++
@@ -672,5 +678,38 @@ class TryOnSandboxControllerTest {
         assertNotNull(completed)
         assertTrue(completed!!.undoCommand === command)
         assertEquals(error, completed.errorMessage)
+    }
+
+    @Test
+    fun tryOnFolderBlocksStartWhileCrowdDietIsActiveAndSucceedsAfterRestore() = runTest {
+        val gateway = FakeTryOnSandboxGateway().apply {
+            crowdDietActive = true
+        }
+        val controller = TryOnSandboxController(gateway)
+        val folderId = UUID.randomUUID()
+        var wearCalls = 0
+
+        val blocked = controller.tryOnFolder(folderId, "Cyber Jacket Demo") {
+            wearCalls++
+            OutfitActionResult.Success(itemCount = 2)
+        }
+
+        assertTrue("Expected OutfitActionResult.Failed when Crowd Diet is active", blocked is OutfitActionResult.Failed)
+        assertEquals(gateway.crowdDietNotice, (blocked as OutfitActionResult.Failed).reason)
+        assertEquals("Baseline snapshot must not be captured while Crowd Diet is active", 0, gateway.captureCount)
+        assertEquals("Wear action must not execute while Crowd Diet is active", 0, wearCalls)
+        assertNull("Try-On session must remain null when blocked by Crowd Diet", controller.session.value)
+
+        // Once Crowd Diet is restored, Try-On proceeds normally and captures the full baseline.
+        gateway.crowdDietActive = false
+        val allowed = controller.tryOnFolder(folderId, "Cyber Jacket Demo") {
+            wearCalls++
+            OutfitActionResult.Success(itemCount = 2)
+        }
+
+        assertTrue(allowed.isSuccess)
+        assertEquals(1, gateway.captureCount)
+        assertEquals(1, wearCalls)
+        assertNotNull(controller.session.value)
     }
 }

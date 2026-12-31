@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -28,9 +30,13 @@ import androidx.compose.ui.unit.height
 import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.DofTapFocusTarget
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
@@ -42,7 +48,10 @@ import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
+import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.MarqueeSelectionRect
+import app.linkpoint.viewer.world.shared.ProjectedGizmoState
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -112,6 +121,51 @@ class WorldOverlaysHingeAndTabletopComposeRobolectricTest {
                 rightPx <= safeGapStart + 1f,
             )
         }
+    }
+
+    private fun assertInBookPane(
+        label: String,
+        boundsDp: DpRect,
+        density: Density,
+        hinge: HingeBoundsPx,
+        posture: WindowPostureState,
+        layoutDirection: LayoutDirection,
+        horizontalAnchor: HingeSafeOverlayHorizontalAnchor,
+    ) {
+        val leftPx = with(density) { boundsDp.left.toPx() }
+        val rightPx = with(density) { boundsDp.right.toPx() }
+        assertTrue("$label must have positive width", rightPx > leftPx)
+
+        val minGapPx = with(density) { resolveMinHingeGapDp(posture).dp.toPx() }
+        val rawGap = (hinge.right - hinge.left).toFloat().coerceAtLeast(0f)
+        val effectiveGap = maxOf(rawGap, minGapPx)
+        val midpoint = (hinge.left + hinge.right) * 0.5f
+        val safeGapStart = if (rawGap < effectiveGap) midpoint - effectiveGap * 0.5f else hinge.left.toFloat()
+        val safeGapEnd = safeGapStart + effectiveGap
+
+        val expectPhysicalLeft = when (horizontalAnchor) {
+            HingeSafeOverlayHorizontalAnchor.LEADING -> layoutDirection == LayoutDirection.Ltr
+            HingeSafeOverlayHorizontalAnchor.TRAILING -> layoutDirection == LayoutDirection.Rtl
+        }
+        if (expectPhysicalLeft) {
+            assertTrue(
+                "$label must stay in physical left pane (rightPx=$rightPx, safeGapStart=$safeGapStart)",
+                rightPx <= safeGapStart + 1f,
+            )
+        } else {
+            assertTrue(
+                "$label must stay in physical right pane (leftPx=$leftPx, safeGapEnd=$safeGapEnd)",
+                leftPx >= safeGapEnd - 1f,
+            )
+        }
+    }
+
+    private fun assertNonOverlapping(label: String, first: DpRect, second: DpRect) {
+        val separated = first.right.value <= second.left.value + 1f ||
+            second.right.value <= first.left.value + 1f ||
+            first.bottom.value <= second.top.value + 1f ||
+            second.bottom.value <= first.top.value + 1f
+        assertTrue("$label must not overlap (first=$first, second=$second)", separated)
     }
 
     private fun assertDisjointFromTabletopHinge(
@@ -719,5 +773,438 @@ class WorldOverlaysHingeAndTabletopComposeRobolectricTest {
         val pillFlat = composeRule.onNodeWithTag("build_selection_mode_pill").assertIsDisplayed().getUnclippedBoundsInRoot()
         val flatCenterX = (pillFlat.left.value + pillFlat.right.value) * 0.5f
         assertEquals("FLAT build_selection_mode_pill must stay top-centered across full viewport", 360f, flatCenterX, 2f)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun buildMarqueeOverlayWithLeadingAnchorAvoidsDockedTrailingDrawerInBookLtrAndRtl() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val book = bookPosture(bookHinge)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides book,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        BuildMarqueeOverlay(
+                            marqueeRect = MarqueeSelectionRect(startX = 80f, startY = 120f, endX = 620f, endY = 700f),
+                            boxSelectEnabled = true,
+                            copySelectionEnabled = false,
+                            selectedCount = 2,
+                            horizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive = true),
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                            horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+                            paneContentAlignment = Alignment.TopEnd,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 300.dp, height = 420.dp)
+                                    .testTag("world_docked_trailing_drawer_slot"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val ltrPill = composeRule.onNodeWithTag("build_selection_mode_pill").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val ltrDrawer = composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertInBookPane("BuildMarquee pill BOOK LTR", ltrPill, density, bookHinge, book, LayoutDirection.Ltr, HingeSafeOverlayHorizontalAnchor.LEADING)
+        assertNonOverlapping("BOOK LTR BuildMarquee vs drawer", ltrPill, ltrDrawer)
+        val canvasLtr = composeRule.onNodeWithTag("build_marquee_selection_box").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(0f, canvasLtr.left.value, 1f)
+        assertEquals(720f, canvasLtr.right.value, 1f)
+
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val rtlPill = composeRule.onNodeWithTag("build_selection_mode_pill").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val rtlDrawer = composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertInBookPane("BuildMarquee pill BOOK RTL", rtlPill, density, bookHinge, book, LayoutDirection.Rtl, HingeSafeOverlayHorizontalAnchor.LEADING)
+        assertNonOverlapping("BOOK RTL BuildMarquee vs drawer", rtlPill, rtlDrawer)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun viewportGizmoModeBarAvoidsHingeAndDockedDrawerAcrossPosturesAndPreservesFullBleedCanvas() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val book = bookPosture(bookHinge)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletop = tabletopPosture(tabletopHinge)
+        val gizmoFlow = MutableStateFlow(
+            ProjectedGizmoState(
+                active = true,
+                mode = GizmoMode.TRANSLATE,
+                pivotScreenX = 360f,
+                pivotScreenY = 450f,
+            ),
+        )
+        var posture by mutableStateOf(book)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var selectedMode by mutableStateOf(GizmoMode.TRANSLATE)
+        var viewportClicks = 0
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("gizmo_underlying_viewport")
+                                .clickable { viewportClicks++ },
+                        )
+                        ViewportGizmoOverlay(
+                            stateFlow = gizmoFlow,
+                            visible = true,
+                            onModeChange = { selectedMode = it },
+                            onCoordFrameToggle = {},
+                            onSnapToggle = {},
+                            horizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive = true),
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                            horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+                            paneContentAlignment = Alignment.TopEnd,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 300.dp, height = 420.dp)
+                                    .testTag("world_docked_trailing_drawer_slot"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val ltrBar = composeRule.onNodeWithTag("viewport_gizmo_mode_bar").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val ltrDrawer = composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertInBookPane("Gizmo mode bar BOOK LTR", ltrBar, density, bookHinge, book, LayoutDirection.Ltr, HingeSafeOverlayHorizontalAnchor.LEADING)
+        assertNonOverlapping("BOOK LTR Gizmo mode bar vs drawer", ltrBar, ltrDrawer)
+        val canvasBounds = composeRule.onNodeWithTag("viewport_gizmo_canvas").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(0f, canvasBounds.left.value, 1f)
+        assertEquals(720f, canvasBounds.right.value, 1f)
+
+        val _ = composeRule.onNodeWithTag("gizmo_mode_rotate").performClick()
+        assertEquals(GizmoMode.ROTATE, selectedMode)
+        val _ = composeRule.onNodeWithTag("gizmo_underlying_viewport").performClick()
+        assertEquals(1, viewportClicks)
+
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val rtlBar = composeRule.onNodeWithTag("viewport_gizmo_mode_bar").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val rtlDrawer = composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertInBookPane("Gizmo mode bar BOOK RTL", rtlBar, density, bookHinge, book, LayoutDirection.Rtl, HingeSafeOverlayHorizontalAnchor.LEADING)
+        assertNonOverlapping("BOOK RTL Gizmo mode bar vs drawer", rtlBar, rtlDrawer)
+
+        composeRule.runOnUiThread {
+            direction = LayoutDirection.Ltr
+            posture = tabletop
+        }
+        composeRule.waitForIdle()
+        val tabletopBar = composeRule.onNodeWithTag("viewport_gizmo_mode_bar").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertDisjointFromTabletopHinge("Gizmo mode bar TABLETOP", tabletopBar, density, tabletopHinge, tabletop, expectUpperPane = true)
+
+        composeRule.runOnUiThread { posture = WindowPostureState.FLAT }
+        composeRule.waitForIdle()
+        val flatBar = composeRule.onNodeWithTag("viewport_gizmo_mode_bar").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val flatCenterX = (flatBar.left.value + flatBar.right.value) * 0.5f
+        assertEquals("FLAT viewport_gizmo_mode_bar must stay top-centered", 360f, flatCenterX, 2f)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun terrainSculptTopStatusPillAvoidsHingeAndDockedDrawerAcrossPostures() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val book = bookPosture(bookHinge)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletop = tabletopPosture(tabletopHinge)
+        var posture by mutableStateOf(book)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var undoClicks = 0
+        var viewportClicks = 0
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("terrain_underlying_viewport")
+                                .clickable { viewportClicks++ },
+                        )
+                        val screenPadding = LocalLinkpointDensity.current.screenPadding
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                            horizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive = true),
+                            paneContentAlignment = Alignment.TopCenter,
+                            paneTestTag = "terrain_sculpt_top_pill_hinge_pane",
+                            modifier = Modifier.fillMaxSize(),
+                        ) { overlayMetrics ->
+                            val maxPillWidth = if (overlayMetrics.isConstrained) {
+                                minOf(420.dp, (overlayMetrics.paneWidthDp - screenPadding * 2).coerceAtLeast(0.dp))
+                            } else {
+                                420.dp
+                            }
+                            TerrainSculptTopStatusPill(
+                                elevationMeters = 24.5f,
+                                lockedHeightMeters = null,
+                                stylusPressure = null,
+                                strengthFraction = 0.5f,
+                                canTerraform = true,
+                                regionBlocksTerraform = false,
+                                isConnected = true,
+                                undoFeedback = null,
+                                onUndo = { undoClicks++ },
+                                onClose = {},
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 64.dp, start = screenPadding, end = screenPadding)
+                                    .widthIn(max = maxPillWidth),
+                            )
+                        }
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                            horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+                            paneContentAlignment = Alignment.TopEnd,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 300.dp, height = 420.dp)
+                                    .testTag("world_docked_trailing_drawer_slot"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val ltrPill = composeRule.onNodeWithTag("terrain_sculpt_top_pill_container").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val ltrDrawer = composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertInBookPane("TerrainSculpt pill BOOK LTR", ltrPill, density, bookHinge, book, LayoutDirection.Ltr, HingeSafeOverlayHorizontalAnchor.LEADING)
+        assertNonOverlapping("BOOK LTR TerrainSculpt pill vs drawer", ltrPill, ltrDrawer)
+
+        val _ = composeRule.onNodeWithTag("terrain_sculpt_undo_button").performClick()
+        assertEquals(1, undoClicks)
+        val _ = composeRule.onNodeWithTag("terrain_underlying_viewport").performClick()
+        assertEquals(1, viewportClicks)
+
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val rtlPill = composeRule.onNodeWithTag("terrain_sculpt_top_pill_container").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val rtlDrawer = composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertInBookPane("TerrainSculpt pill BOOK RTL", rtlPill, density, bookHinge, book, LayoutDirection.Rtl, HingeSafeOverlayHorizontalAnchor.LEADING)
+        assertNonOverlapping("BOOK RTL TerrainSculpt pill vs drawer", rtlPill, rtlDrawer)
+
+        composeRule.runOnUiThread {
+            direction = LayoutDirection.Ltr
+            posture = tabletop
+        }
+        composeRule.waitForIdle()
+        val tabletopPill = composeRule.onNodeWithTag("terrain_sculpt_top_pill_container").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertDisjointFromTabletopHinge("TerrainSculpt pill TABLETOP", tabletopPill, density, tabletopHinge, tabletop, expectUpperPane = true)
+
+        composeRule.runOnUiThread { posture = WindowPostureState.FLAT }
+        composeRule.waitForIdle()
+        val flatPill = composeRule.onNodeWithTag("terrain_sculpt_top_pill_container").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val flatCenterX = (flatPill.left.value + flatPill.right.value) * 0.5f
+        assertEquals("FLAT terrain_sculpt_top_pill_container must stay top-centered", 360f, flatCenterX, 2f)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun dofTapFocusPromptPillFitsBookHalfPaneAvoidsDrawerAndKeepsReticleFullBleed() {
+        val bookHinge = HingeBoundsPx(left = 290, top = 0, right = 310, bottom = 900)
+        val book = bookPosture(bookHinge)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 600, bottom = 460)
+        val tabletop = tabletopPosture(tabletopHinge)
+        var posture by mutableStateOf(book)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var doneClicks = 0
+        var viewportClicks = 0
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("dof_underlying_viewport")
+                                .clickable { viewportClicks++ },
+                        )
+                        DofTapFocusReticleOverlay(
+                            cinematicLook = CinematicLookSettings(
+                                dofEnabled = true,
+                                dofTapFocusTarget = DofTapFocusTarget(
+                                    screenNormX = 0.75f,
+                                    screenNormY = 0.5f,
+                                    distanceMeters = 4.5f,
+                                ),
+                            ),
+                            tapFocusPickMode = true,
+                            captureSlot = DofTapFocusCaptureSlot.ACTIVE,
+                            liveFocusDistanceMeters = 4.5f,
+                            onDoneTapFocus = { doneClicks++ },
+                            onToggleTrackSubject = {},
+                            horizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive = true),
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                            horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+                            paneContentAlignment = Alignment.TopEnd,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 250.dp, height = 400.dp)
+                                    .testTag("world_docked_trailing_drawer_slot"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val ltrPill = composeRule.onNodeWithTag("dof_tap_focus_prompt_pill").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val ltrDone = composeRule.onNodeWithTag("dof_tap_focus_done_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val ltrDrawer = composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertInBookPane("DoF prompt pill BOOK LTR", ltrPill, density, bookHinge, book, LayoutDirection.Ltr, HingeSafeOverlayHorizontalAnchor.LEADING)
+        assertNonOverlapping("BOOK LTR DoF prompt pill vs drawer", ltrPill, ltrDrawer)
+        assertTrue("Done button must fit inside prompt pill (done=$ltrDone, pill=$ltrPill)", ltrDone.right.value <= ltrPill.right.value + 1f)
+
+        val _ = composeRule.onNodeWithTag("dof_tap_focus_done_button").performClick()
+        assertEquals(1, doneClicks)
+        val _ = composeRule.onNodeWithTag("dof_underlying_viewport").performClick()
+        assertEquals(1, viewportClicks)
+
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val rtlPill = composeRule.onNodeWithTag("dof_tap_focus_prompt_pill").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val rtlDrawer = composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertInBookPane("DoF prompt pill BOOK RTL", rtlPill, density, bookHinge, book, LayoutDirection.Rtl, HingeSafeOverlayHorizontalAnchor.LEADING)
+        assertNonOverlapping("BOOK RTL DoF prompt pill vs drawer", rtlPill, rtlDrawer)
+
+        composeRule.runOnUiThread {
+            direction = LayoutDirection.Ltr
+            posture = tabletop
+        }
+        composeRule.waitForIdle()
+        val tabletopPill = composeRule.onNodeWithTag("dof_tap_focus_prompt_pill").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertDisjointFromTabletopHinge("DoF prompt pill TABLETOP", tabletopPill, density, tabletopHinge, tabletop, expectUpperPane = true)
+
+        composeRule.runOnUiThread { posture = WindowPostureState.FLAT }
+        composeRule.waitForIdle()
+        val flatPill = composeRule.onNodeWithTag("dof_tap_focus_prompt_pill").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val flatCenterX = (flatPill.left.value + flatPill.right.value) * 0.5f
+        assertEquals("FLAT dof_tap_focus_prompt_pill must stay top-centered", 300f, flatCenterX, 2f)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun mouselookRecaptureHintAndCockpitDropZoneStayInLeadingPaneAcrossPostures() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val book = bookPosture(bookHinge)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletop = tabletopPosture(tabletopHinge)
+        var posture by mutableStateOf(book)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var viewportClicks = 0
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("mouselook_drop_underlying_viewport")
+                                .clickable { viewportClicks++ },
+                        )
+                        CockpitDropZoneOverlay(
+                            accepted = true,
+                            label = "Drop to rez object in world",
+                            icon = LinkpointIcons.World.Object3d,
+                            testTag = "world_drag_drop_overlay",
+                        )
+                        MouselookRecaptureHint(visible = true)
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val dropTintLtr = composeRule.onNodeWithTag("world_drag_drop_overlay").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals("Drop-zone tint must stay full-bleed left=0dp", 0f, dropTintLtr.left.value, 1f)
+        assertEquals("Drop-zone tint must stay full-bleed right=720dp", 720f, dropTintLtr.right.value, 1f)
+        val dropChipLtr = composeRule.onNodeWithTag("world_drag_drop_overlay_chip").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val hintLtr = composeRule.onNodeWithTag("world_mouselook_recapture_hint").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertInBookPane("Drop chip BOOK LTR", dropChipLtr, density, bookHinge, book, LayoutDirection.Ltr, HingeSafeOverlayHorizontalAnchor.LEADING)
+        assertInBookPane("Mouselook hint BOOK LTR", hintLtr, density, bookHinge, book, LayoutDirection.Ltr, HingeSafeOverlayHorizontalAnchor.LEADING)
+
+        val _ = composeRule.onNodeWithTag("mouselook_drop_underlying_viewport").performClick()
+        assertEquals(1, viewportClicks)
+
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val dropChipRtl = composeRule.onNodeWithTag("world_drag_drop_overlay_chip").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val hintRtl = composeRule.onNodeWithTag("world_mouselook_recapture_hint").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertInBookPane("Drop chip BOOK RTL", dropChipRtl, density, bookHinge, book, LayoutDirection.Rtl, HingeSafeOverlayHorizontalAnchor.LEADING)
+        assertInBookPane("Mouselook hint BOOK RTL", hintRtl, density, bookHinge, book, LayoutDirection.Rtl, HingeSafeOverlayHorizontalAnchor.LEADING)
+
+        composeRule.runOnUiThread {
+            direction = LayoutDirection.Ltr
+            posture = tabletop
+        }
+        composeRule.waitForIdle()
+        val dropChipTabletop = composeRule.onNodeWithTag("world_drag_drop_overlay_chip").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val hintTabletop = composeRule.onNodeWithTag("world_mouselook_recapture_hint").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertDisjointFromTabletopHinge("Drop chip TABLETOP", dropChipTabletop, density, tabletopHinge, tabletop, expectUpperPane = true)
+        assertDisjointFromTabletopHinge("Mouselook hint TABLETOP", hintTabletop, density, tabletopHinge, tabletop, expectUpperPane = true)
+
+        composeRule.runOnUiThread { posture = WindowPostureState.FLAT }
+        composeRule.waitForIdle()
+        val dropChipFlat = composeRule.onNodeWithTag("world_drag_drop_overlay_chip").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val hintFlat = composeRule.onNodeWithTag("world_mouselook_recapture_hint").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals("FLAT drop chip must stay centered", 360f, (dropChipFlat.left.value + dropChipFlat.right.value) * 0.5f, 2f)
+        assertEquals("FLAT mouselook hint must stay centered", 360f, (hintFlat.left.value + hintFlat.right.value) * 0.5f, 2f)
     }
 }

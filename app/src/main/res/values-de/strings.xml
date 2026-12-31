@@ -122,6 +122,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d Min.</string>
     <string name="bedtime_wind_down_title">Abendruhe</string>
     <string name="bedtime_wind_down_when_ends_label">Wenn der Timer endet</string>
+    <string name="camera_mode_flycam">Freie Kamera</string>
     <string name="camera_mode_follow">Folgen</string>
     <string name="camera_mode_free_orbit">Freie Bahn</string>
     <string name="camera_mode_mouselook">Mausblick</string>
@@ -2527,6 +2528,7 @@
         <item quantity="other">%1$d von %2$d Tags</item>
     </plurals>
     <string name="outfits_tag_editor_empty">Noch keine Tags. Wähle oben eine Kategorie und füge ein Tag hinzu.</string>
+    <string name="outfits_tag_editor_facet_label">Tag-Kategorie</string>
     <string name="outfits_tag_editor_placeholder">z. B. Maitreya, EvoX, Addams, Casual</string>
     <string name="outfits_tag_editor_remove_cd">Tag %1$s entfernen</string>
     <string name="outfits_tag_editor_title">Tags für %1$s</string>
@@ -2535,6 +2537,11 @@
     <string name="outfits_tag_facet_head">Kopf</string>
     <string name="outfits_tag_facet_style">Stil</string>
     <string name="outfits_tag_filter_all">Alle Tags</string>
+    <string name="outfits_tag_filter_group_cd">Outfits nach Tag filtern</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="one">%1$d weiterer Tag</item>
+        <item quantity="other">%1$d weitere Tags</item>
+    </plurals>
     <string name="outfits_update_in_place_fallback_success">Aktives Outfit aktualisiert</string>
     <string name="outfits_updating_folder_status">%1$s wird aktualisiert…</string>
     <string name="pay_price_load_failed">Die Region hat keine Zahlungsoptionen für dieses Objekt gemeldet.</string>
