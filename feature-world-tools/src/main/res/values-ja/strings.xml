@@ -727,6 +727,10 @@
     <string name="phototools_scene_preset_skip_not_saved">未保存</string>
     <string name="phototools_scene_preset_skip_rlva">RLVa によりロック中</string>
     <string name="phototools_scene_preset_skip_thermal">温度スロットリング</string>
+    <string name="phototools_video_hyperlapse_start">ハイパーラプス開始</string>
+    <string name="phototools_video_mode_sky_hyperlapse">スカイハイパーラプス</string>
+    <string name="phototools_video_mode_timelapse">タイムラプス</string>
+    <string name="phototools_video_mode_video">動画</string>
     <string name="phototools_video_record">クリップを録画</string>
     <string name="phototools_video_replay_arm">インスタントリプレイ</string>
     <string name="phototools_video_replay_armed">リプレイ待機中</string>
@@ -740,6 +744,8 @@
     <string name="phototools_video_status_stopped_thermal">端末の高温保護のため録画を停止しました</string>
     <string name="phototools_video_stop">録画を停止</string>
     <string name="phototools_video_stopping">クリップを保存中…</string>
+    <string name="phototools_video_timelapse_start">タイムラプス開始</string>
+    <string name="phototools_video_timelapse_stop">タイムラプス停止</string>
     <string name="privacy_shield_topbar_pill_cd">プライバシー保護</string>
     <string name="privacy_shield_topbar_pill_label">保護中</string>
     <string name="privacy_shield_topbar_recording_action">画面録画保護の状態を表示</string>

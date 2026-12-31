@@ -435,6 +435,23 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
             }
         }
         WorldTheaterAndSnapshotOverlays()
+        if (dimScreenDuringTimelapse && !timelapseDimScreenDismissed) {
+            val videoState by renderer.videoRecordingState.collectAsStateWithLifecycle()
+            if (videoState.isRecording && videoState.isTimelapseMode) {
+                TimelapseDimScreenOverlay(
+                    videoRecordingState = videoState,
+                    onWakeScreen = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        timelapseDimScreenDismissed = true
+                    },
+                    onStopCapture = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        renderer.stopVideoRecording(app.linkpoint.viewer.world.VideoStopReason.USER_STOPPED)
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
     }
 }
 

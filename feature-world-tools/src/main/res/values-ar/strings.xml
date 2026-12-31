@@ -812,6 +812,10 @@
     <string name="phototools_scene_preset_skip_not_saved">غير محفوظ</string>
     <string name="phototools_scene_preset_skip_rlva">مقفل بواسطة RLVa</string>
     <string name="phototools_scene_preset_skip_thermal">تقييد حراري</string>
+    <string name="phototools_video_hyperlapse_start">بدء هايبرلابس السماء</string>
+    <string name="phototools_video_mode_sky_hyperlapse">هايبرلابس السماء</string>
+    <string name="phototools_video_mode_timelapse">تصوير متقطع</string>
+    <string name="phototools_video_mode_video">فيديو</string>
     <string name="phototools_video_record">تسجيل مقطع</string>
     <string name="phototools_video_replay_arm">إعادة فورية</string>
     <string name="phototools_video_replay_armed">الإعادة مفعّلة</string>
@@ -825,6 +829,8 @@
     <string name="phototools_video_status_stopped_thermal">توقف التسجيل لتبريد الجهاز (حالة حرارة شديدة)</string>
     <string name="phototools_video_stop">إيقاف التسجيل</string>
     <string name="phototools_video_stopping">جارٍ حفظ المقطع…</string>
+    <string name="phototools_video_timelapse_start">بدء التصوير المتقطع</string>
+    <string name="phototools_video_timelapse_stop">إيقاف التصوير المتقطع</string>
     <string name="privacy_shield_topbar_pill_cd">درع الخصوصية</string>
     <string name="privacy_shield_topbar_pill_label">الدرع</string>
     <string name="privacy_shield_topbar_recording_action">عرض حالة حماية تسجيل الشاشة</string>

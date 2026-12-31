@@ -35,6 +35,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.env.SkyHyperlapsePreset
+import app.linkpoint.core.scene.TimelapseConfig
+import app.linkpoint.core.scene.VideoCaptureMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
@@ -46,8 +49,10 @@ import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -59,7 +64,9 @@ import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.VideoAudioMode
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoResolution
+import app.linkpoint.viewer.world.ViewportVideoMediaStore
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.roundToInt
 
 @Composable
 internal fun PhototoolsVideoSettingsSection(
@@ -74,6 +81,28 @@ internal fun PhototoolsVideoSettingsSection(
     selectedReplayWindowSeconds: Int,
     onSelectReplayWindowSeconds: (Int) -> Unit,
     onShareVideoClip: (SavedVideoClip) -> Unit,
+    videoCaptureMode: VideoCaptureMode = VideoCaptureMode.VIDEO,
+    envLockedByRlva: Boolean = false,
+    selectedTimelapseIntervalMs: Long = TimelapseConfig.DEFAULT_INTERVAL_MS,
+    onSelectTimelapseIntervalMs: (Long) -> Unit = {},
+    selectedTimelapseOutputFps: Int = TimelapseConfig.DEFAULT_OUTPUT_FPS,
+    onSelectTimelapseOutputFps: (Int) -> Unit = {},
+    dimScreenDuringTimelapse: Boolean = false,
+    onToggleDimScreenDuringTimelapse: (Boolean) -> Unit = {},
+    skyHyperlapseStartPreset: SkyHyperlapsePreset = SkyHyperlapsePreset.SUNSET,
+    onSelectSkyHyperlapseStartPreset: (SkyHyperlapsePreset) -> Unit = {},
+    skyHyperlapseEndPreset: SkyHyperlapsePreset = SkyHyperlapsePreset.MIDNIGHT,
+    onSelectSkyHyperlapseEndPreset: (SkyHyperlapsePreset) -> Unit = {},
+    skyHyperlapseDurationSeconds: Int = 10,
+    onSelectSkyHyperlapseDurationSeconds: (Int) -> Unit = {},
+    skyHyperlapseCustomStartAzimuthDeg: Float = SkyHyperlapsePreset.SUNSET.azimuthDeg,
+    onSkyHyperlapseCustomStartAzimuthChange: (Float) -> Unit = {},
+    skyHyperlapseCustomStartElevationDeg: Float = SkyHyperlapsePreset.SUNSET.elevationDeg,
+    onSkyHyperlapseCustomStartElevationChange: (Float) -> Unit = {},
+    skyHyperlapseCustomEndAzimuthDeg: Float = SkyHyperlapsePreset.MIDNIGHT.azimuthDeg,
+    onSkyHyperlapseCustomEndAzimuthChange: (Float) -> Unit = {},
+    skyHyperlapseCustomEndElevationDeg: Float = SkyHyperlapsePreset.MIDNIGHT.elevationDeg,
+    onSkyHyperlapseCustomEndElevationChange: (Float) -> Unit = {},
 ) {
     val activeVideoState = videoRecordingStateFlow?.collectAsStateWithLifecycle()?.value ?: videoRecordingState
     val cs = MaterialTheme.colorScheme
@@ -81,6 +110,8 @@ internal fun PhototoolsVideoSettingsSection(
         !activeVideoState.isRecording &&
         !activeVideoState.isReplayArmed &&
         !activeVideoState.isBusy
+    val hyperlapseBlockedByRlva = videoCaptureMode == VideoCaptureMode.SKY_HYPERLAPSE && envLockedByRlva
+    val hyperlapseControlsEditable = videoControlsEditable && !hyperlapseBlockedByRlva
     ThemedFlowActionRow(
         modifier = Modifier.selectableGroup(),
         horizontalSpacing = 6.dp,
@@ -95,58 +126,256 @@ internal fun PhototoolsVideoSettingsSection(
             )
         }
     }
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
-        horizontalSpacing = 6.dp,
-    ) {
-        ThemedChip(
-            selected = selectedVideoAudioMode == VideoAudioMode.WORLD_AUDIO,
-            enabled = videoControlsEditable,
-            onClick = { onSelectVideoAudioMode(VideoAudioMode.WORLD_AUDIO) },
-            label = { Text(stringResource(R.string.phototools_video_audio_world)) },
-            modifier = Modifier.testTag("phototools_video_audio_world"),
-        )
-        ThemedChip(
-            selected = selectedVideoAudioMode == VideoAudioMode.MUTE,
-            enabled = videoControlsEditable,
-            onClick = { onSelectVideoAudioMode(VideoAudioMode.MUTE) },
-            label = { Text(stringResource(R.string.phototools_video_audio_mute)) },
-            modifier = Modifier.testTag("phototools_video_audio_mute"),
-        )
-    }
-    if (!videoRecordingSupported) {
-        Text(
-            text = stringResource(R.string.phototools_video_unsupported),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.testTag("phototools_video_unsupported"),
-        )
-    } else {
-        Text(
-            text = stringResource(
-                if (selectedVideoAudioMode == VideoAudioMode.WORLD_AUDIO) {
-                    R.string.phototools_video_fps_note
-                } else {
-                    R.string.phototools_video_fps_note_muted
-                },
-            ),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.testTag("phototools_video_caption"),
-        )
-    }
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
-        horizontalSpacing = 6.dp,
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        listOf(10, 15, 30).forEach { secs ->
+    if (videoCaptureMode == VideoCaptureMode.VIDEO) {
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
+        ) {
             ThemedChip(
-                selected = selectedReplayWindowSeconds == secs,
+                selected = selectedVideoAudioMode == VideoAudioMode.WORLD_AUDIO,
                 enabled = videoControlsEditable,
-                onClick = { onSelectReplayWindowSeconds(secs) },
-                label = { Text("${secs}s") },
-                modifier = Modifier.testTag("phototools_video_replay_window_${secs}s"),
+                onClick = { onSelectVideoAudioMode(VideoAudioMode.WORLD_AUDIO) },
+                label = { Text(stringResource(R.string.phototools_video_audio_world)) },
+                modifier = Modifier.testTag("phototools_video_audio_world"),
+            )
+            ThemedChip(
+                selected = selectedVideoAudioMode == VideoAudioMode.MUTE,
+                enabled = videoControlsEditable,
+                onClick = { onSelectVideoAudioMode(VideoAudioMode.MUTE) },
+                label = { Text(stringResource(R.string.phototools_video_audio_mute)) },
+                modifier = Modifier.testTag("phototools_video_audio_mute"),
+            )
+        }
+        if (!videoRecordingSupported) {
+            Text(
+                text = stringResource(R.string.phototools_video_unsupported),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("phototools_video_unsupported"),
+            )
+        } else {
+            Text(
+                text = stringResource(
+                    if (selectedVideoAudioMode == VideoAudioMode.WORLD_AUDIO) {
+                        R.string.phototools_video_fps_note
+                    } else {
+                        R.string.phototools_video_fps_note_muted
+                    },
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("phototools_video_caption"),
+            )
+        }
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            listOf(10, 15, 30).forEach { secs ->
+                ThemedChip(
+                    selected = selectedReplayWindowSeconds == secs,
+                    enabled = videoControlsEditable,
+                    onClick = { onSelectReplayWindowSeconds(secs) },
+                    label = { Text("${secs}s") },
+                    modifier = Modifier.testTag("phototools_video_replay_window_${secs}s"),
+                )
+            }
+        }
+    } else {
+        if (hyperlapseBlockedByRlva) {
+            Text(
+                text = stringResource(R.string.phototools_sky_hyperlapse_rlva_locked),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.error,
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("phototools_sky_hyperlapse_rlva_locked"),
+            )
+        }
+        Text(
+            text = stringResource(R.string.phototools_timelapse_interval_label),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
+        ) {
+            TimelapseConfig.INTERVAL_PRESETS_MS.forEach { intervalMs ->
+                val label = if (intervalMs < 1_000L) {
+                    "0.${intervalMs / 100L}s"
+                } else {
+                    "${intervalMs / 1_000L}s"
+                }
+                ThemedChip(
+                    selected = selectedTimelapseIntervalMs == intervalMs,
+                    enabled = hyperlapseControlsEditable,
+                    onClick = { onSelectTimelapseIntervalMs(intervalMs) },
+                    label = { Text(label) },
+                    modifier = Modifier.testTag("phototools_timelapse_interval_${intervalMs}ms"),
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.phototools_timelapse_fps_label),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
+        ) {
+            TimelapseConfig.OUTPUT_FPS_PRESETS.forEach { fps ->
+                ThemedChip(
+                    selected = selectedTimelapseOutputFps == fps,
+                    enabled = hyperlapseControlsEditable,
+                    onClick = { onSelectTimelapseOutputFps(fps) },
+                    label = { Text("$fps fps") },
+                    modifier = Modifier.testTag("phototools_timelapse_fps_$fps"),
+                )
+            }
+        }
+        if (videoCaptureMode == VideoCaptureMode.SKY_HYPERLAPSE) {
+            Text(
+                text = stringResource(R.string.phototools_hyperlapse_duration_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
+            ) {
+                listOf(5, 10, 15, 30).forEach { secs ->
+                    ThemedChip(
+                        selected = skyHyperlapseDurationSeconds == secs,
+                        enabled = hyperlapseControlsEditable,
+                        onClick = { onSelectSkyHyperlapseDurationSeconds(secs) },
+                        label = { Text("${secs}s") },
+                        modifier = Modifier.testTag("phototools_hyperlapse_duration_${secs}s"),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.phototools_hyperlapse_start_sky_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
+            ) {
+                SkyHyperlapsePreset.entries.forEach { preset ->
+                    ThemedChip(
+                        selected = skyHyperlapseStartPreset == preset,
+                        enabled = hyperlapseControlsEditable,
+                        onClick = { onSelectSkyHyperlapseStartPreset(preset) },
+                        label = { Text(stringResource(preset.labelRes())) },
+                        modifier = Modifier.testTag("phototools_hyperlapse_start_${preset.name.lowercase()}"),
+                    )
+                }
+            }
+            if (skyHyperlapseStartPreset == SkyHyperlapsePreset.CUSTOM) {
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.phototools_hyperlapse_start_azimuth),
+                    value = skyHyperlapseCustomStartAzimuthDeg.coerceIn(0f, 360f),
+                    onValueChange = onSkyHyperlapseCustomStartAzimuthChange,
+                    valueRange = 0f..360f,
+                    valueFormatter = { "${it.roundToInt()}°" },
+                    enabled = hyperlapseControlsEditable,
+                    sliderModifier = Modifier.testTag("phototools_hyperlapse_start_azimuth_slider"),
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.phototools_hyperlapse_start_elevation),
+                    value = skyHyperlapseCustomStartElevationDeg.coerceIn(-35f, 88f),
+                    onValueChange = onSkyHyperlapseCustomStartElevationChange,
+                    valueRange = -35f..88f,
+                    valueFormatter = { "${it.roundToInt()}°" },
+                    enabled = hyperlapseControlsEditable,
+                    sliderModifier = Modifier.testTag("phototools_hyperlapse_start_elevation_slider"),
+                )
+            }
+            Text(
+                text = stringResource(R.string.phototools_hyperlapse_end_sky_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
+            ) {
+                SkyHyperlapsePreset.entries.forEach { preset ->
+                    ThemedChip(
+                        selected = skyHyperlapseEndPreset == preset,
+                        enabled = hyperlapseControlsEditable,
+                        onClick = { onSelectSkyHyperlapseEndPreset(preset) },
+                        label = { Text(stringResource(preset.labelRes())) },
+                        modifier = Modifier.testTag("phototools_hyperlapse_end_${preset.name.lowercase()}"),
+                    )
+                }
+            }
+            if (skyHyperlapseEndPreset == SkyHyperlapsePreset.CUSTOM) {
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.phototools_hyperlapse_end_azimuth),
+                    value = skyHyperlapseCustomEndAzimuthDeg.coerceIn(0f, 360f),
+                    onValueChange = onSkyHyperlapseCustomEndAzimuthChange,
+                    valueRange = 0f..360f,
+                    valueFormatter = { "${it.roundToInt()}°" },
+                    enabled = hyperlapseControlsEditable,
+                    sliderModifier = Modifier.testTag("phototools_hyperlapse_end_azimuth_slider"),
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.phototools_hyperlapse_end_elevation),
+                    value = skyHyperlapseCustomEndElevationDeg.coerceIn(-35f, 88f),
+                    onValueChange = onSkyHyperlapseCustomEndElevationChange,
+                    valueRange = -35f..88f,
+                    valueFormatter = { "${it.roundToInt()}°" },
+                    enabled = hyperlapseControlsEditable,
+                    sliderModifier = Modifier.testTag("phototools_hyperlapse_end_elevation_slider"),
+                )
+            }
+        }
+        ThemedSwitchRow(
+            title = stringResource(R.string.phototools_timelapse_dim_screen_title),
+            summary = stringResource(R.string.phototools_timelapse_dim_screen_summary),
+            checked = dimScreenDuringTimelapse,
+            onCheckedChange = onToggleDimScreenDuringTimelapse,
+            enabled = videoRecordingSupported,
+            modifier = Modifier.testTag("phototools_timelapse_dim_screen_switch"),
+        )
+        if (!videoRecordingSupported) {
+            Text(
+                text = stringResource(R.string.phototools_video_unsupported),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("phototools_video_unsupported"),
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.phototools_timelapse_muted_note, selectedTimelapseOutputFps),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("phototools_timelapse_muted_note"),
+            )
+        }
+        if (activeVideoState.isRecording && activeVideoState.isTimelapseMode) {
+            val estLabel = ViewportVideoMediaStore.formatDurationLabel(activeVideoState.estimatedOutputDurationMs)
+            Text(
+                text = stringResource(
+                    R.string.phototools_timelapse_progress_status,
+                    activeVideoState.encodedFrames,
+                    estLabel,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("phototools_timelapse_progress"),
             )
         }
     }
@@ -187,6 +416,16 @@ internal fun PhototoolsVideoSettingsSection(
                 .testTag("phototools_video_share"),
         )
     }
+}
+
+@androidx.annotation.StringRes
+private fun SkyHyperlapsePreset.labelRes(): Int = when (this) {
+    SkyHyperlapsePreset.DAWN -> R.string.phototools_hyperlapse_preset_dawn
+    SkyHyperlapsePreset.MIDDAY -> R.string.phototools_hyperlapse_preset_midday
+    SkyHyperlapsePreset.GOLDEN_HOUR -> R.string.phototools_hyperlapse_preset_golden_hour
+    SkyHyperlapsePreset.SUNSET -> R.string.phototools_hyperlapse_preset_sunset
+    SkyHyperlapsePreset.MIDNIGHT -> R.string.phototools_hyperlapse_preset_midnight
+    SkyHyperlapsePreset.CUSTOM -> R.string.phototools_hyperlapse_preset_custom
 }
 
 @Composable
