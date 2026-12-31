@@ -600,9 +600,10 @@ object LocalGridOarCodec {
         append("<ProfileBegin>$profileBegin</ProfileBegin>")
         append("<ProfileEnd>$profileEnd</ProfileEnd>")
         append("<ProfileHollow>$profileHollow</ProfileHollow>")
-        append("<State>0</State>")
+        val state = if (PCode.isFoliage(prim.pcode and 0xFF)) (prim.treeSpecies ?: 0) and 0xFF else 0
+        append("<State>$state</State>")
         append("<ProfileShape>${profileShapeName(p.profileCurve and 7)}</ProfileShape>")
-        append("<HollowShape>Same</HollowShape>")
+        append("<HollowShape>${hollowShapeName(p.profileCurve and 0xF0)}</HollowShape>")
         val sculptUuid = prim.sculpt?.assetId ?: ZERO_UUID
         val sculptType = prim.sculpt?.type ?: 0
         append("<SculptTexture><Guid>$sculptUuid</Guid></SculptTexture>")
@@ -754,6 +755,11 @@ object LocalGridOarCodec {
 
         val shapeEl = XmlSupport.firstChildByTag(partEl, "Shape")
         val pcode = (childInt(shapeEl, "PCode") ?: childInt(partEl, "PCode"))?.coerceIn(0, 255) ?: PCode.PRIM
+        val treeSpecies = if (PCode.isFoliage(pcode)) {
+            (childInt(shapeEl, "State") ?: childInt(partEl, "State"))?.and(0xFF)
+        } else {
+            null
+        }
         val params = parseShapeParams(shapeEl)
         val textures = decodeBase64Child(shapeEl, "TextureEntry")?.takeIf { it.isNotEmpty() }?.let { bytes ->
             runCatching { TextureEntry.parse(bytes) }.getOrNull()
@@ -806,6 +812,7 @@ object LocalGridOarCodec {
             particles = particles,
             isAnimesh = extra.isAnimesh,
             pcode = pcode,
+            treeSpecies = treeSpecies,
             physicalMaterial = physicalMaterial,
             clickAction = clickAction,
             updateFlags = updateFlags,
@@ -826,7 +833,13 @@ object LocalGridOarCodec {
             return raw.toByte().toInt() * 0.01f
         }
         val pathCurve = childInt(shapeEl, "PathCurve")?.and(0xFF) ?: 0x10
-        val profileCurve = childInt(shapeEl, "ProfileCurve")?.and(0xFF) ?: 1
+        var profileCurve = childInt(shapeEl, "ProfileCurve")?.and(0xFF) ?: 1
+        parseProfileShapeLowNibble(childText(shapeEl, "ProfileShape"))?.let { low ->
+            profileCurve = (profileCurve and 0xF0) or low
+        }
+        parseHollowShapeHighNibble(childText(shapeEl, "HollowShape"))?.let { high ->
+            profileCurve = (profileCurve and 0x0F) or high
+        }
         val pathBegin = (childInt(shapeEl, "PathBegin") ?: 0).coerceIn(0, 50_000) * CUT_STEP
         val pathEnd = (50_000 - (childInt(shapeEl, "PathEnd") ?: 0).coerceIn(0, 50_000)) * CUT_STEP
         val pathScaleX = (200 - (childInt(shapeEl, "PathScaleX") ?: 100).coerceIn(0, 255)) * 0.01f
@@ -1037,6 +1050,31 @@ object LocalGridOarCodec {
         3 -> "EquilateralTriangle"
         4 -> "RightTriangle"
         else -> "HalfCircle"
+    }
+
+    private fun hollowShapeName(profileHighNibble: Int): String = when (profileHighNibble and 0xF0) {
+        0x10 -> "Circle"
+        0x20 -> "Square"
+        0x30 -> "Triangle"
+        else -> "Same"
+    }
+
+    private fun parseProfileShapeLowNibble(raw: String?): Int? = when (raw?.trim()?.lowercase(Locale.ROOT)) {
+        "circle" -> 0
+        "square" -> 1
+        "isometrictriangle" -> 2
+        "equilateraltriangle" -> 3
+        "righttriangle" -> 4
+        "halfcircle" -> 5
+        else -> null
+    }
+
+    private fun parseHollowShapeHighNibble(raw: String?): Int? = when (raw?.trim()?.lowercase(Locale.ROOT)) {
+        "same" -> 0x00
+        "circle" -> 0x10
+        "square" -> 0x20
+        "triangle" -> 0x30
+        else -> null
     }
 
     private fun parseSafeXml(data: ByteArray, entryName: String): Document {
