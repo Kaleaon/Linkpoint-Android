@@ -357,9 +357,13 @@ class BuildStudioAsyncAssetResolver(
     /**
      * Clears attempted-miss tracking so assets that previously failed or were absent can be
      * retried when the scene or project changes (no persistent negative caching).
+     *
+     * Increments [generation] so any superseded in-flight resolution job cannot remove a
+     * replacement job's active attempt tracking or publish stale results.
      */
     fun clearMisses() {
         synchronized(lock) {
+            val _ = generation.incrementAndGet()
             attemptedBaseMaterials.clear()
             attemptedMeshes.clear()
             attemptedSculpts.clear()
