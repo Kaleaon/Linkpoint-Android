@@ -1362,6 +1362,20 @@ internal fun GlesWorldRenderer.drainPendingGpuCacheFlush() {
                 anyDrawnRemoved = true
             }
         }
+        val neighborIt = neighborDrawn.entries.iterator()
+        while (neighborIt.hasNext()) {
+            val entry = neighborIt.next()
+            val key = entry.key
+            val d = entry.value
+            if (matchesEvictedMeshString(d.meshAssetId)) {
+                neighborIt.remove()
+                pendingTextureIndex.clearObject(key)
+                ownedDrawnGeometryTracker.onRemove(d)
+                touchDrawnTextures(d)
+                d.destroy()
+                anyDrawnRemoved = true
+            }
+        }
         val evictedStatic = meshCache.evictMatching { matchesEvictedMesh(it.assetId) }
         val evictedRigged = riggedMeshCache.evictMatching { matchesEvictedMesh(it.assetId) }
         if (anyDrawnRemoved || evictedStatic > 0 || evictedRigged > 0) {
@@ -1400,6 +1414,19 @@ internal fun GlesWorldRenderer.drainPendingGpuCacheFlush() {
                 it.remove()
                 dynamicDrawnIndex.remove(entry.key)
                 readyAttachmentsVersion++
+            }
+        }
+        val neighborIt = neighborDrawn.entries.iterator()
+        while (neighborIt.hasNext()) {
+            val entry = neighborIt.next()
+            val key = entry.key
+            val d = entry.value
+            if (d.geometryKind == "LLMesh" || d.geometryKind == "Sculpt") {
+                neighborIt.remove()
+                pendingTextureIndex.clearObject(key)
+                ownedDrawnGeometryTracker.onRemove(d)
+                touchDrawnTextures(d)
+                d.destroy()
             }
         }
         meshCache.evictAll()

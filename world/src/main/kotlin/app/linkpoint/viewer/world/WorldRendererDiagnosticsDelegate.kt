@@ -553,6 +553,16 @@ internal class WorldRendererDiagnosticsDelegate(
                         anyDrawnRemoved = true
                     }
                 }
+                val neighborIt = neighborDrawn.entries.iterator()
+                while (neighborIt.hasNext()) {
+                    val d = neighborIt.next().value
+                    if (matchesEvictedMeshString(d.meshAssetId)) {
+                        destroyDrawn(d)
+                        neighborIt.remove()
+                        ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
+                        anyDrawnRemoved = true
+                    }
+                }
                 val evictedStatic = meshCache.evictMatching { matchesEvictedMesh(it.assetId) }
                 val evictedRigged = riggedMeshCache.evictMatching { matchesEvictedMesh(it.assetId) }
                 if (anyDrawnRemoved || evictedStatic > 0 || evictedRigged > 0) {
@@ -597,6 +607,15 @@ internal class WorldRendererDiagnosticsDelegate(
                         it.remove()
                         ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
                         readyAttachmentsVersion++
+                    }
+                }
+                val neighborIt = neighborDrawn.entries.iterator()
+                while (neighborIt.hasNext()) {
+                    val d = neighborIt.next().value
+                    if (d.geometryKind == "LLMesh" || d.geometryKind == "Sculpt") {
+                        destroyDrawn(d)
+                        neighborIt.remove()
+                        ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
                     }
                 }
                 meshCache.evictAll()
