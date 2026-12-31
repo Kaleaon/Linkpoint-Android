@@ -145,7 +145,7 @@ class ShellRailFitSolverTest {
                 fontScale = 1.0f,
                 iconHeight = 18.dp,
                 verticalPadding = 4.dp,
-                labelLineHeight = 16.dp,
+                lineHeight = 16.dp,
             ),
         )
         assertFalse(
@@ -155,7 +155,7 @@ class ShellRailFitSolverTest {
                 fontScale = 1.0f,
                 iconHeight = 18.dp,
                 verticalPadding = 4.dp,
-                labelLineHeight = 22.dp,
+                lineHeight = 22.dp,
             ),
         )
     }

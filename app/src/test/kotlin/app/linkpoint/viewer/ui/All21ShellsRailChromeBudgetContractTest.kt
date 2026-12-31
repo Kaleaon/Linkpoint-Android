@@ -1601,6 +1601,134 @@ class All21ShellsRailChromeBudgetContractTest(
                 verticalPadding = verticalPadding,
             ),
         )
+
+        // Large Type (labelSmall.lineHeight = 22.sp) on a clamped 75dp compressed item at 1.5x:
+        // both unbadged and badged items must stay single-line in CyberpunkShell and RuleAndRailShell.
+        val compressed75 = FitRailMetrics(
+            itemHeight = 75.dp,
+            subItemHeight = 0.dp,
+            headerHeight = 0.dp,
+            itemSpacing = 4.dp,
+            totalHeight = 980.dp,
+            requiresScroll = false,
+            compressionPass = 1,
+        )
+        val largeTypeLineHeight = if (chrome == NavChrome.CYBERPUNK) 22.dp else (22f * 0.8125f).dp
+        val badgeClearance15 = resolveShellTabBadgeClearance(
+            fontScale = 1.5f,
+            iconSize = iconHeight,
+            badgeCount = 12,
+        ).top
+        assertFalse(
+            "$chrome unbadged 75dp compressed item at 1.5x Large Type must not wrap two lines",
+            canWrapCompressedRailLabel(
+                fitMetrics = compressed75,
+                fontScale = 1.5f,
+                iconHeight = iconHeight,
+                verticalPadding = verticalPadding,
+                lineHeight = largeTypeLineHeight,
+                badgeClearanceHeight = 0.dp,
+            ),
+        )
+        assertFalse(
+            "$chrome badged 75dp compressed item at 1.5x Large Type must not wrap two lines",
+            canWrapCompressedRailLabel(
+                fitMetrics = compressed75,
+                fontScale = 1.5f,
+                iconHeight = iconHeight,
+                verticalPadding = verticalPadding,
+                lineHeight = largeTypeLineHeight,
+                badgeClearanceHeight = badgeClearance15,
+            ),
+        )
+
+        // Badge clearance alone must prevent wrapping when item height fits unbadged 2-line text
+        // but does not fit icon + badge top clearance + padding + 2 scaled lines.
+        val unbadgedBudgetHeight = if (chrome == NavChrome.CYBERPUNK) 52.dp else 50.dp
+        val tightUnbadgedFit = compressed58.copy(itemHeight = unbadgedBudgetHeight)
+        val badgeClearance10 = resolveShellTabBadgeClearance(
+            fontScale = 1.0f,
+            iconSize = iconHeight,
+            badgeCount = 3,
+        ).top
+        val baseLineHeight = if (chrome == NavChrome.CYBERPUNK) 16.dp else (16f * 0.8125f).dp
+        assertTrue(
+            "$chrome unbadged $unbadgedBudgetHeight item at 1.0x must allow two-line wrap",
+            canWrapCompressedRailLabel(
+                fitMetrics = tightUnbadgedFit,
+                fontScale = 1.0f,
+                iconHeight = iconHeight,
+                verticalPadding = verticalPadding,
+                lineHeight = baseLineHeight,
+                badgeClearanceHeight = 0.dp,
+            ),
+        )
+        assertFalse(
+            "$chrome badged $unbadgedBudgetHeight item at 1.0x must fall back to single-line wrap",
+            canWrapCompressedRailLabel(
+                fitMetrics = tightUnbadgedFit,
+                fontScale = 1.0f,
+                iconHeight = iconHeight,
+                verticalPadding = verticalPadding,
+                lineHeight = baseLineHeight,
+                badgeClearanceHeight = badgeClearance10,
+            ),
+        )
+        assertTrue(
+            "$chrome negative/unspecified/non-finite badgeClearanceHeight must clamp to 0.dp",
+            canWrapCompressedRailLabel(
+                fitMetrics = tightUnbadgedFit,
+                fontScale = 1.0f,
+                iconHeight = iconHeight,
+                verticalPadding = verticalPadding,
+                lineHeight = baseLineHeight,
+                badgeClearanceHeight = (-10).dp,
+            ) && canWrapCompressedRailLabel(
+                fitMetrics = tightUnbadgedFit,
+                fontScale = 1.0f,
+                iconHeight = iconHeight,
+                verticalPadding = verticalPadding,
+                lineHeight = baseLineHeight,
+                badgeClearanceHeight = Dp.Unspecified,
+            ) && canWrapCompressedRailLabel(
+                fitMetrics = tightUnbadgedFit,
+                fontScale = 1.0f,
+                iconHeight = iconHeight,
+                verticalPadding = verticalPadding,
+                lineHeight = baseLineHeight,
+                badgeClearanceHeight = Dp.Infinity,
+            ),
+        )
+
+        if (chrome == NavChrome.CYBERPUNK) {
+            val largeType15 = resolveCyberpunkRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.dp,
+                fontScale = 1.5f,
+                labelLineHeight = 22.dp,
+                stripChromeHeight = 16.dp,
+            )
+            val largeType20 = resolveCyberpunkRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.dp,
+                fontScale = 2.0f,
+                labelLineHeight = 22.dp,
+                stripChromeHeight = 16.dp,
+            )
+            // extraFixedHeight = 3dp top accent + telemetryStripHeight + 2 * 4dp gaps
+            val stripBudget15 = largeType15.extraFixedHeight - 11.dp
+            val stripBudget20 = largeType20.extraFixedHeight - 11.dp
+            assertTrue(
+                "Cyberpunk Large Type 1.5x telemetry strip budget ($stripBudget15) must be >= 214.dp",
+                stripBudget15 >= 214.dp,
+            )
+            assertTrue(
+                "Cyberpunk Large Type 2.0x telemetry strip budget ($stripBudget20) must be >= 280.dp",
+                stripBudget20 >= 280.dp,
+            )
+        }
     }
 
     @Test
