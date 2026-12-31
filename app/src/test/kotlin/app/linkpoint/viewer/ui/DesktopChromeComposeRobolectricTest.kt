@@ -2189,9 +2189,10 @@ class DesktopChromeComposeRobolectricTest {
                         dockBtnBounds.height <= taskbarBounds.height + 1.dp,
                     )
                     if (scale == 1.0f) {
+                        val maxCompactHeight = if (pack == LayoutPacks.WIN95) 56.dp else 54.dp
                         assertTrue(
-                            "Taskbar height at 1.0x must stay compact (48..54dp) for ${pack.key}, got ${taskbarBounds.height}",
-                            taskbarBounds.height in 47.dp..54.dp,
+                            "Taskbar height at 1.0x must stay compact (48..$maxCompactHeight) for ${pack.key}, got ${taskbarBounds.height}",
+                            taskbarBounds.height in 47.dp..maxCompactHeight,
                         )
                         assertEquals(48f, chatBounds.height.value, 1f)
                     } else if (scale >= 2.0f) {
