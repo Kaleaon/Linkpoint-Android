@@ -2900,6 +2900,7 @@ else
 
   fast_wave_jobs = %w[
     ci-helper-tests
+    core-and-mockgrid
     android-spotless
     app-compile-debug
     app-checks
@@ -4441,6 +4442,40 @@ end
       leaked_vars = find_piped_tee_subshell_leaks.call(run_script)
       unless leaked_vars.empty?
         errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): `{ ... } | tee` piped subshell assigns #{leaked_vars.join(", ")} inside the subshell and references it in the parent shell after the pipe; move initialization and exit inside the piped `{ ... }` block so `set -o pipefail` propagates failures"
+      end
+    end
+  end
+end
+
+# 8a-cache-save. Every actions/cache/save step in workflows and composite actions must set
+#                continue-on-error: true so transient cache service errors do not fail jobs.
+(workflow_paths + action_paths).each do |file_path|
+  rel_path = file_path.delete_prefix("#{repo_root}/")
+  doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless doc.is_a?(Hash)
+
+  step_groups = []
+  if doc["jobs"].is_a?(Hash)
+    doc["jobs"].each do |job_id, job|
+      next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+      step_groups << ["job #{job_id}", job["steps"]]
+    end
+  end
+  if doc["runs"].is_a?(Hash) && doc["runs"]["steps"].is_a?(Array)
+    step_groups << ["composite", doc["runs"]["steps"]]
+  end
+
+  step_groups.each do |group_label, steps|
+    steps.each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      uses = step["uses"].to_s.strip
+      next unless uses.start_with?("actions/cache/save@")
+
+      unless step["continue-on-error"] == true
+        step_label = step["name"] || "step ##{idx + 1}"
+        errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): actions/cache/save step must set continue-on-error: true so transient cache API failures do not fail the job"
       end
     end
   end

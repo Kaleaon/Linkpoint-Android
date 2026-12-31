@@ -2204,6 +2204,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             [
                 "detect-changes",
                 "ci-helper-tests",
+                "core-and-mockgrid",
                 "android-spotless",
                 "app-compile-debug",
                 "app-checks",
@@ -2221,6 +2222,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             (
                 "${{ !cancelled() && needs.detect-changes.result == 'success' && "
                 "(needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && "
+                "(needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && "
                 "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
                 "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
                 "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
@@ -2258,6 +2260,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         fast_wave_jobs = [
             "ci-helper-tests",
+            "core-and-mockgrid",
             "android-spotless",
             "app-compile-debug",
             "app-checks",
@@ -3433,6 +3436,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             [
                 "detect-changes",
                 "ci-helper-tests",
+                "core-and-mockgrid",
                 "android-spotless",
                 "app-compile-debug",
                 "app-checks",
@@ -3449,6 +3453,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             (
                 "${{ !cancelled() && needs.detect-changes.result == 'success' && "
                 "(needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && "
+                "(needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && "
                 "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
                 "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
                 "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
@@ -6135,6 +6140,7 @@ fi
 
         fast_wave_jobs = (
             "ci-helper-tests",
+            "core-and-mockgrid",
             "android-spotless",
             "app-checks",
             "lib-unit-tests",
@@ -6587,6 +6593,75 @@ fi
                         value,
                         f"${{{{ steps.changes.outputs.{key} || 'false' }}}}",
                     )
+
+    def test_all_workflow_and_action_cache_save_steps_set_continue_on_error_true(self) -> None:
+        workflow_files = sorted((REPO_ROOT / ".github" / "workflows").glob("*.yml"))
+        action_files = sorted((REPO_ROOT / ".github" / "actions").glob("*/action.yml"))
+        all_files = workflow_files + action_files
+        self.assertTrue(all_files, "Expected workflow and composite action YAML files")
+
+        save_step_count = 0
+        unprotected: list[str] = []
+        for path in all_files:
+            rel_path = path.relative_to(REPO_ROOT).as_posix()
+            doc = _load_workflow(path)
+            if not isinstance(doc, dict):
+                continue
+            step_groups: list[tuple[str, list]] = []
+            jobs = doc.get("jobs")
+            if isinstance(jobs, dict):
+                for job_id, job in jobs.items():
+                    if isinstance(job, dict) and isinstance(job.get("steps"), list):
+                        step_groups.append((f"job {job_id}", job["steps"]))
+            runs = doc.get("runs")
+            if isinstance(runs, dict) and isinstance(runs.get("steps"), list):
+                step_groups.append(("composite", runs["steps"]))
+
+            for group_label, steps in step_groups:
+                for idx, step in enumerate(steps):
+                    if not isinstance(step, dict):
+                        continue
+                    uses = str(step.get("uses") or "").strip()
+                    if not uses.startswith("actions/cache/save@"):
+                        continue
+                    save_step_count += 1
+                    self.assertEqual(
+                        uses,
+                        f"actions/cache/save@{EXPECTED_CACHE_SHA}",
+                        f"{rel_path} ({group_label}, step #{idx + 1}): expected pinned actions/cache/save SHA",
+                    )
+                    if step.get("continue-on-error") is not True:
+                        step_name = step.get("name") or f"step #{idx + 1}"
+                        unprotected.append(f"{rel_path} ({group_label}, {step_name!r})")
+
+        self.assertGreaterEqual(save_step_count, 49)
+        self.assertEqual(
+            unprotected,
+            [],
+            f"All actions/cache/save steps must set continue-on-error: true; unprotected: {unprotected}",
+        )
+
+    def test_all_late_wave_jobs_gate_on_core_and_mockgrid(self) -> None:
+        expected_gate = (
+            "(needs.core-and-mockgrid.result == 'success' || "
+            "needs.core-and-mockgrid.result == 'skipped')"
+        )
+        for job_id in (
+            "app-lint-release",
+            "app-build",
+            "app-instrumentation",
+            "app-macrobenchmark",
+            "import-build-compile",
+            "benchmarks",
+        ):
+            with self.subTest(late_wave_job=job_id):
+                job = self._jobs[job_id]
+                needs = job.get("needs") or []
+                job_if = str(job.get("if") or "")
+                self.assertIn("core-and-mockgrid", needs)
+                self.assertIn(expected_gate, job_if)
+                self.assertNotIn("repo-guardrails", needs)
+                self.assertNotIn("needs.repo-guardrails", job_if)
 
 
 if __name__ == "__main__":

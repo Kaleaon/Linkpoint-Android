@@ -995,12 +995,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("app-roborazzi", "    name: Android App Roborazzi Snapshots\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("lib-lint-debug", "    name: Android Library Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
-            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-build]\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
-            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
-            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-build]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes]\n"),
-            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             (
                 "verify-gate",
@@ -2324,7 +2324,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture_late = self._create_repo_fixture(writable_dirs=(".github",))
         reusable_path = fixture_late / ".github/workflows/reusable-verify.yml"
         reusable_content = reusable_path.read_text(encoding="utf-8")
-        target_build_needs = "needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]"
+        target_build_needs = "needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]"
         self.assertIn(target_build_needs, reusable_content)
         reusable_path.write_text(
             reusable_content.replace(
@@ -9027,6 +9027,100 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             self.assertIn(
                 f'.github/actions/setup-gradle-config-cache/action.yml: duplicate YAML mapping key "task-signature" '
                 f"(first defined at line {first_line_no}, duplicated at line {dup_line_no})",
+                result.stderr,
+            )
+
+    def test_fails_when_cache_save_omits_continue_on_error_or_late_wave_omits_core_and_mockgrid(self) -> None:
+        with self.subTest(case="workflow actions/cache/save omits continue-on-error"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            pub_path = fixture / ".github/workflows/publish.yml"
+            content = pub_path.read_text(encoding="utf-8")
+            target = (
+                "      - name: Save ccache (publish-release)\n"
+                "        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.build-release-apk.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'\n"
+                "        continue-on-error: true\n"
+                "        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n"
+            )
+            self.assertIn(target, content)
+            pub_path.write_text(
+                content.replace(target, target.replace("        continue-on-error: true\n", ""), 1),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                '.github/workflows/publish.yml (job build, "Save ccache (publish-release)"): actions/cache/save step must set continue-on-error: true',
+                result.stderr,
+            )
+
+        with self.subTest(case="composite action actions/cache/save omits continue-on-error"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            action_path = fixture / ".github/actions/setup-ccache/action.yml"
+            content = action_path.read_text(encoding="utf-8")
+            target = (
+                "      continue-on-error: true\n"
+                "      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n"
+            )
+            self.assertIn(target, content)
+            action_path.write_text(
+                content.replace(target, "      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n", 1),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                '.github/actions/setup-ccache/action.yml (composite, "Save official static ccache archive"): actions/cache/save step must set continue-on-error: true',
+                result.stderr,
+            )
+
+        with self.subTest(case="late-wave job omits core-and-mockgrid from needs"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            reusable_path = fixture / ".github/workflows/reusable-verify.yml"
+            content = reusable_path.read_text(encoding="utf-8")
+            target = (
+                "  app-build:\n"
+                "    name: Android App Debug & Release APKs\n"
+                "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
+            )
+            self.assertIn(target, content)
+            reusable_path.write_text(
+                content.replace(target, target.replace("core-and-mockgrid, ", "", 1), 1),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "reusable-verify.yml (job app-build): must include fast-wave job core-and-mockgrid in needs for fail-fast stage gating",
+                result.stderr,
+            )
+
+        with self.subTest(case="late-wave job omits core-and-mockgrid from if"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            reusable_path = fixture / ".github/workflows/reusable-verify.yml"
+            content = reusable_path.read_text(encoding="utf-8")
+            target = (
+                "  app-build:\n"
+                "    name: Android App Debug & Release APKs\n"
+                "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
+                "    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && "
+            )
+            self.assertIn(target, content)
+            reusable_path.write_text(
+                content.replace(
+                    target,
+                    target.replace(
+                        "(needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && ",
+                        "",
+                        1,
+                    ),
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "reusable-verify.yml (job app-build): \"if\" condition must gate on (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped')",
                 result.stderr,
             )
 
