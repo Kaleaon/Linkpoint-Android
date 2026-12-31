@@ -34,6 +34,7 @@ import app.linkpoint.viewer.ui.components.buildLcarsElbowPath
 import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 fun wireframeOuterCornerRadius(
     chrome: NavChrome,
@@ -1509,9 +1510,9 @@ fun PalettePolarityIcon(
         imageVector = if (isLight) LinkpointIcons.System.LightMode else LinkpointIcons.System.DarkMode,
         contentDescription = stringResource(
             if (isLight) {
-                ViewerResourceBridge.stringResByName("settings_appearance_palette_light_cd", "Light palette")
+                FeatureSettingsR.string.settings_appearance_palette_light_cd
             } else {
-                ViewerResourceBridge.stringResByName("settings_appearance_palette_dark_cd", "Dark palette")
+                FeatureSettingsR.string.settings_appearance_palette_dark_cd
             },
         ),
         modifier = Modifier.size(13.dp),
@@ -1555,7 +1556,7 @@ fun MaterialYouPaletteTile(
                 if (isDynamicColorSupported()) {
                     ViewerResourceBridge.stringResByName("settings_theme_palette_material_you_note", "Dynamic wallpaper colors following system dark mode")
                 } else {
-                    ViewerResourceBridge.stringResByName("settings_theme_palette_material_you_fallback_note", "Dynamic color requires Android 12+ (uses Material Design fallback)")
+                    FeatureSettingsR.string.settings_theme_palette_material_you_fallback_note
                 },
             ),
             selected = selected,

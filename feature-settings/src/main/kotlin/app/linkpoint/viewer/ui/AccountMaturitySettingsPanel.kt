@@ -26,6 +26,7 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun AccountMaturitySettingsPanel(
@@ -55,22 +56,22 @@ fun AccountMaturitySettingsPanel(
     val maxLabel = maxAllowed?.let { stringResource(maturityRatingLabelResId(it)) }
     val subtitle = when {
         currentLabel != null && maxLabel != null ->
-            viewerStringResource("settings_maturity_subtitle_current_max", "%1\$s · Eligible up to %2\$s", currentLabel, maxLabel)
+            stringResource(FeatureSettingsR.string.settings_maturity_subtitle_current_max, currentLabel, maxLabel)
 
         currentLabel != null ->
             viewerStringResource("settings_maturity_subtitle_current_only", "Active: %1\$s", currentLabel)
 
         else ->
-            viewerStringResource("settings_maturity_subtitle_unavailable", "Unavailable on this grid")
+            stringResource(FeatureSettingsR.string.settings_maturity_subtitle_unavailable)
     }
 
-    val syncedTemplate = viewerStringResource("settings_maturity_synced", "Account maturity synced to %1\$s.", "%1\$s")
+    val syncedTemplate = stringResource(FeatureSettingsR.string.settings_maturity_synced, "%1\$s")
     val generalLabel = viewerStringResource("settings_maturity_option_general", "General")
     val moderateLabel = viewerStringResource("settings_maturity_option_moderate", "Moderate")
     val adultLabel = viewerStringResource("settings_maturity_option_adult", "Adult")
 
     ThemedToolPanel(
-        title = viewerStringResource("settings_maturity_title", "Account maturity"),
+        title = stringResource(FeatureSettingsR.string.settings_maturity_title),
         subtitle = subtitle,
         accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, presetGroup, cs, lp),
         collapsible = collapsible,
@@ -94,17 +95,17 @@ fun AccountMaturitySettingsPanel(
                     app.linkpoint.core.model.MaturityRating.ADULT -> adultLabel
                 }
                 val summary = if (maxAllowed != null && !permitted && maxLabel != null) {
-                    viewerStringResource("settings_maturity_ineligible", "Unavailable for this account (eligible up to %1\$s).", maxLabel)
+                    stringResource(FeatureSettingsR.string.settings_maturity_ineligible, maxLabel)
                 } else {
                     when (rating) {
                         app.linkpoint.core.model.MaturityRating.GENERAL ->
-                            viewerStringResource("settings_maturity_desc_general", "General-rated regions, parcels, and search results only.")
+                            stringResource(FeatureSettingsR.string.settings_maturity_desc_general)
 
                         app.linkpoint.core.model.MaturityRating.MODERATE ->
-                            viewerStringResource("settings_maturity_desc_moderate", "General and Moderate regions, events, and search results.")
+                            stringResource(FeatureSettingsR.string.settings_maturity_desc_moderate)
 
                         app.linkpoint.core.model.MaturityRating.ADULT ->
-                            viewerStringResource("settings_maturity_desc_adult", "General, Moderate, and Adult regions and search results.")
+                            stringResource(FeatureSettingsR.string.settings_maturity_desc_adult)
                     }
                 }
                 ThemedRadioRow(
@@ -143,7 +144,7 @@ fun AccountMaturitySettingsPanel(
         } else if (maturityState.lastErrorReason != null) {
             val errorText = maturityState.lastErrorReason?.formatLocalized().orEmpty()
             ThemedInlineStatusBanner(
-                message = viewerStringResource("settings_maturity_sync_failed", "Could not update account maturity: %1\$s", errorText),
+                message = stringResource(FeatureSettingsR.string.settings_maturity_sync_failed, errorText),
                 tone = StatusBadgeTone.ERROR,
                 textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Assertive,
@@ -161,7 +162,7 @@ fun AccountMaturitySettingsPanel(
 
         if (!isConnected) {
             ThemedInlineStatusBanner(
-                message = viewerStringResource("settings_maturity_notice_disconnected", "Connect to a grid to view or update your server-synced account maturity rating."),
+                message = stringResource(FeatureSettingsR.string.settings_maturity_notice_disconnected),
                 tone = StatusBadgeTone.NEUTRAL,
                 textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = null,
@@ -169,7 +170,7 @@ fun AccountMaturitySettingsPanel(
             )
         } else if (!maturityState.canUpdate || maxAllowed == null) {
             ThemedInlineStatusBanner(
-                message = viewerStringResource("settings_maturity_notice_unsupported", "This grid did not advertise maturity preference controls. Rating changes are unavailable here."),
+                message = stringResource(FeatureSettingsR.string.settings_maturity_notice_unsupported),
                 tone = StatusBadgeTone.NEUTRAL,
                 textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = null,

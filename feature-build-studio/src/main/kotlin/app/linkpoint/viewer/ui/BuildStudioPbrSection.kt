@@ -71,6 +71,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @Composable
 private fun BuildStudioPbrCapabilityBanner(message: String) {
@@ -110,11 +111,11 @@ fun BuildStudioPbrSection(
     val hasModifyCap = remember(capabilities, backend.isLiveSession) {
         !backend.isLiveSession || BuildStudioTextureLogic.hasModifyMaterialCapability(capabilities)
     }
-    val capabilityUnavailableMsg = viewerStringResource("world_build_studio_pbr_capability_unavailable", "PBR material editing is unavailable on the current region (ModifyMaterialParams capability missing).")
-    val pickMaterialTitle = viewerStringResource("world_build_studio_picker_title_material", "Pick PBR Material")
-    val pickTextureTitle = viewerStringResource("world_build_studio_picker_title_texture", "Pick Texture")
+    val capabilityUnavailableMsg = stringResource(BuildStudioR.string.world_build_studio_pbr_capability_unavailable)
+    val pickMaterialTitle = stringResource(BuildStudioR.string.world_build_studio_picker_title_material)
+    val pickTextureTitle = stringResource(BuildStudioR.string.world_build_studio_picker_title_texture)
     val blankMaterialLabel = viewerStringResource("world_build_studio_pbr_blank_material", "Blank Material")
-    val invalidUuidMsg = viewerStringResource("world_build_studio_invalid_uuid_error", "Enter a valid 36-character UUID or pick from Inventory.")
+    val invalidUuidMsg = stringResource(BuildStudioR.string.world_build_studio_invalid_uuid_error)
     val inspectionFaceIdx =
         remember(faceIdx, liveObject.materialIds, faceCount) {
             BuildStudioTextureLogic.resolveInspectionFaceIndex(faceIdx, liveObject.materialIds, faceCount)
@@ -136,7 +137,7 @@ fun BuildStudioPbrSection(
         mutableStateOf<GltfMaterial?>(faceMaterialId?.let { materialEnv.peekBaseMaterial(it) })
     }
     var loadingBaseMaterial by remember(faceMaterialId, materialEnv) { mutableStateOf(false) }
-    val baseMaterialLoadFailedMsg = viewerStringResource("world_build_studio_base_material_load_failed", "Failed to load base material asset.")
+    val baseMaterialLoadFailedMsg = stringResource(BuildStudioR.string.world_build_studio_base_material_load_failed)
     LaunchedEffect(faceMaterialId, materialEnv) {
         val matId = faceMaterialId
         if (matId == null || matId == Llsd.NIL_UUID || matId == BLANK_MATERIAL_ASSET_ID) {
@@ -278,9 +279,9 @@ fun BuildStudioPbrSection(
                         BuildPbrMaterialSnapshot(baseMaterialIds = nextBaseIds, overrides = nextOverrides),
                     )
                     onSceneVersionRefresh()
-                    onStatus(pbrContext.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_applied_base_material", "Applied base material to %1\$s"), targetLabel), false)
+                    onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_applied_base_material, targetLabel), false)
                 } else if (!errorReported) {
-                    onStatus(pbrContext.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_failed_base_material", "Failed to apply base material to %1\$s"), targetLabel), true)
+                    onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_failed_base_material, targetLabel), true)
                 }
             } finally {
                 pbrCommitInFlight = false
@@ -350,9 +351,9 @@ fun BuildStudioPbrSection(
                                 prevPbrSnap.copy(overrides = nextOverrides),
                             )
                             onSceneVersionRefresh()
-                            onStatus(pbrContext.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_committed_pbr_override", "Committed PBR override to %1\$s"), targetLabel), false)
+                            onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_committed_pbr_override, targetLabel), false)
                         } else if (!errorReported) {
-                            onStatus(pbrContext.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_commit_pbr_failed", "Commit failed for %1\$s. Reverted to last saved values."), targetLabel), true)
+                            onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_commit_pbr_failed, targetLabel), true)
                         }
                     } finally {
                         pbrCommitInFlight = false
@@ -394,7 +395,7 @@ fun BuildStudioPbrSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = viewerStringResource("world_build_studio_pbr_base_material", "Base Material"),
+                    text = stringResource(BuildStudioR.string.world_build_studio_pbr_base_material),
                     style = MaterialTheme.typography.titleSmall,
                     color = contentCs.onSurface,
                 )
@@ -437,7 +438,7 @@ fun BuildStudioPbrSection(
 
             if (loadingBaseMaterial) {
                 Text(
-                    text = viewerStringResource("world_build_studio_pbr_loading_base", "Loading base material asset…"),
+                    text = stringResource(BuildStudioR.string.world_build_studio_pbr_loading_base),
                     style = MaterialTheme.typography.labelSmall,
                     color = contentCs.onSurfaceVariant,
                     modifier = Modifier.linkpointPoliteStatus(),
@@ -472,9 +473,9 @@ fun BuildStudioPbrSection(
                         text =
                         resolvedBaseName
                             ?: if (baseMatUuidStr.isBlank()) {
-                                viewerStringResource("world_build_studio_no_asset_selected", "None selected")
+                                stringResource(BuildStudioR.string.world_build_studio_no_asset_selected)
                             } else {
-                                viewerStringResource("world_build_studio_custom_uuid", "Custom UUID")
+                                stringResource(BuildStudioR.string.world_build_studio_custom_uuid)
                             },
                         style = MaterialTheme.typography.bodyMedium,
                         color = contentCs.onSurface,
@@ -493,9 +494,9 @@ fun BuildStudioPbrSection(
                         Text(
                             stringResource(
                                 if (showBaseManualUuid) {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_hide_uuid", "Hide UUID")
+                                    BuildStudioR.string.world_build_studio_hide_uuid
                                 } else {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_manual_uuid", "Manual UUID")
+                                    BuildStudioR.string.world_build_studio_manual_uuid
                                 },
                             ),
                         )
@@ -517,7 +518,7 @@ fun BuildStudioPbrSection(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_pbr_base_browse"),
                 ) {
-                    Text(viewerStringResource("world_build_studio_browse", "Browse"))
+                    Text(stringResource(BuildStudioR.string.world_build_studio_browse))
                 }
             }
 
@@ -529,7 +530,7 @@ fun BuildStudioPbrSection(
                         pickedBaseMatName = null
                         baseMatUuidError = null
                     },
-                    label = { Text(viewerStringResource("world_build_studio_pbr_base_material_uuid", "Base Material UUID")) },
+                    label = { Text(stringResource(BuildStudioR.string.world_build_studio_pbr_base_material_uuid)) },
                     isError = baseMatUuidError != null,
                     errorMessage = baseMatUuidError,
                     singleLine = true,
@@ -551,7 +552,7 @@ fun BuildStudioPbrSection(
                         if (parsed == null) {
                             baseMatUuidError = invalidUuidMsg
                             showBaseManualUuid = true
-                            onStatus(pbrContext.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_enter_valid_base_material_uuid", "Enter a valid Base Material UUID")), true)
+                            onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_enter_valid_base_material_uuid), true)
                             return@ThemedButton
                         }
                         baseMatUuidError = null
@@ -561,7 +562,7 @@ fun BuildStudioPbrSection(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_pbr_apply_material"),
                 ) {
-                    Text(viewerStringResource("world_build_studio_pbr_apply_material", "Apply Material"))
+                    Text(stringResource(BuildStudioR.string.world_build_studio_pbr_apply_material))
                 }
 
                 ThemedButton(
@@ -603,9 +604,9 @@ fun BuildStudioPbrSection(
                                 if (flushed) {
                                     appliedBaseMaterialOverride = null
                                     onSceneVersionRefresh()
-                                    onStatus(pbrContext.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_cleared_pbr_override", "Cleared PBR override on %1\$s"), targetLabel), false)
+                                    onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_cleared_pbr_override, targetLabel), false)
                                 } else if (!errorReported) {
-                                    onStatus(pbrContext.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_failed_clear_pbr_override", "Failed to clear PBR override on %1\$s"), targetLabel), true)
+                                    onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_failed_clear_pbr_override, targetLabel), true)
                                 }
                             } finally {
                                 pbrCommitInFlight = false
@@ -616,7 +617,7 @@ fun BuildStudioPbrSection(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_pbr_clear_override"),
                 ) {
-                    Text(viewerStringResource("world_build_studio_pbr_clear_override", "Clear Override"))
+                    Text(stringResource(BuildStudioR.string.world_build_studio_pbr_clear_override))
                 }
             }
 
@@ -650,7 +651,7 @@ fun BuildStudioPbrSection(
         ) {
             val frostedCs = MaterialTheme.colorScheme
             Text(
-                text = viewerStringResource("world_build_studio_pbr_apply_base_prompt", "Pick a Base Material from inventory or paste a Base Material UUID above to unlock PBR override controls."),
+                text = stringResource(BuildStudioR.string.world_build_studio_pbr_apply_base_prompt),
                 style = MaterialTheme.typography.bodySmall,
                 color = frostedCs.onSurfaceVariant,
                 modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
@@ -659,9 +660,9 @@ fun BuildStudioPbrSection(
     }
 
     // Surface Overrides
-    ThemedSectionTitle(viewerStringResource("world_build_studio_pbr_surface_overrides", "Surface Overrides"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_pbr_surface_overrides))
     ThemedLabeledSlider(
-        label = viewerStringResource("world_build_studio_pbr_metallic", "Metallic"),
+        label = stringResource(BuildStudioR.string.world_build_studio_pbr_metallic),
         value = metallic.coerceIn(0f, 1f),
         onValueChange = { metallic = it },
         valueRange = 0f..1f,
@@ -671,7 +672,7 @@ fun BuildStudioPbrSection(
         modifier = Modifier.testTag("build_pbr_metallic"),
     )
     ThemedLabeledSlider(
-        label = viewerStringResource("world_build_studio_pbr_roughness", "Roughness"),
+        label = stringResource(BuildStudioR.string.world_build_studio_pbr_roughness),
         value = roughness.coerceIn(0f, 1f),
         onValueChange = { roughness = it },
         valueRange = 0f..1f,
@@ -681,7 +682,7 @@ fun BuildStudioPbrSection(
         modifier = Modifier.testTag("build_pbr_roughness"),
     )
     ThemedLabeledSlider(
-        label = viewerStringResource("world_build_studio_pbr_transparency", "Transparency"),
+        label = stringResource(BuildStudioR.string.world_build_studio_pbr_transparency),
         value = transparency.coerceIn(0f, 100f),
         onValueChange = { transparency = it },
         valueRange = 0f..100f,
@@ -722,8 +723,8 @@ fun BuildStudioPbrSection(
         val alphaModes =
             listOf(
                 AlphaMode.OPAQUE to ViewerResourceBridge.stringResByName("world_build_studio_pbr_alpha_opaque", "Opaque"),
-                AlphaMode.MASK to ViewerResourceBridge.stringResByName("world_build_studio_pbr_alpha_mask", "Mask"),
-                AlphaMode.BLEND to ViewerResourceBridge.stringResByName("world_build_studio_pbr_alpha_blend", "Blend"),
+                AlphaMode.MASK to BuildStudioR.string.world_build_studio_pbr_alpha_mask,
+                AlphaMode.BLEND to BuildStudioR.string.world_build_studio_pbr_alpha_blend,
             )
         alphaModes.forEach { (mode, labelRes) ->
             ThemedChip(
@@ -739,7 +740,7 @@ fun BuildStudioPbrSection(
         }
     }
     ThemedLabeledSlider(
-        label = viewerStringResource("world_build_studio_pbr_alpha_cutoff", "Alpha Cutoff"),
+        label = stringResource(BuildStudioR.string.world_build_studio_pbr_alpha_cutoff),
         value = alphaCutoff.coerceIn(0f, 1f),
         onValueChange = { alphaCutoff = it },
         valueRange = 0f..1f,
@@ -749,7 +750,7 @@ fun BuildStudioPbrSection(
         modifier = Modifier.testTag("build_pbr_alpha_cutoff"),
     )
     ThemedSwitchRow(
-        title = viewerStringResource("world_build_studio_pbr_double_sided", "Double-Sided"),
+        title = stringResource(BuildStudioR.string.world_build_studio_pbr_double_sided),
         checked = editorState.material.doubleSided,
         enabled = controlsEnabled,
         onCheckedChange = { commitPbrEdit(MaterialEdit.DoubleSided(it)) },
@@ -757,7 +758,7 @@ fun BuildStudioPbrSection(
     )
 
     // PBR Textures
-    ThemedSectionTitle(viewerStringResource("world_build_studio_pbr_textures", "PBR Textures"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_pbr_textures))
     if (editorState.editable) {
         val pbrFaceAxes = remember(liveObject.params, inspectionFaceIdx, liveObject.sculpt, liveObject.isFoliage) {
             BuildStudioTextureLogic.resolveFaceScaleAxes(
@@ -832,8 +833,8 @@ fun BuildStudioPbrSection(
         )
     }
     PbrTextureSlotRow(
-        slotName = viewerStringResource("world_build_studio_pbr_tex_base_color_short", "Base Color"),
-        label = viewerStringResource("world_build_studio_pbr_tex_base_color", "Base Color Texture UUID"),
+        slotName = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_base_color_short),
+        label = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_base_color),
         value = texBaseColorStr,
         onValueChange = { texBaseColorStr = it.trim() },
         enabled = controlsEnabled,
@@ -856,7 +857,7 @@ fun BuildStudioPbrSection(
             BuildStudioTextureLogic
                 .parseOptionalUuid(texBaseColorStr)
                 .onSuccess { commitPbrEdit(MaterialEdit.BaseColorTexture(it)) }
-                .onFailure { onStatus(pbrContext.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_invalid_base_color_uuid", "Invalid Base Color Texture UUID")), true) }
+                .onFailure { onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_invalid_base_color_uuid), true) }
         },
         onClear = {
             texBaseColorStr = ""
@@ -865,8 +866,8 @@ fun BuildStudioPbrSection(
         testTagPrefix = "build_pbr_tex_base",
     )
     PbrTextureSlotRow(
-        slotName = viewerStringResource("world_build_studio_pbr_tex_metallic_roughness_short", "Metallic-Roughness"),
-        label = viewerStringResource("world_build_studio_pbr_tex_metallic_roughness", "Metallic-Roughness Texture UUID"),
+        slotName = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_metallic_roughness_short),
+        label = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_metallic_roughness),
         value = texMetallicRoughnessStr,
         onValueChange = { texMetallicRoughnessStr = it.trim() },
         enabled = controlsEnabled,
@@ -889,7 +890,7 @@ fun BuildStudioPbrSection(
             BuildStudioTextureLogic
                 .parseOptionalUuid(texMetallicRoughnessStr)
                 .onSuccess { commitPbrEdit(MaterialEdit.MetallicRoughnessTexture(it)) }
-                .onFailure { onStatus(pbrContext.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_invalid_mr_uuid", "Invalid Metallic-Roughness Texture UUID")), true) }
+                .onFailure { onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_invalid_mr_uuid), true) }
         },
         onClear = {
             texMetallicRoughnessStr = ""
@@ -899,7 +900,7 @@ fun BuildStudioPbrSection(
     )
     PbrTextureSlotRow(
         slotName = viewerStringResource("world_build_studio_pbr_tex_normal_short", "Normal"),
-        label = viewerStringResource("world_build_studio_pbr_tex_normal", "Normal Texture UUID"),
+        label = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_normal),
         value = texNormalStr,
         onValueChange = { texNormalStr = it.trim() },
         enabled = controlsEnabled,
@@ -922,7 +923,7 @@ fun BuildStudioPbrSection(
             BuildStudioTextureLogic
                 .parseOptionalUuid(texNormalStr)
                 .onSuccess { commitPbrEdit(MaterialEdit.NormalTexture(it)) }
-                .onFailure { onStatus(pbrContext.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_invalid_normal_uuid", "Invalid Normal Texture UUID")), true) }
+                .onFailure { onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_invalid_normal_uuid), true) }
         },
         onClear = {
             texNormalStr = ""
@@ -931,8 +932,8 @@ fun BuildStudioPbrSection(
         testTagPrefix = "build_pbr_tex_normal",
     )
     PbrTextureSlotRow(
-        slotName = viewerStringResource("world_build_studio_pbr_tex_emissive_short", "Emissive"),
-        label = viewerStringResource("world_build_studio_pbr_tex_emissive", "Emissive Texture UUID"),
+        slotName = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_emissive_short),
+        label = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_emissive),
         value = texEmissiveStr,
         onValueChange = { texEmissiveStr = it.trim() },
         enabled = controlsEnabled,
@@ -955,7 +956,7 @@ fun BuildStudioPbrSection(
             BuildStudioTextureLogic
                 .parseOptionalUuid(texEmissiveStr)
                 .onSuccess { commitPbrEdit(MaterialEdit.EmissiveTexture(it)) }
-                .onFailure { onStatus(pbrContext.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_invalid_emissive_uuid", "Invalid Emissive Texture UUID")), true) }
+                .onFailure { onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_invalid_emissive_uuid), true) }
         },
         onClear = {
             texEmissiveStr = ""
@@ -983,7 +984,7 @@ private fun PbrTextureSlotRow(
     var showManualUuid by remember(testTagPrefix) { mutableStateOf(false) }
     var pickedName by remember(testTagPrefix, value) { mutableStateOf<String?>(null) }
     var uuidError by remember(testTagPrefix, value) { mutableStateOf<String?>(null) }
-    val invalidUuidMsg = viewerStringResource("world_build_studio_invalid_uuid_error", "Enter a valid 36-character UUID or pick from Inventory.")
+    val invalidUuidMsg = stringResource(BuildStudioR.string.world_build_studio_invalid_uuid_error)
 
     val displayName =
         remember(assetDisplayNames, value, pickedName) {
@@ -1028,9 +1029,9 @@ private fun PbrTextureSlotRow(
                     Text(
                         stringResource(
                             if (showManualUuid) {
-                                ViewerResourceBridge.stringResByName("world_build_studio_hide_uuid", "Hide UUID")
+                                BuildStudioR.string.world_build_studio_hide_uuid
                             } else {
-                                ViewerResourceBridge.stringResByName("world_build_studio_manual_uuid", "Manual UUID")
+                                BuildStudioR.string.world_build_studio_manual_uuid
                             },
                         ),
                     )
@@ -1051,9 +1052,9 @@ private fun PbrTextureSlotRow(
                     text =
                     displayName
                         ?: if (value.isBlank()) {
-                            viewerStringResource("world_build_studio_no_asset_selected", "None selected")
+                            stringResource(BuildStudioR.string.world_build_studio_no_asset_selected)
                         } else {
-                            viewerStringResource("world_build_studio_custom_uuid", "Custom UUID")
+                            stringResource(BuildStudioR.string.world_build_studio_custom_uuid)
                         },
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (enabled) contentCs.onSurface else contentCs.onSurfaceVariant,
@@ -1072,7 +1073,7 @@ private fun PbrTextureSlotRow(
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("${testTagPrefix}_browse"),
                 ) {
-                    Text(viewerStringResource("world_build_studio_browse", "Browse"))
+                    Text(stringResource(BuildStudioR.string.world_build_studio_browse))
                 }
                 ThemedIconButton(
                     enabled = enabled,
@@ -1089,7 +1090,7 @@ private fun PbrTextureSlotRow(
                     val stateTokens = rememberThemedControlStateTokens()
                     Icon(
                         imageVector = LinkpointIcons.Action.DeleteOutline,
-                        contentDescription = viewerStringResource("world_build_studio_pbr_clear", "Clear"),
+                        contentDescription = stringResource(BuildStudioR.string.world_build_studio_pbr_clear),
                         tint = if (enabled) contentCs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
@@ -1131,7 +1132,7 @@ private fun PbrTextureSlotRow(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("${testTagPrefix}_apply"),
                 ) {
-                    Text(viewerStringResource("world_build_studio_pbr_apply", "Apply"))
+                    Text(stringResource(BuildStudioR.string.world_build_studio_pbr_apply))
                 }
             }
         }

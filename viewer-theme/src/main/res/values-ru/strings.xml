@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="enum_corner_profile_pilled">Капсулы</string>
+    <string name="enum_corner_profile_rounded">Скруглённый</string>
+    <string name="enum_corner_profile_sharp">Острый</string>
+    <string name="enum_density_profile_comfortable">Комфортный</string>
+    <string name="enum_palette_family_all">Все</string>
+    <string name="enum_palette_family_console_amber">Консоль и янтарь</string>
+    <string name="enum_shadow_policy_bevel">Скос</string>
+    <string name="enum_shadow_policy_elevated">Приподнятый</string>
+    <string name="enum_shadow_policy_none">Нет</string>
+    <string name="theme_studio_contrast_ink2_bg">Приглушённый текст на фоне</string>
+    <string name="theme_studio_contrast_ink2_surf2">Приглушённый текст на приподнятой поверхности</string>
+    <string name="theme_studio_contrast_ink_bg">Текст на фоне</string>
+    <string name="theme_studio_contrast_ink_surf">Текст на поверхности</string>
+    <string name="theme_studio_contrast_ink_surf2">Текст на приподнятой поверхности</string>
+    <string name="theme_studio_contrast_muted_bg">Текст отметки времени на фоне</string>
+    <string name="theme_studio_contrast_muted_surf">Текст отметки времени на поверхности</string>
+    <string name="theme_studio_contrast_muted_surf2">Текст отметки времени на приподнятой поверхности</string>
+    <string name="theme_studio_contrast_onerr_err">Текст опасности на фоне опасности</string>
+    <string name="theme_studio_contrast_onok_ok">Текст успеха на фоне успеха</string>
+    <string name="theme_studio_contrast_pri_bg">Основной на фоне</string>
+    <string name="theme_studio_contrast_pri_surf">Основной на поверхности</string>
+    <string name="theme_studio_contrast_sec2_bg">Акцент на фоне</string>
+    <string name="theme_studio_contrast_sec2_surf">Акцент на поверхности</string>
+    <string name="theme_studio_contrast_sec_bg">Дополнительный на фоне</string>
+    <string name="theme_studio_contrast_sec_surf">Дополнительный на поверхности</string>
+</resources>

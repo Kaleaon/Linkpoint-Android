@@ -29,6 +29,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @Composable
 fun BuildStudioCreateTab(
@@ -68,7 +69,7 @@ fun BuildStudioCreateTab(
             modifier = Modifier.testTag("build_rlva_rez_restricted_banner"),
         )
     }
-    ThemedSectionTitle(viewerStringResource("world_build_section_rez_prim", "Rez New Primitive (2m Ahead)"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_section_rez_prim))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -81,7 +82,7 @@ fun BuildStudioCreateTab(
                 enabled = canRez,
                 onClick = {
                     if (backend.rezPrim(preset, onError = { onStatus(it, true) })) {
-                        onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_rezzed_preset", "Rezzed %1\$s 2m ahead"), presetLabel), false)
+                        onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_rezzed_preset, presetLabel), false)
                     }
                 },
                 modifier =
@@ -129,7 +130,7 @@ fun BuildStudioCreateTab(
                     .testTag("build_rez_platform"),
             )
             ThemedChip(
-                label = viewerStringResource("world_build_rez_studio_plan_here", "Rez Studio Plan Here"),
+                label = stringResource(BuildStudioR.string.world_build_rez_studio_plan_here),
                 icon = LinkpointIcons.Action.AddBox,
                 enabled = !isConnected || rlvaAllowsRez,
                 onClick = onOpenRezStudioPlan,
@@ -139,7 +140,7 @@ fun BuildStudioCreateTab(
             )
             if (isConnected) {
                 ThemedChip(
-                    label = viewerStringResource("world_build_import_oxp_linkset", "Import Linkset (.oxp)"),
+                    label = stringResource(BuildStudioR.string.world_build_import_oxp_linkset),
                     icon = LinkpointIcons.Inventory.Archive,
                     enabled = rlvaAllowsRez,
                     onClick = onOpenImportOxp,
@@ -155,7 +156,7 @@ fun BuildStudioCreateTab(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedChip(
-                label = viewerStringResource("world_build_rez_studio_plan_queue_offline_button", "Queue for Sync"),
+                label = stringResource(BuildStudioR.string.world_build_rez_studio_plan_queue_offline_button),
                 icon = LinkpointIcons.Action.UploadFile,
                 enabled = canQueueOfflineBuild,
                 onClick = onOpenRezStudioPlan,
@@ -173,13 +174,13 @@ fun BuildStudioCreateTab(
         onStatus = onStatus,
     )
     ThemedHorizontalDivider()
-    ThemedSectionTitle(viewerStringResource("world_build_section_multiselect_linking", "Multi-Select & Linking"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_section_multiselect_linking))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedChip(
-            label = viewerStringResource("world_build_studio_multi_select", "Multi-select"),
+            label = stringResource(BuildStudioR.string.world_build_studio_multi_select),
             icon = LinkpointIcons.Action.SelectAll,
             checked = multiSelectEnabled,
             onClick = {
@@ -188,9 +189,9 @@ fun BuildStudioCreateTab(
                 onStatus(
                     resources.getString(
                         if (next) {
-                            ViewerResourceBridge.stringResByName("world_build_studio_status_multi_select_on", "Multi-select on: tap prims in viewport (last tapped is root)")
+                            BuildStudioR.string.world_build_studio_status_multi_select_on
                         } else {
-                            ViewerResourceBridge.stringResByName("world_build_studio_status_multi_select_off", "Multi-select off")
+                            BuildStudioR.string.world_build_studio_status_multi_select_off
                         },
                     ),
                     false,
@@ -199,7 +200,7 @@ fun BuildStudioCreateTab(
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_multi_select_toggle"),
         )
         ThemedChip(
-            label = viewerStringResource("world_build_studio_box_select", "Box Select"),
+            label = stringResource(BuildStudioR.string.world_build_studio_box_select),
             icon = LinkpointIcons.Action.SelectChecked,
             checked = selectionModes.boxSelectEnabled,
             onClick = {
@@ -208,9 +209,9 @@ fun BuildStudioCreateTab(
                 onStatus(
                     resources.getString(
                         if (next) {
-                            ViewerResourceBridge.stringResByName("world_build_studio_status_box_select_on", "Box Select active — drag across viewport to select")
+                            BuildStudioR.string.world_build_studio_status_box_select_on
                         } else {
-                            ViewerResourceBridge.stringResByName("world_build_studio_status_box_select_off", "Box Select off")
+                            BuildStudioR.string.world_build_studio_status_box_select_off
                         },
                     ),
                     false,
@@ -220,7 +221,7 @@ fun BuildStudioCreateTab(
         )
         if (gridSettings != null && onUpdateGridSettings != null) {
             ThemedChip(
-                label = viewerStringResource("world_build_studio_filter_my_objects_chip", "My Objects"),
+                label = stringResource(BuildStudioR.string.world_build_studio_filter_my_objects_chip),
                 icon = LinkpointIcons.Avatar.Profile,
                 checked = gridSettings.selectOwnedOnly,
                 onClick = {
@@ -231,7 +232,7 @@ fun BuildStudioCreateTab(
                     .testTag("build_filter_owned_only_chip"),
             )
             ThemedChip(
-                label = viewerStringResource("world_build_studio_filter_movable_chip", "Movable"),
+                label = stringResource(BuildStudioR.string.world_build_studio_filter_movable_chip),
                 icon = LinkpointIcons.Action.MoveObject,
                 checked = gridSettings.selectMovableOnly,
                 onClick = {
@@ -249,7 +250,7 @@ fun BuildStudioCreateTab(
                 label = if (gridSettings.limitSelectDistance) {
                     viewerStringResource("world_build_studio_filter_limit_distance_on_chip", "Limit: %1\$sm", maxDistFormatted)
                 } else {
-                    viewerStringResource("world_build_studio_filter_limit_distance_off_chip", "Max Distance")
+                    stringResource(BuildStudioR.string.world_build_studio_filter_limit_distance_off_chip)
                 },
                 icon = LinkpointIcons.Nav.Radar,
                 checked = gridSettings.limitSelectDistance,
@@ -263,7 +264,7 @@ fun BuildStudioCreateTab(
         }
         if (defaultCreationPermissions != null && onUpdateDefaultCreationPermissions != null) {
             ThemedChip(
-                label = viewerStringResource("world_build_default_perms_chip", "Default Permissions"),
+                label = stringResource(BuildStudioR.string.world_build_default_perms_chip),
                 icon = LinkpointIcons.System.PermissionsShield,
                 onClick = { showDefaultPermissionsDialog = true },
                 modifier = Modifier
@@ -273,7 +274,7 @@ fun BuildStudioCreateTab(
         }
         if (canLink) {
             ThemedChip(
-                label = viewerStringResource("world_build_studio_link", "Link"),
+                label = stringResource(BuildStudioR.string.world_build_studio_link),
                 icon = LinkpointIcons.Action.LinkSlurl,
                 active = true,
                 enabled = isConnected && rlvaAllowsEdit,
@@ -300,7 +301,7 @@ fun BuildStudioCreateTab(
                 icon = LinkpointIcons.Action.Refresh,
                 onClick = {
                     onClearMultiSelect()
-                    onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_cleared_multi_select", "Cleared multi-select")), false)
+                    onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_cleared_multi_select), false)
                 },
                 modifier =
                 Modifier
@@ -311,7 +312,7 @@ fun BuildStudioCreateTab(
         }
     }
     if (showDefaultPermissionsDialog && defaultCreationPermissions != null && onUpdateDefaultCreationPermissions != null) {
-        val savedStatus = viewerStringResource("world_build_default_perms_saved_status", "Saved default creation permissions")
+        val savedStatus = stringResource(BuildStudioR.string.world_build_default_perms_saved_status)
         DefaultCreationPermissionsDialog(
             permissions = defaultCreationPermissions,
             onDismiss = { showDefaultPermissionsDialog = false },
@@ -324,13 +325,13 @@ fun BuildStudioCreateTab(
     }
     if (selectedObject != null) {
         ThemedHorizontalDivider()
-        ThemedSectionTitle(viewerStringResource("world_build_section_selected_actions", "Selected Object Actions"))
+        ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_section_selected_actions))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedChip(
-                label = viewerStringResource("world_build_studio_copy_selection", "Copy Selection"),
+                label = stringResource(BuildStudioR.string.world_build_studio_copy_selection),
                 icon = LinkpointIcons.Action.Copy,
                 checked = selectionModes.copySelectionEnabled,
                 enabled = canRez,
@@ -340,9 +341,9 @@ fun BuildStudioCreateTab(
                     onStatus(
                         resources.getString(
                             if (next) {
-                                ViewerResourceBridge.stringResByName("world_build_studio_status_copy_selection_on", "Copy Selection active — tap a surface to rez copies")
+                                BuildStudioR.string.world_build_studio_status_copy_selection_on
                             } else {
-                                ViewerResourceBridge.stringResByName("world_build_studio_status_copy_selection_off", "Copy Selection off")
+                                BuildStudioR.string.world_build_studio_status_copy_selection_off
                             },
                         ),
                         false,
@@ -357,18 +358,18 @@ fun BuildStudioCreateTab(
                 onClick = {
                     val targetIds = effectiveSelectedIds.ifEmpty { listOf(selectedObject.localId) }
                     if (backend.duplicateObjects(targetIds, onError = { onStatus(it, true) })) {
-                        onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_duplicated_object", "Duplicated object")), false)
+                        onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_duplicated_object), false)
                     }
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_duplicate"),
             )
             ThemedChip(
-                label = viewerStringResource("world_build_studio_delink", "Delink"),
+                label = stringResource(BuildStudioR.string.world_build_studio_delink),
                 icon = LinkpointIcons.Action.Unlink,
                 enabled = isConnected && rlvaAllowsEdit,
                 onClick = {
                     if (backend.delinkObjects(listOf(selectedObject.localId), onError = { onStatus(it, true) })) {
-                        onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_delink_requested", "Delink requested")), false)
+                        onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_delink_requested), false)
                     }
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delink"),
@@ -387,7 +388,7 @@ fun BuildStudioCreateTab(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedChip(
-                label = viewerStringResource("world_build_studio_copy_keep_tool", "Keep Tool Selected"),
+                label = stringResource(BuildStudioR.string.world_build_studio_copy_keep_tool),
                 checked = selectionModes.copySelectionKeepTool,
                 enabled = canRez,
                 onClick = {
@@ -396,7 +397,7 @@ fun BuildStudioCreateTab(
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_copy_keep_tool_toggle"),
             )
             ThemedChip(
-                label = viewerStringResource("world_build_studio_copy_center", "Center Copy"),
+                label = stringResource(BuildStudioR.string.world_build_studio_copy_center),
                 checked = selectionModes.copySelectionCenterCopy,
                 enabled = canRez,
                 onClick = {
@@ -405,7 +406,7 @@ fun BuildStudioCreateTab(
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_copy_center_toggle"),
             )
             ThemedChip(
-                label = viewerStringResource("world_build_studio_copy_rotate", "Rotate Copy"),
+                label = stringResource(BuildStudioR.string.world_build_studio_copy_rotate),
                 checked = selectionModes.copySelectionRotateCopy,
                 enabled = canRez,
                 onClick = {
