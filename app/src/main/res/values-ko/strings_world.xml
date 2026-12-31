@@ -4611,8 +4611,12 @@
     <string name="world_parcel_flag_use_ban_list">차단 목록 적용</string>
     <string name="world_parcel_highlight_banner_clear">해제</string>
     <string name="world_parcel_highlight_banner_clear_cd">구획 오브젝트 3D 강조 표시 해제</string>
-    <string name="world_parcel_highlight_banner_default">구획 오브젝트 %1$d개 강조 표시 중</string>
-    <string name="world_parcel_highlight_banner_label_objects">%1$s 강조 표시 중 · 오브젝트 %2$d개</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="other">구획 오브젝트 %1$d개 강조 표시 중</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="other">%1$s 강조 표시 중 · 오브젝트 %2$d개</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">%1$s 강조 표시 중</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="other">%1$s 강조 표시 중 · 프림 %2$d개</item>
