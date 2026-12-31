@@ -215,8 +215,8 @@ class LookTokenAndControlContractTest {
         val root = loadCanonicalTokensRoot()
         val schemaVersion = root.getValue("schemaVersion").jsonPrimitive.content.toIntOrNull()
         assertEquals(
-            "canonical-tokens.json must use schemaVersion 6",
-            6,
+            "canonical-tokens.json must use schemaVersion 7",
+            7,
             schemaVersion,
         )
         val layouts = root.getValue("layouts").jsonArray
@@ -235,12 +235,12 @@ class LookTokenAndControlContractTest {
         val root = loadCanonicalTokensRoot()
         val schemaVersion = root.getValue("schemaVersion").jsonPrimitive.content.toIntOrNull()
         assertEquals(
-            "canonical-tokens.json must use schemaVersion 6 (re-export from linkpoint-design/scripts/export-android-tokens.mjs)",
-            6,
+            "canonical-tokens.json must use schemaVersion 7 (re-export from linkpoint-design/scripts/export-android-tokens.mjs)",
+            7,
             schemaVersion,
         )
         assertEquals(
-            "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v6.json",
+            "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v7.json",
             root.getValue("\$schema").jsonPrimitive.content,
         )
         val topDesktopAdaptation = root.getValue("desktopAdaptation").jsonObject

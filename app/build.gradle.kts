@@ -1053,13 +1053,17 @@ val generatedWearTokensKt =
     isolated.rootProject.projectDirectory.file(
         "wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt",
     )
+val generatedDensityAndBevelTokensKt =
+    isolated.rootProject.projectDirectory.file(
+        "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalDensityAndBevelTokens.kt",
+    )
 
 val generateDesignTokens =
     if (!isImportBuild) {
         tasks.register<GenerateDesignTokensTask>("generateDesignTokens") {
             group = "design tokens"
             description =
-                "Generates immutable Kotlin canonical layout pack, palette, icon, and Wear token catalogs " +
+                "Generates immutable Kotlin canonical layout pack, palette, density/bevel, icon, and Wear token catalogs " +
                 "from canonical-tokens.json and icon-registry.v1.json."
             snapshotFile.set(canonicalTokensSnapshot)
             iconRegistryFile.set(iconRegistrySnapshot)
@@ -1068,6 +1072,7 @@ val generateDesignTokens =
             paletteShardsOutputDir.set(generatedPaletteShardsDir)
             iconsOutputFile.set(generatedIconsKt)
             wearTokensOutputFile.set(generatedWearTokensKt)
+            densityAndBevelOutputFile.set(generatedDensityAndBevelTokensKt)
         }
     } else {
         null

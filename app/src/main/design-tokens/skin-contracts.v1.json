@@ -1,7 +1,7 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "35d58ac46f9933f95f5c26339f3203cc692b5765",
+  "sourceCommit": "d1a14d75fa9206f8deb30e7917ff8fde9026a03f",
   "contentHash": "sha256:c851f894de43acea06b1f55afc5c7973cc056f36a2cf35655e66e45ddbd9ab31",
   "sourceContentHash": "sha256:c851f894de43acea06b1f55afc5c7973cc056f36a2cf35655e66e45ddbd9ab31",
   "metadata": {
@@ -31,8 +31,14 @@
           "name": "uResolution",
           "glslType": "float2",
           "unit": "px",
-          "min": [1, 1],
-          "default": [360, 120],
+          "min": [
+            1,
+            1
+          ],
+          "default": [
+            360,
+            120
+          ],
           "description": "Surface width and height in pixels, clamped to >= (1.0, 1.0)."
         },
         {
@@ -57,9 +63,24 @@
           "name": "uCornerRadii",
           "glslType": "float4",
           "unit": "px",
-          "min": [0, 0, 0, 0],
-          "max": [128, 128, 128, 128],
-          "default": [22, 22, 22, 22],
+          "min": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "max": [
+            128,
+            128,
+            128,
+            128
+          ],
+          "default": [
+            22,
+            22,
+            22,
+            22
+          ],
           "description": "Per-corner physical rounded-rectangle SDF radii in pixels ordered as (topLeft, topRight, bottomRight, bottomLeft), each clamped to min(halfSize.x, halfSize.y) and 128px."
         },
         {
@@ -130,8 +151,14 @@
           "name": "uResolution",
           "glslType": "float2",
           "unit": "px",
-          "min": [1, 1],
-          "default": [360, 120],
+          "min": [
+            1,
+            1
+          ],
+          "default": [
+            360,
+            120
+          ],
           "description": "Surface width and height in pixels, clamped to >= (1.0, 1.0)."
         },
         {
@@ -522,25 +549,34 @@
     },
     {
       "name": "BEVEL",
-      "webCardLooks": ["bevel"],
+      "webCardLooks": [
+        "bevel"
+      ],
       "shaderId": null,
       "description": "Directional raised/inset 3D bevel surface matching retroBevelRaised/bevel in docs/shared/look.js."
     },
     {
       "name": "GLOSS",
-      "webCardLooks": ["gloss"],
+      "webCardLooks": [
+        "gloss"
+      ],
       "shaderId": "FRUTIGER_AERO_GLOSS_AGSL",
       "description": "Curved wet-glass specular horizon surface matching gloss in docs/shared/look.js."
     },
     {
       "name": "FROSTED",
-      "webCardLooks": ["frosted", "soft"],
+      "webCardLooks": [
+        "frosted",
+        "soft"
+      ],
       "shaderId": "REFRACTIVE_GLASS_AGSL",
       "description": "Translucent frosted refractive glass surface matching frosted/soft in docs/shared/look.js."
     },
     {
       "name": "AQUA_PORCELAIN",
-      "webCardLooks": ["soft"],
+      "webCardLooks": [
+        "soft"
+      ],
       "shaderId": null,
       "description": "Opaque Mac OS Aqua brushed porcelain sheen with preserved elevated shadows matching soft in docs/shared/look.js."
     }

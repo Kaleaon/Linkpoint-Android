@@ -1,9 +1,9 @@
 {
-  "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v6.json",
+  "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v7.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
-  "schemaVersion": 6,
-  "sourceCommit": "35d58ac46f9933f95f5c26339f3203cc692b5765",
-  "contentHash": "sha256:28ccde5d6310793cd9cc3d3a4f5b7c9af38972688b2409dc67e50a7edfed4840",
+  "schemaVersion": 7,
+  "sourceCommit": "d1a14d75fa9206f8deb30e7917ff8fde9026a03f",
+  "contentHash": "sha256:8324f6ec05ece5f516928ead5e1876682b19c1d59563c6712d07d00cc4d72c66",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -56,6 +56,122 @@
       "titleCapRadiusDp": 10,
       "accentBand": "PRIMARY",
       "showElbowBar": false
+    }
+  },
+  "densityTokens": {
+    "minTouchTarget": 48,
+    "compactGapClamp": {
+      "min": 4,
+      "max": 6
+    },
+    "tiers": {
+      "COMPACT": {
+        "controlHorizontalPadding": 12,
+        "controlVerticalPadding": 6,
+        "textButtonHorizontalPadding": 6,
+        "menuItemHorizontalPadding": 10,
+        "menuItemVerticalPadding": 6,
+        "rowVerticalPadding": 6,
+        "microSpacing": 2,
+        "compactSpacing": 4,
+        "listSpacing": 6,
+        "screenPadding": 8,
+        "cardPadding": 8,
+        "sectionSpacing": 12,
+        "minTouchTarget": 48,
+        "hudChipHorizontalPadding": 5,
+        "hudChipIconGap": 3
+      },
+      "STANDARD": {
+        "controlHorizontalPadding": 18,
+        "controlVerticalPadding": 10,
+        "textButtonHorizontalPadding": 8,
+        "menuItemHorizontalPadding": 14,
+        "menuItemVerticalPadding": 8,
+        "rowVerticalPadding": 10,
+        "microSpacing": 4,
+        "compactSpacing": 6,
+        "listSpacing": 10,
+        "screenPadding": 12,
+        "cardPadding": 12,
+        "sectionSpacing": 16,
+        "minTouchTarget": 48,
+        "hudChipHorizontalPadding": 6,
+        "hudChipIconGap": 4
+      },
+      "COMFORTABLE": {
+        "controlHorizontalPadding": 24,
+        "controlVerticalPadding": 12,
+        "textButtonHorizontalPadding": 10,
+        "menuItemHorizontalPadding": 18,
+        "menuItemVerticalPadding": 12,
+        "rowVerticalPadding": 14,
+        "microSpacing": 6,
+        "compactSpacing": 8,
+        "listSpacing": 14,
+        "screenPadding": 16,
+        "cardPadding": 16,
+        "sectionSpacing": 20,
+        "minTouchTarget": 48,
+        "hudChipHorizontalPadding": 7,
+        "hudChipIconGap": 5
+      }
+    },
+    "layoutOverrides": {
+      "SWISS_GRID": {
+        "rowVerticalPadding": 16,
+        "microSpacing": 4,
+        "compactSpacing": 8,
+        "listSpacing": 16,
+        "screenPadding": 16,
+        "cardPadding": 16,
+        "sectionSpacing": 24
+      },
+      "FRUTIGER_AERO": {
+        "microSpacing": 4,
+        "compactSpacing": 8,
+        "inheritListSpacingFromGap": true,
+        "inheritScreenAndCardPaddingFromSpacingUnit": true
+      },
+      "BOTTOM_TERMINAL": {
+        "microSpacing": 3,
+        "compactSpacing": 6,
+        "inheritListSpacingFromGap": true
+      }
+    }
+  },
+  "tactileBevel": {
+    "disabledAlphaScale": 0.38,
+    "highContrastAlphaScale": 0,
+    "normalRimWidth": 1,
+    "highContrastRimWidthFloor": 2,
+    "raised": {
+      "light": {
+        "topSheen": 0.14,
+        "bottomSheen": 0.08,
+        "topArc": 0.42,
+        "bottomArc": 0.24
+      },
+      "dark": {
+        "topSheen": 0.08,
+        "bottomSheen": 0.12,
+        "topArc": 0.22,
+        "bottomArc": 0.34
+      }
+    },
+    "sunken": {
+      "light": {
+        "topSheen": 0.14,
+        "bottomSheen": 0.08,
+        "topArc": 0.28,
+        "bottomArc": 0.24
+      },
+      "dark": {
+        "topSheen": 0.22,
+        "bottomSheen": 0.06,
+        "topArc": 0.4,
+        "bottomArc": 0.14
+      }
     }
   },
   "layoutAliases": {
@@ -679,7 +795,7 @@
       "name": "Polished / Glass",
       "canonicalName": "Polished / Glass",
       "subtitle": "Rounded glass dock, soft surfaces, and airy comfortable spacing",
-      "navChrome": "POLISHED",
+      "navChrome": "BOTTOM_DOCK",
       "cornerSmallDp": 10,
       "cornerMediumDp": 16,
       "cornerLargeDp": 22,

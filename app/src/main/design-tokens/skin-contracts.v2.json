@@ -1,0 +1,823 @@
+{
+  "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v2.json",
+  "schemaVersion": 2,
+  "sourceCommit": "d1a14d75fa9206f8deb30e7917ff8fde9026a03f",
+  "contentHash": "sha256:2720cf0c44fd2f7efce24edc107ce007757a80576ead59dbec054806544a6264",
+  "sourceContentHash": "sha256:2720cf0c44fd2f7efce24edc107ce007757a80576ead59dbec054806544a6264",
+  "metadata": {
+    "id": "linkpoint-skin-contracts",
+    "name": "Linkpoint Canonical Skin-Control, Contrast & Adaptive Layout Contracts",
+    "description": "Canonical cross-platform behavioral contracts (v2) extending v1 AGSL shader, NavChrome, surface treatment, and chrome enum specs with declarative rules for ThemedInlineStatusBanner, tactile bevel forwarding surfaces, Mac Aqua / Liquid Glass / Pip-Boy contrast policies, ThemedButtonStateSemantics, ThemedTextFieldErrorPolicy, and adaptive layouts.",
+    "version": "2.0.0",
+    "references": {
+      "layoutSchema": "docs/layout-schema.v3.json",
+      "webLookHelpers": "docs/shared/look.js",
+      "androidShaders": "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaderSources.kt",
+      "androidLookResolver": "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt",
+      "androidSkinControls": "app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt",
+      "tokenSchemaV7": "schemas/android-canonical-tokens.schema.v7.json"
+    }
+  },
+  "shaders": {
+    "REFRACTIVE_GLASS_AGSL": {
+      "id": "REFRACTIVE_GLASS_AGSL",
+      "sourceSymbol": "LiquidGlassShaderSources.REFRACTIVE_GLASS_AGSL",
+      "sourceFile": "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaderSources.kt",
+      "minApiLevel": 33,
+      "fallbackMinApiLevel": 26,
+      "fallbackStrategy": "Multi-stop translucent vertical gradient fill + top specular cap brush + 1dp hairline border stroke",
+      "defaultCornerRadiusDp": 22,
+      "uniforms": [
+        {
+          "name": "uResolution",
+          "glslType": "float2",
+          "unit": "px",
+          "min": [
+            1,
+            1
+          ],
+          "default": [
+            360,
+            120
+          ],
+          "description": "Surface width and height in pixels, clamped to >= (1.0, 1.0)."
+        },
+        {
+          "name": "uCornerRadius",
+          "glslType": "float",
+          "unit": "px",
+          "min": 0,
+          "max": 128,
+          "default": 22,
+          "description": "Top rounded-rectangle SDF corner radius in pixels, clamped to min(halfSize.x, halfSize.y) and 128px."
+        },
+        {
+          "name": "uBottomCornerRadius",
+          "glslType": "float",
+          "unit": "px",
+          "min": 0,
+          "max": 128,
+          "default": 22,
+          "description": "Bottom rounded-rectangle SDF corner radius in pixels (0 for flat-bottom docked sheets), clamped to min(halfSize.x, halfSize.y) and 128px."
+        },
+        {
+          "name": "uCornerRadii",
+          "glslType": "float4",
+          "unit": "px",
+          "min": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "max": [
+            128,
+            128,
+            128,
+            128
+          ],
+          "default": [
+            22,
+            22,
+            22,
+            22
+          ],
+          "description": "Per-corner physical rounded-rectangle SDF radii in pixels ordered as (topLeft, topRight, bottomRight, bottomLeft), each clamped to min(halfSize.x, halfSize.y) and 128px."
+        },
+        {
+          "name": "uTint",
+          "glslType": "float4",
+          "colorRole": "surface",
+          "alphaMin": 0,
+          "alphaMax": 0.98,
+          "description": "Base frosted glass surface tint RGBA."
+        },
+        {
+          "name": "uAccent",
+          "glslType": "float4",
+          "colorRole": "primary",
+          "alphaMin": 0,
+          "alphaMax": 1,
+          "description": "Chromatic edge dispersion and bottom internal caustic accent RGBA."
+        },
+        {
+          "name": "uHighlight",
+          "glslType": "float4",
+          "colorRole": "onSurface",
+          "alphaMin": 0,
+          "alphaMax": 1,
+          "description": "Upper specular meniscus and inner refractive rim highlight RGBA."
+        },
+        {
+          "name": "uRefraction",
+          "glslType": "float",
+          "unit": "ratio",
+          "min": 0,
+          "max": 1.5,
+          "default": 1,
+          "description": "Fresnel refraction, specular meniscus, caustic, and micro-grain strength multiplier."
+        },
+        {
+          "name": "uIsLight",
+          "glslType": "float",
+          "unit": "flag",
+          "min": 0,
+          "max": 1,
+          "default": 0,
+          "description": "Light-mode indicator (0.0 for dark themes, 1.0 for light themes) boosting top specular reflectance."
+        }
+      ],
+      "derivedBounds": {
+        "fresnelRimMinPx": 14,
+        "fresnelCornerRatio": 0.65,
+        "fresnelExponent": 2.2,
+        "meniscusBaseY": 0.24,
+        "meniscusCurveAmplitude": 0.07,
+        "frostGrainAmplitude": 0.018,
+        "outputAlphaMax": 0.98,
+        "outerBorderStrokeDp": 1,
+        "outerBorderMinContrast": 3
+      }
+    },
+    "FRUTIGER_AERO_GLOSS_AGSL": {
+      "id": "FRUTIGER_AERO_GLOSS_AGSL",
+      "sourceSymbol": "LiquidGlassShaderSources.FRUTIGER_AERO_GLOSS_AGSL",
+      "sourceFile": "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaderSources.kt",
+      "minApiLevel": 33,
+      "fallbackMinApiLevel": 26,
+      "fallbackStrategy": "Solid base round-rect fill + 4-stop vertical wet-glass horizon gradient overlay",
+      "defaultCornerRadiusDp": 12,
+      "uniforms": [
+        {
+          "name": "uResolution",
+          "glslType": "float2",
+          "unit": "px",
+          "min": [
+            1,
+            1
+          ],
+          "default": [
+            360,
+            120
+          ],
+          "description": "Surface width and height in pixels, clamped to >= (1.0, 1.0)."
+        },
+        {
+          "name": "uBase",
+          "glslType": "float4",
+          "colorRole": "surface",
+          "alphaMin": 0,
+          "alphaMax": 1,
+          "description": "Base glossy surface RGBA preserved in shader output alpha."
+        },
+        {
+          "name": "uAccent",
+          "glslType": "float4",
+          "colorRole": "secondary",
+          "alphaMin": 0,
+          "alphaMax": 1,
+          "description": "Luminous aurora bottom reflection accent RGBA."
+        },
+        {
+          "name": "uHighlight",
+          "glslType": "float4",
+          "colorRole": "specularHighlight",
+          "alphaMin": 0,
+          "alphaMax": 1,
+          "description": "Curved upper wet-glass specular horizon highlight RGBA."
+        }
+      ],
+      "derivedBounds": {
+        "horizonBaseY": 0.46,
+        "horizonCurveAmplitude": 0.05,
+        "upperGlossPeak": 0.22,
+        "upperGlossPeakDark": 0.14,
+        "upperGlossPeakLight": 0.22,
+        "bottomAuroraPeak": 0.16,
+        "bottomAuroraPeakDark": 0.12,
+        "bottomAuroraPeakLight": 0.16
+      }
+    }
+  },
+  "navChrome": [
+    {
+      "name": "BOTTOM_DOCK",
+      "surfaceTreatment": "FROSTED",
+      "webCardLook": "soft",
+      "requiresExplicitControlBranch": true,
+      "description": "Standard floating or docked bottom navigation bar."
+    },
+    {
+      "name": "BOTTOM_EDITORIAL",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "quiet",
+      "requiresExplicitControlBranch": true,
+      "description": "Editorial typography-forward bottom navigation with hairline underlines."
+    },
+    {
+      "name": "BOTTOM_TERMINAL",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "box",
+      "requiresExplicitControlBranch": true,
+      "description": "Monospace CRT/terminal bottom command bar."
+    },
+    {
+      "name": "BRUTALIST",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "box",
+      "requiresExplicitControlBranch": true,
+      "description": "High-contrast sharp 1dp-bordered brutalist chrome with zero border radius."
+    },
+    {
+      "name": "COMPACT_DOCK",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "box",
+      "requiresExplicitControlBranch": true,
+      "description": "Dense compact bottom dock for information-heavy layouts."
+    },
+    {
+      "name": "CYBERPUNK",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "chamfer",
+      "requiresExplicitControlBranch": true,
+      "description": "Chamfered neon HUD navigation chrome."
+    },
+    {
+      "name": "FRUTIGER_AERO",
+      "surfaceTreatment": "GLOSS",
+      "webCardLook": "gloss",
+      "requiresExplicitControlBranch": true,
+      "description": "Wet-glass glossy Frutiger Aero chrome backed by FRUTIGER_AERO_GLOSS_AGSL."
+    },
+    {
+      "name": "LCARS_SPLIT_FRAME",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "cap",
+      "requiresExplicitControlBranch": true,
+      "description": "LCARS Sweep split-frame rail and elbowed header/footer chrome."
+    },
+    {
+      "name": "LEFT_RAIL",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "rule",
+      "requiresExplicitControlBranch": true,
+      "description": "Vertical left navigation rail (Art Deco / structured console)."
+    },
+    {
+      "name": "LIQUID_GLASS",
+      "surfaceTreatment": "FROSTED",
+      "webCardLook": "frosted",
+      "requiresExplicitControlBranch": true,
+      "description": "Refractive frosted Liquid Glass chrome backed by REFRACTIVE_GLASS_AGSL."
+    },
+    {
+      "name": "M3_EXPRESSIVE",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "tonal",
+      "requiresExplicitControlBranch": true,
+      "description": "Material 3 Expressive tonal pill navigation chrome."
+    },
+    {
+      "name": "MAC_AQUA",
+      "surfaceTreatment": "AQUA_PORCELAIN",
+      "webCardLook": "soft",
+      "requiresExplicitControlBranch": true,
+      "description": "Classic Mac Aqua brushed porcelain containers with pinstripe titlebar and gel pill chrome."
+    },
+    {
+      "name": "ORBITAL_HUD",
+      "surfaceTreatment": "FROSTED",
+      "webCardLook": "soft",
+      "requiresExplicitControlBranch": true,
+      "description": "Translucent orbital telemetry HUD navigation chrome."
+    },
+    {
+      "name": "PIP_BOY",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "crt",
+      "requiresExplicitControlBranch": true,
+      "description": "Phosphor-monochrome Pip-Boy wrist console navigation chrome."
+    },
+    {
+      "name": "PSP_XMB",
+      "surfaceTreatment": "FROSTED",
+      "webCardLook": "soft",
+      "requiresExplicitControlBranch": true,
+      "description": "Cross Media Bar (XMB) horizontal/vertical axis dot navigation chrome."
+    },
+    {
+      "name": "SKEUOMORPH",
+      "surfaceTreatment": "BEVEL",
+      "webCardLook": "bevel",
+      "requiresExplicitControlBranch": true,
+      "description": "Tactile stitched/beveled skeuomorphic control chrome."
+    },
+    {
+      "name": "STARGATE_COMMAND",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "chamfer",
+      "requiresExplicitControlBranch": true,
+      "description": "Chevron-accented tactical command console chrome."
+    },
+    {
+      "name": "SWISS_GRID",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "rule",
+      "requiresExplicitControlBranch": true,
+      "description": "International Typographic Style hairline grid chrome."
+    },
+    {
+      "name": "TOP_PIVOT",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "flat",
+      "requiresExplicitControlBranch": true,
+      "description": "Windows Phone Metro lowercase top pivot navigation chrome."
+    },
+    {
+      "name": "WIN95_CLASSIC",
+      "surfaceTreatment": "BEVEL",
+      "webCardLook": "bevel",
+      "requiresExplicitControlBranch": true,
+      "description": "Windows 95/98 directional 3D raised/inset bevel chrome."
+    },
+    {
+      "name": "WINAMP_CLASSIC",
+      "surfaceTreatment": "BEVEL",
+      "webCardLook": "bevel",
+      "requiresExplicitControlBranch": true,
+      "description": "Classic Winamp media deck chrome with recessed LCD track wells."
+    }
+  ],
+  "chromeEnums": {
+    "SliderTrackStyle": [
+      {
+        "name": "ROUNDED",
+        "description": "Standard rounded pill slider track."
+      },
+      {
+        "name": "SHARP",
+        "description": "Zero-radius rectangular slider track."
+      },
+      {
+        "name": "HAIRLINE",
+        "description": "Minimal 1-2dp editorial/Swiss hairline slider track."
+      },
+      {
+        "name": "TACTILE_GROOVE",
+        "description": "Recessed 3D beveled/skeuomorphic slider groove."
+      },
+      {
+        "name": "CHAMFERED",
+        "description": "45-degree cut-corner cyberpunk/command slider track."
+      },
+      {
+        "name": "SEGMENTED_BLOCKS",
+        "description": "Discrete rectangular LED/terminal segments."
+      },
+      {
+        "name": "SEGMENTED_PILLS",
+        "description": "Discrete rounded LCARS/pill segments."
+      }
+    ],
+    "LoginHeaderStyle": [
+      {
+        "name": "NONE",
+        "description": "No decorative chrome header above the login brand mark."
+      },
+      {
+        "name": "LCARS_ELBOW",
+        "description": "LCARS Sweep elbowed header bar with asymmetric rail/bar radii."
+      },
+      {
+        "name": "EDITORIAL_RULES",
+        "description": "Editorial double-hairline typographic header rules."
+      },
+      {
+        "name": "TERMINAL_BANNER",
+        "description": "Monospace terminal status banner header."
+      },
+      {
+        "name": "ORBITAL_BEACON",
+        "description": "Orbital telemetry beacon header treatment."
+      },
+      {
+        "name": "PIP_BOY_CONSOLE",
+        "description": "Pip-Boy CRT bracketed console header."
+      },
+      {
+        "name": "STARGATE_CHEVRONS",
+        "description": "Stargate command chevron lock status header."
+      },
+      {
+        "name": "LIQUID_GLASS_PILL",
+        "description": "Refractive Liquid Glass capsule header pill."
+      },
+      {
+        "name": "M3_EXPRESSIVE_PILL",
+        "description": "Material 3 Expressive tonal pill header."
+      },
+      {
+        "name": "WINAMP_DECK",
+        "description": "Classic Winamp striped titlebar deck header."
+      },
+      {
+        "name": "WIN95_TITLEBAR",
+        "description": "Retro OS / Windows 95 gradient titlebar header."
+      },
+      {
+        "name": "FRUTIGER_AERO_GLOSS",
+        "description": "Frutiger Aero glossy horizon header strip."
+      },
+      {
+        "name": "PSP_XMB_DOT",
+        "description": "PSP XMB subtle dot-axis header indicator."
+      },
+      {
+        "name": "MAC_AQUA_TITLEBAR",
+        "description": "Classic Mac Aqua pinstripe/gloss titlebar header."
+      },
+      {
+        "name": "SWISS_GRID_RULE",
+        "description": "Swiss grid asymmetric index rule header."
+      },
+      {
+        "name": "BRUTALIST_BLOCK",
+        "description": "Sharp 1dp-bordered brutalist header block."
+      },
+      {
+        "name": "SKEUOMORPH_BEZEL",
+        "description": "Skeuomorphic metallic/leather bezel header."
+      },
+      {
+        "name": "CYBERPUNK_HUD",
+        "description": "Chamfered cyberpunk telemetry HUD header."
+      },
+      {
+        "name": "DOCK_PILL",
+        "description": "Polished rounded glass dock capsule header."
+      },
+      {
+        "name": "COMPACT_STRIP",
+        "description": "Ultra-slim compact dock header strip."
+      },
+      {
+        "name": "ART_DECO_RULE",
+        "description": "Architectural Art Deco ruled geometric header."
+      },
+      {
+        "name": "METRO_PIVOT",
+        "description": "Windows Phone Metro lowercase pivot header."
+      }
+    ],
+    "PreviewCardChrome": [
+      {
+        "name": "STANDARD",
+        "description": "Default bordered or tonal preview card chrome."
+      },
+      {
+        "name": "LIQUID_GLASS",
+        "description": "Refractive frosted glass preview card backed by REFRACTIVE_GLASS_AGSL."
+      },
+      {
+        "name": "BEVEL_3D",
+        "description": "Directional light/dark 3D beveled preview card (Retro OS / Win95)."
+      },
+      {
+        "name": "FRUTIGER_AERO_GLOSS",
+        "description": "Wet-glass glossy preview card backed by FRUTIGER_AERO_GLOSS_AGSL."
+      },
+      {
+        "name": "SWISS_HAIRLINE",
+        "description": "Minimal hairline-ruled Swiss grid preview card."
+      },
+      {
+        "name": "ART_DECO_STEPPED",
+        "description": "Stepped geometric Art Deco preview card with metallic gold corner hairlines."
+      },
+      {
+        "name": "BRUTALIST_FRAME",
+        "description": "Sharp 1dp-bordered brutalist preview card frame."
+      },
+      {
+        "name": "SKEUOMORPH_TACTILE",
+        "description": "Tactile beveled/shaded skeuomorphic preview card."
+      },
+      {
+        "name": "CYBERPUNK_CHAMFER",
+        "description": "Cut-corner chamfered cyberpunk preview card."
+      },
+      {
+        "name": "STARGATE_COMMAND",
+        "description": "Elevated chamfered Stargate Command preview card with tactical accent border."
+      },
+      {
+        "name": "LCARS_CAP",
+        "description": "LCARS Sweep capped bar and pill-end preview card."
+      },
+      {
+        "name": "MAC_AQUA_PINSTRIPE",
+        "description": "Classic Mac Aqua brushed pinstripe preview card."
+      },
+      {
+        "name": "CRT_TERMINAL",
+        "description": "Recessed phosphor CRT terminal preview card."
+      },
+      {
+        "name": "METRO_FLAT",
+        "description": "Flat sharp-cornered Metro accent-bar preview card."
+      },
+      {
+        "name": "PSP_XMB_FROSTED",
+        "description": "Frosted PSP XMB silk-wave preview card clipped inside the card surface."
+      }
+    ]
+  },
+  "surfaceTreatments": [
+    {
+      "name": "STANDARD",
+      "webCardLooks": [
+        "box",
+        "crt",
+        "flat",
+        "rule",
+        "quiet",
+        "cap",
+        "tonal",
+        "chamfer"
+      ],
+      "shaderId": null,
+      "description": "Opaque or hairline-ruled surface without optical glass or bevel shaders."
+    },
+    {
+      "name": "BEVEL",
+      "webCardLooks": [
+        "bevel"
+      ],
+      "shaderId": null,
+      "description": "Directional raised/inset 3D bevel surface matching retroBevelRaised/bevel in docs/shared/look.js."
+    },
+    {
+      "name": "GLOSS",
+      "webCardLooks": [
+        "gloss"
+      ],
+      "shaderId": "FRUTIGER_AERO_GLOSS_AGSL",
+      "description": "Curved wet-glass specular horizon surface matching gloss in docs/shared/look.js."
+    },
+    {
+      "name": "FROSTED",
+      "webCardLooks": [
+        "frosted",
+        "soft"
+      ],
+      "shaderId": "REFRACTIVE_GLASS_AGSL",
+      "description": "Translucent frosted refractive glass surface matching frosted/soft in docs/shared/look.js."
+    },
+    {
+      "name": "AQUA_PORCELAIN",
+      "webCardLooks": [
+        "soft"
+      ],
+      "shaderId": null,
+      "description": "Opaque Mac OS Aqua brushed porcelain sheen with preserved elevated shadows matching soft in docs/shared/look.js."
+    }
+  ],
+  "accessibilityGuardrails": {
+    "minTouchTargetDp": 48,
+    "appleHostMinTouchTargetPt": 44,
+    "minChromeContrastRatio": 3,
+    "minTextContrastRatio": 4.5,
+    "highContrastChromeRatio": 4.5,
+    "highContrastTextRatio": 7,
+    "requiredSemantics": [
+      "Role.Switch",
+      "TalkBack contentDescription / stateDescription",
+      "48dp minimum interactive touch target",
+      "Reduced-motion / glass-effects toggle fallback",
+      "Non-color disabled and error presentation"
+    ]
+  },
+  "inlineStatusBanner": {
+    "tones": {
+      "ERROR": {
+        "containerSource": "subtleErrorTint",
+        "borderRole": "error",
+        "contentRole": "error",
+        "iconTintRole": "contentColor",
+        "liveRegionPriority": "ASSERTIVE"
+      },
+      "WARNING": {
+        "containerSource": "surfaceContainerLow",
+        "borderRole": "warn",
+        "contentRole": "onSurface",
+        "iconTintRole": "warn",
+        "liveRegionPriority": "POLITE"
+      },
+      "POSITIVE": {
+        "containerSource": "surfaceContainerLow",
+        "borderRole": "ok",
+        "contentRole": "onSurface",
+        "iconTintRole": "ok",
+        "liveRegionPriority": "POLITE"
+      },
+      "PRIMARY": {
+        "containerSource": "subtlePrimaryTint",
+        "borderRole": "primary",
+        "contentRole": "primary",
+        "iconTintRole": "contentColor",
+        "liveRegionPriority": "POLITE"
+      },
+      "NEUTRAL": {
+        "containerSource": "surfaceContainerLow",
+        "borderRole": "outlineVariant",
+        "contentRole": "onSurfaceVariant",
+        "iconTintRole": "contentColor",
+        "liveRegionPriority": "POLITE"
+      }
+    },
+    "tonalBorderSuppression": {
+      "suppressedWhenCardStyleIs": "TONAL",
+      "restoredInHighContrast": true,
+      "tonalSemanticBlendFraction": 0.16
+    },
+    "liveRegion": {
+      "errorPriority": "ASSERTIVE",
+      "defaultPriority": "POLITE",
+      "callerOverrideWins": true
+    },
+    "actionSlotPadding": {
+      "trailingOnlyVerticalPadding": 6,
+      "defaultVerticalPadding": 10,
+      "iconSize": 18
+    },
+    "surfaceRoleRouting": {
+      "cardRoleCardStyles": [
+        "RULE",
+        "QUIET"
+      ],
+      "defaultRole": "TILE"
+    }
+  },
+  "tactileBevelSurfaces": {
+    "forwardingSurfaces": [
+      {
+        "name": "FLOATER_CAPTION_BUTTON",
+        "forwardsEnabled": true,
+        "forwardsHighContrast": true,
+        "description": "Floater caption buttons forward enabled and highContrast state to rounded tactile bevel."
+      },
+      {
+        "name": "DESKTOP_TASKBAR_TOGGLE",
+        "forwardsEnabled": true,
+        "forwardsHighContrast": true,
+        "description": "Desktop taskbar toggles forward enabled and highContrast state to rounded tactile bevel."
+      },
+      {
+        "name": "SEGMENTED_SELECTOR",
+        "forwardsEnabled": true,
+        "forwardsHighContrast": true,
+        "description": "Segmented selector controls forward enabled and highContrast state to rounded tactile bevel."
+      },
+      {
+        "name": "THEMED_SURFACE",
+        "forwardsEnabled": true,
+        "forwardsHighContrast": true,
+        "description": "ThemedSurface bevel containers forward enabled and highContrast state."
+      },
+      {
+        "name": "TEXT_FIELD_WELL",
+        "forwardsEnabled": true,
+        "forwardsHighContrast": true,
+        "description": "Inset text field wells forward enabled and highContrast state with sunken bevel polarity."
+      }
+    ],
+    "previewCardBevelChrome": "SKEUOMORPH_TACTILE",
+    "disabledAlphaScale": 0.38,
+    "highContrastAlphaScale": 0,
+    "normalRimWidth": 1,
+    "highContrastRimWidthFloor": 2,
+    "disabledConveyedByBevelAlphaAlone": false
+  },
+  "themeContrastPolicies": {
+    "macAqua": {
+      "standardTextFloor": 4.5,
+      "standardChromeFloor": 3,
+      "highContrastTextFloor": 7,
+      "highContrastChromeFloor": 4.5,
+      "suppressEffectsWhenHighContrastOrGlassDisabled": true,
+      "forceOpaqueContainerWhenSuppressed": true,
+      "suppressedEffects": [
+        "pinstripe",
+        "porcelainHighlights",
+        "gelSpecular"
+      ]
+    },
+    "liquidGlass": {
+      "standardTextFloor": 4.5,
+      "standardChromeFloor": 3,
+      "highContrastTextFloor": 7,
+      "highContrastChromeFloor": 4.5,
+      "highContrastCollapsesToOpaqueSurfaceContainerHigh": true,
+      "sectionAlpha": 0.78,
+      "sectionRefraction": 0.85,
+      "chromeTokens": [
+        "foreground",
+        "secondaryForeground",
+        "accentForeground",
+        "rimBorder",
+        "activePillBorder"
+      ]
+    },
+    "pipBoy": {
+      "lightBackgroundLuminanceThreshold": 0.35,
+      "outgoingFillMinSeparation": 1.2,
+      "outgoingLiveFillMinSeparation": 1.28,
+      "minTouchTarget": 48,
+      "compassTickCount": 16,
+      "joystickTickCount": 8,
+      "crosshairAlpha": 0.55,
+      "shoutRingAlpha": 0.58,
+      "chatRingAlpha": 0.55,
+      "whisperRingAlpha": 0.85,
+      "darkTerrainScrimAlpha": 0.72,
+      "lightTerrainScrimAlpha": 0.28,
+      "standardTextFloor": 4.5,
+      "highContrastTextFloor": 7,
+      "standardChromeFloor": 3,
+      "highContrastChromeFloor": 4.5
+    }
+  },
+  "controlSemantics": {
+    "themedButtonStateSemantics": {
+      "checkedAndSelectedMutuallyExclusive": true,
+      "roles": [
+        "BUTTON",
+        "RADIO_BUTTON"
+      ],
+      "menuItemSupportsChecked": false,
+      "iconToggleActiveFillOpacity": 0.14,
+      "iconToggleDisabledBorderOpacity": 0.38,
+      "stateConveyedByColorAlone": false
+    },
+    "themedTextFieldErrorPolicy": {
+      "errorIsColorOnly": false,
+      "requiresNonColorAffordance": true,
+      "effectiveErrorIncludesNonBlankMessage": true,
+      "callerSupportingTextTakesPrecedence": true,
+      "liveRegionPriority": "POLITE",
+      "deduplicateAnnouncements": true,
+      "androidMinTouchTargetDp": 48,
+      "appleMinTouchTargetPt": 44,
+      "cacheLimitBounds": {
+        "minGb": 0.25,
+        "maxGb": 100,
+        "minMb": 256,
+        "maxMb": 102400
+      }
+    }
+  },
+  "adaptiveLayouts": {
+    "adaptiveSplitCockpit": {
+      "wideLayoutMinWidth": 840,
+      "minPaneWidth": 320,
+      "maxPaneWidth": 420,
+      "preferredPaneFraction": 0.36,
+      "maxViewportFraction": 0.5,
+      "androidMinTouchTargetDp": 48,
+      "appleMinTouchTargetPt": 44,
+      "headerBackgroundRoles": {
+        "LCARS_SPLIT_FRAME": "surface",
+        "BOTTOM_TERMINAL": "background",
+        "PIP_BOY": "background",
+        "ORBITAL_HUD": "surfaceContainerHigh",
+        "LIQUID_GLASS": "surfaceContainerHigh",
+        "M3_EXPRESSIVE": "surfaceContainerHigh",
+        "STARGATE_COMMAND": "surfaceContainerLow",
+        "DEFAULT": "surfaceContainerLow"
+      }
+    },
+    "adaptiveComposerInputBar": {
+      "compactWidthThreshold": 400,
+      "compactFontScaleThreshold": 1.3,
+      "minComposerInputWidth": 160,
+      "maxHorizontalSpacing": 6,
+      "minTouchTarget": 48
+    },
+    "adaptiveCardActionBar": {
+      "compactWidthThreshold": 400,
+      "compactFontScaleThreshold": 1.3,
+      "fourColumnMetricStripMinWidth": 600,
+      "strategies": [
+        "OVERFLOW_SECONDARY",
+        "STACKED_ROWS"
+      ],
+      "minTouchTarget": 48
+    },
+    "hingeSafeModalFrame": {
+      "minCreaseGap": 16,
+      "minPaneSize": 120,
+      "minTabletopImePaneHeight": 200,
+      "nestedReusesAncestorMetrics": true
+    }
+  }
+}
