@@ -392,6 +392,14 @@ internal class WorldRendererDiagnosticsDelegate(
                     if (ormRepackGpuCacheLazy.isInitialized()) {
                         ormRepackGpuCache.clear()
                     }
+                    splitClearcoatPackCache.clear()
+                    if (splitClearcoatGpuCacheLazy.isInitialized()) {
+                        splitClearcoatGpuCache.clear()
+                    }
+                    splitSheenPackCache.clear()
+                    if (splitSheenGpuCacheLazy.isInitialized()) {
+                        splitSheenGpuCache.clear()
+                    }
                     clearcoatIridescencePackCache.clear()
                     if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                         clearcoatIridescenceGpuCache.clear()

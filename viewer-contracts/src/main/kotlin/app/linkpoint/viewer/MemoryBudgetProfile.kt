@@ -31,7 +31,7 @@ import app.linkpoint.viewer.world.shared.RenderMemoryBudget
  *   intermediate 448 MiB effective-heap tier between 4 GiB constrained and 8 GiB+ high-end tiers.
  * - On constrained heaps (`< 512 MiB`) or constrained physical RAM (`isLowRamDevice == true` or
  *   `totalDeviceRamBytes <= 4 GiB`, even when `android:largeHeap="true"` grants a 512 MiB heap),
- *   cumulative byte-capped JVM heap caches (all 23 caches including `AnimFetcher`,
+ *   cumulative byte-capped JVM heap caches (all 25 caches including `AnimFetcher`,
  *   `LegacyMaterialFetcher`, `BackgroundAssetCacheEngine`, `LocalTextureRegistry`, and
  *   `LocalMeshRegistry`) are bounded to `<= 55%` of the
  *   effective heap ceiling (targeting 52%) and off-heap native/GPU pools scale down proportionally
@@ -120,7 +120,7 @@ data class MemoryBudgetProfile(
         get() = legacyMaterialCacheEntries.toLong() * ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES
 
     /**
-     * Structured breakdown of all 23 independent JVM-heap-resident cache byte budgets.
+     * Structured breakdown of all 25 independent JVM-heap-resident cache byte budgets.
      *
      * Note: [sharedRiggedGeometryPoolBytes] is a sub-cap enforced within [sharedGeometryPoolBytes]
      * (`SharedRenderResourcePool.geometryLru`), so it is not double-counted.
@@ -155,7 +155,7 @@ data class MemoryBudgetProfile(
         )
 
     /**
-     * Sum of all 23 independent JVM-heap-resident caches.
+     * Sum of all 25 independent JVM-heap-resident caches.
      *
      * Note: [sharedRiggedGeometryPoolBytes] is a sub-cap enforced within [sharedGeometryPoolBytes]
      * (`SharedRenderResourcePool.geometryLru`), so it is not double-counted.
@@ -191,7 +191,7 @@ data class MemoryBudgetProfile(
         private const val MIN_SUBSYSTEM_CACHE_BYTES: Long = 512L * 1024L
 
         /**
-         * Constrained-tier JVM heap cache share weights across all 23 independent JVM-heap caches.
+         * Constrained-tier JVM heap cache share weights across all 25 independent JVM-heap caches.
          * Sum must equal exactly 100% so constrained targets stay anchored to [CONSTRAINED_HEAP_TARGET_PERCENT].
          */
         val CONSTRAINED_HEAP_SHARE_WEIGHT_PERCENTS: Map<String, Long> = linkedMapOf(
@@ -213,11 +213,13 @@ data class MemoryBudgetProfile(
             "mapTileCacheBytes" to 3L,
             "localTextureCacheBytes" to 3L,
             "localMeshCacheBytes" to 4L,
-            "sharedTexturePoolBytes" to 13L,
-            "sharedGeometryPoolBytes" to 12L,
+            "sharedTexturePoolBytes" to 12L,
+            "sharedGeometryPoolBytes" to 11L,
             "splitSpecularPackCacheBytes" to 2L,
             "splitTransmissionThicknessPackCacheBytes" to 1L,
             "ormRepackPackCacheBytes" to 1L,
+            "splitClearcoatPackCacheBytes" to 1L,
+            "splitSheenPackCacheBytes" to 1L,
         )
 
         /**
@@ -376,7 +378,7 @@ data class MemoryBudgetProfile(
             // or DeviceTier.CONSTRAINED (e.g. weak GPU on > 4 GiB RAM):
             // cap effective heap by physical RAM class and constrained-tier ceiling so largeHeap
             // and > 4 GiB RAM cannot inflate caches, and allocate 52% of effectiveHeapBytes
-            // across all 23 JVM-heap caches so cumulative ceilings stay comfortably <= 55%.
+            // across all 25 JVM-heap caches so cumulative ceilings stay comfortably <= 55%.
             val physicalCeiling = physicalRamHeapCeilingBytes(
                 totalDeviceRamBytes = safeTotalRamBytes,
                 isLowRamDevice = isLowRamDevice,
@@ -473,14 +475,14 @@ data class MemoryBudgetProfile(
                 .toInt()
                 .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_ORM_REPACK_PACK_ENTRIES)
             val splitClearcoatPackBytes = heapShare(
-                1L,
+                "splitClearcoatPackCacheBytes",
                 RenderMemoryBudget.DEFAULT_MAX_SPLIT_CLEARCOAT_PACK_BYTES,
             )
             val splitClearcoatPackEntries = (RenderMemoryBudget.DEFAULT_MAX_SPLIT_CLEARCOAT_PACK_ENTRIES * heapRatio)
                 .toInt()
                 .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_SPLIT_CLEARCOAT_PACK_ENTRIES)
             val splitSheenPackBytes = heapShare(
-                1L,
+                "splitSheenPackCacheBytes",
                 RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_BYTES,
             )
             val splitSheenPackEntries = (RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_ENTRIES * heapRatio)
