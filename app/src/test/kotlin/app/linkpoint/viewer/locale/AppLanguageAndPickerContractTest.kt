@@ -455,6 +455,31 @@ class AppLanguageAndPickerContractTest {
     }
 
     @Test
+    fun wearableBridgeReadsActivePlatformLocaleTagForDefaultAndReset() {
+        val wearableBridgeSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/wear/WearableBridge.kt")
+        assertFalse(
+            "WearableBridge must not read preference-only AppLocaleController.readStoredTag",
+            wearableBridgeSrc.contains("AppLocaleController.readStoredTag("),
+        )
+        val defaultIdx = wearableBridgeSrc.indexOf("var languageTagProvider: (Context) -> String =")
+        val resetIdx = wearableBridgeSrc.indexOf("fun resetForTesting()")
+        assertTrue("Expected default languageTagProvider declaration", defaultIdx >= 0)
+        assertTrue("Expected resetForTesting() declaration", resetIdx > defaultIdx)
+
+        val defaultSection = wearableBridgeSrc.substring(defaultIdx, resetIdx)
+        assertTrue(
+            "Default languageTagProvider must use runCatching { AppLocaleController.readActiveTag(ctx) }.getOrDefault(\"\")",
+            defaultSection.contains("runCatching { AppLocaleController.readActiveTag(ctx) }.getOrDefault(\"\")"),
+        )
+
+        val resetSection = wearableBridgeSrc.substring(resetIdx)
+        assertTrue(
+            "resetForTesting must restore languageTagProvider to runCatching { AppLocaleController.readActiveTag(ctx) }.getOrDefault(\"\")",
+            resetSection.contains("runCatching { AppLocaleController.readActiveTag(ctx) }.getOrDefault(\"\")"),
+        )
+    }
+
+    @Test
     fun api33FirstLaunchMigratesStoredLocaleOnceAndMarksFlag() {
         val written = mutableListOf<String>()
         var migrated = false
