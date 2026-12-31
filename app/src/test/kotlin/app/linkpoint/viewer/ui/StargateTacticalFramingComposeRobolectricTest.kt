@@ -86,10 +86,17 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
 import app.linkpoint.viewer.ui.components.StargateTacticalColors
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_FOOTER_ACTION_ROW_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
+import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
@@ -3277,5 +3284,128 @@ class StargateTacticalFramingComposeRobolectricTest {
         composeRule.onNodeWithTag("seg_alpha_stargate_chevron_lock", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("seg_beta_stargate_chevron_lock", useUnmergedTree = true).assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("seg_alpha").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun stargateModalDialogsRenderTacticalChevronFooterRuleAcrossVariantsHighContrastAndRtl() {
+        var activePack by mutableStateOf(LayoutPacks.STARGATE)
+        var highContrast by mutableStateOf(false)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var dialogMode by mutableStateOf("dialog")
+        var includeFooter by mutableStateOf(true)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = stargatePalettes.first(),
+                    layout = activePack,
+                    highContrastOverride = highContrast,
+                ) {
+                    when (dialogMode) {
+                        "alert" -> ThemedAlertDialog(
+                            onDismissRequest = {},
+                            title = { Text("Iris Clearance") },
+                            text = { Text("Confirm outbound gate lock.") },
+                            confirmButton = {
+                                ThemedButton(onClick = {}, playInteractionSound = false) {
+                                    Text("Engage")
+                                }
+                            },
+                            dismissButton = {
+                                ThemedButton(onClick = {}, playInteractionSound = false) {
+                                    Text("Cancel")
+                                }
+                            },
+                            playTransitionSound = false,
+                        )
+
+                        "destructive" -> ConfirmDestructiveDialog(
+                            title = "Close Wormhole",
+                            message = "Terminate the active gate connection?",
+                            confirmLabel = "Shutdown",
+                            onConfirm = {},
+                            onDismiss = {},
+                        )
+
+                        else -> ThemedDialog(
+                            onDismissRequest = {},
+                            title = "Gate Dialing Protocol",
+                            playTransitionSound = false,
+                            confirmButton = if (includeFooter) {
+                                {
+                                    ThemedButton(onClick = {}, playInteractionSound = false) {
+                                        Text("Engage")
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                        ) {
+                            Text("Confirm iris telemetry clearance.")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Standard Stargate ThemedDialog renders Stargate tactical chevron footer rule above action row.
+        val dividerBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val actionRowBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Stargate footer divider bottom (${dividerBounds.bottom}) must sit above action row top (${actionRowBounds.top})",
+            dividerBounds.bottom <= actionRowBounds.top + 0.5.dp,
+        )
+        composeRule.onNodeWithTag(THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+
+        // 2. High contrast + RTL + ThemedAlertDialog delegation preserves the Stargate footer rule.
+        composeRule.runOnIdle {
+            highContrast = true
+            layoutDirection = LayoutDirection.Rtl
+            dialogMode = "alert"
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG).assertIsDisplayed()
+
+        // 3. ConfirmDestructiveDialog inherits the Stargate footer rule automatically.
+        composeRule.runOnIdle {
+            dialogMode = "destructive"
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG).assertIsDisplayed()
+
+        // 4. Footerless ThemedDialog omits the Stargate footer rule.
+        composeRule.runOnIdle {
+            dialogMode = "dialog"
+            includeFooter = false
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+
+        // 5. Sibling packs omit the Stargate footer rule.
+        composeRule.runOnIdle {
+            includeFooter = true
+            highContrast = false
+            layoutDirection = LayoutDirection.Ltr
+            activePack = LayoutPacks.SWISS
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.DEFAULT
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG).assertDoesNotExist()
     }
 }

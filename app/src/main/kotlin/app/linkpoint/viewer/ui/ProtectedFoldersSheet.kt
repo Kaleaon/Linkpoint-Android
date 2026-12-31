@@ -45,6 +45,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
@@ -106,6 +107,7 @@ internal fun ProtectedFoldersSheet(
         paneTitleText = stringResource(R.string.inventory_protected_folders_title),
         sheetState = sheetState,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        compactBodyHeaderReserve = 220.dp * currentEffectiveFontScale().coerceAtLeast(1f),
         delegateHeaderFocus = true,
         modifier = Modifier.testTag("protected_folders_sheet"),
     ) {
@@ -137,7 +139,8 @@ internal fun ProtectedFoldersSheetContent(
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val availableMaxHeight = maxHeight
         val useUnifiedScroll =
-            parentUnifiedScroll || (constraints.hasBoundedHeight && availableMaxHeight < 260.dp)
+            parentUnifiedScroll ||
+                (constraints.hasBoundedHeight && availableMaxHeight < 260.dp * currentEffectiveFontScale().coerceAtLeast(1f))
         // Reserve header + search + helper caption space so the weighted list
         // cannot push the caption below the fold at compact heights.
         val listMaxHeight = if (constraints.hasBoundedHeight) {
