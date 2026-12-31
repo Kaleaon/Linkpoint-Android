@@ -444,13 +444,11 @@ class CompanionBackgroundNotificationRulesTest {
         primarySession.setDoNotDisturb(true)
         (companionSession.mutedIds as MutableStateFlow<Set<UUID>>).value = setOf(mutedByIdGroupId)
 
-        val matcher = KeywordAlertMatcher.compile(
-            KeywordAlertConfig(
-                enabled = true,
-                rawKeywords = "restart",
-                rawNegativeKeywords = "ignore",
-                watchGroupChat = true,
-            ),
+        val keywordConfig = KeywordAlertConfig(
+            enabled = true,
+            rawKeywords = "restart",
+            rawNegativeKeywords = "ignore",
+            watchGroupChat = true,
         )
         val policy = CompanionAlertFilterPolicy(
             sessionProvider = { scope -> if (scope == scopeAria) companionSession else null },
@@ -466,6 +464,7 @@ class CompanionBackgroundNotificationRulesTest {
                 }
             },
             clock = { nowMs },
+            keywordConfigLoader = { scope -> if (scope == scopeAria) keywordConfig else null },
         )
         val manager = BackgroundNotificationManager(
             session = primarySession,
@@ -479,7 +478,6 @@ class CompanionBackgroundNotificationRulesTest {
             poster = poster,
             clock = { nowMs },
             alertCooldownMs = 30_000L,
-            keywordMatcherProvider = { matcher },
             companionFilterPolicy = policy,
             ioDispatcher = UnconfinedTestDispatcher(testScheduler),
         )

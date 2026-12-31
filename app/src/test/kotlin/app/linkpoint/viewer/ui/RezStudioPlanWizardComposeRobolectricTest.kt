@@ -630,15 +630,15 @@ class RezStudioPlanWizardComposeRobolectricTest {
         composeRule.onNodeWithTag("rez_studio_plan_compat_warning_1")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains("ModifyMaterialParams", substring = true)
+            .assertTextContains("PBR material editing", substring = true)
         composeRule.onNodeWithTag("rez_studio_plan_compat_warning_2")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains("RenderMaterials", substring = true)
+            .assertTextContains("legacy material editing", substring = true)
         composeRule.onNodeWithTag("rez_studio_plan_compat_warning_3")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains("ObjectMedia", substring = true)
+            .assertTextContains("Shared Media", substring = true)
         composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
     }
 

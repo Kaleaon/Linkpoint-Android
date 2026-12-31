@@ -544,7 +544,7 @@
     <string name="world_action_arc_triage_over_limit">Sobre el límite</string>
     <string name="world_action_attach_blocked_rlva">Acoplamiento bloqueado por RLVa</string>
     <string name="world_action_attached_object">Acoplado %1$s</string>
-    <string name="world_action_backup_object_chip">Respaldar objeto</string>
+    <string name="world_action_backup_object_chip">Exportar objeto</string>
     <string name="world_action_block_particle_owner">Bloquear propietario de partículas</string>
     <string name="world_action_build_chip">Construir</string>
     <string name="world_action_buy_linden">Comprar L$%1$d</string>
@@ -2055,9 +2055,13 @@
     <string name="world_oxp_backup_badge_blocked">Exportación bloqueada</string>
     <string name="world_oxp_backup_badge_full">Exportación completa permitida</string>
     <string name="world_oxp_backup_badge_partial">Exportación parcial (restringidos excluidos)</string>
-    <string name="world_oxp_backup_cancelled_summary">Exportación cancelada (%1$d de %2$d recursos descargados).</string>
-    <string name="world_oxp_backup_completed_summary">Se guardaron %1$d prims, %2$d recursos y %3$d elementos en el archivo .oxp.</string>
-    <string name="world_oxp_backup_completed_with_skips">Se excluyeron %1$d recursos restringidos y %2$d elementos de contenido restringidos.</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="one">Exportación cancelada (%1$d de %2$d recurso descargado).</item>
+        <item quantity="many">Exportación cancelada (%1$d de %2$d recursos descargados).</item>
+        <item quantity="other">Exportación cancelada (%1$d de %2$d recursos descargados).</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">Se guardaron %1$s, %2$s y %3$s en el archivo .oxp.</string>
+    <string name="world_oxp_backup_completed_with_skips">Se excluyeron %1$s y %2$s.</string>
     <string name="world_oxp_backup_deny_not_creator">Creado por otro residente</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="one">No se pudo descargar %1$d recurso</item>
@@ -2070,10 +2074,22 @@
         <item quantity="other">no se pudieron descargar %1$d elementos de contenido</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
-    <string name="world_oxp_backup_failed_summary">Error en la exportación (%1$d de %2$d recursos descargados): %3$s</string>
-    <string name="world_oxp_backup_interrupted_summary">Desconectado durante la exportación (%1$d de %2$d recursos descargados).</string>
-    <string name="world_oxp_backup_limit_exceeded_summary">Exportación detenida: el archivo superó el límite de %1$d MB de este dispositivo (%2$d de %3$d recursos descargados).</string>
-    <string name="world_oxp_backup_summary_counts">%1$d/%2$d prims · %3$d/%4$d recursos · %5$d/%6$d elementos permitidos</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="one">Error en la exportación (%1$d de %2$d recurso descargado): %3$s</item>
+        <item quantity="many">Error en la exportación (%1$d de %2$d recursos descargados): %3$s</item>
+        <item quantity="other">Error en la exportación (%1$d de %2$d recursos descargados): %3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="one">Desconectado durante la exportación (%1$d de %2$d recurso descargado).</item>
+        <item quantity="many">Desconectado durante la exportación (%1$d de %2$d recursos descargados).</item>
+        <item quantity="other">Desconectado durante la exportación (%1$d de %2$d recursos descargados).</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="one">Exportación detenida: el archivo superó el límite de %1$d MB de este dispositivo (%2$d de %3$d recurso descargado).</item>
+        <item quantity="many">Exportación detenida: el archivo superó el límite de %1$d MB de este dispositivo (%2$d de %3$d recursos descargados).</item>
+        <item quantity="other">Exportación detenida: el archivo superó el límite de %1$d MB de este dispositivo (%2$d de %3$d recursos descargados).</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s permitidos</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="one">%1$d material PBR</item>
         <item quantity="many">%1$d materiales PBR</item>
@@ -2104,11 +2120,71 @@
         <item quantity="many">%1$d texturas</item>
         <item quantity="other">%1$d texturas</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="one">%1$d recurso</item>
+        <item quantity="many">%1$d recursos</item>
+        <item quantity="other">%1$d recursos</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="one">%1$d/%2$d recurso</item>
+        <item quantity="many">%1$d/%2$d recursos</item>
+        <item quantity="other">%1$d/%2$d recursos</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="one">%1$d recurso empaquetado</item>
+        <item quantity="many">%1$d recursos empaquetados</item>
+        <item quantity="other">%1$d recursos empaquetados</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="many">%1$d elementos</item>
+        <item quantity="other">%1$d elementos</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="one">%1$d/%2$d elemento</item>
+        <item quantity="many">%1$d/%2$d elementos</item>
+        <item quantity="other">%1$d/%2$d elementos</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="many">%1$d elementos</item>
+        <item quantity="other">%1$d elementos</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="one">%1$d primitiva enlazada</item>
+        <item quantity="many">%1$d primitivas enlazadas</item>
+        <item quantity="other">%1$d primitivas enlazadas</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="one">%1$d primitiva</item>
+        <item quantity="many">%1$d primitivas</item>
+        <item quantity="other">%1$d primitivas</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="one">%1$d/%2$d primitiva</item>
+        <item quantity="many">%1$d/%2$d primitivas</item>
+        <item quantity="other">%1$d/%2$d primitivas</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="one">%1$d recurso restringido</item>
+        <item quantity="many">%1$d recursos restringidos</item>
+        <item quantity="other">%1$d recursos restringidos</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="one">%1$d elemento de contenido restringido</item>
+        <item quantity="many">%1$d elementos de contenido restringidos</item>
+        <item quantity="other">%1$d elementos de contenido restringidos</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="one">%1$d carga</item>
+        <item quantity="many">%1$d cargas</item>
+        <item quantity="other">%1$d cargas</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">Exportación completa permitida</string>
-    <string name="world_oxp_import_cancelled_summary">Importación cancelada tras %1$d prims, %2$d cargas y %3$d elementos.</string>
-    <string name="world_oxp_import_completed_linked">Se importaron %1$d prims enlazados (%2$d recursos cargados, %3$d elementos restaurados).</string>
-    <string name="world_oxp_import_completed_unlinked">Se importaron %1$d prims (%2$d recursos cargados, %3$d elementos restaurados).</string>
-    <string name="world_oxp_import_confirm_fee_message">Cargar %1$d recursos empaquetados a esta red tiene un costo estimado de L$ %2$d. Confirma para iniciar la carga y crear %3$d prims.</string>
+    <string name="world_oxp_import_cancelled_summary">Importación cancelada tras %1$s, %2$s y %3$s.</string>
+    <string name="world_oxp_import_completed_linked">Se importaron %1$s (%2$s cargados, %3$s restaurados).</string>
+    <string name="world_oxp_import_completed_unlinked">Se importaron %1$s (%2$s cargados, %3$s restaurados).</string>
+    <string name="world_oxp_import_confirm_fee_message">Cargar %1$s a esta red tiene un costo estimado de L$ %2$d. Confirma para iniciar la carga y crear %3$s.</string>
     <string name="world_oxp_import_empty_hint">Selecciona un archivo Firestorm .oxp v2 para previsualizar prims, recursos y tarifas de carga.</string>
     <string name="world_oxp_import_error_too_large">El archivo supera el límite de %1$d MB de este dispositivo.</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
@@ -2117,7 +2193,7 @@
         <item quantity="many">Error al importar tras %1$d prims: %2$s</item>
         <item quantity="other">Error al importar tras %1$d prims: %2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary">Desconectado tras %1$d prims, %2$d cargas y %3$d elementos.</string>
+    <string name="world_oxp_import_interrupted_summary">Desconectado tras %1$s, %2$s y %3$s.</string>
     <string name="world_oxp_import_load_error">No se pudo cargar el archivo .oxp: %1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">Se borró el archivo cargado para liberar memoria. Selecciona el archivo .oxp de nuevo para continuar.</string>
     <string name="world_oxp_import_permission_allowed">Creación de objetos: Permitida</string>

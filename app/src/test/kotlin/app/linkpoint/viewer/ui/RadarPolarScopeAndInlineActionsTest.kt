@@ -280,6 +280,11 @@ class RadarPolarScopeAndInlineActionsTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("radar_avatar_overflow_sheet_$targetId").assertIsDisplayed()
+        composeRule.onNodeWithTag("radar_moderation_bar_$targetId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("radar_avatar_overflow_moderation_toggle_$targetId")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_moderation_bar_$targetId").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("radar_action_block").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("radar_action_derender").assertIsDisplayed()
@@ -339,6 +344,11 @@ class RadarPolarScopeAndInlineActionsTest {
 
         val _ = composeRule.onNodeWithTag("radar_object_overflow_sheet_$objLocalId").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("radar_object_derender_$objLocalId").assertIsDisplayed()
+        composeRule.onNodeWithTag("radar_object_moderation_bar_$objLocalId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("radar_object_overflow_moderation_toggle_$objLocalId")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_object_moderation_bar_$objLocalId").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("radar_object_return_$objLocalId").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("radar_object_mute_owner_$objLocalId").assertIsDisplayed()
@@ -381,7 +391,12 @@ class RadarPolarScopeAndInlineActionsTest {
         }
         composeRule.waitForIdle()
 
-        // Touch targets meet >= 48dp requirement.
+        // Filter strip is collapsed by default; accordion toggle and chips meet >= 48dp requirement.
+        composeRule.onNodeWithTag("radar_filter_chip_strip").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("radar_filter_toggle")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_filter_all").assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("radar_filter_chat").assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("radar_filter_friends").assertHeightIsAtLeast(48.dp)
@@ -473,7 +488,9 @@ class RadarPolarScopeAndInlineActionsTest {
         }
         composeRule.waitForIdle()
 
-        // Enable Freeze Order while default Distance sort puts Zed above Alpha.
+        // Expand Filters accordion, then enable Freeze Order while default Distance sort puts Zed above Alpha.
+        val _ = composeRule.onNodeWithTag("radar_filter_toggle").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_toggle_freeze_order").performClick()
         composeRule.waitForIdle()
         val zedBeforeTop = composeRule.onNodeWithTag("radar_row_$zedId").fetchSemanticsNode().boundsInRoot.top
@@ -537,7 +554,9 @@ class RadarPolarScopeAndInlineActionsTest {
             }.getOrDefault(false)
         }
 
-        // Scripted chip filters to Zebra Vendor only.
+        // Expand Filters accordion, then Scripted chip filters to Zebra Vendor only.
+        val _ = composeRule.onNodeWithTag("radar_filter_toggle").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_object_filter_scripted").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             runCatching {
@@ -606,6 +625,8 @@ class RadarPolarScopeAndInlineActionsTest {
             composeRule.waitForIdle()
 
             val _ = composeRule.onNodeWithTag("radar_search_input").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("radar_filter_toggle").performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("radar_filter_same_altitude").assertIsNotEnabled()
 
             val _ = composeRule.onNodeWithTag("radar_sort_chip").performClick()

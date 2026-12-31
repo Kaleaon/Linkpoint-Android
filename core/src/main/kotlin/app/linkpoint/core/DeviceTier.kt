@@ -504,7 +504,10 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 2
         const val STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 4
         const val HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 4
-        const val DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX: Int = CONSTRAINED_MAX_TEXTURE_DIMENSION
+        const val CONSTRAINED_LEGACY_BAKE_DECODE_TARGET_PX: Int = 512
+        const val STANDARD_LEGACY_BAKE_DECODE_TARGET_PX: Int = 1024
+        const val HIGH_END_LEGACY_BAKE_DECODE_TARGET_PX: Int = 1024
+        const val DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX: Int = STANDARD_LEGACY_BAKE_DECODE_TARGET_PX
         const val CONSTRAINED_MAX_COMPANION_SESSIONS: Int = 1
         const val STANDARD_MAX_COMPANION_SESSIONS: Int = 2
         const val HIGH_END_MAX_COMPANION_SESSIONS: Int = 2
@@ -773,7 +776,7 @@ data class DeviceTierDefaults(
             legacyBakeFetchConcurrency = CONSTRAINED_LEGACY_BAKE_FETCH_CONCURRENCY,
             legacyBakeCompositeConcurrency = CONSTRAINED_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
             legacyBakeUploadConcurrency = CONSTRAINED_LEGACY_BAKE_UPLOAD_CONCURRENCY,
-            legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+            legacyBakeDecodeTargetPx = CONSTRAINED_LEGACY_BAKE_DECODE_TARGET_PX,
             legacyBakeStrictDecodeBound = true,
             maxCompanionSessions = CONSTRAINED_MAX_COMPANION_SESSIONS,
             maxActiveNeighborRegions = CONSTRAINED_MAX_ACTIVE_NEIGHBOR_REGIONS,
@@ -923,7 +926,7 @@ data class DeviceTierDefaults(
             legacyBakeFetchConcurrency = STANDARD_LEGACY_BAKE_FETCH_CONCURRENCY,
             legacyBakeCompositeConcurrency = STANDARD_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
             legacyBakeUploadConcurrency = STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY,
-            legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+            legacyBakeDecodeTargetPx = STANDARD_LEGACY_BAKE_DECODE_TARGET_PX,
             legacyBakeStrictDecodeBound = false,
             maxCompanionSessions = STANDARD_MAX_COMPANION_SESSIONS,
             maxActiveNeighborRegions = STANDARD_MAX_ACTIVE_NEIGHBOR_REGIONS,
@@ -1073,7 +1076,7 @@ data class DeviceTierDefaults(
             legacyBakeFetchConcurrency = HIGH_END_LEGACY_BAKE_FETCH_CONCURRENCY,
             legacyBakeCompositeConcurrency = HIGH_END_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
             legacyBakeUploadConcurrency = HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY,
-            legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+            legacyBakeDecodeTargetPx = HIGH_END_LEGACY_BAKE_DECODE_TARGET_PX,
             legacyBakeStrictDecodeBound = false,
             maxCompanionSessions = HIGH_END_MAX_COMPANION_SESSIONS,
             maxActiveNeighborRegions = HIGH_END_MAX_ACTIVE_NEIGHBOR_REGIONS,

@@ -457,14 +457,17 @@ internal object GlesEglConfigPolicy {
         }
     }
 
-    fun buildConfigCandidates(preferEs3: Boolean): List<ConfigCandidate> {
+    fun buildConfigCandidates(
+        preferEs3: Boolean,
+        allowEs2WindowMsaa: Boolean = false,
+    ): List<ConfigCandidate> {
         val renderableType = if (preferEs3) {
             GlesVersionPolicy.EGL_OPENGL_ES3_BIT_KHR
         } else {
             EGL_OPENGL_ES2_BIT
         }
         val depthCandidates = intArrayOf(24, 16)
-        val sampleCandidates = if (preferEs3) intArrayOf(0) else intArrayOf(4, 2, 0)
+        val sampleCandidates = if (!preferEs3 && allowEs2WindowMsaa) intArrayOf(4, 2, 0) else intArrayOf(0)
         val out = ArrayList<ConfigCandidate>(depthCandidates.size * sampleCandidates.size)
         for (samples in sampleCandidates) {
             for (depthBits in depthCandidates) {
@@ -562,7 +565,7 @@ class GlesContextManager {
      * Initialize EGL display, choose an RGBA8 + Depth24 (fallback Depth16) config, create an
      * OpenGL ES 3.0 context (falling back cleanly to ES 2.0), and bind the persistent 1x1 pbuffer.
      */
-    fun initialize(): Boolean {
+    fun initialize(allowEs2WindowMsaa: Boolean = false): Boolean {
         if (isInitialized) return true
         lastError = null
 
@@ -584,7 +587,7 @@ class GlesContextManager {
         var ctx = chosenConfig?.let { createContext(dpy, it, clientVersion = 3) } ?: EGL14.EGL_NO_CONTEXT
         var activeMajor = 3
         if (ctx == EGL14.EGL_NO_CONTEXT) {
-            chosenConfig = chooseConfig(dpy, preferEs3 = false)
+            chosenConfig = chooseConfig(dpy, preferEs3 = false, allowEs2WindowMsaa = allowEs2WindowMsaa)
             ctx = chosenConfig?.let { createContext(dpy, it, clientVersion = 2) } ?: EGL14.EGL_NO_CONTEXT
             activeMajor = 2
         }
@@ -625,8 +628,11 @@ class GlesContextManager {
     }
 
     /** Attach a [Surface] from [android.view.SurfaceHolder] as the active swap target and return its EGL status. */
-    fun attachWindowSurfaceStatus(surface: Surface): GlesEglStatus = GlesEglErrorPolicy.attachWindowSurface(
-        ensureReady = { (isInitialized || initialize()) && config != null },
+    fun attachWindowSurfaceStatus(
+        surface: Surface,
+        allowEs2WindowMsaa: Boolean = false,
+    ): GlesEglStatus = GlesEglErrorPolicy.attachWindowSurface(
+        ensureReady = { (isInitialized || initialize(allowEs2WindowMsaa = allowEs2WindowMsaa)) && config != null },
         detachCurrent = ::detachWindowSurface,
         createWindowSurface = {
             val cfg = config
@@ -653,7 +659,10 @@ class GlesContextManager {
     )
 
     /** Attach a [Surface] from [android.view.SurfaceHolder] as the active swap target. */
-    fun attachWindowSurface(surface: Surface): Boolean = attachWindowSurfaceStatus(surface) == GlesEglStatus.OK
+    fun attachWindowSurface(
+        surface: Surface,
+        allowEs2WindowMsaa: Boolean = false,
+    ): Boolean = attachWindowSurfaceStatus(surface, allowEs2WindowMsaa = allowEs2WindowMsaa) == GlesEglStatus.OK
 
     /**
      * Release the window [EGLSurface] while keeping the [EGLContext] alive on the 1x1 pbuffer so
@@ -760,8 +769,17 @@ class GlesContextManager {
         swapIntervalState.onDestroyed()
     }
 
-    private fun chooseConfig(dpy: EGLDisplay, preferEs3: Boolean): EGLConfig? {
-        for (candidate in GlesEglConfigPolicy.buildConfigCandidates(preferEs3 = preferEs3)) {
+    private fun chooseConfig(
+        dpy: EGLDisplay,
+        preferEs3: Boolean,
+        allowEs2WindowMsaa: Boolean = false,
+    ): EGLConfig? {
+        for (
+        candidate in GlesEglConfigPolicy.buildConfigCandidates(
+            preferEs3 = preferEs3,
+            allowEs2WindowMsaa = allowEs2WindowMsaa,
+        )
+        ) {
             val configs = arrayOfNulls<EGLConfig>(1)
             val numConfigs = IntArray(1)
             if (EGL14.eglChooseConfig(dpy, candidate.attribs, 0, configs, 0, 1, numConfigs, 0) &&

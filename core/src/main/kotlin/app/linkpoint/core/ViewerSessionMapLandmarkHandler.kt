@@ -260,7 +260,7 @@ internal fun ViewerSession.teleportToAvatarImpl(targetId: UUID): Boolean {
     val ok = teleportLocal(destX, destY, destZ)
     if (ok) {
         val targetName = names[targetId] ?: coarseAv?.name ?: "resident"
-        system("Teleporting to $targetName (${destX.toInt()}, ${destY.toInt()}, ${destZ.toInt()})")
+        system(SystemChatReason.TeleportingTo(targetName, destX.toInt(), destY.toInt(), destZ.toInt()))
     }
     return ok
 }

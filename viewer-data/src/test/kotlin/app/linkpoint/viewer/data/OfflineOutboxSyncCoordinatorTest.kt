@@ -570,4 +570,111 @@ class OfflineOutboxSyncCoordinatorTest {
         assertEquals(OfflineOutboxItemStatus.FAILED, retained.status)
         assertEquals(OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS, retained.lastErrorCode)
     }
+
+    @Test
+    fun batchSyncWithProgressCallbackPerformsZeroPerItemDecryptionsAfterInitialLoad() = runTest {
+        val rootDir = File(tempFolder.root, "sync_batch_decrypt_count")
+        val key = newAesKey()
+        val seedStore = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+        val scope = "agni_batch_perf"
+        val peerId = UUID.randomUUID()
+        val enqueuedIds = LinkedHashSet<String>()
+        val failingTitle = "Failing Note"
+        repeat(9) { idx ->
+            val item = (seedStore.enqueueImReply(scope, peerId, "Peer", "Message $idx") as OfflineOutboxResult.Ok).value
+            val _ = enqueuedIds.add(item.id)
+        }
+        val failingItem = (seedStore.enqueueNotecardDraft(scope, failingTitle, "", "Trigger failure") as OfflineOutboxResult.Ok).value
+        val _ = enqueuedIds.add(failingItem.id)
+
+        // Fresh store with cold cache to include the single initial loadItems decryption.
+        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+        store.resetOutboxDecryptCountForTests()
+
+        var sentIms = 0
+        val gateway = object : OfflineOutboxSyncGateway {
+            override fun isConnected(): Boolean = true
+            override fun currentAccountScope(): String = scope
+            override suspend fun sendInstantMessage(
+                peerId: UUID,
+                messageBody: String,
+                peerDisplayName: String,
+            ): SessionActionResult {
+                sentIms++
+                return SessionActionResult.Executed
+            }
+
+            override suspend fun createNotecard(title: String, description: String, bodyText: String) {
+                if (title == failingTitle) {
+                    throw OfflineOutboxSyncException(OfflineOutboxSyncFailureCode.NETWORK_TIMEOUT)
+                }
+            }
+
+            override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult = OutfitActionResult.Success()
+        }
+
+        val progressSnapshots = ArrayList<List<OfflineOutboxItem>>()
+        val report = OfflineOutboxSyncCoordinator(store, gateway).syncApproved(
+            accountScope = scope,
+            approvedIds = enqueuedIds,
+            onProgress = { snapshot -> val _ = progressSnapshots.add(snapshot) },
+        )
+
+        assertEquals(9, sentIms)
+        assertEquals(9, report.succeededCount)
+        assertEquals(1, report.failedCount)
+        assertEquals(0, report.skippedCount)
+        assertEquals(listOf(OfflineOutboxSyncFailureCode.NETWORK_TIMEOUT), report.failureCodes)
+        assertEquals(20, progressSnapshots.size)
+        assertTrue(progressSnapshots.first().any { it.status == OfflineOutboxItemStatus.SYNCING })
+        assertEquals(1, progressSnapshots.last().size)
+        assertEquals(OfflineOutboxItemStatus.FAILED, progressSnapshots.last().single().status)
+        assertEquals(
+            "Batch sync must decrypt outbox.enc only once for the initial load and zero times per item",
+            1,
+            store.outboxDecryptCountForTests(),
+        )
+
+        // Confirm durable encrypted persistence by reading from a brand-new store instance.
+        val reloaded = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key }).loadItems(scope)
+        assertEquals(1, reloaded.size)
+        assertEquals(failingItem.id, reloaded.single().id)
+        assertEquals(OfflineOutboxItemStatus.FAILED, reloaded.single().status)
+        assertEquals(OfflineOutboxSyncFailureCode.NETWORK_TIMEOUT, reloaded.single().lastErrorCode)
+    }
+
+    @Test
+    fun explicitGridClearBeforeDispatchInvalidatesClaim() = runTest {
+        val key = newAesKey()
+        val store = OfflineOutboxStore(File(tempFolder.root, "clear_grid_before_gateway"), keyProvider = { key })
+        val scope = "agni_builder"
+        val item = (store.enqueueNotecardDraft(scope, "Draft", bodyText = "Never send") as OfflineOutboxResult.Ok).value
+        var calls = 0
+        val gateway = object : OfflineOutboxSyncGateway {
+            override fun isConnected() = true
+            override fun currentAccountScope() = scope
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): SessionActionResult {
+                calls++
+                return SessionActionResult.Executed
+            }
+
+            override suspend fun createNotecard(title: String, description: String, bodyText: String) {
+                calls++
+            }
+
+            override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult {
+                calls++
+                return OutfitActionResult.Success()
+            }
+        }
+        val report = OfflineOutboxSyncCoordinator(store, gateway).syncApproved(scope, setOf(item.id)) { items ->
+            if (items.any { it.status == OfflineOutboxItemStatus.SYNCING }) {
+                val _ = store.clearGrid("agni")
+            }
+        }
+        assertEquals(0, calls)
+        assertEquals(0, report.succeededCount)
+        assertEquals(1, report.skippedCount)
+        assertTrue(store.loadItems(scope).isEmpty())
+    }
 }

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.core.mcp.AutomationConditionMatchMode
 import app.linkpoint.core.mcp.AutomationCrowdThreshold
@@ -44,21 +45,29 @@ fun formatTriggerDescription(
             }
         }
 
-        AutomationTriggerType.CROWD_COUNT_HIGH -> stringResource(
-            UiComponentsR.string.automation_trigger_desc_crowd_high,
-            AutomationCrowdThreshold.parseThreshold(
+        AutomationTriggerType.CROWD_COUNT_HIGH -> {
+            val threshold = AutomationCrowdThreshold.parseThreshold(
                 rule.matchValue,
                 AutomationCrowdThreshold.DEFAULT_HIGH_THRESHOLD,
-            ),
-        )
+            )
+            pluralStringResource(
+                UiComponentsR.plurals.automation_trigger_desc_crowd_high,
+                threshold,
+                threshold,
+            )
+        }
 
-        AutomationTriggerType.CROWD_COUNT_LOW -> stringResource(
-            UiComponentsR.string.automation_trigger_desc_crowd_low,
-            AutomationCrowdThreshold.parseThreshold(
+        AutomationTriggerType.CROWD_COUNT_LOW -> {
+            val threshold = AutomationCrowdThreshold.parseThreshold(
                 rule.matchValue,
                 AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD,
-            ),
-        )
+            )
+            pluralStringResource(
+                UiComponentsR.plurals.automation_trigger_desc_crowd_low,
+                threshold,
+                threshold,
+            )
+        }
 
         AutomationTriggerType.FRIEND_NEARBY -> {
             if (rule.matchValue.isBlank()) {

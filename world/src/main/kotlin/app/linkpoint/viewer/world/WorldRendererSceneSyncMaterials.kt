@@ -1243,8 +1243,22 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             hud = hud,
         )
         val isolationKey = materialIsolationKeyForFace(o, f.faceIndex, hud)
-        val khr = resolved?.textures?.get(TextureSlot.BASE_COLOR)
+        val pbrBaseKhr = resolved?.textures?.get(TextureSlot.BASE_COLOR)
             ?.let { resolved.transforms[TextureSlot.BASE_COLOR] }
+        val khr = if (isSyntheticMediaTextureId(effectiveResolvedBase.textureId, mediaIdForFace) && tex != null) {
+            val mediaImpl = o.fullId?.let { session.mediaImplFor(it, f.faceIndex) }
+            resolveFaceMediaAutoScaleTransform(
+                obj = o,
+                faceIndex = f.faceIndex,
+                mediaImpl = mediaImpl,
+                residentTextureWidth = tex.width,
+                residentTextureHeight = tex.height,
+                flipV = false,
+                baseTransform = pbrBaseKhr,
+            )
+        } else {
+            pbrBaseKhr
+        }
         val normalKhr = normalTex?.let { effectivePbr.transforms[TextureSlot.NORMAL] }
         val mrKhr = mrKhrOverride ?: mrTex?.let {
             if (resolved != null) {

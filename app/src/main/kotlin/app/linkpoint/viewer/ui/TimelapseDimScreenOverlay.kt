@@ -1,0 +1,146 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.VideoCaptureMode
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.world.VideoRecordingSnapshot
+import app.linkpoint.viewer.world.ViewportVideoMediaStore
+
+/**
+ * Optional low-glare dim-screen overlay displayed during active time-lapse or sky hyperlapse
+ * capture. Shows elapsed capture time, sampled frame count, and estimated output clip duration,
+ * plus controls to wake the screen or stop capture cleanly.
+ */
+@Composable
+fun TimelapseDimScreenOverlay(
+    videoRecordingState: VideoRecordingSnapshot,
+    onWakeScreen: () -> Unit,
+    onStopCapture: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+    val elapsedLabel = ViewportVideoMediaStore.formatDurationLabel(videoRecordingState.elapsedMs)
+    val outputLabel = ViewportVideoMediaStore.formatDurationLabel(videoRecordingState.estimatedOutputDurationMs)
+    val titleText = if (videoRecordingState.captureMode == VideoCaptureMode.SKY_HYPERLAPSE) {
+        stringResource(R.string.phototools_hyperlapse_dim_overlay_title)
+    } else {
+        stringResource(R.string.phototools_timelapse_dim_overlay_title)
+    }
+    val framesText = if (videoRecordingState.timelapseTargetFrames > 0) {
+        stringResource(
+            R.string.phototools_timelapse_dim_overlay_frames_target,
+            videoRecordingState.encodedFrames,
+            videoRecordingState.timelapseTargetFrames,
+        )
+    } else {
+        stringResource(
+            R.string.phototools_timelapse_dim_overlay_frames,
+            videoRecordingState.encodedFrames,
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(cs.scrim.copy(alpha = 0.90f))
+            .pointerInput(Unit) {
+                detectTapGestures {}
+            }
+            .testTag("timelapse_dim_screen_overlay"),
+        contentAlignment = Alignment.Center,
+    ) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            shape = look.cardShape,
+            containerColor = cs.surfaceContainerLowest,
+            modifier = Modifier.padding(density.sectionSpacing),
+        ) {
+            val contentCs = MaterialTheme.colorScheme
+            Column(
+                modifier = Modifier.padding(density.sectionSpacing),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+            ) {
+                Text(
+                    text = titleText,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = contentCs.onSurface,
+                    modifier = Modifier.testTag("timelapse_dim_overlay_title"),
+                )
+                Text(
+                    text = stringResource(R.string.phototools_timelapse_dim_overlay_elapsed, elapsedLabel),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = contentCs.onSurfaceVariant,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("timelapse_dim_overlay_elapsed"),
+                )
+                Text(
+                    text = framesText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = contentCs.onSurfaceVariant,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("timelapse_dim_overlay_frames"),
+                )
+                Text(
+                    text = stringResource(R.string.phototools_timelapse_dim_overlay_output, outputLabel),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = contentCs.primary,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("timelapse_dim_overlay_output_duration"),
+                )
+                ThemedFlowActionRow(
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp,
+                ) {
+                    ThemedChip(
+                        label = stringResource(R.string.phototools_timelapse_dim_overlay_wake),
+                        icon = LinkpointIcons.Action.VisibilityOn,
+                        onClick = onWakeScreen,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("timelapse_dim_overlay_wake"),
+                    )
+                    ThemedChip(
+                        label = stringResource(R.string.phototools_timelapse_dim_overlay_stop),
+                        icon = LinkpointIcons.Media.Stop,
+                        checked = true,
+                        accent = contentCs.error,
+                        onClick = onStopCapture,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("timelapse_dim_overlay_stop"),
+                    )
+                }
+            }
+        }
+    }
+}

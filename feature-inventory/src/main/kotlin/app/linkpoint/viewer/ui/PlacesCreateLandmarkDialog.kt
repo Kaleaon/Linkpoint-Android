@@ -50,6 +50,14 @@ fun PlacesCreateLandmarkDialog(
     onDismiss: () -> Unit,
     onFolderExpanded: (UUID) -> Unit,
     onStatus: (isError: Boolean, message: String) -> Unit,
+    dialogTag: String = "places_create_landmark_dialog",
+    nameInputTag: String = "places_create_landmark_name_input",
+    descriptionInputTag: String = "places_create_landmark_description_input",
+    folderSelectorTag: String = "places_create_landmark_folder_selector",
+    folderOptionTagPrefix: String = "places_create_landmark_folder_option_",
+    pinSwitchTag: String = "places_create_landmark_pin_switch",
+    saveButtonTag: String = "places_create_landmark_save_button",
+    cancelButtonTag: String = "places_create_landmark_cancel_button",
 ) {
     val destinationFolders = landmarkTree.destinationFolders
     val effectiveFolderId = createTargetFolderId
@@ -69,7 +77,7 @@ fun PlacesCreateLandmarkDialog(
     ThemedDialog(
         title = stringResource(ViewerResourceBridge.stringResByName("world_map_bookmark_dialog_title", "Save Landmark")),
         onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("places_create_landmark_dialog"),
+        modifier = Modifier.testTag(dialogTag),
         confirmButton = {
             ThemedButton(
                 enabled = isConnected,
@@ -105,7 +113,7 @@ fun PlacesCreateLandmarkDialog(
                 },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .testTag("places_create_landmark_save_button"),
+                    .testTag(saveButtonTag),
             ) {
                 Text(stringResource(ViewerResourceBridge.stringResByName("world_map_bookmark_save", "Save")))
             }
@@ -116,7 +124,7 @@ fun PlacesCreateLandmarkDialog(
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .testTag("places_create_landmark_cancel_button"),
+                    .testTag(cancelButtonTag),
             ) {
                 Text(stringResource(ViewerResourceBridge.stringResByName("action_cancel", "Cancel")))
             }
@@ -141,7 +149,7 @@ fun PlacesCreateLandmarkDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .worldTextInputFocus(host.worldInput)
-                .testTag("places_create_landmark_name_input"),
+                .testTag(nameInputTag),
         )
         Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
         ThemedTextField(
@@ -155,7 +163,7 @@ fun PlacesCreateLandmarkDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .worldTextInputFocus(host.worldInput)
-                .testTag("places_create_landmark_description_input"),
+                .testTag(descriptionInputTag),
         )
         if (destinationFolders.isNotEmpty()) {
             Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
@@ -170,8 +178,8 @@ fun PlacesCreateLandmarkDialog(
                     onCreateTargetFolderChange(folder.folderId)
                     folderMenuExpanded = false
                 },
-                selectorTag = "places_create_landmark_folder_selector",
-                optionTagPrefix = "places_create_landmark_folder_option_",
+                selectorTag = folderSelectorTag,
+                optionTagPrefix = folderOptionTagPrefix,
             )
         }
         Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
@@ -182,7 +190,7 @@ fun PlacesCreateLandmarkDialog(
                 errorMessage = null
                 onCreatePinChange(checked)
             },
-            modifier = Modifier.testTag("places_create_landmark_pin_switch"),
+            modifier = Modifier.testTag(pinSwitchTag),
         )
     }
 }
