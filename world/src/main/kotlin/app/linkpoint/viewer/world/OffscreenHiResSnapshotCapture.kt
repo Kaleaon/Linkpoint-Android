@@ -9,7 +9,9 @@ import com.google.android.filament.EntityManager
 import com.google.android.filament.RenderTarget
 import com.google.android.filament.Texture
 import com.google.android.filament.View
+import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 
 /** Reason why a snapshot capture routed to the `PixelCopy` fallback instead of offscreen Filament rendering. */
@@ -51,6 +53,34 @@ object OffscreenHiResSnapshotPolicy {
 
     /** Physical RAM threshold (4 GiB) below/at which offscreen snapshots clamp to 2048px. */
     const val LOW_RAM_THRESHOLD_BYTES: Long = 4L * 1024L * 1024L * 1024L
+
+    /**
+     * Pixel-count threshold (1920x1080) above which memory-amplifying post-processing attachments
+     * (MSAA, SSAO, SSR, DoF, Bloom) are stripped on the offscreen snapshot [View] while preserving
+     * color grading and tone mapping.
+     */
+    const val STRIP_HEAVY_POST_FX_PIXEL_THRESHOLD: Long = 1920L * 1080L
+
+    /**
+     * Returns `true` when memory-amplifying post-processing attachments (MSAA, SSAO, SSR, DoF,
+     * Bloom) should be stripped on the offscreen snapshot [View] to prevent GPU/RAM spikes while
+     * preserving color grading and tone mapping.
+     */
+    fun shouldStripHeavyPostProcessingForOffscreenView(
+        width: Int,
+        height: Int,
+        deviceTier: DeviceTier,
+        totalPhysicalRamBytes: Long,
+        isLowRamDevice: Boolean,
+        pixelCountThreshold: Long = STRIP_HEAVY_POST_FX_PIXEL_THRESHOLD,
+    ): Boolean {
+        val isMemoryConstrained = isLowRamDevice ||
+            deviceTier == DeviceTier.CONSTRAINED ||
+            (totalPhysicalRamBytes in 1L..LOW_RAM_THRESHOLD_BYTES)
+        if (isMemoryConstrained) return true
+        if (width <= 0 || height <= 0) return true
+        return width.toLong() * height.toLong() > pixelCountThreshold
+    }
 
     /**
      * Resolve the maximum safe offscreen snapshot edge dimension in pixels from the GPU's
@@ -210,7 +240,13 @@ object OffscreenHiResSnapshotPolicy {
         externalViewportWidth: Int = viewportWidth,
         externalViewportHeight: Int = viewportHeight,
         isSoftwareGlRenderer: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaverActive: Boolean = false,
+        thermalProtectionActive: Boolean = false,
     ): Boolean {
+        if (deviceTier == DeviceTier.CONSTRAINED || batterySaverActive || thermalProtectionActive) {
+            return false
+        }
         val activeW = if (externalDisplayOnlyMode) externalViewportWidth else viewportWidth
         val activeH = if (externalDisplayOnlyMode) externalViewportHeight else viewportHeight
         if (!started || destroyed || teardownAbandoned || isSoftwareGlRenderer) return false
@@ -288,6 +324,55 @@ object OffscreenHiResSnapshotPolicy {
         bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
         return bitmap
     }
+
+    /**
+     * Decode tightly packed Filament RGBA8 pixels directly from [rgbaBuffer] into an Android
+     * `ARGB_8888` [Bitmap] (preserving [preferredColorSpace] when supplied) without allocating
+     * full-frame JVM `ByteArray` or `IntArray` intermediates.
+     *
+     * Decodes one scanline at a time into a single-row `IntArray(width)` (`width * 4` bytes),
+     * flipping rows vertically when [isBottomUp] is `true`, and writes each row into the output
+     * [Bitmap] via `Bitmap.setPixels`.
+     */
+    fun decodeRgba8ToBitmap(
+        rgbaBuffer: ByteBuffer,
+        width: Int,
+        height: Int,
+        preferredColorSpace: ColorSpace? = null,
+        isBottomUp: Boolean = true,
+    ): Bitmap {
+        require(width > 0 && height > 0) { "Dimensions must be positive (${width}x$height)" }
+        val expectedBytesLong = width.toLong() * height.toLong() * 4L
+        require(expectedBytesLong <= Int.MAX_VALUE.toLong()) {
+            "RGBA8 dimensions overflow 32-bit byte count (${width}x$height)"
+        }
+        val expectedBytes = expectedBytesLong.toInt()
+        require(rgbaBuffer.remaining() >= expectedBytes) {
+            "RGBA8 buffer too small: ${rgbaBuffer.remaining()} < $expectedBytes"
+        }
+        val bitmap = if (preferredColorSpace != null) {
+            createBitmap(width, height, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = preferredColorSpace)
+        } else {
+            createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        }
+        val basePos = rgbaBuffer.position()
+        val rowStride = width * 4
+        val rowArgb = IntArray(width)
+        for (dstY in 0 until height) {
+            val srcY = if (isBottomUp) height - 1 - dstY else dstY
+            var srcOffset = basePos + srcY * rowStride
+            for (x in 0 until width) {
+                val r = rgbaBuffer.get(srcOffset).toInt() and 0xFF
+                val g = rgbaBuffer.get(srcOffset + 1).toInt() and 0xFF
+                val b = rgbaBuffer.get(srcOffset + 2).toInt() and 0xFF
+                val a = rgbaBuffer.get(srcOffset + 3).toInt() and 0xFF
+                rowArgb[x] = (a shl 24) or (r shl 16) or (g shl 8) or b
+                srcOffset += 4
+            }
+            bitmap.setPixels(rowArgb, 0, width, 0, dstY, width, 1)
+        }
+        return bitmap
+    }
 }
 
 internal class OffscreenSnapshotGpuResources(
@@ -343,10 +428,25 @@ internal class PendingHiResSnapshotRequest(
 }
 
 /**
+ * Atomically removes, marks cancelled, and completes any queued [PendingHiResSnapshotRequest]
+ * with `null` so aggressive memory trims prevent offscreen render-target allocations on the next
+ * frame. Returns `true` if a queued request was cancelled.
+ */
+internal fun cancelPendingHiResSnapshotRequest(
+    pending: AtomicReference<PendingHiResSnapshotRequest?>,
+): Boolean {
+    val req = pending.getAndSet(null) ?: return false
+    req.cancelled.set(true)
+    req.finish(null)
+    return true
+}
+
+/**
  * Executes the completion and cleanup lifecycle for an asynchronous offscreen high-resolution
  * snapshot `readRenderTargetPixels` callback. Always clears the direct readback buffer in
- * `finally`, schedules native Filament cleanup on the engine thread via [scheduleNativeCleanup],
- * and skips native Filament destruction whenever [teardownAbandoned] is `true`.
+ * `finally` before delivering the result to [finishRequest], schedules native Filament cleanup on
+ * the engine thread via [scheduleNativeCleanup], and skips native Filament destruction whenever
+ * [teardownAbandoned] is `true`.
  */
 internal fun <T : HdrCaptureResourceHandle, B> finishOffscreenSnapshotReadbackCallback(
     cancelled: Boolean,
@@ -361,14 +461,13 @@ internal fun <T : HdrCaptureResourceHandle, B> finishOffscreenSnapshotReadbackCa
     scheduleNativeCleanup: (() -> Unit) -> Unit,
     releaseNative: (T) -> Unit,
 ) {
+    var decoded: B? = null
     try {
-        if (cancelled || destroyed || teardownAbandoned() || !hasBuffer) {
-            finishRequest(null)
-        } else {
-            finishRequest(decodeBitmap())
+        if (!cancelled && !destroyed && !teardownAbandoned() && hasBuffer) {
+            decoded = decodeBitmap()
         }
     } catch (_: Throwable) {
-        finishRequest(null)
+        decoded = null
     } finally {
         clearBuffer()
         if (teardownAbandoned()) {
@@ -379,4 +478,5 @@ internal fun <T : HdrCaptureResourceHandle, B> finishOffscreenSnapshotReadbackCa
             }
         }
     }
+    finishRequest(decoded)
 }

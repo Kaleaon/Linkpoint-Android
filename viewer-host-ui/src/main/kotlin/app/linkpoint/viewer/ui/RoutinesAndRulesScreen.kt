@@ -1462,21 +1462,21 @@ private fun AutomationRuleEditorSheet(
             }
 
             val enabledLabel = stringResource(UiComponentsR.string.automation_rule_enabled_label)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = enabledLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                ThemedSwitch(
-                    checked = enabled,
-                    onCheckedChange = { enabled = it },
-                    modifier = Modifier.semantics { contentDescription = enabledLabel },
-                )
-            }
+            AdaptiveCompactEntityHeader(
+                title = {
+                    Text(
+                        text = enabledLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                trailing = {
+                    ThemedSwitch(
+                        checked = enabled,
+                        onCheckedChange = { enabled = it },
+                        modifier = Modifier.semantics { contentDescription = enabledLabel },
+                    )
+                },
+            )
 
             val defaultAutoRuleName = stringResource(UiComponentsR.string.settings_automation_default_rule_name)
             AdaptiveCardActionBar(

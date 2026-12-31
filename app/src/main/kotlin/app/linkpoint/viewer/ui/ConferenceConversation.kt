@@ -271,6 +271,143 @@ internal fun ConferenceConversationView(
     )
 
     var showConferenceOverflowMenu by remember(conference.sessionId) { mutableStateOf(false) }
+    val shellHeaderController = LocalShellSubscreenHeaderController.current
+    val inSplitCockpitPane = LocalInSplitCockpitPane.current
+    val hostHeaderInShell = shellHeaderController != null && !inSplitCockpitPane
+    val conferenceSubtitle = pluralStringResource(
+        R.plurals.chat_conference_participant_count,
+        conference.participantIds.size,
+        conference.participantIds.size,
+    )
+    val conferenceBackCd = stringResource(R.string.chat_action_back_cd)
+    val conferenceMoreCd = stringResource(R.string.tab_more)
+    val currentOnBack by rememberUpdatedState(onBack)
+    val currentOnLeave by rememberUpdatedState(onLeave)
+    val currentOnOpenFullLog by rememberUpdatedState(onOpenFullLog)
+    val conferenceOverflowMenuButton: @Composable () -> Unit = {
+        Box {
+            ThemedIconButton(
+                onClick = { showConferenceOverflowMenu = true },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("conference_header_more_button"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.MoreVertical,
+                    contentDescription = conferenceMoreCd,
+                )
+            }
+            ThemedDropdownMenu(
+                expanded = showConferenceOverflowMenu,
+                onDismissRequest = { showConferenceOverflowMenu = false },
+                modifier = Modifier.testTag("conference_header_more_menu"),
+            ) {
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.chat_conference_add_participants)) },
+                    leadingIcon = {
+                        Icon(LinkpointIcons.Avatar.AddFriend, contentDescription = null)
+                    },
+                    enabled = isConnected,
+                    onClick = {
+                        showConferenceOverflowMenu = false
+                        showAddParticipantsSheet = true
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("conference_add_participants_menu_item"),
+                )
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.chat_conference_roster)) },
+                    leadingIcon = {
+                        Icon(LinkpointIcons.Avatar.NearbyGroup, contentDescription = null)
+                    },
+                    onClick = {
+                        showConferenceOverflowMenu = false
+                        showRoster = true
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("conference_roster_button"),
+                )
+                val openLogsCallback = currentOnOpenFullLog
+                if (openLogsCallback != null) {
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
+                        leadingIcon = {
+                            Icon(LinkpointIcons.Nav.History, contentDescription = null)
+                        },
+                        onClick = {
+                            showConferenceOverflowMenu = false
+                            openLogsCallback()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("conference_overflow_logs_item"),
+                    )
+                }
+                ThemedDropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.chat_conference_leave),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LinkpointIcons.System.Logout,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    onClick = {
+                        showConferenceOverflowMenu = false
+                        currentOnLeave()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("conference_leave_button"),
+                )
+            }
+        }
+    }
+    DisposableEffect(
+        shellHeaderController,
+        hostHeaderInShell,
+        conference.sessionId,
+        conference.title,
+        conferenceSubtitle,
+        conferenceBackCd,
+        conferenceMoreCd,
+        confSearchState.isOpen,
+        isConnected,
+        onOpenFullLog != null,
+    ) {
+        if (hostHeaderInShell) {
+            shellHeaderController.set(
+                "chat_conference",
+                ShellSubscreenHeader(
+                    title = conference.title,
+                    subtitle = conferenceSubtitle,
+                    onBack = { currentOnBack() },
+                    backContentDescription = conferenceBackCd,
+                    backButtonTestTag = "conference_header_back_button",
+                    extraActions = {
+                        TranscriptSearchHeaderButton(
+                            isOpen = confSearchState.isOpen,
+                            onClick = { confSearchState.toggle() },
+                            testTag = "conference_search_button",
+                        )
+                        conferenceOverflowMenuButton()
+                    },
+                ),
+            )
+        } else {
+            shellHeaderController?.set("chat_conference", null)
+        }
+        onDispose {
+            shellHeaderController?.set("chat_conference", null)
+        }
+    }
 
     Column(
         modifier = modifier
@@ -281,136 +418,52 @@ internal fun ConferenceConversationView(
             )
             .testTag("conference_session_view"),
     ) {
-        ResponsiveReadingChromeContainer {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding)
-                    .testTag("conference_thread_header"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-            ) {
-                ThemedIconButton(
-                    onClick = onBack,
-                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+        if (!hostHeaderInShell) {
+            ResponsiveReadingChromeContainer {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding)
+                        .testTag("conference_thread_header"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
-                    Icon(LinkpointIcons.Nav.Back, stringResource(R.string.chat_action_back_cd))
-                }
-                Column(Modifier.weight(1f)) {
-                    val confTitleStyle = if (look.look.head == HeadStyle.EDITORIAL) {
-                        LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
-                    } else {
-                        MaterialTheme.typography.titleMedium
-                    }
-                    Text(
-                        text = conference.title,
-                        style = confTitleStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.chat_conference_participant_count,
-                            conference.participantIds.size,
-                            conference.participantIds.size,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                TranscriptSearchHeaderButton(
-                    isOpen = confSearchState.isOpen,
-                    onClick = { confSearchState.toggle() },
-                    testTag = "conference_search_button",
-                )
-                Box {
                     ThemedIconButton(
-                        onClick = { showConferenceOverflowMenu = true },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("conference_header_more_button"),
+                        onClick = onBack,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.MoreVertical,
-                            contentDescription = stringResource(R.string.tab_more),
-                        )
+                        Icon(LinkpointIcons.Nav.Back, conferenceBackCd)
                     }
-                    ThemedDropdownMenu(
-                        expanded = showConferenceOverflowMenu,
-                        onDismissRequest = { showConferenceOverflowMenu = false },
-                        modifier = Modifier.testTag("conference_header_more_menu"),
-                    ) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_conference_add_participants)) },
-                            leadingIcon = {
-                                Icon(LinkpointIcons.Avatar.AddFriend, contentDescription = null)
-                            },
-                            enabled = isConnected,
-                            onClick = {
-                                showConferenceOverflowMenu = false
-                                showAddParticipantsSheet = true
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("conference_add_participants_menu_item"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_conference_roster)) },
-                            leadingIcon = {
-                                Icon(LinkpointIcons.Avatar.NearbyGroup, contentDescription = null)
-                            },
-                            onClick = {
-                                showConferenceOverflowMenu = false
-                                showRoster = true
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("conference_roster_button"),
-                        )
-                        if (onOpenFullLog != null) {
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
-                                leadingIcon = {
-                                    Icon(LinkpointIcons.Nav.History, contentDescription = null)
-                                },
-                                onClick = {
-                                    showConferenceOverflowMenu = false
-                                    onOpenFullLog()
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("conference_overflow_logs_item"),
-                            )
+                    Column(Modifier.weight(1f)) {
+                        val confTitleStyle = if (look.look.head == HeadStyle.EDITORIAL) {
+                            LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
+                        } else {
+                            MaterialTheme.typography.titleMedium
                         }
-                        ThemedDropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(R.string.chat_conference_leave),
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = LinkpointIcons.System.Logout,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                )
-                            },
-                            onClick = {
-                                showConferenceOverflowMenu = false
-                                onLeave()
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("conference_leave_button"),
+                        Text(
+                            text = conference.title,
+                            style = confTitleStyle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = conferenceSubtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    TranscriptSearchHeaderButton(
+                        isOpen = confSearchState.isOpen,
+                        onClick = { confSearchState.toggle() },
+                        testTag = "conference_search_button",
+                    )
+                    conferenceOverflowMenuButton()
                 }
             }
+            ThemedHorizontalDivider()
         }
-        ThemedHorizontalDivider()
         ResponsiveReadingChromeContainer {
             LinkpointInlineStatusBanner(
                 feedback = conferenceInviteFeedback,
