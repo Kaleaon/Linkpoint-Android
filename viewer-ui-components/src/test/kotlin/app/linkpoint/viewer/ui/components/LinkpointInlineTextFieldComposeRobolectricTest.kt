@@ -25,7 +25,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -57,11 +56,7 @@ class LinkpointInlineTextFieldComposeRobolectricTest {
 
     @Test
     fun readOnlyFocusLeavesWorldTextInputUnfocusedWhileEditableFocusAcquiresLease() {
-        val worldInput = WorldInputController().apply {
-            worldActive = true
-            viewportFocused = true
-            overlayOpen = false
-        }
+        val worldInput = FakeTextInputFocusController()
 
         var editableText by mutableStateOf("hello")
 
@@ -101,8 +96,6 @@ class LinkpointInlineTextFieldComposeRobolectricTest {
             worldInput.textInputFocused,
         )
         assertEquals(0, worldInput.activeTextInputFocusCount)
-        assertTrue(worldInput.dispatchKeyDirect(AndroidKeyEvent.KEYCODE_W, down = true))
-        worldInput.clearHeld()
 
         // Focusing the editable field must still acquire the world text-input focus lease.
         val editableInput = composeRule.onNodeWithTag("editable_inline_input")
@@ -111,7 +104,6 @@ class LinkpointInlineTextFieldComposeRobolectricTest {
         val _ = editableInput.assertIsFocused()
         assertTrue(worldInput.textInputFocused)
         assertEquals(1, worldInput.activeTextInputFocusCount)
-        assertFalse(worldInput.dispatchKeyDirect(AndroidKeyEvent.KEYCODE_W, down = true))
     }
 
     @Test

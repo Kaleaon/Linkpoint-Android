@@ -8,6 +8,7 @@ import app.linkpoint.viewer.data.ParcelVenueSnapshot
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.CellularDataSaverPreset
 import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -602,7 +603,10 @@ class ParcelVenueProfileController(
 
         internal fun captureViewerBaseline(host: ViewerHost): ParcelVenueBaseline {
             val graphics = host.currentGraphicsSnapshot()
-            val matchedPreset = WorldRenderOptimization.matchingPreset(graphics)
+            val matchedPreset = WorldRenderOptimization.matchingWorldPreset(
+                snapshot = graphics,
+                activeBackend = host.renderBackendStatus.value.activeBackend,
+            )
             val audio = host.audioSettings.value
             val venueSnapshot = ParcelVenueSnapshot(
                 graphicsPresetKey = matchedPreset?.key,
@@ -636,7 +640,7 @@ class ParcelVenueProfileController(
             resolved: ParcelVenueResolvedApply,
         ) {
             resolved.effectivePresetSnapshot?.let { presetSnap ->
-                host.applyGraphicsSnapshot(presetSnap)
+                host.applyGraphicsSnapshot(presetSnap, scope = GraphicsPresetApplyScope.WORLD_ONLY)
             }
             val effective = resolved.effective
             host.setDrawDistanceMeters(effective.drawDistanceMeters)
@@ -673,7 +677,7 @@ class ParcelVenueProfileController(
             } else {
                 baseline.graphicsSnapshot
             }
-            host.applyGraphicsSnapshot(graphicsToRestore)
+            host.applyGraphicsSnapshot(graphicsToRestore, scope = GraphicsPresetApplyScope.WORLD_ONLY)
             val snap = baseline.venueSnapshot
             host.setDrawDistanceMeters(snap.drawDistanceMeters)
             host.setMaxAvatarComplexity(snap.maxAvatarComplexity)
