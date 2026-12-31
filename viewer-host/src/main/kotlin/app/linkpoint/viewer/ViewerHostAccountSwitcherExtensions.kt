@@ -106,6 +106,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     performanceDeckController.clearAccount(removedScope)
     val evictedWatchdogLeases = landWatchdog.evictAccountInMemory(removedScope)
     notecardDraftStore.clearAccount(removedScope)
+    scriptRevisionStore.clearAccount(removedScope)
     hopItineraryController.evictAccountInMemory(removedScope)
     regionTrackerController.evictAccountInMemory(removedScope)
     hypergridPassportController.evictAccountInMemory(removedScope)

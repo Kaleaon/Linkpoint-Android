@@ -1823,6 +1823,22 @@
     <string name="world_lsl_script_editor_file_save_preprocessed">保存预处理后的 LSL…</string>
     <string name="world_lsl_script_editor_goto_action">跳转</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">行号</string>
+    <string name="world_lsl_script_editor_history_badge_compiled">已编译</string>
+    <string name="world_lsl_script_editor_history_badge_failed">编译失败</string>
+    <string name="world_lsl_script_editor_history_button">修订历史与差异对比</string>
+    <string name="world_lsl_script_editor_history_compare_current">对比当前草稿</string>
+    <string name="world_lsl_script_editor_history_compare_live">对比线上源码</string>
+    <string name="world_lsl_script_editor_history_current_vs_live">当前草稿与线上源码对比</string>
+    <string name="world_lsl_script_editor_history_diff_identical">没有行差异。</string>
+    <string name="world_lsl_script_editor_history_diff_summary">+%1$d / -%2$d</string>
+    <string name="world_lsl_script_editor_history_diff_truncated">大型脚本的差异已简化显示。</string>
+    <string name="world_lsl_script_editor_history_empty">暂无已保存的修订。编辑和编译检查点将自动显示在此处。</string>
+    <string name="world_lsl_script_editor_history_kind_autosave">自动保存</string>
+    <string name="world_lsl_script_editor_history_kind_post_compile">编译检查点</string>
+    <string name="world_lsl_script_editor_history_kind_pre_save">保存前备份</string>
+    <string name="world_lsl_script_editor_history_rollback">回滚</string>
+    <string name="world_lsl_script_editor_history_rolled_back">已将修订恢复到编辑器。保存以编译到世界，或撤销以还原。</string>
+    <string name="world_lsl_script_editor_history_title">修订历史</string>
     <string name="world_lsl_script_editor_indent">增加缩进</string>
     <string name="world_lsl_script_editor_jump_to_error_action">跳转到第 %1$d 行，第 %2$d 列</string>
     <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
@@ -1836,6 +1852,10 @@
     </plurals>
     <string name="world_lsl_script_editor_match_case">区分大小写</string>
     <string name="world_lsl_script_editor_outdent">减少缩进</string>
+    <string name="world_lsl_script_editor_recovered_draft_compare">对比</string>
+    <string name="world_lsl_script_editor_recovered_draft_dismiss">忽略</string>
+    <string name="world_lsl_script_editor_recovered_draft_restore">恢复</string>
+    <string name="world_lsl_script_editor_recovered_draft_title">检测到已保存的本地草稿</string>
     <string name="world_lsl_script_editor_replace_toggle">切换替换控件</string>
     <string name="world_lsl_script_editor_signature_hint_cd">参数签名：%1$s</string>
     <string name="world_lsl_script_editor_slua_unavailable">此区域不支持 SLua</string>

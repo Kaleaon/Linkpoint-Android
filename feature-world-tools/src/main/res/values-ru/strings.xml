@@ -1964,6 +1964,22 @@
     <string name="world_lsl_script_editor_file_save_preprocessed">Сохранить предобработанный LSL…</string>
     <string name="world_lsl_script_editor_goto_action">Перейти</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Строка №</string>
+    <string name="world_lsl_script_editor_history_badge_compiled">Скомпилировано</string>
+    <string name="world_lsl_script_editor_history_badge_failed">Ошибка компиляции</string>
+    <string name="world_lsl_script_editor_history_button">История версий и различия</string>
+    <string name="world_lsl_script_editor_history_compare_current">с черновиком</string>
+    <string name="world_lsl_script_editor_history_compare_live">с исходником</string>
+    <string name="world_lsl_script_editor_history_current_vs_live">Текущий черновик и исходник в мире</string>
+    <string name="world_lsl_script_editor_history_diff_identical">Различий по строкам нет.</string>
+    <string name="world_lsl_script_editor_history_diff_summary">+%1$d / -%2$d</string>
+    <string name="world_lsl_script_editor_history_diff_truncated">Сравнение упрощено для большого скрипта.</string>
+    <string name="world_lsl_script_editor_history_empty">Сохранённых версий пока нет. Правки и компиляции будут появляться здесь автоматически.</string>
+    <string name="world_lsl_script_editor_history_kind_autosave">Автосохранение</string>
+    <string name="world_lsl_script_editor_history_kind_post_compile">Контрольная точка</string>
+    <string name="world_lsl_script_editor_history_kind_pre_save">Копия перед сохранением</string>
+    <string name="world_lsl_script_editor_history_rollback">Откатить</string>
+    <string name="world_lsl_script_editor_history_rolled_back">Версия восстановлена в редактор. Сохраните для компиляции или отмените действие.</string>
+    <string name="world_lsl_script_editor_history_title">История версий</string>
     <string name="world_lsl_script_editor_indent">Увеличить отступ</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Перейти к строке %1$d, столбцу %2$d</string>
     <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
@@ -1983,6 +1999,10 @@
     </plurals>
     <string name="world_lsl_script_editor_match_case">Учитывать регистр</string>
     <string name="world_lsl_script_editor_outdent">Уменьшить отступ</string>
+    <string name="world_lsl_script_editor_recovered_draft_compare">Сравнить</string>
+    <string name="world_lsl_script_editor_recovered_draft_dismiss">Скрыть</string>
+    <string name="world_lsl_script_editor_recovered_draft_restore">Восстановить</string>
+    <string name="world_lsl_script_editor_recovered_draft_title">Доступен сохранённый локальный черновик</string>
     <string name="world_lsl_script_editor_replace_toggle">Переключить элементы замены</string>
     <string name="world_lsl_script_editor_signature_hint_cd">Сигнатура параметров: %1$s</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua не поддерживается в этом регионе</string>

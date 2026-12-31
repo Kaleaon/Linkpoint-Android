@@ -1917,6 +1917,22 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_file_save_preprocessed">Salvar LSL pré-processado…</string>
     <string name="world_lsl_script_editor_goto_action">Ir</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Linha nº</string>
+    <string name="world_lsl_script_editor_history_badge_compiled">Compilado</string>
+    <string name="world_lsl_script_editor_history_badge_failed">Falha na compilação</string>
+    <string name="world_lsl_script_editor_history_button">Histórico de revisões e diff</string>
+    <string name="world_lsl_script_editor_history_compare_current">vs Rascunho atual</string>
+    <string name="world_lsl_script_editor_history_compare_live">vs Código ao vivo</string>
+    <string name="world_lsl_script_editor_history_current_vs_live">Rascunho atual vs código ao vivo</string>
+    <string name="world_lsl_script_editor_history_diff_identical">Sem diferenças de linha.</string>
+    <string name="world_lsl_script_editor_history_diff_summary">+%1$d / -%2$d</string>
+    <string name="world_lsl_script_editor_history_diff_truncated">Diff simplificado para script grande.</string>
+    <string name="world_lsl_script_editor_history_empty">Nenhuma revisão salva ainda. Edições e compilações aparecerão aqui automaticamente.</string>
+    <string name="world_lsl_script_editor_history_kind_autosave">Salvamento automático</string>
+    <string name="world_lsl_script_editor_history_kind_post_compile">Ponto de compilação</string>
+    <string name="world_lsl_script_editor_history_kind_pre_save">Backup pré-salvamento</string>
+    <string name="world_lsl_script_editor_history_rollback">Reverter</string>
+    <string name="world_lsl_script_editor_history_rolled_back">Revisão restaurada no editor. Salve para compilar ou desfaça para voltar.</string>
+    <string name="world_lsl_script_editor_history_title">Histórico de revisões</string>
     <string name="world_lsl_script_editor_indent">Aumentar recuo</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Ir para a linha %1$d, coluna %2$d</string>
     <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
@@ -1934,6 +1950,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="world_lsl_script_editor_match_case">Diferenciar maiúsculas e minúsculas</string>
     <string name="world_lsl_script_editor_outdent">Diminuir recuo</string>
+    <string name="world_lsl_script_editor_recovered_draft_compare">Comparar</string>
+    <string name="world_lsl_script_editor_recovered_draft_dismiss">Dispensar</string>
+    <string name="world_lsl_script_editor_recovered_draft_restore">Restaurar</string>
+    <string name="world_lsl_script_editor_recovered_draft_title">Rascunho local salvo disponível</string>
     <string name="world_lsl_script_editor_replace_toggle">Alternar controles de substituição</string>
     <string name="world_lsl_script_editor_signature_hint_cd">Assinatura de parâmetros: %1$s</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua não é compatível com esta região</string>

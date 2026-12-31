@@ -1823,6 +1823,22 @@
     <string name="world_lsl_script_editor_file_save_preprocessed">전처리된 LSL 저장…</string>
     <string name="world_lsl_script_editor_goto_action">이동</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">줄 번호</string>
+    <string name="world_lsl_script_editor_history_badge_compiled">컴파일됨</string>
+    <string name="world_lsl_script_editor_history_badge_failed">컴파일 실패</string>
+    <string name="world_lsl_script_editor_history_button">리비전 기록 및 차이 비교</string>
+    <string name="world_lsl_script_editor_history_compare_current">현재 초안과 비교</string>
+    <string name="world_lsl_script_editor_history_compare_live">라이브 소스와 비교</string>
+    <string name="world_lsl_script_editor_history_current_vs_live">현재 초안 vs 라이브 소스</string>
+    <string name="world_lsl_script_editor_history_diff_identical">줄 차이가 없습니다.</string>
+    <string name="world_lsl_script_editor_history_diff_summary">+%1$d / -%2$d</string>
+    <string name="world_lsl_script_editor_history_diff_truncated">큰 스크립트의 차이를 단순화했습니다.</string>
+    <string name="world_lsl_script_editor_history_empty">저장된 리비전이 아직 없습니다. 편집 및 컴파일 지점이 자동으로 기록됩니다.</string>
+    <string name="world_lsl_script_editor_history_kind_autosave">자동 저장</string>
+    <string name="world_lsl_script_editor_history_kind_post_compile">컴파일 체크포인트</string>
+    <string name="world_lsl_script_editor_history_kind_pre_save">저장 전 백업</string>
+    <string name="world_lsl_script_editor_history_rollback">롤백</string>
+    <string name="world_lsl_script_editor_history_rolled_back">리비전을 편집기에 복원했습니다. 저장하여 컴파일하거나 실행 취소로 되돌릴 수 있습니다.</string>
+    <string name="world_lsl_script_editor_history_title">리비전 기록</string>
     <string name="world_lsl_script_editor_indent">들여쓰기</string>
     <string name="world_lsl_script_editor_jump_to_error_action">%1$d행 %2$d열로 이동</string>
     <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
@@ -1836,6 +1852,10 @@
     </plurals>
     <string name="world_lsl_script_editor_match_case">대소문자 구분</string>
     <string name="world_lsl_script_editor_outdent">내어쓰기</string>
+    <string name="world_lsl_script_editor_recovered_draft_compare">비교</string>
+    <string name="world_lsl_script_editor_recovered_draft_dismiss">닫기</string>
+    <string name="world_lsl_script_editor_recovered_draft_restore">복원</string>
+    <string name="world_lsl_script_editor_recovered_draft_title">저장된 로컬 초안이 있습니다</string>
     <string name="world_lsl_script_editor_replace_toggle">바꾸기 컨트롤 전환</string>
     <string name="world_lsl_script_editor_signature_hint_cd">매개변수 시그니처: %1$s</string>
     <string name="world_lsl_script_editor_slua_unavailable">이 지역에서는 SLua를 지원하지 않습니다</string>

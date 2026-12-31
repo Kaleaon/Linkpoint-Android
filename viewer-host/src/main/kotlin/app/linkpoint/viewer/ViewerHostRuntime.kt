@@ -485,6 +485,9 @@ internal class ViewerHostRuntime(
 
     internal var notecardDraftStoreRef: NotecardDraftStore? = null
 
+    @Volatile
+    internal var scriptRevisionStoreRef: ScriptRevisionStore? = null
+
     internal var trackJournalStoreRef: TrackJournalStore? = null
 
     @Volatile
