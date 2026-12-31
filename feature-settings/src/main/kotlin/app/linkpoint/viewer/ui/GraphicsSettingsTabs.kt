@@ -950,7 +950,6 @@ private fun LocalAndAttachedLightsBlock(
     onRenderAttachedLightsChange: (Boolean) -> Unit,
     onMaxLocalLightsChange: (Int) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val clampedMaxLocalLights = RenderSettingBounds.clampMaxLocalLights(maxLocalLights)
     val autoLabel = viewerStringResource("settings_graphics_max_local_lights_auto", "Auto")
@@ -962,6 +961,7 @@ private fun LocalAndAttachedLightsBlock(
             .fillMaxWidth()
             .testTag("settings_local_attached_lights_card"),
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
