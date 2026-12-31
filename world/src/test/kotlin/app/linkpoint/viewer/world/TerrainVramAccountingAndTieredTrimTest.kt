@@ -673,6 +673,63 @@ class TerrainVramAccountingAndTieredTrimTest {
         sliceCache.clear()
     }
 
+    @Test(timeout = 15_000L)
+    fun filamentTerrainRendererTrimMemoryClearsCompositionBuffersOnAllTiers() {
+        val unsafe = unsafeInstance()
+        val terrain = unsafe.allocateInstance(TerrainRenderer::class.java) as TerrainRenderer
+        val sliceCache = TerrainPbrSliceCache(dim = 256, maxEntries = 4)
+        val uploader = TerrainPbrArrayUploader<Texture>(
+            dim = 256,
+            supportsRgba8Mipmaps = true,
+            supportsSrgb8A8Mipmaps = true,
+            createTexture = { _, _ -> unsafe.allocateInstance(Texture::class.java) as Texture },
+            createSrgbTexture = { _, _ -> unsafe.allocateInstance(Texture::class.java) as Texture },
+            bindTexture = { _, _ -> },
+            uploadSlice = { _, _, _, _, _, cb -> cb.run() },
+            generateMipmaps = {},
+            destroyTexture = {},
+        )
+        val dummyEngine = unsafe.allocateInstance(Engine::class.java) as Engine
+        val dummyMaterialInstance = unsafe.allocateInstance(MaterialInstance::class.java) as MaterialInstance
+        val uploadBuffers = TerrainCompositionUploadBuffers()
+        setField(terrain, "pbrState", TerrainPbrLayerState())
+        setField(terrain, "currentDeviceTier", DeviceTier.CONSTRAINED)
+        setField(terrain, "pbrArrayDimension", 256)
+        setField(terrain, "sliceCache", sliceCache)
+        setField(terrain, "pbrArrayUploader", uploader)
+        setField(
+            terrain,
+            "materialOwnership",
+            TerrainMaterialOwnership(true, dummyMaterialInstance) { dummyMaterialInstance },
+        )
+        setField(terrain, "textureDestroyer", FilamentTextureDestroyer(engine = dummyEngine))
+        setField(terrain, "secondaryTrimCooldown", TerrainSecondaryTrimCooldown())
+        setField(terrain, "compositionUploadBuffers", uploadBuffers)
+
+        val valuesField = TerrainRenderer::class.java.getDeclaredField("compositionValues").apply { isAccessible = true }
+        val bytesField = TerrainRenderer::class.java.getDeclaredField("compositionBytes").apply { isAccessible = true }
+        val sampleCount = Heightmap.SIZE * Heightmap.SIZE
+
+        try {
+            for (tier in listOf(MemoryTrimTier.MODERATE, MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE)) {
+                setField(terrain, "compositionValues", FloatArray(sampleCount))
+                setField(terrain, "compositionBytes", ByteArray(sampleCount))
+                val _ = uploadBuffers.nextBuffer(sampleCount)
+                assertNotNull("Seeded compositionValues before $tier", valuesField.get(terrain))
+                assertNotNull("Seeded compositionBytes before $tier", bytesField.get(terrain))
+                assertTrue("Seeded compositionUploadBuffers before $tier", uploadBuffers.hasAllocatedBuffers)
+
+                terrain.trimMemory(tier, nowNanos = 1_000_000_000L)
+
+                assertNull("trimMemory($tier) must clear compositionValues", valuesField.get(terrain))
+                assertNull("trimMemory($tier) must clear compositionBytes", bytesField.get(terrain))
+                assertFalse("trimMemory($tier) must clear compositionUploadBuffers", uploadBuffers.hasAllocatedBuffers)
+            }
+        } finally {
+            sliceCache.clear()
+        }
+    }
+
     @Test
     fun worldRendererAndGlesWorldRendererMemoryResidencySnapshotsIncludeTerrainAndWaterBytesBeforeAndAfterTrim() {
         val unsafe = unsafeInstance()
