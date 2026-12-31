@@ -232,8 +232,8 @@ class ViewerHost private constructor(
         scope = scope,
         rulesProvider = { automationRulesState.value },
         routinesProvider = { allRoutinesState.value },
-        onBeforeExecute = { rule, routine, reason ->
-            mcpController.onBeforeAutomaticRuleExecute(rule, routine, reason)
+        onBeforeExecute = { rule, routine, triggerPayload ->
+            mcpController.onBeforeAutomaticRuleExecute(rule, routine, triggerPayload)
         },
     )
 

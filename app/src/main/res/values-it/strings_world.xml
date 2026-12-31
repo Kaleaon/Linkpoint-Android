@@ -80,6 +80,36 @@
     <string name="automation_add_step_button">Aggiungi passaggio alla routine</string>
     <string name="automation_add_step_section_title">Aggiungi passaggio</string>
     <string name="automation_back_cd">Indietro</string>
+    <string name="automation_banner_fallback_parcel">parcella</string>
+    <string name="automation_banner_fallback_region">regione</string>
+    <string name="automation_banner_trigger_app_background">%1$s è stato eseguito al passaggio dell\'app in background</string>
+    <string name="automation_banner_trigger_battery_saver">%1$s è stato eseguito all\'attivazione del risparmio energetico</string>
+    <string name="automation_banner_trigger_bt_connected">%1$s è stato eseguito alla connessione dell\'audio Bluetooth</string>
+    <string name="automation_banner_trigger_bt_connected_device">%1$s è stato eseguito alla connessione dell\'audio Bluetooth (%2$s)</string>
+    <string name="automation_banner_trigger_bt_disconnected">%1$s è stato eseguito alla disconnessione dell\'audio Bluetooth</string>
+    <string name="automation_banner_trigger_car_connected">%1$s è stato eseguito alla connessione ad Android Auto</string>
+    <string name="automation_banner_trigger_car_disconnected">%1$s è stato eseguito alla disconnessione da Android Auto</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="one">%1$s è stato eseguito quando la folla vicina ha raggiunto %2$d avatar</item>
+        <item quantity="many">%1$s è stato eseguito quando la folla vicina ha raggiunto %2$d avatar</item>
+        <item quantity="other">%1$s è stato eseguito quando la folla vicina ha raggiunto %2$d avatar</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="one">%1$s è stato eseguito quando la folla vicina è scesa a %2$d avatar</item>
+        <item quantity="many">%1$s è stato eseguito quando la folla vicina è scesa a %2$d avatar</item>
+        <item quantity="other">%1$s è stato eseguito quando la folla vicina è scesa a %2$d avatar</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">%1$s è stato eseguito quando un amico corrispondente è arrivato nelle vicinanze</string>
+    <string name="automation_banner_trigger_friend_online">%1$s è stato eseguito quando un amico corrispondente è tornato online</string>
+    <string name="automation_banner_trigger_network_cellular">%1$s è stato eseguito al passaggio ai dati mobili</string>
+    <string name="automation_banner_trigger_network_wifi">%1$s è stato eseguito alla connessione al Wi-Fi</string>
+    <string name="automation_banner_trigger_parcel_enter">%1$s è stato eseguito entrando in %2$s</string>
+    <string name="automation_banner_trigger_power_battery_saver">%1$s è stato eseguito per il risparmio energetico</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">%1$s è stato eseguito per limitazione termica</string>
+    <string name="automation_banner_trigger_region_enter">%1$s è stato eseguito all\'arrivo in %2$s</string>
+    <string name="automation_banner_trigger_region_maturity_enter">%1$s è stato eseguito entrando in una regione %2$s</string>
+    <string name="automation_banner_trigger_schedule_window_start">%1$s è stato eseguito nella fascia programmata %2$s</string>
+    <string name="automation_banner_trigger_thermal_throttle">%1$s è stato eseguito per limitazione termica</string>
     <string name="automation_builder_edit_title">Modifica routine</string>
     <string name="automation_builder_new_title">Nuova routine</string>
     <string name="automation_builtin_routines_heading">Routine integrate</string>
@@ -169,7 +199,10 @@
     <string name="automation_maturity_any">Qualsiasi classificazione</string>
     <string name="automation_maturity_general">Generale</string>
     <string name="automation_maturity_moderate">Moderato</string>
+    <string name="automation_maturity_offline">Fuori linea</string>
     <string name="automation_maturity_tiers_label">Livelli di classificazione</string>
+    <string name="automation_maturity_unknown">Sconosciuta</string>
+    <string name="automation_maturity_water">Acqua</string>
     <string name="automation_move_down_cd">Sposta giù</string>
     <string name="automation_move_up_cd">Sposta su</string>
     <string name="automation_new_button">Nuova</string>
@@ -1257,7 +1290,9 @@
     <string name="unpack_verifying_progress">Verifica elementi copiati (%1$d/%2$d)…</string>
     <string name="venue_profile_auto_revert_summary">Ripristina le impostazioni precedenti all’uscita</string>
     <string name="venue_profile_auto_revert_title">Ripristina automaticamente all’uscita dalla parcella</string>
+    <string name="venue_profile_banner_applied">Profilo del luogo applicato per %1$s</string>
     <string name="venue_profile_banner_keep">Mantieni</string>
+    <string name="venue_profile_banner_reverted">Impostazioni ripristinate dopo aver lasciato %1$s</string>
     <string name="venue_profile_close_cd">Chiudi profilo luogo</string>
     <string name="venue_profile_complexity_k_arc">%1$d mila ARC</string>
     <string name="venue_profile_complexity_unlimited">Illimitato</string>
