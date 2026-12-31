@@ -39,7 +39,7 @@ internal fun ViewerSession.onMoneyBalance(m: Incoming.MoneyBalance) {
     if (!m.success) {
         val failMsg = desc.ifBlank { "L$ payment failed" }
         _notices.tryEmit(ViewerNotice.Error(failMsg, typedReason = SessionNoticeReason.PaymentFailed(desc.takeIf { it.isNotBlank() })))
-        system(failMsg)
+        system(SystemChatReason.PaymentFailed(desc.takeIf { it.isNotBlank() }))
         _paymentNotices.update { list ->
             val pendingIdx = list.indexOfFirst {
                 it.direction == PaymentDirection.OUTGOING &&
@@ -117,7 +117,7 @@ internal fun ViewerSession.onMoneyBalance(m: Incoming.MoneyBalance) {
                 list
             }
         }
-        if (desc.isNotEmpty()) system(desc)
+        if (desc.isNotEmpty()) systemRaw(desc)
     } else {
         val fromId = m.sourceId.takeIf { it != nilId }
         if (fromId != null) requestNames(listOf(fromId))
@@ -141,7 +141,7 @@ internal fun ViewerSession.onMoneyBalance(m: Incoming.MoneyBalance) {
                 ) + list
                 ).take(MAX_PAYMENT_NOTICES)
         }
-        if (desc.isNotEmpty()) system(desc)
+        if (desc.isNotEmpty()) systemRaw(desc)
     }
 }
 
@@ -219,6 +219,9 @@ internal fun ViewerSession.submitConfirmedPaymentImpl(
     if (_state.value != ConnectionState.CONNECTED || circuit == null) {
         return PaymentSubmissionResult.Disconnected
     }
+    if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.PAYMENT)) {
+        return PaymentSubmissionResult.BlockedByGuestHandoff
+    }
     val rlvaDecision = worldInteractionRlvaGate.requireRlvaPayAllowed()
     if (rlvaDecision is WorldInteractionRlvaGate.Decision.Blocked) {
         return PaymentSubmissionResult.BlockedByRlva(rlvaDecision.typedReason)
@@ -280,8 +283,14 @@ internal fun ViewerSession.submitConfirmedPaymentImpl(
         ),
     )
     circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
-    val noteSuffix = if (cleanDescription.isNotBlank()) " ($cleanDescription)" else ""
-    system("Paid L$ ${validation.amount} to $resolvedName$noteSuffix")
+    system(
+        SystemChatReason.PaidLinden(
+            amount = validation.amount,
+            targetName = resolvedName,
+            note = cleanDescription.takeIf { it.isNotBlank() },
+            isResident = isResident,
+        ),
+    )
     return PaymentSubmissionResult.Sent(notice)
 }
 

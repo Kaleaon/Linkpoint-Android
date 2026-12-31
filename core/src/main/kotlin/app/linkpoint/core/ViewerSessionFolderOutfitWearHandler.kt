@@ -373,7 +373,7 @@ private fun ViewerSession.commitFolderOutfitItems(
     )
     if (count > 0) {
         val folderName = _inventory.value.folders[folderId]?.name ?: "folder"
-        system("Wearing $count item${if (count == 1) "" else "s"} from $folderName…")
+        system(SystemChatReason.WearingFolderItems(count, folderName))
     }
     return count
 }
@@ -452,9 +452,11 @@ private fun ViewerSession.folderOutfitCommitResult(
     when {
         count > 0 -> {
             val folderName = _inventory.value.folders[folderId]?.name ?: "folder"
+            val wearReason = SystemChatReason.WearingFolderItems(count, folderName)
             OutfitActionResult.Success(
                 itemCount = count,
-                detail = "Wearing $count item${if (count == 1) "" else "s"} from $folderName…",
+                detail = wearReason.toDiagnosticEnglish(),
+                systemReason = wearReason,
             )
         }
 

@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -17,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -27,6 +29,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -60,10 +63,15 @@ fun ThemedLinearTrack(
     progress: Float,
     modifier: Modifier = Modifier,
     fillColor: Color = MaterialTheme.colorScheme.primary,
+    fillBrush: Brush? = null,
+    fillModifier: Modifier = Modifier,
     trackFillColor: Color = LocalLinkpoint.current.trackFill,
     borderColor: Color = LocalLinkpoint.current.trackOutline,
     height: Dp = 6.dp,
     shape: Shape? = null,
+    markerFraction: Float? = null,
+    markerColor: Color = MaterialTheme.colorScheme.onSurface,
+    markerWidth: Dp = 2.dp,
     contentDescription: String? = null,
     stateDescription: String? = null,
     decorative: Boolean = false,
@@ -137,11 +145,16 @@ fun ThemedLinearTrack(
             .themedBorder(color = borderColor, width = borderWidth, shape = resolvedShape),
     ) {
         if (clamped > 0f) {
+            val fillBackgroundModifier = if (fillBrush != null) {
+                Modifier.background(fillBrush)
+            } else {
+                Modifier.background(fillColor)
+            }
             Box(
-                modifier = Modifier
+                modifier = fillModifier
                     .fillMaxHeight()
                     .fillMaxWidth(fraction = clamped)
-                    .background(fillColor)
+                    .then(fillBackgroundModifier)
                     .then(
                         if (fillSheenBrush != null) {
                             Modifier.background(fillSheenBrush)
@@ -150,6 +163,23 @@ fun ThemedLinearTrack(
                         },
                     ),
             )
+        }
+        val clampedMarker = markerFraction?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+        if (clampedMarker != null) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val markerWidthPx = markerWidth.toPx().coerceAtLeast(1f)
+                val rawX = if (layoutDirection == LayoutDirection.Rtl) {
+                    size.width * (1f - clampedMarker) - markerWidthPx
+                } else {
+                    size.width * clampedMarker
+                }
+                val x = rawX.coerceIn(0f, (size.width - markerWidthPx).coerceAtLeast(0f))
+                drawRect(
+                    color = markerColor,
+                    topLeft = Offset(x, 0f),
+                    size = Size(markerWidthPx, size.height),
+                )
+            }
         }
     }
 }

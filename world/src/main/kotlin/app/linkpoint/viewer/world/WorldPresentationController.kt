@@ -20,6 +20,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.ReplayBufferDecision
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.TimelapseRecordingDecision
 import app.linkpoint.core.scene.VideoRecordingDecision
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -409,6 +410,30 @@ internal fun resolveWorldReplayBufferPolicy(
         gpuOverloaded = gpuOverloaded,
     )
     return VideoRecordingPolicy.evaluateReplay(
+        deviceTier = deviceTier,
+        graphicsPresetLevel = graphicsPresetLevel,
+        powerPolicy = videoPowerPolicy,
+        thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
+        budgetTier = budget.tier.toVideoBudgetTier(),
+        availableStorageBytes = availableStorageBytes,
+    )
+}
+
+internal fun resolveWorldTimelapseRecordingPolicy(
+    deviceTier: DeviceTier,
+    graphicsPresetLevel: Int,
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+    powerState: DevicePowerState,
+    batterySaverEnabled: Boolean = false,
+    gpuOverloaded: Boolean = false,
+    availableStorageBytes: Long? = null,
+): TimelapseRecordingDecision {
+    val videoPowerPolicy = budget.toFilamentPowerLoadPolicy(
+        batterySaverEnabled = powerState.isEffectiveBatterySaver(batterySaverEnabled),
+        thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
+        gpuOverloaded = gpuOverloaded,
+    )
+    return VideoRecordingPolicy.evaluateTimelapse(
         deviceTier = deviceTier,
         graphicsPresetLevel = graphicsPresetLevel,
         powerPolicy = videoPowerPolicy,

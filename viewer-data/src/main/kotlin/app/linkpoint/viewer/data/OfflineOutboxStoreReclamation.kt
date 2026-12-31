@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import app.linkpoint.core.cache.PurgeResult
 import java.io.File
+import javax.crypto.SecretKey
 
 internal fun accountEnvelopeBytesLocked(dir: File): Long {
     if (!dir.isDirectory) return 0L
@@ -226,19 +227,16 @@ internal fun OfflineOutboxStore.sweepOrphanedStagedBuildsLocked(bytesToFree: Lon
     if (rootDir.isDirectory) {
         rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
             val scope = dir.name
-            when (val res = readOutboxEnvelopeLocked(scope)) {
-                is OfflineOutboxLoadResult.Ok -> {
-                    for (item in res.items) {
-                        val build = item.payload as? OfflineOutboxPayload.DeferredStudioBuildSync ?: continue
-                        OfflineOutboxStore.canonicalPathOrNull(build.pfsFilePath)?.let { path ->
-                            val _ = referencedCanonicalPaths.add(path)
-                        }
+            val state = getOrReadOutboxStateLocked(scope)
+            if (state != null) {
+                for (item in state.items) {
+                    val build = item.payload as? OfflineOutboxPayload.DeferredStudioBuildSync ?: continue
+                    OfflineOutboxStore.canonicalPathOrNull(build.pfsFilePath)?.let { path ->
+                        val _ = referencedCanonicalPaths.add(path)
                     }
                 }
-
-                OfflineOutboxLoadResult.EncryptionUnavailable -> {
-                    val _ = unreadableScopes.add(scope)
-                }
+            } else {
+                val _ = unreadableScopes.add(scope)
             }
         }
     }
@@ -314,19 +312,19 @@ internal fun OfflineOutboxStore.reclaimOutboxItemsLocked(
 ): PurgeResult {
     if (bytesNeeded <= 0L || !rootDir.isDirectory) return PurgeResult()
     val scopeItems = LinkedHashMap<String, MutableList<OfflineOutboxItem>>()
+    val scopeVerifiedKeys = HashMap<String, SecretKey?>()
     val candidates = ArrayList<Pair<String, OfflineOutboxItem>>()
     rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
         val scope = dir.name
         if (protectedScope != null && scope == protectedScope) return@forEach
         val file = File(dir, OfflineOutboxStore.OUTBOX_FILE_NAME)
         if (!file.isFile) return@forEach
-        val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
-            is OfflineOutboxLoadResult.Ok -> res.items
-            OfflineOutboxLoadResult.EncryptionUnavailable -> return@forEach
-        }
+        val state = getOrReadOutboxStateLocked(scope) ?: return@forEach
+        val loaded = state.items
         if (loaded.isEmpty()) return@forEach
         val mutable = loaded.toMutableList()
         scopeItems[scope] = mutable
+        scopeVerifiedKeys[scope] = state.verifiedKey
         for (item in loaded) {
             if (isBusyForSync(item)) continue
             if (protectedItemId != null && item.id == protectedItemId) continue
@@ -356,9 +354,20 @@ internal fun OfflineOutboxStore.reclaimOutboxItemsLocked(
         val beforeBytes = if (outboxFile.isFile) outboxFile.length().coerceAtLeast(0L) else 0L
         val _ = list.removeAt(idx)
         val persisted = if (list.isEmpty()) {
-            runCatching { outboxFile.delete() }.getOrDefault(false)
+            runCatching { outboxFile.delete() }.getOrDefault(false).also { deleted ->
+                if (deleted) {
+                    val _ = outboxCache.remove(scope)
+                    val _ = scopeVerifiedKeys.remove(scope)
+                }
+            }
         } else {
-            writeOutboxEnvelopeLocked(scope, list)
+            writeOutboxEnvelopeLocked(scope, list, verifiedKey = scopeVerifiedKeys[scope]).also { written ->
+                if (written) {
+                    scopeVerifiedKeys[scope] = outboxCache[scope]?.verifiedKey
+                } else {
+                    val _ = scopeVerifiedKeys.remove(scope)
+                }
+            }
         }
         if (!persisted) {
             list.add(idx, item)

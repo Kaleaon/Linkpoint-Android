@@ -452,8 +452,14 @@
     <string name="automation_trigger_desc_bt_disconnected_device">Trigger: When Bluetooth audio disconnects (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">When Android Auto connects</string>
     <string name="automation_trigger_desc_car_disconnected">When Android Auto disconnects</string>
-    <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Trigger: Crowd reaches %1$d+ avatars</string>
-    <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Trigger: Crowd drops to %1$d or fewer avatars</string>
+    <plurals name="automation_trigger_desc_crowd_high">
+        <item quantity="one">Trigger: Crowd reaches %1$d+ avatar</item>
+        <item quantity="other">Trigger: Crowd reaches %1$d+ avatars</item>
+    </plurals>
+    <plurals name="automation_trigger_desc_crowd_low">
+        <item quantity="one">Trigger: Crowd drops to %1$d or fewer avatar</item>
+        <item quantity="other">Trigger: Crowd drops to %1$d or fewer avatars</item>
+    </plurals>
     <string name="automation_trigger_desc_friend_nearby_any">Trigger: When any friend arrives nearby</string>
     <string name="automation_trigger_desc_friend_nearby_target">Trigger: When %1$s arrives nearby</string>
     <string name="automation_trigger_desc_friend_online_any">Trigger: When any friend comes online</string>
@@ -799,6 +805,7 @@
     <string name="commerce_grid_search_clear">Clear search</string>
     <string name="commerce_grid_search_confirm_join_l">Confirm Join (L$%1$s)</string>
     <string name="commerce_grid_search_could_not_join_group">Could not join %1$s</string>
+    <string name="commerce_grid_search_create_landmark">Create Landmark</string>
     <string name="commerce_grid_search_creator_profile">Creator Profile</string>
     <string name="commerce_grid_search_duration_minutes">%1$s min</string>
     <string name="commerce_grid_search_fallback_classified">Classified</string>
@@ -814,6 +821,7 @@
     <string name="commerce_grid_search_joining_has_a_membership_fee">Joining %1$s has a membership fee of L$%2$s. Tap Confirm Join to proceed.</string>
     <string name="commerce_grid_search_land_type_estate">Estate</string>
     <string name="commerce_grid_search_land_type_mainland">Mainland</string>
+    <string name="commerce_grid_search_landmark_offline_hint">Connect to the grid to create a landmark.</string>
     <string name="commerce_grid_search_meta_auction">Auction #%1$s</string>
     <string name="commerce_grid_search_meta_cover">Cover: %1$s</string>
     <string name="commerce_grid_search_meta_fee">Fee: %1$s</string>
@@ -823,6 +831,9 @@
     <string name="commerce_grid_search_no_description">No description.</string>
     <string name="commerce_grid_search_no_group_charter">No group charter provided.</string>
     <string name="commerce_grid_search_open_enrollment">Open enrollment</string>
+    <string name="commerce_grid_search_reminder_local_status">Reminder active (%1$d min before)</string>
+    <string name="commerce_grid_search_reminder_synced_short">Reminder active · Synced with grid</string>
+    <string name="commerce_grid_search_reminder_synced_status">Reminder active · Synced with grid (%1$d min before)</string>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="one">%1$s role</item>
         <item quantity="other">%1$s roles</item>
@@ -856,6 +867,7 @@
         <item quantity="other">Wearing \'%1$s\' will replace %2$d items on %3$s</item>
     </plurals>
     <string name="conflict_resolver_slot_title">Slot Conflict: %1$s</string>
+    <string name="conflict_resolver_temp_destroy_warning">Replacing a temporary attachment permanently destroys it because no inventory copy exists.</string>
     <string name="core_disconnect_capabilities_expired">Region session expired — capabilities endpoint returned HTTP 404/410</string>
     <string name="core_disconnect_capabilities_unreachable">Region capabilities are unreachable</string>
     <string name="core_disconnect_capabilities_unreachable_detail">Region capabilities are unreachable (%1$s)</string>
@@ -1119,6 +1131,322 @@
     <string name="core_notice_worn_item_cannot_trash_generic">Worn items cannot be moved to Trash. Take off or detach the worn item first.</string>
     <string name="core_recovery_custom_error">Recovery error (%1$s) after reaching the retry limit (%2$d)</string>
     <string name="core_recovery_retries_exhausted">Operation failed after reaching the retry limit (%1$d)</string>
+    <string name="core_syschat_activated_gesture">Activated gesture \"%1$s\"</string>
+    <string name="core_syschat_active_group_changed">Active group: %1$s</string>
+    <string name="core_syschat_added_item_to_object">Added \"%1$s\" to object #%2$s</string>
+    <string name="core_syschat_adding_item">Adding %1$s…</string>
+    <string name="core_syschat_already_copying_library_item">Already copying \"%1$s\" to My Inventory…</string>
+    <string name="core_syschat_already_loading_linked_item">Already loading linked item \"%1$s\"…</string>
+    <string name="core_syschat_anim_explorer_stopped_not_revoked">[Animation Explorer] Stopped animation (%1$s)</string>
+    <string name="core_syschat_anim_explorer_stopped_revoked">[Animation Explorer] Stopped animation (%1$s) and revoked source</string>
+    <string name="core_syschat_anim_explorer_stopped_single">[Animation Explorer] Stopped 1 animation on your avatar (%1$s)</string>
+    <string name="core_syschat_applied_eep_parcel">Applied EEP environment to parcel</string>
+    <string name="core_syschat_applied_eep_region">Applied EEP environment to region</string>
+    <plurals name="core_syschat_applied_outfit">
+        <item quantity="one">Applied outfit \"%1$s\" (%2$d item)</item>
+        <item quantity="other">Applied outfit \"%1$s\" (%2$d items)</item>
+    </plurals>
+    <string name="core_syschat_applied_outfit_short">Applied outfit \"%1$s\"</string>
+    <string name="core_syschat_attaching_item">Attaching %1$s…</string>
+    <string name="core_syschat_attaching_world_object">Attaching world object #%1$s…</string>
+    <string name="core_syschat_auto_accepted_tp_offer">Auto-accepted teleport offer from %1$s</string>
+    <string name="core_syschat_auto_accepted_tp_offer_rlva">Auto-accepted teleport offer from %1$s (RLVa)</string>
+    <string name="core_syschat_auto_accepted_tp_request_rlva">Auto-accepted teleport request from %1$s (RLVa)</string>
+    <string name="core_syschat_auto_declined_inv_offer_busy">Auto-declined inventory offer from %1$s while Busy</string>
+    <string name="core_syschat_auto_declined_inv_offer_dnd">Auto-declined inventory offer from %1$s while Do Not Disturb</string>
+    <string name="core_syschat_auto_declined_inv_offer_muted">Auto-declined inventory offer from %1$s (Muted)</string>
+    <string name="core_syschat_auto_declined_inv_offer_rlva">Auto-declined inventory offer from %1$s (RLVa)</string>
+    <string name="core_syschat_auto_declined_tp_offer_busy">Auto-declined teleport offer from %1$s while Busy</string>
+    <string name="core_syschat_autopilot_arrived_at">Arrived at %1$s</string>
+    <string name="core_syschat_autopilot_unable_to_reach">Auto-Pilot stopped: unable to reach %1$s</string>
+    <string name="core_syschat_autopilot_walking_to">Auto-Pilot walking to %1$s</string>
+    <string name="core_syschat_avatar_health_char_test_applied">[Avatar Health] Character Test (%1$s) applied starter \"%2$s\"</string>
+    <string name="core_syschat_avatar_health_char_test_applied_backup">[Avatar Health] Character Test (%1$s) applied starter \"%2$s\" (backup: \"%3$s\")</string>
+    <string name="core_syschat_avatar_health_char_test_backup_failed">[Avatar Health] Character Test (%1$s) aborted: outfit backup failed</string>
+    <string name="core_syschat_avatar_health_char_test_backup_failed_detail">[Avatar Health] Character Test (%1$s) aborted: outfit backup failed (%2$s)</string>
+    <string name="core_syschat_avatar_health_char_test_failed">[Avatar Health] Character Test (%1$s) failed: %2$s</string>
+    <string name="core_syschat_avatar_health_char_test_no_starter">[Avatar Health] Character Test (%1$s) failed: no matching Library starter folder found</string>
+    <string name="core_syschat_avatar_health_char_test_rlva">[Avatar Health] Character Test (%1$s) blocked by RLVa: %2$s</string>
+    <string name="core_syschat_avatar_health_full_reset">[Avatar Health] Full avatar reset complete</string>
+    <plurals name="core_syschat_avatar_health_resync_attachments">
+        <item quantity="one">[Avatar Health] Requested attachment resync for %1$d attachment</item>
+        <item quantity="other">[Avatar Health] Requested attachment resync for %1$d attachments</item>
+    </plurals>
+    <plurals name="core_syschat_avatar_health_revoked_objects_part">
+        <item quantity="one">%1$d object</item>
+        <item quantity="other">%1$d objects</item>
+    </plurals>
+    <plurals name="core_syschat_avatar_health_stopped_animations">
+        <item quantity="one">[Avatar Health] Stopped %1$d active animation</item>
+        <item quantity="other">[Avatar Health] Stopped %1$d active animations</item>
+    </plurals>
+    <plurals name="core_syschat_avatar_health_stopped_animations_revoked">
+        <item quantity="one">[Avatar Health] Stopped %1$d animation and revoked %2$s</item>
+        <item quantity="other">[Avatar Health] Stopped %1$d animations and revoked %2$s</item>
+    </plurals>
+    <string name="core_syschat_bought_parcel_access_pass">Bought parcel access pass for \"%1$s\" (%2$s)</string>
+    <string name="core_syschat_canceled_parcel_sale">Canceled parcel sale for \"%1$s\"</string>
+    <string name="core_syschat_cof_sync_failed">Failed to sync Current Outfit Folder for \"%1$s\".</string>
+    <string name="core_syschat_conference_closed">Conference \"%1$s\" closed</string>
+    <string name="core_syschat_conference_closed_reason">Conference \"%1$s\" closed (%2$s)</string>
+    <string name="core_syschat_conference_invite_received">%1$s invited you to conference %2$s</string>
+    <plurals name="core_syschat_copied_library_outfit_added">
+        <item quantity="one">Copied \"%1$s\" to My Inventory and added %2$d item.</item>
+        <item quantity="other">Copied \"%1$s\" to My Inventory and added %2$d items.</item>
+    </plurals>
+    <plurals name="core_syschat_copied_library_outfit_wore">
+        <item quantity="one">Copied \"%1$s\" to My Inventory and wore %2$d item.</item>
+        <item quantity="other">Copied \"%1$s\" to My Inventory and wore %2$d items.</item>
+    </plurals>
+    <plurals name="core_syschat_copied_objects_surface">
+        <item quantity="one">Copied %1$d object onto surface</item>
+        <item quantity="other">Copied %1$d objects onto surface</item>
+    </plurals>
+    <string name="core_syschat_copied_single_object_surface">Copied object #%1$s onto surface</string>
+    <string name="core_syschat_copying_library_item_add">Copying \"%1$s\" to My Inventory to add…</string>
+    <string name="core_syschat_copying_library_item_attach">Copying \"%1$s\" to My Inventory to attach…</string>
+    <string name="core_syschat_copying_library_item_rez">Copying \"%1$s\" to My Inventory to rez…</string>
+    <string name="core_syschat_copying_library_item_wear">Copying \"%1$s\" to My Inventory to wear…</string>
+    <string name="core_syschat_could_not_load_gesture">Could not load gesture \"%1$s\"</string>
+    <string name="core_syschat_created_group">Created group \"%1$s\"</string>
+    <string name="core_syschat_created_group_role">Created role \"%1$s\"</string>
+    <string name="core_syschat_created_landmark">Created landmark \"%1$s\"</string>
+    <string name="core_syschat_created_landmark_pinned">Created landmark \"%1$s\" and pinned to Favorites</string>
+    <string name="core_syschat_created_script_in_object">Created script \"%1$s\" in object #%2$s</string>
+    <string name="core_syschat_deeded_parcel_to_group">Deeded parcel to group</string>
+    <string name="core_syschat_default_classified_name">Classified Ad</string>
+    <string name="core_syschat_default_parcel_name">Parcel</string>
+    <string name="core_syschat_default_pick_name">My Pick</string>
+    <string name="core_syschat_default_scripted_object">Scripted Object</string>
+    <string name="core_syschat_default_unknown_owner">Unknown</string>
+    <string name="core_syschat_deleted_classified">Deleted classified</string>
+    <string name="core_syschat_deleted_folder">Deleted folder</string>
+    <string name="core_syschat_deleted_group_role">Deleted group role</string>
+    <string name="core_syschat_deleted_pick">Deleted pick</string>
+    <plurals name="core_syschat_delinked_objects">
+        <item quantity="one">Delinked %1$d object</item>
+        <item quantity="other">Delinked %1$d objects</item>
+    </plurals>
+    <string name="core_syschat_derez_rejected_generic">Could not derez object: simulator rejected the request.</string>
+    <string name="core_syschat_derez_rejected_return">Could not return object: simulator rejected the request.</string>
+    <string name="core_syschat_derez_rejected_take">Could not take object: simulator rejected the request.</string>
+    <string name="core_syschat_derez_rejected_trash">Could not move object to Trash: simulator rejected the request.</string>
+    <string name="core_syschat_detached_attachment">Detached attachment</string>
+    <plurals name="core_syschat_detached_attachments">
+        <item quantity="one">Detached %1$d attachment</item>
+        <item quantity="other">Detached %1$d attachments</item>
+    </plurals>
+    <plurals name="core_syschat_detached_body_attachments">
+        <item quantity="one">Detached %1$d body attachment</item>
+        <item quantity="other">Detached %1$d body attachments</item>
+    </plurals>
+    <plurals name="core_syschat_detached_huds">
+        <item quantity="one">Detached %1$d HUD</item>
+        <item quantity="other">Detached %1$d HUDs</item>
+    </plurals>
+    <string name="core_syschat_detached_worn_object">Detached worn object #%1$s</string>
+    <string name="core_syschat_detaching_scene_object">Detaching scene object #%1$s…</string>
+    <string name="core_syschat_drop_requested_worn_object">Drop requested for worn object #%1$s</string>
+    <string name="core_syschat_dropping_scene_object">Dropping scene object #%1$s…</string>
+    <plurals name="core_syschat_duplicated_objects">
+        <item quantity="one">Duplicated %1$d object</item>
+        <item quantity="other">Duplicated %1$d objects</item>
+    </plurals>
+    <string name="core_syschat_duplicated_single_object">Duplicated object #%1$s</string>
+    <plurals name="core_syschat_ejected_group_members">
+        <item quantity="one">Ejected %1$d member from group</item>
+        <item quantity="other">Ejected %1$d members from group</item>
+    </plurals>
+    <string name="core_syschat_ejected_resident_group">Ejected %1$s from group</string>
+    <string name="core_syschat_emptied_folder">Emptied folder</string>
+    <string name="core_syschat_exp_perm_allowed">[Experience Permissions] Allowed %1$s</string>
+    <string name="core_syschat_exp_perm_blocked">[Experience Permissions] Blocked %1$s</string>
+    <string name="core_syschat_exp_perm_forgot">[Experience Permissions] Forgot %1$s</string>
+    <string name="core_syschat_exp_perm_ignored">[Experience Permissions] Ignored %1$s</string>
+    <string name="core_syschat_exp_perm_object_detail">Object: %1$s</string>
+    <string name="core_syschat_exp_perm_owner_detail">Owner: %1$s</string>
+    <string name="core_syschat_failed_save_outfit">Failed to save outfit \"%1$s\": %2$s</string>
+    <string name="core_syschat_following_resident">Following %1$s</string>
+    <string name="core_syschat_friend_request_sent">Friend request sent</string>
+    <string name="core_syschat_friendship_accepted">%1$s accepted your friendship offer</string>
+    <string name="core_syschat_friendship_declined">%1$s declined your friendship offer</string>
+    <string name="core_syschat_friendship_ended">Friendship with %1$s ended</string>
+    <string name="core_syschat_friendship_offer_received">%1$s sent a friendship offer: %2$s</string>
+    <string name="core_syschat_gender_female">Female</string>
+    <string name="core_syschat_gender_male">Male</string>
+    <string name="core_syschat_gesture_preview">[Gesture Preview] %1$s</string>
+    <string name="core_syschat_group_invite_received">%1$s invited you to join group %2$s</string>
+    <string name="core_syschat_home_location_set">Home location set to %1$s (%2$s)</string>
+    <string name="core_syschat_inventory_offered">%1$s offered you an item: %2$s</string>
+    <string name="core_syschat_invited_resident_group">Invited %1$s to group</string>
+    <string name="core_syschat_joined_group">Joined %1$s</string>
+    <string name="core_syschat_left_group">Left group</string>
+    <plurals name="core_syschat_linked_objects">
+        <item quantity="one">Linked %1$d object (root #%2$s)</item>
+        <item quantity="other">Linked %1$d objects (root #%2$s)</item>
+    </plurals>
+    <string name="core_syschat_loading_linked_item">Loading linked item \"%1$s\"…</string>
+    <plurals name="core_syschat_locked_by_rlva_note">
+        <item quantity="one">%1$d locked by RLVa</item>
+        <item quantity="other">%1$d locked by RLVa</item>
+    </plurals>
+    <string name="core_syschat_moved_item_to_object">Moved \"%1$s\" to object #%2$s</string>
+    <string name="core_syschat_muted_target">Muted %1$s</string>
+    <string name="core_syschat_obj_alert_prefix">[Object Alert] %1$s</string>
+    <string name="core_syschat_obj_alert_subtitle_prefix">[Object Alert · %1$s] %2$s</string>
+    <string name="core_syschat_object_purchase_sent">Purchase request sent for %1$s (%2$s)</string>
+    <string name="core_syschat_offered_folder_resident">Offered folder \"%1$s\" to %2$s</string>
+    <string name="core_syschat_offered_item_resident">Offered \"%1$s\" to %2$s</string>
+    <string name="core_syschat_paid_linden">Paid %1$s to %2$s</string>
+    <string name="core_syschat_paid_linden_note">Paid %1$s to %2$s (%3$s)</string>
+    <string name="core_syschat_partially_saved_outfit">Partially saved outfit \"%1$s\" (%2$s linked, %3$s failed)</string>
+    <string name="core_syschat_payment_failed">L$ payment failed</string>
+    <string name="core_syschat_posted_snapshot_feed">Posted snapshot to Profile Feed</string>
+    <string name="core_syschat_presence_auto_away">Status set to %1$s after inactivity.</string>
+    <string name="core_syschat_presence_manual">Status set to %1$s.</string>
+    <string name="core_syschat_presence_reconnected">Status restored to %1$s after reconnecting.</string>
+    <string name="core_syschat_presence_returned_activity">Status set to %1$s after activity.</string>
+    <string name="core_syschat_presence_status_away">Away</string>
+    <string name="core_syschat_presence_status_busy">Busy</string>
+    <string name="core_syschat_presence_status_dnd">Do Not Disturb</string>
+    <string name="core_syschat_presence_status_online">Online</string>
+    <plurals name="core_syschat_prims_count_part">
+        <item quantity="one">%1$d prim</item>
+        <item quantity="other">%1$d prims</item>
+    </plurals>
+    <string name="core_syschat_published_classified">Published classified \"%1$s\"</string>
+    <string name="core_syschat_region_restart_canceled">Region restart has been canceled.</string>
+    <string name="core_syschat_region_restart_canceled_named">%1$s restart has been canceled.</string>
+    <string name="core_syschat_region_restarting">This region is restarting.</string>
+    <string name="core_syschat_region_restarting_countdown">This region will restart in %1$s.</string>
+    <string name="core_syschat_region_restarting_named">%1$s is restarting.</string>
+    <string name="core_syschat_region_restarting_named_countdown">%1$s will restart in %2$s.</string>
+    <string name="core_syschat_released_script_controls">[Script Permissions] Released all script-captured controls</string>
+    <plurals name="core_syschat_removed_clothing_items">
+        <item quantity="one">Removed %1$d clothing item</item>
+        <item quantity="other">Removed %1$d clothing items</item>
+    </plurals>
+    <string name="core_syschat_removed_friend">Removed %1$s from Friends</string>
+    <plurals name="core_syschat_removed_group_ban_list">
+        <item quantity="one">Removed %1$d resident from group ban list</item>
+        <item quantity="other">Removed %1$d residents from group ban list</item>
+    </plurals>
+    <plurals name="core_syschat_removed_items_from_folder">
+        <item quantity="one">Removed %1$d item from \"%2$s\"</item>
+        <item quantity="other">Removed %1$d items from \"%2$s\"</item>
+    </plurals>
+    <string name="core_syschat_renamed_folder">Renamed folder</string>
+    <string name="core_syschat_requested_appearance_rebake">Requested Bakes on Mesh &amp; wearable rebake</string>
+    <string name="core_syschat_requested_estate_return_id">Requested return of estate object %1$s</string>
+    <string name="core_syschat_requested_estate_return_local">Requested return of estate object #%1$s</string>
+    <string name="core_syschat_requested_object_item_perm_update">Requested permission update for \"%1$s\" in object #%2$s; verify refreshed contents</string>
+    <string name="core_syschat_requested_parcel_object_return">Requested object return on parcel</string>
+    <string name="core_syschat_requested_sim_wide_return">Requested sim-wide object return for %1$s</string>
+    <string name="core_syschat_requested_terrain_undo">Requested undo for last terrain edit</string>
+    <string name="core_syschat_reset_script">Reset script</string>
+    <string name="core_syschat_restored_item_last_pos">Restored %1$s to last position</string>
+    <string name="core_syschat_restoring_item_last_pos">Restoring %1$s to last position…</string>
+    <string name="core_syschat_rezzed_item_front">Rezzed %1$s in front of avatar</string>
+    <string name="core_syschat_rezzed_item_world">Rezzed %1$s in world</string>
+    <string name="core_syschat_rezzed_object">Rezzed %1$s</string>
+    <string name="core_syschat_rezzed_sky_platform">Rezzed %1$sm platform beneath avatar</string>
+    <string name="core_syschat_rezzing_item">Rezzing %1$s…</string>
+    <string name="core_syschat_saved_body_shape">Saved and synced body shape to grid</string>
+    <string name="core_syschat_saved_copy_equipped">Saved copy \"%1$s\" and equipped it</string>
+    <string name="core_syschat_saved_equipped_new_shape">Saved and equipped new shape \"%1$s\"</string>
+    <string name="core_syschat_saved_new_shape">Saved new Shape \"%1$s\" and synced to grid</string>
+    <plurals name="core_syschat_saved_outfit">
+        <item quantity="one">Saved outfit \"%1$s\" (%2$d linked item)</item>
+        <item quantity="other">Saved outfit \"%1$s\" (%2$d linked items)</item>
+    </plurals>
+    <plurals name="core_syschat_saved_outfit_with_notes">
+        <item quantity="one">Saved outfit \"%1$s\" (%2$d linked item; %3$s)</item>
+        <item quantity="other">Saved outfit \"%1$s\" (%2$d linked items; %3$s)</item>
+    </plurals>
+    <string name="core_syschat_saved_pick">Saved pick \"%1$s\"</string>
+    <string name="core_syschat_saved_private_notes">Saved private resident notes</string>
+    <string name="core_syschat_saved_wearable">Saved %1$s \"%2$s\"</string>
+    <string name="core_syschat_script_audit_denied">[Script Security Audit] Denied %1$s for %2$s (Owner: %3$s)</string>
+    <string name="core_syschat_script_audit_granted">[Script Security Audit] Granted %1$s for %2$s (Owner: %3$s)</string>
+    <string name="core_syschat_script_audit_ignored">[Script Security Audit] Ignored %1$s for %2$s (Owner: %3$s)</string>
+    <string name="core_syschat_script_perm_denied">[Script Permissions] Denied %1$s for %2$s (Owner: %3$s)</string>
+    <string name="core_syschat_script_perm_granted">[Script Permissions] Granted %1$s for %2$s (Owner: %3$s)</string>
+    <string name="core_syschat_script_perm_ignored">[Script Permissions] Ignored %1$s for %2$s (Owner: %3$s)</string>
+    <string name="core_syschat_sent_estate_command">Sent estate command: %1$s</string>
+    <string name="core_syschat_sent_group_notice">Sent group notice: %1$s</string>
+    <string name="core_syschat_sent_parcel_eject">Sent parcel eject for %1$s</string>
+    <string name="core_syschat_sent_parcel_eject_ban">Sent parcel eject and ban for %1$s</string>
+    <string name="core_syschat_sent_parcel_freeze">Sent parcel freeze for %1$s</string>
+    <string name="core_syschat_sent_parcel_join">Sent parcel join request (%1$s)</string>
+    <string name="core_syschat_sent_parcel_purchase">Sent parcel purchase request for \"%1$s\" (%2$s)</string>
+    <string name="core_syschat_sent_parcel_reclaim">Sent parcel reclaim request</string>
+    <string name="core_syschat_sent_parcel_release">Sent parcel release request for \"%1$s\"</string>
+    <string name="core_syschat_sent_parcel_subdivide">Sent parcel subdivide request (%1$s)</string>
+    <string name="core_syschat_sent_parcel_unfreeze">Sent parcel unfreeze for %1$s</string>
+    <string name="core_syschat_sent_snapshot_postcard">Sent snapshot postcard</string>
+    <string name="core_syschat_sim_alert_prefix">[Simulator Alert] %1$s</string>
+    <string name="core_syschat_sim_alert_subtitle_prefix">[Simulator Alert · %1$s] %2$s</string>
+    <plurals name="core_syschat_skipped_broken_links_note">
+        <item quantity="one">Skipped %1$d broken link in outfit.</item>
+        <item quantity="other">Skipped %1$d broken links in outfit.</item>
+    </plurals>
+    <plurals name="core_syschat_skipped_library_items_note">
+        <item quantity="one">Skipped %1$d Library item that cannot be linked in an outfit.</item>
+        <item quantity="other">Skipped %1$d Library items that cannot be linked in an outfit.</item>
+    </plurals>
+    <string name="core_syschat_target_no_longer_nearby">%1$s is no longer nearby</string>
+    <string name="core_syschat_teleporting_to">Teleporting to %1$s (%2$s)</string>
+    <string name="core_syschat_terraformed_land">Terraformed land (%1$s)</string>
+    <string name="core_syschat_took_off_wearable">Took off %1$s</string>
+    <plurals name="core_syschat_took_off_wearable_layers">
+        <item quantity="one">Took off %1$d %2$s layer</item>
+        <item quantity="other">Took off %1$d %2$s layers</item>
+    </plurals>
+    <string name="core_syschat_tp_offer_received">%1$s offered you a teleport: %2$s</string>
+    <string name="core_syschat_tp_offer_sent">Teleport offer sent</string>
+    <string name="core_syschat_tp_request_received">%1$s requested a teleport: %2$s</string>
+    <string name="core_syschat_tp_request_sent">Teleport request sent</string>
+    <string name="core_syschat_unmuted_target">Unmuted %1$s</string>
+    <plurals name="core_syschat_unresolved_attachments_skipped_note">
+        <item quantity="one">%1$d unresolved attachment skipped</item>
+        <item quantity="other">%1$d unresolved attachments skipped</item>
+    </plurals>
+    <plurals name="core_syschat_updated_bulk_content_perms">
+        <item quantity="one">Updated content permissions for %1$d item across %2$s</item>
+        <item quantity="other">Updated content permissions for %1$d items across %2$s</item>
+    </plurals>
+    <string name="core_syschat_updated_estate_settings">Updated estate settings via EstateChangeInfo capability</string>
+    <plurals name="core_syschat_updated_group_ban_list">
+        <item quantity="one">Updated group ban list (%1$d banned)</item>
+        <item quantity="other">Updated group ban list (%1$d banned)</item>
+    </plurals>
+    <string name="core_syschat_updated_group_info">Updated group info</string>
+    <string name="core_syschat_updated_group_land_contribution">Updated group land tier contribution to %1$s m²</string>
+    <string name="core_syschat_updated_group_role">Updated role \"%1$s\"</string>
+    <string name="core_syschat_updated_object_metadata">Updated object metadata</string>
+    <string name="core_syschat_updated_object_sale_info">Updated object sale info</string>
+    <plurals name="core_syschat_updated_outfit">
+        <item quantity="one">Updated \"%1$s\" (%2$d linked item)</item>
+        <item quantity="other">Updated \"%1$s\" (%2$d linked items)</item>
+    </plurals>
+    <plurals name="core_syschat_updated_outfit_with_notes">
+        <item quantity="one">Updated \"%1$s\" (%2$d linked item; %3$s)</item>
+        <item quantity="other">Updated \"%1$s\" (%2$d linked items; %3$s)</item>
+    </plurals>
+    <string name="core_syschat_updated_parcel_sale">Updated parcel sale for \"%1$s\" (%2$s)</string>
+    <string name="core_syschat_updated_pbr_terrain">Updated region PBR terrain materials via ModifyRegion capability</string>
+    <string name="core_syschat_updated_region_combat">Updated region combat settings via DispatchRegionInfo capability</string>
+    <string name="core_syschat_updated_resident_profile">Updated resident profile</string>
+    <string name="core_syschat_updated_wearable_layer_order">Updated layer order for %1$s</string>
+    <string name="core_syschat_uploaded_asset">Uploaded %1$s \"%2$s\"</string>
+    <plurals name="core_syschat_wearing_folder_items">
+        <item quantity="one">Wearing %1$d item from %2$s…</item>
+        <item quantity="other">Wearing %1$d items from %2$s…</item>
+    </plurals>
+    <string name="core_syschat_wearing_item_in_slot">Wearing %1$s (%2$s)</string>
+    <string name="core_syschat_web_link">[Web Link] %1$s sent a link: %2$s</string>
+    <string name="core_syschat_web_link_host">[Web Link] %1$s sent a link (%2$s): %3$s</string>
+    <string name="core_syschat_with_parenthetical_note">%1$s (%2$s)</string>
     <string name="desktop_floater_geometry_done">Done</string>
     <string name="desktop_floater_geometry_popover_title">%1$s window controls</string>
     <string name="desktop_floater_geometry_reset">Reset</string>
@@ -1461,8 +1789,34 @@
     <string name="enum_pose_joint_face_lip_corner_right">Right Lip Corner</string>
     <string name="enum_pose_joint_face_lip_lower_center">Lower Lip</string>
     <string name="enum_pose_joint_face_lip_upper_center">Upper Lip</string>
+    <string name="enum_pose_joint_hand_index2_left">Left Index Mid</string>
+    <string name="enum_pose_joint_hand_index2_right">Right Index Mid</string>
+    <string name="enum_pose_joint_hand_index3_left">Left Index Tip</string>
+    <string name="enum_pose_joint_hand_index3_right">Right Index Tip</string>
     <string name="enum_pose_joint_hand_index_left">Left Index</string>
     <string name="enum_pose_joint_hand_index_right">Right Index</string>
+    <string name="enum_pose_joint_hand_middle1_left">Left Middle Base</string>
+    <string name="enum_pose_joint_hand_middle1_right">Right Middle Base</string>
+    <string name="enum_pose_joint_hand_middle2_left">Left Middle Mid</string>
+    <string name="enum_pose_joint_hand_middle2_right">Right Middle Mid</string>
+    <string name="enum_pose_joint_hand_middle3_left">Left Middle Tip</string>
+    <string name="enum_pose_joint_hand_middle3_right">Right Middle Tip</string>
+    <string name="enum_pose_joint_hand_pinky1_left">Left Pinky Base</string>
+    <string name="enum_pose_joint_hand_pinky1_right">Right Pinky Base</string>
+    <string name="enum_pose_joint_hand_pinky2_left">Left Pinky Mid</string>
+    <string name="enum_pose_joint_hand_pinky2_right">Right Pinky Mid</string>
+    <string name="enum_pose_joint_hand_pinky3_left">Left Pinky Tip</string>
+    <string name="enum_pose_joint_hand_pinky3_right">Right Pinky Tip</string>
+    <string name="enum_pose_joint_hand_ring1_left">Left Ring Base</string>
+    <string name="enum_pose_joint_hand_ring1_right">Right Ring Base</string>
+    <string name="enum_pose_joint_hand_ring2_left">Left Ring Mid</string>
+    <string name="enum_pose_joint_hand_ring2_right">Right Ring Mid</string>
+    <string name="enum_pose_joint_hand_ring3_left">Left Ring Tip</string>
+    <string name="enum_pose_joint_hand_ring3_right">Right Ring Tip</string>
+    <string name="enum_pose_joint_hand_thumb2_left">Left Thumb Mid</string>
+    <string name="enum_pose_joint_hand_thumb2_right">Right Thumb Mid</string>
+    <string name="enum_pose_joint_hand_thumb3_left">Left Thumb Tip</string>
+    <string name="enum_pose_joint_hand_thumb3_right">Right Thumb Tip</string>
     <string name="enum_pose_joint_hand_thumb_left">Left Thumb</string>
     <string name="enum_pose_joint_hand_thumb_right">Right Thumb</string>
     <string name="enum_pose_joint_head">Head</string>
@@ -1857,6 +2211,9 @@
     <string name="outfits_action_wear_count">Wear (%1$d)</string>
     <string name="outfits_arc_above_limit">Above %1$s limit</string>
     <string name="outfits_arc_ceiling_tris">%1$s ceiling · %2$s tris</string>
+    <string name="outfits_arc_meter_cd">Avatar complexity</string>
+    <string name="outfits_arc_meter_state_above">%1$s of %2$s, above limit</string>
+    <string name="outfits_arc_meter_state_within">%1$s of %2$s, within limit</string>
     <string name="outfits_arc_over_ceiling_tris">%1$s over ceiling · %2$s tris</string>
     <string name="outfits_arc_tris_only">%1$s tris</string>
     <string name="outfits_arc_unavailable">Avatar Complexity is unavailable until the region scene loads.</string>
@@ -1972,6 +2329,7 @@
     <string name="outfits_slot_region_legs_feet">Legs &amp; Feet</string>
     <string name="outfits_slot_region_other">Unassigned</string>
     <string name="outfits_slot_stacked_badge">%1$dx Stacked</string>
+    <string name="outfits_slot_temporary_badge">Temporary</string>
     <string name="outfits_tag_editor_add_cd">Add tag</string>
     <plurals name="outfits_tag_editor_count_hint">
         <item quantity="one">%1$d / %2$d tag</item>
@@ -2600,6 +2958,7 @@
     <string name="social_chat_announce_sender_header">%1$s · %2$s</string>
     <string name="social_chat_announce_shouts_body">(shouts) %1$s</string>
     <string name="social_chat_announce_system_notice">System notice: %1$s</string>
+    <string name="social_chat_announce_system_sender">System</string>
     <string name="social_chat_announce_unknown_sender">Unknown</string>
     <string name="social_chat_announce_whispers_body">(whispers) %1$s</string>
     <string name="social_chat_announce_you_sender">You</string>
@@ -2937,6 +3296,9 @@
     <string name="social_texture_picker_search_label">Search inventory textures</string>
     <string name="social_texture_picker_title_fl">Pick First Life Photo</string>
     <string name="social_texture_picker_title_sl">Pick Second Life Portrait</string>
+    <string name="technical_details_hide">Hide technical details</string>
+    <string name="technical_details_missing_capability">Missing capability: %1$s</string>
+    <string name="technical_details_show">Technical details</string>
     <string name="teleport_keypad_axis_x" translatable="false">X</string>
     <string name="teleport_keypad_axis_y" translatable="false">Y</string>
     <string name="teleport_keypad_axis_z" translatable="false">Z</string>
@@ -3019,16 +3381,16 @@
         <item quantity="other">%1$d prims have hover text, which cannot be synced via wire editing and will be omitted.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
-        <item quantity="one">%1$d prim uses legacy materials, but this region does not advertise RenderMaterials; legacy materials will be omitted.</item>
-        <item quantity="other">%1$d prims use legacy materials, but this region does not advertise RenderMaterials; legacy materials will be omitted.</item>
+        <item quantity="one">%1$d prim uses legacy materials, but this region does not support legacy material editing; legacy materials will be omitted.</item>
+        <item quantity="other">%1$d prims use legacy materials, but this region does not support legacy material editing; legacy materials will be omitted.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
-        <item quantity="one">%1$d prim uses prim media, but this region does not advertise ObjectMedia; prim media will be omitted.</item>
-        <item quantity="other">%1$d prims use prim media, but this region does not advertise ObjectMedia; prim media will be omitted.</item>
+        <item quantity="one">%1$d prim uses prim media, but this region does not support Shared Media; prim media will be omitted.</item>
+        <item quantity="other">%1$d prims use prim media, but this region does not support Shared Media; prim media will be omitted.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
-        <item quantity="one">%1$d prim uses PBR materials or overrides, but this region does not advertise ModifyMaterialParams; PBR materials will be omitted.</item>
-        <item quantity="other">%1$d prims use PBR materials or overrides, but this region does not advertise ModifyMaterialParams; PBR materials will be omitted.</item>
+        <item quantity="one">%1$d prim uses PBR materials or overrides, but this region does not support PBR material editing; PBR materials will be omitted.</item>
+        <item quantity="other">%1$d prims use PBR materials or overrides, but this region does not support PBR material editing; PBR materials will be omitted.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim has a particle system, which cannot be synced via wire editing and will be omitted.</item>
