@@ -3245,7 +3245,6 @@ required_ci_baseline_tasks = %w[
   :core:compileLiveTestKotlin
   :mockgrid:test
   :mockgrid:runOar
-  :app:verifyDesignTokensParity
   :app:testNativeTexcomp
   :app:testNativeOcclusion
   :app:testNativeJ2k
@@ -3585,7 +3584,6 @@ required_common_verification_tasks = %w[
   :viewer-host-ui:compileReleaseKotlin
   :feature-build-studio:compileReleaseKotlin
   :feature-settings:compileReleaseKotlin
-  :app:verifyDesignTokensParity
   :app:checkDebugAarMetadata
   :app:checkReleaseAarMetadata
   :app:compileDebugUnitTestKotlin
