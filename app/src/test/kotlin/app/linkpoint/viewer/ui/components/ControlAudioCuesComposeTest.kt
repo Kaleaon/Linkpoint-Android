@@ -1443,13 +1443,6 @@ class ControlAudioCuesComposeTest {
                 }
             }
 
-            // Declutter: panel starts collapsed; expand it before scrolling to its controls.
-            val _ = composeRule.onNodeWithTag("sound_mixer_list")
-                .performScrollToNode(hasTestTag("sound_panel_toggle_local_ui_sounds"))
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("sound_panel_toggle_local_ui_sounds").performClick()
-            composeRule.waitForIdle()
-
             val _ = composeRule
                 .onNodeWithTag("sound_ui_sounds_list")
                 .performScrollToNode(hasTestTag("sound_test_chat"))
