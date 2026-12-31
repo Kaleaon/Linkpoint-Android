@@ -153,8 +153,26 @@
 //!endif
             material.anisotropy = clamp(anisoStrength, -1.0, 1.0);
             material.anisotropyDirection = anisoDir;
-            material.diffuseTransmission = clamp(materialParams.uDiffuseTransmissionFactor, 0.0, 1.0);
-            material.diffuseTransmissionColor = clamp(materialParams.uDiffuseTransmissionColor, vec3(0.0), vec3(1.0));
+            // KHR_materials_diffuse_transmission: shares uSheenMap (bit 0 = linear A -> factor,
+            // bit 1 = sRGB RGB -> diffuseTransmissionColor) with zero additional samplers.
+            float dtFactor = clamp(materialParams.uDiffuseTransmissionFactor, 0.0, 1.0);
+            vec3 dtColor = clamp(materialParams.uDiffuseTransmissionColor, vec3(0.0), vec3(1.0));
+            if (materialParams.uUseSheenMap > 0.5 && materialParams.uDiffuseTransmissionChannelMask > 0.5) {
+                vec2 dtUv = khrUv(uv, materialParams.uKhrDiffuseTransmissionXform, materialParams.uKhrDiffuseTransmissionRotation);
+                vec4 dtTex = texture(materialParams_uSheenMap, dtUv);
+                float dtMask = floor(materialParams.uDiffuseTransmissionChannelMask + 0.5);
+                if (mod(dtMask, 2.0) > 0.5) {
+                    dtFactor *= dtTex.a;
+                }
+                if (dtMask >= 1.5) {
+                    if (materialParams.uUseSheenMap > 1.5) {
+                        dtTex.rgb = srgbToLinear(dtTex.rgb);
+                    }
+                    dtColor *= dtTex.rgb;
+                }
+            }
+            material.diffuseTransmission = clamp(dtFactor, 0.0, 1.0);
+            material.diffuseTransmissionColor = clamp(dtColor, vec3(0.0), vec3(1.0));
         }
         vec3 emissive = materialParams.uEmissive;
         if (materialParams.uUseEmissiveMap > 0.5) {

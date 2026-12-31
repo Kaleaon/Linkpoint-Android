@@ -7777,6 +7777,48 @@ class UiLocalizationCoverageTest {
                     "shell_stargate_sector_operations",
                 ),
             )
+            // Floorplan editor and local-lights names that previously resolved to 0.
+            addAll(
+                listOf(
+                    "settings_graphics_local_attached_lights_synced",
+                    "settings_graphics_local_attached_lights_title",
+                    "settings_graphics_max_local_lights_auto",
+                    "settings_graphics_max_local_lights_label",
+                    "settings_graphics_max_local_lights_off",
+                    "settings_graphics_max_local_lights_summary",
+                    "settings_graphics_render_attached_lights_summary",
+                    "settings_graphics_render_attached_lights_title",
+                    "world_build_floorplan_auto_partition",
+                    "world_build_floorplan_budget_summary",
+                    "world_build_floorplan_canvas_cd",
+                    "world_build_floorplan_ceiling_slab",
+                    "world_build_floorplan_clear",
+                    "world_build_floorplan_dimensions_summary",
+                    "world_build_floorplan_editor_chip",
+                    "world_build_floorplan_export_pfs",
+                    "world_build_floorplan_floor_slab",
+                    "world_build_floorplan_grid_badge",
+                    "world_build_floorplan_insert_scene",
+                    "world_build_floorplan_new_chain",
+                    "world_build_floorplan_preflight_ready",
+                    "world_build_floorplan_preset_room",
+                    "world_build_floorplan_queue_outbox",
+                    "world_build_floorplan_redo",
+                    "world_build_floorplan_reset_view",
+                    "world_build_floorplan_rez_plan",
+                    "world_build_floorplan_rlva_blocked",
+                    "world_build_floorplan_subtitle",
+                    "world_build_floorplan_title",
+                    "world_build_floorplan_tool_door",
+                    "world_build_floorplan_tool_erase",
+                    "world_build_floorplan_tool_pan",
+                    "world_build_floorplan_tool_wall",
+                    "world_build_floorplan_tool_window",
+                    "world_build_floorplan_undo",
+                    "world_build_floorplan_wall_height",
+                    "world_build_floorplan_wall_thickness",
+                ),
+            )
         }
         for (key in dynamicStringKeys) {
             assertTrue(

@@ -57,6 +57,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -4452,6 +4453,296 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             "forceScroll tab must read LocalCompactNavBarScrollable=true and omit redundant contentDescription",
             SemanticsProperties.ContentDescription in forceScrollSemantics,
         )
+    }
+
+    @Test
+    fun compactHeightNarrowBookWorldOrbitalHudPromotesToStartRailAndClampsCanopyBetweenRailAndHinge() {
+        val viewportWidthInt = 760
+        val viewportHeightInt = 460
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val hingeHalfWidthDp = 8f
+        val hingeLeftDp = viewportWidthInt / 2f - hingeHalfWidthDp
+        val hingeRightDp = viewportWidthInt / 2f + hingeHalfWidthDp
+        var capturedChromeMode: RenderedNavChromeMode? = null
+        var capturedLeadingBottomDock: Boolean? = null
+        var capturedOverlayInsets by mutableStateOf(PaddingValues(0.dp))
+        app.host.setPocketModeEnabled(true)
+
+        try {
+            composeRule.setContent {
+                val density = LocalDensity.current
+                val bookPosture = WindowPostureState(
+                    kind = DevicePostureKind.BOOK,
+                    isSeparating = true,
+                    occlusionType = FoldingFeature.OcclusionType.FULL,
+                    foldState = FoldingFeature.State.HALF_OPENED,
+                    hingeBoundsPx = HingeBoundsPx(
+                        left = with(density) { hingeLeftDp.dp.roundToPx() },
+                        top = 0,
+                        right = with(density) { hingeRightDp.dp.roundToPx() },
+                        bottom = with(density) { viewportHeightInt.dp.roundToPx() },
+                    ),
+                )
+                CompositionLocalProvider(
+                    LocalWindowPosture provides bookPosture,
+                    LocalRenderedNavChromeMode provides RenderedNavChromeMode.COMPACT_BAR,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                        OrbitalHudShell(
+                            state = ShellChromeState(
+                                title = "Ahern Welcome Hub",
+                                subtitle = "128, 128, 25",
+                                balance = "L$ 4,250",
+                                isWide = false,
+                                isCompactHeight = true,
+                                viewportWidthDp = viewportWidthInt.dp,
+                                splitMode = SplitCockpitMode.BOOK,
+                                isSplitCockpitOpen = true,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = orbitalLayout(),
+                            ),
+                        ) {
+                            capturedChromeMode = LocalRenderedNavChromeMode.current
+                            capturedLeadingBottomDock = LocalShellLeadingPaneBottomDock.current
+                            capturedOverlayInsets = LocalShellOverlayInsets.current
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "Compact-height narrow book World OrbitalHudShell must publish START_RAIL",
+                RenderedNavChromeMode.START_RAIL,
+                capturedChromeMode,
+            )
+            assertEquals(
+                "Compact-height narrow book World OrbitalHudShell must report LocalShellLeadingPaneBottomDock = false",
+                false,
+                capturedLeadingBottomDock,
+            )
+            assertEquals(
+                "Compact-height narrow book World OrbitalHudShell must clear bottom overlay inset",
+                0.dp,
+                capturedOverlayInsets.calculateBottomPadding(),
+            )
+            assertTrue(
+                "Compact-height narrow book World OrbitalHudShell must publish positive start overlay inset",
+                capturedOverlayInsets.calculateStartPadding(LayoutDirection.Ltr) > 0.dp,
+            )
+
+            val railBounds = composeRule.onNodeWithTag("shell_orbital_rail")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            composeRule.onNodeWithTag("shell_orbital_dock").assertDoesNotExist()
+
+            val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Compact-height narrow book World Orbital canopy ($canopyBounds) must stay strictly between rail " +
+                    "(${railBounds.right}) and hinge ($hingeLeftDp)",
+                canopyBounds.left.value >= railBounds.right.value - 1f &&
+                    canopyBounds.right.value <= hingeLeftDp + 1.5f,
+            )
+
+            val pocketPillBounds = composeRule.onNodeWithTag("topbar_pocket_mode_pill")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "PocketModeHeaderPill ($pocketPillBounds) must collapse to compact mode (width <= 60dp)",
+                pocketPillBounds.width.value <= 60f,
+            )
+
+            val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "shell_header_title_slot ($titleBounds) must retain readable uncrushed width (>= 36dp)",
+                titleBounds.width.value >= 36f,
+            )
+        } finally {
+            app.host.setPocketModeEnabled(false)
+        }
+    }
+
+    @Test
+    fun compactHeightNarrowBookNonWorldOrbitalHudPromotesToStartRailAndSuppressesBottomDock() {
+        val viewportWidthInt = 760
+        val viewportHeightInt = 460
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val hingeHalfWidthDp = 8f
+        val hingeLeftDp = viewportWidthInt / 2f - hingeHalfWidthDp
+        val hingeRightDp = viewportWidthInt / 2f + hingeHalfWidthDp
+        var capturedChromeMode: RenderedNavChromeMode? = null
+        app.host.setPocketModeEnabled(true)
+
+        try {
+            composeRule.setContent {
+                val density = LocalDensity.current
+                val bookPosture = WindowPostureState(
+                    kind = DevicePostureKind.BOOK,
+                    isSeparating = true,
+                    occlusionType = FoldingFeature.OcclusionType.FULL,
+                    foldState = FoldingFeature.State.HALF_OPENED,
+                    hingeBoundsPx = HingeBoundsPx(
+                        left = with(density) { hingeLeftDp.dp.roundToPx() },
+                        top = 0,
+                        right = with(density) { hingeRightDp.dp.roundToPx() },
+                        bottom = with(density) { viewportHeightInt.dp.roundToPx() },
+                    ),
+                )
+                CompositionLocalProvider(
+                    LocalWindowPosture provides bookPosture,
+                    LocalRenderedNavChromeMode provides RenderedNavChromeMode.COMPACT_BAR,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                        OrbitalHudShell(
+                            state = ShellChromeState(
+                                title = "Local Chat",
+                                subtitle = "Ahern",
+                                balance = "L$ 4,250",
+                                isWide = false,
+                                isCompactHeight = true,
+                                viewportWidthDp = viewportWidthInt.dp,
+                                splitMode = SplitCockpitMode.BOOK,
+                                isSplitCockpitOpen = true,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.CHAT,
+                                onSelectDestination = {},
+                                layout = orbitalLayout(),
+                            ),
+                        ) {
+                            capturedChromeMode = LocalRenderedNavChromeMode.current
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "Compact-height narrow book non-World OrbitalHudShell must publish START_RAIL",
+                RenderedNavChromeMode.START_RAIL,
+                capturedChromeMode,
+            )
+
+            val railBounds = composeRule.onNodeWithTag("shell_orbital_rail")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            composeRule.onNodeWithTag("shell_orbital_dock").assertDoesNotExist()
+
+            val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Compact-height narrow book non-World Orbital canopy ($canopyBounds) must stay strictly between rail " +
+                    "(${railBounds.right}) and hinge ($hingeLeftDp)",
+                canopyBounds.left.value >= railBounds.right.value - 1f &&
+                    canopyBounds.right.value <= hingeLeftDp + 1.5f,
+            )
+
+            val pocketPillBounds = composeRule.onNodeWithTag("topbar_pocket_mode_pill")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Non-World PocketModeHeaderPill ($pocketPillBounds) must collapse to compact mode (width <= 60dp)",
+                pocketPillBounds.width.value <= 60f,
+            )
+
+            val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Non-World shell_header_title_slot ($titleBounds) must retain readable uncrushed width (>= 36dp)",
+                titleBounds.width.value >= 36f,
+            )
+        } finally {
+            app.host.setPocketModeEnabled(false)
+        }
+    }
+
+    @Test
+    fun compactHeightNarrowBookOrbitalHudDisablesRailPromotionInKeypadMode() {
+        val viewportWidthInt = 720
+        val viewportHeightInt = 460
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val hingeHalfWidthDp = 8f
+        val hingeLeftDp = viewportWidthInt / 2f - hingeHalfWidthDp
+        val hingeRightDp = viewportWidthInt / 2f + hingeHalfWidthDp
+        var capturedChromeMode: RenderedNavChromeMode? = null
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = with(density) { hingeLeftDp.dp.roundToPx() },
+                    top = 0,
+                    right = with(density) { hingeRightDp.dp.roundToPx() },
+                    bottom = with(density) { viewportHeightInt.dp.roundToPx() },
+                ),
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalKeypadMode provides KeypadModeState(developerOverride = KeypadModeOverride.FORCE_ON),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    OrbitalHudShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern",
+                            balance = "L$ 4,250",
+                            isWide = false,
+                            isCompactHeight = true,
+                            viewportWidthDp = viewportWidthInt.dp,
+                            splitMode = SplitCockpitMode.BOOK,
+                            isSplitCockpitOpen = true,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = orbitalLayout(),
+                        ),
+                    ) {
+                        capturedChromeMode = LocalRenderedNavChromeMode.current
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Keypad mode must keep compact-height narrow book OrbitalHudShell on COMPACT_BAR",
+            RenderedNavChromeMode.COMPACT_BAR,
+            capturedChromeMode,
+        )
+        val _ = composeRule.onNodeWithTag("shell_orbital_dock").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_orbital_rail").assertDoesNotExist()
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {

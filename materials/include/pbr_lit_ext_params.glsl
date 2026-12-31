@@ -86,10 +86,14 @@
         { type : float,  name : uIridescenceChannelMask, default : 0.0 },
         { type : float4, name : uKhrIridescenceXform },
         { type : float,  name : uKhrIridescenceRotation, default : 0.0 },
-        // KHR_materials_diffuse_transmission scalar parameters (Filament 1.82.0 lit shading model
-        // native diffuseTransmission / diffuseTransmissionColor; zero extra samplers).
+        // KHR_materials_diffuse_transmission (Filament 1.82.0 lit shading model native
+        // diffuseTransmission / diffuseTransmissionColor + optional factor/color maps sharing
+        // uSheenMap: bit 0 = linear A factor, bit 1 = sRGB RGB color; zero extra samplers).
         { type : float,  name : uDiffuseTransmissionFactor, default : 0.0 },
         { type : float3, name : uDiffuseTransmissionColor },
+        { type : float,  name : uDiffuseTransmissionChannelMask, default : 0.0 },
+        { type : float4, name : uKhrDiffuseTransmissionXform },
+        { type : float,  name : uKhrDiffuseTransmissionRotation, default : 0.0 },
 //!ifdef PBR_LIT_EXT_FEATURE_LEVEL_2
 //!define PBR_LIT_EXT_HAS_ANISOTROPY_MAP
 //!endif

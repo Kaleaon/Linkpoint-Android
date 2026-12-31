@@ -137,7 +137,7 @@ class SoundControllerWorldAudioFocusTest {
     }
 
     private object AlwaysReadyAssets : SoundAssets {
-        override fun request(soundId: UUID) = Unit
+        override fun request(soundId: UUID): Boolean = true
         override fun isReady(soundId: UUID): Boolean = true
     }
 
