@@ -46,6 +46,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun ChatDetailInspector(
@@ -646,7 +647,7 @@ internal fun ChatDetailInspector(
                         is SessionActionResult.BlockedByRlva -> {
                             actionCoordinator.showError(
                                 result.typedReason?.formatLocalized(context)
-                                    ?: context.getString(R.string.core_notice_rlva_teleport_lure_restricted),
+                                    ?: context.getString(UiComponentsR.string.core_notice_rlva_teleport_lure_restricted),
                             )
                         }
 

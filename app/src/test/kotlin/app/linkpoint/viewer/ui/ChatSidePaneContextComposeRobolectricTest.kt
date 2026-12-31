@@ -836,7 +836,7 @@ class ChatSidePaneContextComposeRobolectricTest {
         val session = host.session
         val selfId = UUID.fromString("00000000-0000-4000-8000-00000000dd01")
         val peerId = UUID.fromString("00000000-0000-4000-8000-00000000dd02")
-        val rlvaRestrictedError = app.getString(R.string.core_notice_rlva_teleport_lure_restricted)
+        val rlvaRestrictedError = app.getString(UiComponentsR.string.core_notice_rlva_teleport_lure_restricted)
         val fallbackOfferError = app.getString(R.string.social_profile_error_send_tp_offer)
         val prevRlvaEnabled = session.rlva.enabled
 
