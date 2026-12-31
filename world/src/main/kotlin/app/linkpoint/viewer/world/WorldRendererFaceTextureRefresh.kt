@@ -184,7 +184,10 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
             val legacyMat = resolveLegacyMaterial(o, f.faceIndex, app, sceneStore)
             val faceTexId = if (app?.hasTexture == true) app.textureId else null
             val rawMediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
-            val mediaId = resolveRlvaEffectiveMediaId(rawMediaId, rlvaCameraTextureOverride, hud)
+            val rlvaMediaId = resolveRlvaEffectiveMediaId(rawMediaId, rlvaCameraTextureOverride, hud)
+            val mediaId = resolveResidentMediaTextureId(rlvaMediaId) {
+                gpuTextures.getResidentMedia(it, TextureColorSpace.SRGB)
+            }
             val rawEffectiveId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)
             val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMat, mediaId, hud = hud)
             val rawMrId = resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, mediaId, hud = hud)

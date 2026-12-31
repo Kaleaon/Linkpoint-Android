@@ -152,7 +152,10 @@ internal suspend fun ViewerSession.saveNotecardTextImpl(
 
         else -> null
     }
+    val expectedIdentity = snapshotSessionIdentity()
+    val expectedGeneration = groupNoticeDigestConnectionGeneration.get()
     val expectedDirGen = assetDiskCache?.dirGeneration()
+    val expectedOrigin = snapshotCurrentOriginScope()
     val reqBody = Llsd.toXml(mapOf("item_id" to resolved.id))
     val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
     if (!step1.ok) {
@@ -186,7 +189,7 @@ internal suspend fun ViewerSession.saveNotecardTextImpl(
         throw java.io.IOException(err)
     }
     val newAssetId = parseReadableTextAssetId(m2["new_asset"])
-    if (newAssetId != null) {
+    if (newAssetId != null && isSameNotecardSession(expectedIdentity, expectedGeneration, expectedDirGen)) {
         withContext(Dispatchers.IO) {
             assetDiskCache?.put("notecard_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
         }
@@ -200,7 +203,13 @@ internal suspend fun ViewerSession.saveNotecardTextImpl(
                     ),
             )
         }
-        onNotecardCached?.invoke(newAssetId)
+        onNotecardCached?.invoke(
+            NotecardCachedEvent(
+                assetId = newAssetId,
+                originScope = expectedOrigin,
+                fromLocalCache = false,
+            ),
+        )
     }
     return newAssetId
 }

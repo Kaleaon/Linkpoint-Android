@@ -758,6 +758,9 @@
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">Active — 3D resolution reduced (50%–72% scale) and framerate capped at 30 FPS to extend mobile battery life</string>
     <string name="settings_graphics_battery_saver_summary_off">Off — reduces 3D render resolution and caps framerate to 30 FPS for mobile power efficiency</string>
     <string name="settings_graphics_bloom_strength_label">Bloom Glow Strength</string>
+    <string name="settings_graphics_confirm_delete_preset_action">Delete</string>
+    <string name="settings_graphics_confirm_delete_preset_message">Permanently removes the saved graphics preset \"%1$s\".</string>
+    <string name="settings_graphics_confirm_delete_preset_title">Delete Graphics Preset?</string>
     <string name="settings_graphics_delete_preset_cd">Delete saved preset %1$s</string>
     <string name="settings_graphics_draw_distance_summary">Visibility horizon for prims, meshes, and residents (32m–512m, SL standard)</string>
     <string name="settings_graphics_dynamic_res_scaling">Dynamic resolution scaling</string>

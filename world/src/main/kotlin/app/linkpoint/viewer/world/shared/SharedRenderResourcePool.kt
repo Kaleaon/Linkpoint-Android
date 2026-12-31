@@ -986,13 +986,8 @@ class SharedRenderResourcePool(
         }
     }
 
-    /** Clear all cached textures, geometry, packed buffers, streaming queues, and scratch pools (e.g., on disconnect). */
-    fun clear() {
-        synchronized(textureLock) {
-            val _ = textureEpoch.incrementAndGet()
-            textureLru.clear()
-            _texturePoolBytes = 0L
-        }
+    /** Clear all CPU-packed PBR material texture caches and cancel any in-flight pack jobs. */
+    fun clearPbrMaterialPackCaches() {
         splitSpecularPackCache.clear()
         splitClearcoatPackCache.clear()
         splitSheenPackCache.clear()
@@ -1000,6 +995,16 @@ class SharedRenderResourcePool(
         ormRepackPackCache.clear()
         clearcoatIridescencePackCache.clear()
         diffuseTransmissionPackCache.clear()
+    }
+
+    /** Clear all cached textures, geometry, packed buffers, streaming queues, and scratch pools (e.g., on disconnect). */
+    fun clear() {
+        synchronized(textureLock) {
+            val _ = textureEpoch.incrementAndGet()
+            textureLru.clear()
+            _texturePoolBytes = 0L
+        }
+        clearPbrMaterialPackCaches()
         textureStreamer.clear()
         textureStagingPool.clear()
         geometryScratchPool.clear()

@@ -531,7 +531,7 @@
     <string name="social_info_active_group_title_none">未激活群组头衔</string>
     <string name="social_info_active_group_title_tag">当前激活的群组头衔标签</string>
     <string name="social_info_add_event_ics">添加事件(.ics)</string>
-    <string name="social_info_all">全部( A)</string>
+    <string name="social_info_all">全部</string>
     <string name="social_info_back_to_groups">返回群组列表</string>
     <string name="social_info_clear_active_group_tag">清除当前群组头衔</string>
     <string name="social_info_decline">递减</string>
@@ -548,7 +548,11 @@
     <string name="social_info_group_notices_off">通知已关闭</string>
     <string name="social_info_group_notices_on">通知已开启</string>
     <string name="social_info_group_receives_notices">接收群组通知</string>
+    <string name="social_info_group_role_chip">角色：%1$s</string>
     <string name="social_info_group_roles_count">群组角色 (%1$d)</string>
+    <plurals name="social_info_group_unread_notice_count">
+        <item quantity="other">%1$d 条未读通知</item>
+    </plurals>
     <string name="social_info_saved_to_inventory">保存到库存</string>
     <string name="social_info_set_tag">设为头衔</string>
     <string name="social_logs_author_incoming">收到</string>
@@ -596,7 +600,7 @@
     <string name="social_presence_and_logs_clear_chat_logs">清除聊天日志吗 ?</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">由居民、频道或关键字过滤…</string>
     <string name="social_presence_and_logs_open_conversation">打开对话</string>
-    <string name="social_presence_and_logs_presence_auto_response">存在自动响应( A)</string>
+    <string name="social_presence_and_logs_presence_auto_response">在线状态与自动回复</string>
     <string name="social_presence_and_logs_search_transcripts">搜索记录</string>
     <string name="social_presence_and_logs_stored_lines">%1$s- %2$s 已储存线路</string>
     <string name="social_presence_auto_away_background_summary">切换应用时立即标记为离开，返回时自动恢复在线</string>

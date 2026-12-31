@@ -263,14 +263,19 @@ object StaticInstancingPolicy {
     }
 
     /**
+     * Returns `false` when [shader] resolves to a blended draw path (`BLEND_LIT` or `UNLIT_BLEND`),
+     * allowing static-instance preparation to reject blended candidates before material resolution.
+     */
+    fun isFaceShaderEligibleForStaticInstancing(shader: WorldRenderOptimization.FilamentFaceShader): Boolean = shader != WorldRenderOptimization.FilamentFaceShader.BLEND_LIT &&
+        shader != WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND
+
+    /**
      * Returns true when [shaderPath] corresponds to a Filament prim material declaring
      * `instanced : true` and `float4 uInstanceColors[64]` so differently tinted static copies
      * can share one canonical untinted material template and upload per-instance RGBA tints.
      */
     fun supportsPerInstanceTint(shaderPath: String): Boolean = shaderPath == "prim_lit" ||
         shaderPath == "prim_lit_mask" ||
-        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND ||
-        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE ||
@@ -280,9 +285,7 @@ object StaticInstancingPolicy {
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2 ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK ||
         shaderPath == "prim" ||
-        shaderPath == "prim_mask" ||
-        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_BLEND ||
-        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_2PASS
+        shaderPath == "prim_mask"
 
     fun <T> partitionBatches(
         candidates: List<Pair<StaticInstanceBatchKey, T>>,

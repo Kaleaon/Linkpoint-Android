@@ -1884,6 +1884,22 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_file_save_preprocessed">Save preprocessed LSL…</string>
     <string name="world_lsl_script_editor_goto_action">Go</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Line #</string>
+    <string name="world_lsl_script_editor_history_badge_compiled">Compiled</string>
+    <string name="world_lsl_script_editor_history_badge_failed">Compile failed</string>
+    <string name="world_lsl_script_editor_history_button">Revision history and diff</string>
+    <string name="world_lsl_script_editor_history_compare_current">vs Current draft</string>
+    <string name="world_lsl_script_editor_history_compare_live">vs Live source</string>
+    <string name="world_lsl_script_editor_history_current_vs_live">Current draft vs live source</string>
+    <string name="world_lsl_script_editor_history_diff_identical">No line differences.</string>
+    <string name="world_lsl_script_editor_history_diff_summary">+%1$d / -%2$d</string>
+    <string name="world_lsl_script_editor_history_diff_truncated">Diff simplified for large script.</string>
+    <string name="world_lsl_script_editor_history_empty">No saved revisions yet. Edits and compile checkpoints will appear here automatically.</string>
+    <string name="world_lsl_script_editor_history_kind_autosave">Autosave</string>
+    <string name="world_lsl_script_editor_history_kind_post_compile">Compile checkpoint</string>
+    <string name="world_lsl_script_editor_history_kind_pre_save">Pre-save backup</string>
+    <string name="world_lsl_script_editor_history_rollback">Rollback</string>
+    <string name="world_lsl_script_editor_history_rolled_back">Restored revision into editor. Save to compile in-world, or Undo to revert.</string>
+    <string name="world_lsl_script_editor_history_title">Revision history</string>
     <string name="world_lsl_script_editor_indent">Indent</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Jump to line %1$d, column %2$d</string>
     <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
@@ -1899,6 +1915,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="world_lsl_script_editor_match_case">Match case</string>
     <string name="world_lsl_script_editor_outdent">Outdent</string>
+    <string name="world_lsl_script_editor_recovered_draft_compare">Compare</string>
+    <string name="world_lsl_script_editor_recovered_draft_dismiss">Dismiss</string>
+    <string name="world_lsl_script_editor_recovered_draft_restore">Restore</string>
+    <string name="world_lsl_script_editor_recovered_draft_title">Saved local draft available</string>
     <string name="world_lsl_script_editor_replace_toggle">Toggle replace controls</string>
     <string name="world_lsl_script_editor_signature_hint_cd">Parameter signature: %1$s</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua is not supported on this region</string>
@@ -2084,6 +2104,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_shared_media_state_playing">Playing</string>
     <string name="world_shared_media_state_stopped">Stopped</string>
     <string name="world_shared_media_url_placeholder">Enter media URL</string>
+    <string name="world_sound_bookmark_confirm_delete_message">Permanently removes the saved stream bookmark \"%1$s\".</string>
+    <string name="world_sound_bookmark_confirm_delete_title">Delete Stream Bookmark?</string>
     <string name="world_sound_bookmark_dialog_add_title">Bookmark Stream</string>
     <string name="world_sound_bookmark_dialog_rename_title">Rename Bookmark</string>
     <string name="world_sound_bookmark_label_field">Bookmark name</string>
