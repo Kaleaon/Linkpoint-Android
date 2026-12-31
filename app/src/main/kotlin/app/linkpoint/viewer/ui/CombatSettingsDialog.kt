@@ -73,11 +73,12 @@ internal fun CombatSettingsDialog(
         }
     }
 
-    val initialSettings = remember(liveSettings, region?.allowDamage) {
+    val regionAllowDamage = region?.allowDamage
+    val initialSettings = remember(liveSettings, regionAllowDamage) {
         if (liveSettings.loaded) {
             liveSettings
         } else {
-            liveSettings.copy(allowDamage = region?.allowDamage == true)
+            liveSettings.copy(allowDamage = regionAllowDamage == true)
         }
     }
 
