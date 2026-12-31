@@ -288,6 +288,32 @@ fun resolveQueuedChatRowSurfaceStyle(
             startAccentBarColor = accentBarColor,
         )
     }
+    if (look.isCommandPromptChrome) {
+        val pipBoyTokens = resolvePipBoyRuntimeContrastTokens(
+            colorScheme = colorScheme,
+            highContrast = look.highContrast,
+        )
+        val rowFill = pipBoyTokens.outgoingLiveRowFill
+        val borderColor = ColorContrast.ensureMinContrastAgainstBoth(
+            fg = rawAccentColor,
+            bg1 = colorScheme.background,
+            bg2 = rowFill,
+            minRatio = ColorContrast.chromeFloor(look.highContrast),
+        )
+        val borderWidth = look.controlBorderWidth.coerceAtLeast(1.dp)
+        return ChatTranscriptRowSurfaceStyle(
+            containerColor = rowFill,
+            border = look.borderStroke(
+                color = borderColor,
+                width = borderWidth,
+                enforceContrast = false,
+            ),
+            bottomRuleWidth = 0.dp,
+            bottomRuleColor = Color.Transparent,
+            startAccentBarWidth = 0.dp,
+            startAccentBarColor = Color.Transparent,
+        )
+    }
     return ChatTranscriptRowSurfaceStyle(
         containerColor = bubbleBg,
         border = null,

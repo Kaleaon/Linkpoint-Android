@@ -525,6 +525,18 @@ class LcarsPrimitivesComposeRobolectricTest {
             ).value,
             0.01f,
         )
+        assertEquals(
+            "lockSpineWidth = true must preserve baseSpineWidth even when label exceeds it",
+            60.dp,
+            resolveLcarsElbowSpineWidth(
+                baseSpineWidth = 60.dp,
+                elbowLabel = "LCARS-47",
+                measuredLabelWidth = 110.dp,
+                maxContainerWidth = 1024.dp,
+                horizontalPadding = 12.dp,
+                lockSpineWidth = true,
+            ),
+        )
     }
 
     @Test
@@ -1660,5 +1672,118 @@ class LcarsPrimitivesComposeRobolectricTest {
                 fallbackGeometry.topPadPx > 0f,
             )
         }
+    }
+
+    @Test
+    fun lockedLcarsElbowHeaderKeepsSpineWidthAndShrinksLabelAtHighFontScale() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+        val lockedWidth = 76.dp
+        var capturedLayout: TextLayoutResult? = null
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                    val lcars = LocalLinkpointLook.current.lcars
+                    LcarsElbowHeader(
+                        spineWidth = lockedWidth,
+                        barHeight = lcars.sweepBarHeight,
+                        outerRadius = lcars.elbowOuterRadius,
+                        innerRadius = lcars.elbowInnerRadius,
+                        gap = lcars.dragHandleGap,
+                        elbowOverhang = lcars.elbowOverhang,
+                        minHeight = lcars.wideHeaderMinHeight,
+                        elbowLabel = "LCARS-47",
+                        lockSpineWidth = true,
+                        elbowLabelTestTag = "locked_elbow_label_2x",
+                        onTextLayout = { capturedLayout = it },
+                        modifier = Modifier
+                            .width(840.dp)
+                            .testTag("locked_elbow_header_2x"),
+                    ) {
+                        Text(
+                            text = "MAIN BRIDGE",
+                            modifier = Modifier.testTag("locked_elbow_content_2x"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val headerBounds = composeRule.onNodeWithTag("locked_elbow_header_2x", useUnmergedTree = true).getBoundsInRoot()
+        val labelBounds = composeRule.onNodeWithTag("locked_elbow_label_2x", useUnmergedTree = true).getBoundsInRoot()
+        val contentBounds = composeRule.onNodeWithTag("locked_elbow_content_2x", useUnmergedTree = true).getBoundsInRoot()
+        val effectiveSpineWidthDp = labelBounds.width.value + (LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP * 2)
+        assertEquals(
+            "Locked LcarsElbowHeader spine width must exactly match caller spineWidth at 2.0x",
+            lockedWidth.value,
+            effectiveSpineWidthDp,
+            0.5f,
+        )
+        assertTrue(
+            "Header content left (${contentBounds.left}) must start past locked spine (${headerBounds.left + lockedWidth})",
+            contentBounds.left >= headerBounds.left + lockedWidth - 0.5.dp,
+        )
+        val layout = requireNotNull(capturedLayout) { "Expected TextLayoutResult on locked LCARS-47 label" }
+        assertEquals("Locked elbow label must remain single-line", 1, layout.lineCount)
+        assertFalse("Locked elbow label must not overflow vertically", layout.didOverflowHeight)
+    }
+
+    @Test
+    fun lcarsCodeBadgeShrinksToFitSlimContainerAt2xFontScale() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+        var layout48: TextLayoutResult? = null
+        var layout60: TextLayoutResult? = null
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                    val lcars = LocalLinkpointLook.current.lcars
+                    val slimTokens = lcars.copy(
+                        worldBadgeHorizontalPadding = 4.dp,
+                        worldBadgeVerticalPadding = 2.dp,
+                    )
+                    Column {
+                        LcarsCodeBadge(
+                            label = "LCARS-47",
+                            tokens = slimTokens,
+                            maxWidth = 48.dp,
+                            onTextLayout = { layout48 = it },
+                            modifier = Modifier
+                                .width(48.dp)
+                                .testTag("slim_badge_48dp"),
+                        )
+                        LcarsCodeBadge(
+                            label = "LCARS-47",
+                            tokens = slimTokens,
+                            onTextLayout = { layout60 = it },
+                            modifier = Modifier
+                                .width(60.dp)
+                                .testTag("slim_badge_60dp"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val bounds48 = composeRule.onNodeWithTag("slim_badge_48dp").getBoundsInRoot()
+        val bounds60 = composeRule.onNodeWithTag("slim_badge_60dp").getBoundsInRoot()
+        assertEquals("48dp slim badge must stay within 48dp", 48f, bounds48.width.value, 0.5f)
+        assertEquals("60dp slim badge must stay within 60dp", 60f, bounds60.width.value, 0.5f)
+        val result48 = requireNotNull(layout48) { "Expected TextLayoutResult on 48dp slim badge" }
+        val result60 = requireNotNull(layout60) { "Expected TextLayoutResult on 60dp slim badge" }
+        assertEquals("48dp slim badge must stay single-line", 1, result48.lineCount)
+        assertEquals("60dp slim badge must stay single-line", 1, result60.lineCount)
+        assertFalse("48dp slim badge must not overflow vertically", result48.didOverflowHeight)
+        assertFalse("60dp slim badge must not overflow vertically", result60.didOverflowHeight)
     }
 }

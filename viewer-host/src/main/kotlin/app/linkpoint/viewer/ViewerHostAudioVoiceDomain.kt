@@ -427,6 +427,7 @@ internal class ViewerHostAudioVoiceDomainImpl(
         castCoordinator = castCoordinator,
         sleepTimerVolumeMultiplier = sleepTimer.volumeMultiplier,
         onManualPlaybackStopped = sleepTimer::onPlaybackManuallyStopped,
+        appInForeground = appInForeground,
     ).also { parcelAudioRef = it }
 
     override fun startSleepTimer(

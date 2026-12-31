@@ -205,6 +205,8 @@ internal data class WorldHudLayoutMetrics(
     ),
     val defaultSlotOccupancy: WorldHudDefaultSlotOccupancy = WorldHudDefaultSlotOccupancy.ALL_DEFAULT,
     val showArPassthroughHud: Boolean = false,
+    val topLeadingChromeClearanceDp: Dp = 0.dp,
+    val topLeadingChromeOccupiedWidthDp: Dp = 0.dp,
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive
@@ -861,7 +863,7 @@ internal class WorldScreenState(
     val topStartEndPadding: Dp get() = computeHudTopStartEndPadding(
         measuredTopEndWidth = with(density) { topEndHudWidthPx.toDp() },
     )
-    val anyOverlayOpen: Boolean get() = selectedPick != null ||
+    val anyNon2dEditOverlayOpen: Boolean get() = selectedPick != null ||
         sharedMediaTarget != null ||
         visualLensTarget != null ||
         inspectAvatarAttachmentsTarget != null ||
@@ -873,7 +875,6 @@ internal class WorldScreenState(
         hudMenuOpen ||
         hudLoupeActive ||
         hudEditLayoutMode ||
-        hud2dEditLayoutMode ||
         chatMiniFeedExpanded ||
         cameraPassthroughState.active ||
         showSnapshotPreview ||
@@ -894,6 +895,7 @@ internal class WorldScreenState(
         activeTeleport != null ||
         activeError != null ||
         desktopModalOverlayOpen
+    val anyOverlayOpen: Boolean get() = hud2dEditLayoutMode || anyNon2dEditOverlayOpen
     val worldInputOverlaySuppressed: Boolean get() = resolveWorldInputOverlaySuppressed(
         anyOverlayOpen = anyOverlayOpen,
         theaterCockpitActive = theaterCockpitActive,

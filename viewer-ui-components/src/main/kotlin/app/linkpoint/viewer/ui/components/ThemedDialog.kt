@@ -1590,8 +1590,9 @@ fun ThemedDialog(
                                     hasBoundedHeight &&
                                     (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
                                     (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
+                                val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
                                 CompositionLocalProvider(
-                                    LocalCompactChromeUnifiedScroll provides shouldUnpinChrome,
+                                    LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || shouldUnpinChrome),
                                 ) {
                                     // Keep a single stable Column slot so IME-induced height changes
                                     // crossing shouldUnpinChrome never detach dialog text fields.
