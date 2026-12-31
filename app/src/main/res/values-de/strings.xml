@@ -122,6 +122,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d Min.</string>
     <string name="bedtime_wind_down_title">Abendruhe</string>
     <string name="bedtime_wind_down_when_ends_label">Wenn der Timer endet</string>
+    <string name="camera_mode_flycam">Freie Kamera</string>
     <string name="camera_mode_follow">Folgen</string>
     <string name="camera_mode_free_orbit">Freie Bahn</string>
     <string name="camera_mode_mouselook">Mausblick</string>
@@ -1009,6 +1010,10 @@
         <item quantity="other">Pausiert %1$d Min.</item>
     </plurals>
     <string name="group_mute_status_until_relog">Bis zum Relog</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">Objekte im aktuellen Outfit können nicht an Gruppenmitteilungen angehängt werden.</string>
+    <string name="group_notice_attachment_blocked_library_item">Bibliotheksobjekte können nicht an Gruppenmitteilungen angehängt werden. Kopiere das Objekt zuerst in dein Inventar.</string>
+    <string name="group_notice_attachment_blocked_link_item">Inventar-Links können nicht an Gruppenmitteilungen angehängt werden.</string>
+    <string name="group_notice_attachment_blocked_trash_item">Verschiebe dieses Objekt aus dem Papierkorb, bevor du es an eine Gruppenmitteilung anhängst.</string>
     <string name="group_notice_attachment_picker_close_cd">Anhangsauswahl schließen</string>
     <string name="group_notice_attachment_picker_title">Inventarobjekt anhängen</string>
     <string name="group_notice_load_failed">Inhalt der Mitteilung konnte nicht geladen werden.</string>
@@ -1138,6 +1143,10 @@
     <string name="group_roles_panel_subtitle">Rollentitel, Beschreibungen und Mitgliederrechte verwalten</string>
     <string name="group_roles_panel_title">Gruppenrollen</string>
     <string name="group_roles_this_group">diese Gruppe</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">Das angehängte Inventarobjekt ist nicht mehr verfügbar.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">Ungültige Anhangs-ID.</string>
+    <string name="group_scheduled_notice_error_invalid_group">Ungültige Gruppen-ID.</string>
+    <string name="group_scheduled_notice_error_send_failed">Gruppenmitteilung konnte nicht gesendet werden.</string>
     <string name="group_search_clear_cd">Gruppensuche löschen</string>
     <string name="group_search_empty_title">Keine Gruppen für „%1$s“ gefunden.</string>
     <string name="group_search_members_generic">Suchen Sie Mitglieder…</string>
@@ -2131,6 +2140,11 @@
     <string name="notecard_asset_type_settings">Einstellungen</string>
     <string name="notecard_asset_type_sound">Ton</string>
     <string name="notecard_asset_type_texture">Textur</string>
+    <string name="notecard_attach_blocked_library_item">Bibliotheksobjekte können nicht in Notizkarten eingebettet werden.</string>
+    <string name="notecard_attach_blocked_link_item">Inventar-Links können nicht in Notizkarten eingebettet werden.</string>
+    <string name="notecard_attach_blocked_no_copy">Nicht kopierbare Objekte können nicht in Notizkarten eingebettet werden.</string>
+    <string name="notecard_attach_blocked_no_transfer">Nicht übertragbare Objekte können nicht in Notizkarten eingebettet werden.</string>
+    <string name="notecard_attach_blocked_trash_item">Objekte im Papierkorb können nicht in Notizkarten eingebettet werden.</string>
     <string name="notecard_attach_picker_attach">Anhängen</string>
     <string name="notecard_attach_picker_back_cd">Zum übergeordneten Ordner</string>
     <string name="notecard_attach_picker_empty">Keine Objekte in diesem Ordner.</string>

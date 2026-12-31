@@ -134,6 +134,9 @@ object ViewerHostBridge {
     private var flushOfflineBuildStudioAutosaveImpl: (ViewerHost) -> Unit = { _ -> }
 
     @Volatile
+    private var disposeBulkUploadControllerImpl: (ViewerHost) -> Unit = { _ -> }
+
+    @Volatile
     private var mcpUiIsActivityRegisteredImpl: () -> Boolean = { false }
 
     @Volatile
@@ -190,6 +193,7 @@ object ViewerHostBridge {
         formatAppearanceSyncFailed: (Context, AppearanceSyncState.Failed) -> String = { _, s -> s.toString() },
         offlineBuildStudioStorageContributor: (File, () -> DeviceTierDefaults) -> ExternalStorageContributor = offlineBuildStudioStorageContributorImpl,
         flushOfflineBuildStudioAutosave: (ViewerHost) -> Unit = { _ -> },
+        disposeBulkUploadController: (ViewerHost) -> Unit = { _ -> },
         mcpUiIsActivityRegistered: () -> Boolean = { false },
         mcpUiTree: suspend (Int, Int, Boolean) -> McpUiTreeResult = { _, _, _ ->
             throw IllegalStateException("McpUiAutomation is not installed")
@@ -237,6 +241,7 @@ object ViewerHostBridge {
         formatAppearanceSyncFailedImpl = formatAppearanceSyncFailed
         offlineBuildStudioStorageContributorImpl = offlineBuildStudioStorageContributor
         flushOfflineBuildStudioAutosaveImpl = flushOfflineBuildStudioAutosave
+        disposeBulkUploadControllerImpl = disposeBulkUploadController
         mcpUiIsActivityRegisteredImpl = mcpUiIsActivityRegistered
         mcpUiTreeImpl = mcpUiTree
         mcpUiCaptureImpl = mcpUiCapture
@@ -476,6 +481,11 @@ object ViewerHostBridge {
     fun flushOfflineBuildStudioAutosave(host: ViewerHost) {
         ensureDiscovered()
         val _ = runCatching { flushOfflineBuildStudioAutosaveImpl(host) }
+    }
+
+    fun disposeBulkUploadController(host: ViewerHost) {
+        ensureDiscovered()
+        val _ = runCatching { disposeBulkUploadControllerImpl(host) }
     }
 
     fun mcpUiIsActivityRegistered(): Boolean {

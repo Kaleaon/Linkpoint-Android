@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.webkit.WebView
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
@@ -811,12 +812,12 @@ class GridWebViewStorageRobolectricTest {
 
     @Test
     fun webViewCallSitesBindPerGridProfileBeforeLoadUrl() {
-        val appUiRootRelPath = "app/src/main/kotlin/app/linkpoint/viewer/ui"
-        val settingsUiRootRelPath = "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui"
-        val sharedMediaSrc = readRepoFile("$appUiRootRelPath/SharedMediaSheet.kt")
-        val sharedMediaCanvasesSrc = readRepoFile("$appUiRootRelPath/SharedMediaPlaybackCanvases.kt")
-        val splashSrc = readRepoFile("$settingsUiRootRelPath/GridSplashPanel.kt")
-        val placesSrc = readRepoFile("$appUiRootRelPath/DestinationsGuidePane.kt")
+        val repoRoot = KotlinPackageSourceLookup.findRepoRoot()
+        val uiPackagePath = "src/main/kotlin/app/linkpoint/viewer/ui"
+        val sharedMediaSrc = KotlinPackageSourceLookup.readAppSource("$uiPackagePath/SharedMediaSheet.kt", repoRoot)
+        val sharedMediaCanvasesSrc = KotlinPackageSourceLookup.readAppSource("$uiPackagePath/SharedMediaPlaybackCanvases.kt", repoRoot)
+        val splashSrc = KotlinPackageSourceLookup.readAppSource("$uiPackagePath/GridSplashPanel.kt", repoRoot)
+        val placesSrc = KotlinPackageSourceLookup.readAppSource("$uiPackagePath/DestinationsGuidePane.kt", repoRoot)
 
         val smAttachIdx = sharedMediaCanvasesSrc.indexOf("webViewStorage?.attachWebView(this, gridCacheKey)")
         val smLoadIdx = sharedMediaCanvasesSrc.indexOf("loadUrl(url, headers)", startIndex = smAttachIdx.coerceAtLeast(0))
@@ -837,22 +838,25 @@ class GridWebViewStorageRobolectricTest {
         assertTrue(placesSrc.contains("webViewStorage = host.webViewStorage"))
 
         val expectedWebViewCallSiteFiles = setOf(
-            "$settingsUiRootRelPath/GridSplashPanel.kt",
-            "$appUiRootRelPath/DestinationsGuidePane.kt",
-            "$appUiRootRelPath/SharedMediaPlaybackCanvases.kt",
-        )
+            "GridSplashPanel.kt",
+            "DestinationsGuidePane.kt",
+            "SharedMediaPlaybackCanvases.kt",
+        ).map { fileName ->
+            KotlinPackageSourceLookup.resolveAppSourceFile("$uiPackagePath/$fileName", repoRoot)
+                .relativeTo(repoRoot)
+                .invariantSeparatorsPath
+        }.toSet()
         val webViewCallRegex = Regex("""\b(?:WebView|SlurlWebView|createWebView)\s*\(""")
-        val actualWebViewCallSiteFiles = listOf(appUiRootRelPath, settingsUiRootRelPath)
-            .flatMap { rootRelPath ->
-                val uiDir = locateRepoDir(rootRelPath)
-                uiDir.walkTopDown()
-                    .filter { it.isFile && it.extension == "kt" }
-                    .mapNotNull { file ->
-                        val relPath = "$rootRelPath/${file.relativeTo(uiDir).invariantSeparatorsPath}"
-                        val strippedSource = stripKotlinCommentsAndStrings(readRepoFile(relPath))
-                        if (webViewCallRegex.find(strippedSource) != null) relPath else null
-                    }
-                    .toList()
+        val actualWebViewCallSiteFiles = KotlinPackageSourceLookup
+            .listPackageFilesAcrossModules(
+                packageName = "app.linkpoint.viewer.ui",
+                includeSubpackages = true,
+                repoRoot = repoRoot,
+            )
+            .mapNotNull { file ->
+                val relPath = file.relativeTo(repoRoot).invariantSeparatorsPath
+                val strippedSource = stripKotlinCommentsAndStrings(file.readText(Charsets.UTF_8))
+                if (webViewCallRegex.find(strippedSource) != null) relPath else null
             }
             .toSet()
 
@@ -935,18 +939,5 @@ class GridWebViewStorageRobolectricTest {
             i++
         }
         return out.toString()
-    }
-
-    private fun locateRepoDir(relPath: String): File {
-        val candidates = listOf(File(relPath), File("..", relPath))
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate directory $relPath from ${File(".").absolutePath}")
-    }
-
-    private fun readRepoFile(relPath: String): String {
-        val candidates = listOf(File(relPath), File("..", relPath))
-        val file = candidates.firstOrNull { it.isFile }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
     }
 }
