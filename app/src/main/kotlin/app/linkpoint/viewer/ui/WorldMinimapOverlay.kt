@@ -90,6 +90,7 @@ import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.MapTileLoader
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
@@ -658,13 +659,15 @@ fun WorldMinimapOverlay(
                 val navChrome = LocalLinkpointLayout.current.navChrome
                 val highContrast = rememberHighContrastEnabled()
                 val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
-                val radarChromeTokens = remember(navChrome, cs, lp, reducedMotion, highContrast) {
+                val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+                val radarChromeTokens = remember(navChrome, cs, lp, reducedMotion, highContrast, isBrutalist) {
                     resolveMinimapRadarChromeTokens(
                         navChrome = navChrome,
                         colorScheme = cs,
                         extra = lp,
                         reducedMotion = reducedMotion,
                         highContrast = highContrast,
+                        brutalist = isBrutalist,
                     )
                 }
                 val isPipBoyScope = radarChromeTokens.radarProfile.perimeterStyle == RadarPerimeterStyle.PIP_BOY_SCOPE
@@ -1365,6 +1368,7 @@ fun WorldMinimapOverlay(
                             scratchPipHaloPath = scratchPipHaloPath,
                             scratchPipFillPath = scratchPipFillPath,
                             colorVisionMode = colorVisionMode,
+                            chromeFloor = look.chromeFloor,
                         )
 
                         // Self dot at projected user avatar position

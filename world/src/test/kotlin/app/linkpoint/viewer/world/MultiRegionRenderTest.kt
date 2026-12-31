@@ -543,11 +543,11 @@ class MultiRegionRenderTest {
                 }
             }
 
-            override fun destroy() {
+            override fun destroyDeferred() {
                 destroyed = true
             }
 
-            override fun destroyDeferred() {
+            override fun destroy() {
                 destroyed = true
             }
         }

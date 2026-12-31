@@ -4836,8 +4836,14 @@
     <string name="world_parcel_flag_use_ban_list">Enforce Ban List</string>
     <string name="world_parcel_highlight_banner_clear">Clear</string>
     <string name="world_parcel_highlight_banner_clear_cd">Clear 3D parcel object highlight</string>
-    <string name="world_parcel_highlight_banner_default">Highlighting %1$d parcel objects</string>
-    <string name="world_parcel_highlight_banner_label_objects">Highlighting %1$s · %2$d objects</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">Highlighting %1$d parcel object</item>
+        <item quantity="other">Highlighting %1$d parcel objects</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Highlighting %1$s · %2$d object</item>
+        <item quantity="other">Highlighting %1$s · %2$d objects</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">Highlighting %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="one">Highlighting %1$s · %2$d prim</item>
