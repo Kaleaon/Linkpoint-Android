@@ -204,8 +204,13 @@ fun previewCardInnerBorder(
             previewCardChrome = previewLook.previewCardChrome,
             highContrast = previewLook.highContrast,
         )
+        val borderColor = if (previewLook.chromeProfile == ChromeProfile.TERMINAL_CRT) {
+            colorScheme.primary
+        } else {
+            colorScheme.outlineVariant
+        }
         previewLook.borderStroke(
-            color = colorScheme.outlineVariant,
+            color = borderColor,
             containerColor = innerContainerColor,
         )
     }
