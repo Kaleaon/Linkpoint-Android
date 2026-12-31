@@ -1181,6 +1181,7 @@
     <string name="radar_alert_sound_title">フォアグラウンド通知音</string>
     <string name="radar_alert_toast_title">フローティングトースト</string>
     <string name="radar_alert_unknown_resident">住人</string>
+    <string name="radar_alert_young_avatar">%1$s がリージョンに入りました（アカウント歴 %2$d日）</string>
     <string name="radar_alerts_chip_label">アラート</string>
     <string name="radar_alerts_sheet_title">レーダー在席アラート</string>
     <string name="region_tracker_add_confirm">追跡</string>

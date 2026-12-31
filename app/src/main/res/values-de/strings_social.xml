@@ -431,8 +431,10 @@
     <string name="radar_action_estate_ban">Estate-Sperre</string>
     <string name="radar_action_freeze">Einfrieren</string>
     <string name="radar_action_mute_owner">Besitzer stummschalten</string>
+    <string name="radar_age_alert_indicator">Altersalarm ≤ %1$d T.</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
+    <string name="radar_avatar_age_days">Alter %1$s T.</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d-Avatar · %2$d im Chat-Bereich</item>
         <item quantity="other">%1$d-Avatare · %2$d im Chat-Bereich</item>
@@ -442,6 +444,10 @@
         <item quantity="other">%1$d von %2$d Avataren · %3$d im Chat-Bereich</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">Keine Avatare entsprechen der aktuellen Suche oder Filterung.</string>
+    <string name="radar_badge_on_parcel">Auf Parzelle</string>
+    <string name="radar_badge_sitting">Sitzt</string>
+    <string name="radar_badge_typing">Tippt</string>
+    <string name="radar_badge_young_avatar">Jung (%1$s T.)</string>
     <string name="radar_band_chat">Chat</string>
     <string name="radar_band_far">außer Reichweite</string>
     <string name="radar_band_shout">Rufen</string>
@@ -456,6 +462,7 @@
     <string name="radar_filter_heavy">Schwer</string>
     <string name="radar_filter_lights">Lichter</string>
     <string name="radar_filter_same_altitude">Gleiche Höhe</string>
+    <string name="radar_filter_same_parcel">Gleiche Parzelle</string>
     <string name="radar_filter_scripted">Skripte</string>
     <string name="radar_filters_and_utilities">Filter &amp; Werkzeuge</string>
     <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
@@ -490,12 +497,14 @@
     <string name="radar_search_avatars_placeholder">Avatare suchen…</string>
     <string name="radar_search_clear_cd">Suche leeren</string>
     <string name="radar_search_objects_placeholder">Objekte suchen…</string>
+    <string name="radar_sort_age">Kontoalter</string>
     <string name="radar_sort_altitude">Höhe</string>
     <string name="radar_sort_chip_label">Sortieren: %1$s</string>
     <string name="radar_sort_complexity">Komplexität (ARC)</string>
     <string name="radar_sort_distance">Entfernung</string>
     <string name="radar_sort_friends_first">Freunde zuerst</string>
     <string name="radar_sort_name">Bezeichnung</string>
+    <string name="radar_sort_time_in_region">Zeit in Region</string>
     <string name="radar_toggle_moderation_action">Moderationsaktionen umschalten</string>
     <string name="region_restart_dismiss">DISMIS</string>
     <string name="region_restart_landmark_fallback_name">Landmarke</string>

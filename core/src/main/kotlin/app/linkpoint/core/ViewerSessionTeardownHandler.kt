@@ -187,6 +187,7 @@ internal suspend fun ViewerSession.teardown(
         _nearby.value = emptyList()
         coarse = null
         radarPresenceTracker.reset()
+        cancelAndClearRadarAvatarAgeState()
         clearRecentPeople()
         clearTypingPeers()
         resetOutgoingTypingState()

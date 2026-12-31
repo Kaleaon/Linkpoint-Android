@@ -1426,6 +1426,7 @@
     <string name="radar_alert_sound_title">نغمة في المقدمة</string>
     <string name="radar_alert_toast_title">إشعارات عائمة</string>
     <string name="radar_alert_unknown_resident">مقيم</string>
+    <string name="radar_alert_young_avatar">دخل %1$s المنطقة (عمر الحساب %2$d يوم)</string>
     <string name="radar_alerts_chip_label">التنبيهات</string>
     <string name="radar_alerts_sheet_title">تنبيهات حضور الرادار</string>
     <string name="region_tracker_add_confirm">تتبع</string>

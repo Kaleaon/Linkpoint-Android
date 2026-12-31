@@ -1279,6 +1279,7 @@
     <string name="radar_alert_sound_title">Sonido en primer plano</string>
     <string name="radar_alert_toast_title">Avisos flotantes</string>
     <string name="radar_alert_unknown_resident">Un residente</string>
+    <string name="radar_alert_young_avatar">%1$s entró en la región (antigüedad %2$d d)</string>
     <string name="radar_alerts_chip_label">Alertas</string>
     <string name="radar_alerts_sheet_title">Alertas de presencia del radar</string>
     <string name="region_tracker_add_confirm">Seguir</string>

@@ -712,12 +712,14 @@ internal fun resolveStringResChunk31(name: String): Int = when (name) {
     "radar_band_shout" -> R.string.radar_band_shout
     "radar_band_whisper" -> R.string.radar_band_whisper
     "radar_jellydoll_toggle_enable" -> R.string.radar_jellydoll_toggle_enable
+    "radar_sort_age" -> R.string.radar_sort_age
     "radar_sort_altitude" -> R.string.radar_sort_altitude
     "radar_sort_chip_label" -> R.string.radar_sort_chip_label
     "radar_sort_complexity" -> R.string.radar_sort_complexity
     "radar_sort_distance" -> R.string.radar_sort_distance
     "radar_sort_friends_first" -> R.string.radar_sort_friends_first
     "radar_sort_name" -> R.string.radar_sort_name
+    "radar_sort_time_in_region" -> R.string.radar_sort_time_in_region
     "region_debug_console_copied_feedback" -> R.string.region_debug_console_copied_feedback
     "camera_mode_flycam" -> R.string.camera_mode_flycam
     "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item

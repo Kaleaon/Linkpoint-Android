@@ -148,6 +148,21 @@ internal fun rememberRadarObjectSceneTick(
 }
 
 @Composable
+internal fun rememberRadarDwellNowMs(active: Boolean): Long {
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(active) {
+        if (active) {
+            nowMs = System.currentTimeMillis()
+            while (true) {
+                delay(1_000L)
+                nowMs = System.currentTimeMillis()
+            }
+        }
+    }
+    return nowMs
+}
+
+@Composable
 fun RadarScreen(
     host: ViewerHost,
     showSubViewFilterBar: Boolean = false,
@@ -295,6 +310,8 @@ internal fun RadarScreenContent(
         val radarAlertChatRange by host.radarAlertChatRange.collectAsStateWithLifecycle()
         val radarAlertDrawDistance by host.radarAlertDrawDistance.collectAsStateWithLifecycle()
         val radarAlertRegion by host.radarAlertRegion.collectAsStateWithLifecycle()
+        val radarAlertYoungAvatarEnabled by host.radarAlertYoungAvatarEnabled.collectAsStateWithLifecycle()
+        val radarAlertYoungAvatarMaxDays by host.radarAlertYoungAvatarMaxDays.collectAsStateWithLifecycle()
         val radarAlertLocalChat by host.radarAlertLocalChat.collectAsStateWithLifecycle()
         val radarAlertToast by host.radarAlertToast.collectAsStateWithLifecycle()
         val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
@@ -313,8 +330,9 @@ internal fun RadarScreenContent(
             UiSoundEffectiveSource.SILENT_NOTIFICATION_TONE -> stringResource(R.string.sound_ui_source_silent_notification_tone)
             else -> null
         }
-        val radarAlertsActive = (radarAlertChatRange || radarAlertDrawDistance || radarAlertRegion) &&
+        val radarAlertsActive = (radarAlertChatRange || radarAlertDrawDistance || radarAlertRegion || radarAlertYoungAvatarEnabled) &&
             (radarAlertLocalChat || radarAlertToast || radarChimeState.canPlayForeground || notifyRadarAlerts)
+        val dwellNowMs = rememberRadarDwellNowMs(active = !isObjectMode && nearby.any { it.firstSeenMs != null })
         LaunchedEffect(isObjectMode) {
             if (lastObjectMode != isObjectMode) {
                 lastObjectMode = isObjectMode
@@ -648,6 +666,8 @@ internal fun RadarScreenContent(
                         objectSort = objectSort,
                         onObjectSortChange = { objectSort = it },
                         radarAlertsActive = radarAlertsActive,
+                        youngAvatarAlertEnabled = radarAlertYoungAvatarEnabled,
+                        youngAvatarAlertMaxDays = radarAlertYoungAvatarMaxDays,
                         freezeOrder = freezeOrder,
                         onFreezeOrderChange = { freezeOrder = it },
                         effectiveAvatarFilter = effectiveAvatarFilter,
@@ -711,6 +731,9 @@ internal fun RadarScreenContent(
                             nearbyComplexity = nearbyComplexity,
                             avatarOverrides = avatarOverrides,
                             maxAvatarComplexity = maxAvatarComplexity,
+                            dwellNowMs = dwellNowMs,
+                            youngAvatarAlertEnabled = radarAlertYoungAvatarEnabled,
+                            youngAvatarAlertMaxDays = radarAlertYoungAvatarMaxDays,
                             headerContent = if (scrollableHeader) filterHeader else null,
                         )
                     }
@@ -939,6 +962,10 @@ internal fun RadarScreenContent(
                 onBackgroundChange = host::setNotifyRadarAlerts,
                 onDismiss = { showAlertsSheet = false },
                 soundSummary = radarChimeSummary,
+                youngAvatarEnabled = radarAlertYoungAvatarEnabled,
+                onYoungAvatarEnabledChange = host::setRadarAlertYoungAvatarEnabled,
+                youngAvatarMaxDays = radarAlertYoungAvatarMaxDays,
+                onYoungAvatarMaxDaysChange = host::setRadarAlertYoungAvatarMaxDays,
             )
         }
     }
@@ -971,6 +998,8 @@ private fun RadarNearbyFilterHeader(
     objectSort: RadarObjectSort,
     onObjectSortChange: (RadarObjectSort) -> Unit,
     radarAlertsActive: Boolean,
+    youngAvatarAlertEnabled: Boolean,
+    youngAvatarAlertMaxDays: Int,
     freezeOrder: Boolean,
     onFreezeOrderChange: (Boolean) -> Unit,
     effectiveAvatarFilter: RadarAvatarFilter,
@@ -1236,9 +1265,11 @@ private fun RadarNearbyFilterHeader(
                     RadarAvatarSort.NAME -> stringResource(R.string.radar_sort_name)
                     RadarAvatarSort.ALTITUDE -> stringResource(R.string.radar_sort_altitude)
                     RadarAvatarSort.FRIENDS_FIRST -> stringResource(R.string.radar_sort_friends_first)
+                    RadarAvatarSort.AGE -> stringResource(R.string.radar_sort_age)
+                    RadarAvatarSort.TIME_IN_REGION -> stringResource(R.string.radar_sort_time_in_region)
                     RadarAvatarSort.COMPLEXITY -> stringResource(R.string.radar_sort_complexity)
                 }
-                listOf(
+                val baseAvatarChips: List<@Composable () -> Unit> = listOf(
                     {
                         ThemedChip(
                             selected = effectiveAvatarFilter == RadarAvatarFilter.ALL,
@@ -1301,6 +1332,36 @@ private fun RadarNearbyFilterHeader(
                             onAvatarSortChange = onAvatarSortChange,
                         )
                     },
+                    {
+                        ThemedChip(
+                            selected = effectiveAvatarFilter == RadarAvatarFilter.SAME_PARCEL,
+                            enabled = !hideLocation,
+                            onClick = { onAvatarFilterChange(RadarAvatarFilter.SAME_PARCEL) },
+                            label = { Text(stringResource(R.string.radar_filter_same_parcel)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_filter_same_parcel"),
+                        )
+                    },
+                )
+                val ageAlertIndicatorChip: List<@Composable () -> Unit> = if (youngAvatarAlertEnabled && !hideNames) {
+                    listOf {
+                        val indicatorCs = MaterialTheme.colorScheme
+                        ThemedChip(
+                            label = stringResource(R.string.radar_age_alert_indicator, youngAvatarAlertMaxDays),
+                            icon = LinkpointIcons.Status.Warning,
+                            checked = true,
+                            accent = indicatorCs.error,
+                            onClick = { showAlertsSheet = true },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_age_alert_indicator"),
+                        )
+                    }
+                } else {
+                    emptyList()
+                }
+                baseAvatarChips + ageAlertIndicatorChip + listOf(
                     {
                         ThemedChip(
                             label = stringResource(R.string.radar_alerts_chip_label),

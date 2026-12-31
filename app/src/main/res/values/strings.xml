@@ -1232,6 +1232,7 @@
     <string name="radar_alert_sound_title">Foreground chime</string>
     <string name="radar_alert_toast_title">Floating toasts</string>
     <string name="radar_alert_unknown_resident">A resident</string>
+    <string name="radar_alert_young_avatar">%1$s entered the region (account age %2$dd)</string>
     <string name="radar_alerts_chip_label">Alerts</string>
     <string name="radar_alerts_sheet_title">Radar Presence Alerts</string>
     <string name="region_tracker_add_confirm">Track</string>

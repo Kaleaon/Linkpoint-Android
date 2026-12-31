@@ -1181,6 +1181,7 @@
     <string name="radar_alert_sound_title">前台提示音</string>
     <string name="radar_alert_toast_title">浮动提示</string>
     <string name="radar_alert_unknown_resident">一位居民</string>
+    <string name="radar_alert_young_avatar">%1$s 进入了区域（账号创建 %2$d 天）</string>
     <string name="radar_alerts_chip_label">提醒</string>
     <string name="radar_alerts_sheet_title">雷达出现提醒</string>
     <string name="region_tracker_add_confirm">追踪</string>

@@ -815,7 +815,10 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             }
         } catch (_: IllegalArgumentException) { /* a damaged layer packet: keep what we have */ }
 
-        is Incoming.AvatarProperties -> profileWaits.remove(m.avatarId)?.complete(m)
+        is Incoming.AvatarProperties -> {
+            profileWaits.remove(m.avatarId)?.complete(m)
+            onAvatarPropertiesReceived(m)
+        }
 
         is Incoming.UserInfoReply -> {
             if (m.agentId == Messages.NULL_UUID || m.agentId == selfId) {

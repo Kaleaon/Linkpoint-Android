@@ -1181,6 +1181,7 @@
     <string name="radar_alert_sound_title">포그라운드 알림음</string>
     <string name="radar_alert_toast_title">플로팅 토스트</string>
     <string name="radar_alert_unknown_resident">거주민</string>
+    <string name="radar_alert_young_avatar">%1$s 님이 지역에 입장했습니다 (계정 %2$d일)</string>
     <string name="radar_alerts_chip_label">알림</string>
     <string name="radar_alerts_sheet_title">레이더 감지 알림</string>
     <string name="region_tracker_add_confirm">추적</string>

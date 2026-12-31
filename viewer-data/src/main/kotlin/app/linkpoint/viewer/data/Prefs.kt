@@ -397,6 +397,11 @@ class Prefs private constructor(
         const val KEY_RADAR_ALERT_LOCAL_CHAT = "radar_alert_local_chat"
         const val KEY_RADAR_ALERT_TOAST = "radar_alert_toast"
         const val KEY_RADAR_ALERT_SOUND = "radar_alert_sound"
+        const val KEY_RADAR_ALERT_YOUNG_AVATAR_ENABLED = "radar_alert_young_avatar_enabled"
+        const val KEY_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS = "radar_alert_young_avatar_max_days"
+        const val DEFAULT_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS = 7
+        const val MIN_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS = 1
+        const val MAX_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS = 365
         const val KEY_FRIEND_PRESENCE_TOAST = "friend_presence_toast"
         const val KEY_FRIEND_PRESENCE_LOCAL_CHAT = "friend_presence_local_chat"
         const val KEY_FRIEND_PRESENCE_SOUND = "friend_presence_sound"

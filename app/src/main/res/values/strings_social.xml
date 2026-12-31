@@ -430,8 +430,10 @@
     <string name="radar_action_estate_ban">Estate Ban</string>
     <string name="radar_action_freeze">Freeze</string>
     <string name="radar_action_mute_owner">Mute Owner</string>
+    <string name="radar_age_alert_indicator">Age alert ≤ %1$dd</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
+    <string name="radar_avatar_age_days">Age %1$sd</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d avatar · %2$d in chat range</item>
         <item quantity="other">%1$d avatars · %2$d in chat range</item>
@@ -441,6 +443,10 @@
         <item quantity="other">%1$d of %2$d avatars · %3$d in chat range</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">No avatars match the current search or filter.</string>
+    <string name="radar_badge_on_parcel">On parcel</string>
+    <string name="radar_badge_sitting">Sitting</string>
+    <string name="radar_badge_typing">Typing</string>
+    <string name="radar_badge_young_avatar">Young (%1$sd)</string>
     <string name="radar_band_chat">chat</string>
     <string name="radar_band_far">out of range</string>
     <string name="radar_band_shout">shout</string>
@@ -455,6 +461,7 @@
     <string name="radar_filter_heavy">Heavy</string>
     <string name="radar_filter_lights">Lights</string>
     <string name="radar_filter_same_altitude">Same Altitude</string>
+    <string name="radar_filter_same_parcel">Same parcel</string>
     <string name="radar_filter_scripted">Scripted</string>
     <string name="radar_filters_and_utilities">Filters &amp; utilities</string>
     <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
@@ -489,12 +496,14 @@
     <string name="radar_search_avatars_placeholder">Search avatars…</string>
     <string name="radar_search_clear_cd">Clear search</string>
     <string name="radar_search_objects_placeholder">Search objects…</string>
+    <string name="radar_sort_age">Account age</string>
     <string name="radar_sort_altitude">Altitude</string>
     <string name="radar_sort_chip_label">Sort: %1$s</string>
     <string name="radar_sort_complexity">Complexity (ARC)</string>
     <string name="radar_sort_distance">Distance</string>
     <string name="radar_sort_friends_first">Friends first</string>
     <string name="radar_sort_name">Name</string>
+    <string name="radar_sort_time_in_region">Time in region</string>
     <string name="radar_toggle_moderation_action">Toggle moderation actions</string>
     <string name="region_restart_dismiss">Dismiss</string>
     <string name="region_restart_landmark_fallback_name">Landmark</string>

@@ -1230,6 +1230,7 @@
     <string name="radar_alert_sound_title">Vordergrund-Hinweiston</string>
     <string name="radar_alert_toast_title">Schwebende Hinweise</string>
     <string name="radar_alert_unknown_resident">Ein Einwohner</string>
+    <string name="radar_alert_young_avatar">%1$s hat die Region betreten (Kontoalter %2$d T.)</string>
     <string name="radar_alerts_chip_label">Hinweise</string>
     <string name="radar_alerts_sheet_title">Radar-Präsenzhinweise</string>
     <string name="region_tracker_add_confirm">Verfolgen</string>
