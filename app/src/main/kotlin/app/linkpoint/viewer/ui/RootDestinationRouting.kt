@@ -698,13 +698,15 @@ internal fun hasActiveTopOverlayItem(
     privacyShield: PrivacyShieldState,
     dismissedRestartId: String?,
     regionRestartState: app.linkpoint.core.model.RegionRestartState? = host.session.regionRestartState.value,
+    hasActiveAlertToasts: Boolean = host.activeAlertToasts.value.isNotEmpty(),
+    hasActiveQuickReplyToasts: Boolean = host.quickReplyToasts.items.value.isNotEmpty(),
 ): Boolean {
     val activeRestartBanner = regionRestartState?.takeIf {
         it.notificationId != dismissedRestartId
     }
     val showScreenshotBanner = privacyShield.screenshotNoticeVisible && !privacyShield.isActive
-    return host.activeAlertToasts.value.isNotEmpty() ||
-        host.quickReplyToasts.items.value.isNotEmpty() ||
+    return hasActiveAlertToasts ||
+        hasActiveQuickReplyToasts ||
         showScreenshotBanner ||
         activeRestartBanner != null
 }
@@ -766,8 +768,10 @@ internal fun TopOverlayStack(
     maxHeightDp: Dp = Dp.Unspecified,
     dismissedRestartId: String? = null,
     onDismissRestartId: ((String) -> Unit)? = null,
+    regionRestartStateOverride: app.linkpoint.core.model.RegionRestartState? = null,
 ) {
-    val regionRestartState by host.session.regionRestartState.collectAsStateWithLifecycle()
+    val collectedRegionRestartState by host.session.regionRestartState.collectAsStateWithLifecycle()
+    val regionRestartState = regionRestartStateOverride ?: collectedRegionRestartState
     val activeAlertToasts by host.activeAlertToasts.collectAsStateWithLifecycle()
     val quickReplyItems by host.quickReplyToasts.items.collectAsStateWithLifecycle()
     val connectionState by host.session.state.collectAsStateWithLifecycle()
