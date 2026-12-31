@@ -3726,6 +3726,19 @@ class LookTokenAndControlContractTest {
                 0.dp,
                 topRadii.bottomEnd,
             )
+            if (pack.chamferMode == ChamferMode.ASYMMETRIC_TWO_CORNER) {
+                assertEquals(
+                    "${pack.key} asymmetric bottom sheet shader must cut only topEnd at 8.dp",
+                    SurfaceCornerRadii(topStart = 0.dp, topEnd = 8.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+                    topRadii,
+                )
+            } else if (pack.chamferMode == ChamferMode.SYMMETRIC_FOUR_CORNER) {
+                assertEquals(
+                    "${pack.key} symmetric bottom sheet shader must cut both top corners at 8.dp",
+                    SurfaceCornerRadii(topStart = 8.dp, topEnd = 8.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+                    topRadii,
+                )
+            }
 
             val sideShape = sheetLeadingEdgeShapeFor(pack)
             val sideRadii = resolveSheetShaderCornerRadii(pack, sideShape)
@@ -3739,18 +3752,30 @@ class LookTokenAndControlContractTest {
                 0.dp,
                 sideRadii.bottomEnd,
             )
-            if (pack.look.card == CardStyle.CAP) {
-                assertEquals(
-                    "${pack.key} CAP trailing side sheet shader must preserve asymmetric 24dp/10dp leading radii",
-                    SurfaceCornerRadii(topStart = 24.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 10.dp),
-                    sideRadii,
-                )
-            } else {
-                assertEquals(
-                    "${pack.key} trailing side sheet shader topStart must match bottomStart",
-                    sideRadii.topStart,
-                    sideRadii.bottomStart,
-                )
+            when {
+                pack.look.card == CardStyle.CAP -> {
+                    assertEquals(
+                        "${pack.key} CAP trailing side sheet shader must preserve asymmetric 24dp/10dp leading radii",
+                        SurfaceCornerRadii(topStart = 24.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 10.dp),
+                        sideRadii,
+                    )
+                }
+
+                pack.chamferMode == ChamferMode.ASYMMETRIC_TWO_CORNER -> {
+                    assertEquals(
+                        "${pack.key} asymmetric trailing side sheet shader must cut only bottomStart at 8.dp",
+                        SurfaceCornerRadii(topStart = 0.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 8.dp),
+                        sideRadii,
+                    )
+                }
+
+                else -> {
+                    assertEquals(
+                        "${pack.key} trailing side sheet shader topStart must match bottomStart",
+                        sideRadii.topStart,
+                        sideRadii.bottomStart,
+                    )
+                }
             }
 
             val palette = Palettes.ALL.first()
@@ -3759,6 +3784,29 @@ class LookTokenAndControlContractTest {
                 buildLinkpointColorScheme(palette, pack),
                 buildLinkpointExtraColors(palette, pack),
             )
+            if (pack.chamferMode == ChamferMode.ASYMMETRIC_TWO_CORNER) {
+                assertEquals(
+                    "${pack.key} chamfer drag handle must use cyberpunkChamferShape(2.dp)",
+                    cyberpunkChamferShape(2.dp),
+                    sheetDragHandleShapeFor(SheetDragHandleStyle.CHAMFERED_BAR, look),
+                )
+                assertEquals(
+                    "${pack.key} desktop taskbar focus indicator must use cyberpunkChamferShape(2.dp)",
+                    cyberpunkChamferShape(2.dp),
+                    LookResolver.desktopTaskbarFocusIndicatorShapeFor(look),
+                )
+            } else if (pack.chamferMode == ChamferMode.SYMMETRIC_FOUR_CORNER) {
+                assertEquals(
+                    "${pack.key} chamfer drag handle must keep symmetric CutCornerShape(2.dp)",
+                    CutCornerShape(2.dp),
+                    sheetDragHandleShapeFor(SheetDragHandleStyle.CHAMFERED_BAR, look),
+                )
+                assertEquals(
+                    "${pack.key} desktop taskbar focus indicator must keep symmetric CutCornerShape(2.dp)",
+                    CutCornerShape(2.dp),
+                    LookResolver.desktopTaskbarFocusIndicatorShapeFor(look),
+                )
+            }
             assertEquals(
                 "${pack.key} floating world drawer must use pack panelShape",
                 look.panelShape,
@@ -6654,9 +6702,27 @@ class LookTokenAndControlContractTest {
             assertEquals("brutalist tileSurface must remain surfaceContainer for ${palette.key}", brutalistCs.surfaceContainer, brutalistLook.tileSurface)
             assertEquals("brutalist sectionSurface must remain surfaceContainer for ${palette.key}", brutalistCs.surfaceContainer, brutalistLook.sectionSurface)
             assertEquals(
-                "brutalist panelSurface must remain surfaceContainer at 0.97 alpha for ${palette.key}",
-                brutalistCs.surfaceContainer.copy(alpha = 0.97f),
+                "brutalist panelSurface must remain opaque surfaceContainer for ${palette.key}",
+                brutalistCs.surfaceContainer.copy(alpha = 1f),
                 brutalistLook.panelSurface,
+            )
+            assertEquals(
+                "brutalist viewportOverlaySurface must remain opaque surfaceContainer for ${palette.key}",
+                brutalistCs.surfaceContainer.copy(alpha = 1f),
+                brutalistLook.viewportOverlaySurface,
+            )
+            val brutalistFloaterChrome = LookResolver.resolveFloaterChrome(
+                layout = LayoutPacks.BRUTALIST,
+                colorScheme = brutalistCs,
+                isActive = true,
+                isShaded = false,
+                highContrast = false,
+            )
+            assertEquals(
+                "brutalist floater actionButtonAlpha must be 1.0f for ${palette.key}",
+                1f,
+                brutalistFloaterChrome.actionButtonAlpha,
+                0.0001f,
             )
             val expectedBrutalistDivider = ColorContrast.ensureMinContrast(
                 brutalistCs.outlineVariant,

@@ -2483,7 +2483,7 @@
     <string name="settings_outfits_appearance_live_shape_morphs">生きている形のモルフ</string>
     <string name="settings_outfits_appearance_live_shape_subtitle">組み込み型の衝突ボリュームをローカルに更新し、VisualParamsをグリッドに同期</string>
     <string name="settings_outfits_appearance_loading_wearable">ウェアラブルなローディング…</string>
-    <string name="settings_outfits_appearance_no_inventory_textures">在庫がまだ積み込まれるテクスチャはありません。 テクスチャフォルダを開き、下にあるテクスチャUUIDを貼り付けます。</string>
+    <string name="settings_outfits_appearance_no_inventory_textures">インベントリに読み込まれたテクスチャがまだありません。Texturesフォルダを開くか、下にテクスチャUUIDを貼り付けてください。</string>
     <string name="settings_outfits_appearance_no_inventory_textures_title">テクスチャが読み込まれていません</string>
     <string name="settings_outfits_appearance_no_modify_hint">変更不可アイテム — 「コピーとして保存」を使用してください</string>
     <string name="settings_outfits_appearance_outfits">アウトフィット</string>
@@ -2725,9 +2725,9 @@
     <string name="settings_parcel_admin_brush_size">ブラシのサイズ: %1$s</string>
     <string name="settings_parcel_admin_brush_small">小</string>
     <string name="settings_parcel_admin_clear_highlight">ハイライトを解除</string>
-    <string name="settings_parcel_admin_confirm_return_group_message">グループ所有またはグループセットのオブジェクトを、所有者の在庫に戻します。 これは、元に戻すことはできません。</string>
+    <string name="settings_parcel_admin_confirm_return_group_message">この区画にあるグループ所有またはグループ設定のオブジェクトをすべて所有者のインベントリに戻します。この操作は元に戻せません。</string>
     <string name="settings_parcel_admin_confirm_return_group_title">グループオブジェクトを返すか?</string>
-    <string name="settings_parcel_admin_confirm_return_others_message">他の住民が保有する全てのオブジェクトを所有者の在庫に戻します。これは元に戻すことはできません。</string>
+    <string name="settings_parcel_admin_confirm_return_others_message">この区画にある他の住民が所有するオブジェクトをすべて所有者のインベントリに戻します。この操作は元に戻せません。</string>
     <string name="settings_parcel_admin_confirm_return_others_title">非所有者オブジェクトを返すか?</string>
     <string name="settings_parcel_admin_confirm_return_selected_action">選択項目を返却</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">選択した住人またはグループ（選択数: %1$d）がこの区画に所有するすべてのオブジェクトをインベントリへ返却します。この操作は取り消せません。</string>

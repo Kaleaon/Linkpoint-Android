@@ -275,10 +275,10 @@
     <string name="automation_trigger_desc_background">Attivazione: Quando l’app passa in background (ritardo %1$d s.)</string>
     <string name="automation_trigger_desc_battery">Attivazione: Quando si attiva Risparmio batteria</string>
     <string name="automation_trigger_desc_battery_or_thermal">Attivazione: A Risparmio batteria o limitazione termica</string>
-    <string name="automation_trigger_desc_bt_connected">Attivazione: Alla connessione dell\’audio Bluetooth</string>
-    <string name="automation_trigger_desc_bt_connected_device">Attivazione: Alla connessione dell\’audio Bluetooth (%1$s)</string>
-    <string name="automation_trigger_desc_bt_disconnected">Attivazione: Alla disconnessione dell\’audio Bluetooth</string>
-    <string name="automation_trigger_desc_bt_disconnected_device">Attivazione: Alla disconnessione dell\’audio Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_bt_connected">Attivazione: Alla connessione dell’audio Bluetooth</string>
+    <string name="automation_trigger_desc_bt_connected_device">Attivazione: Alla connessione dell’audio Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_bt_disconnected">Attivazione: Alla disconnessione dell’audio Bluetooth</string>
+    <string name="automation_trigger_desc_bt_disconnected_device">Attivazione: Alla disconnessione dell’audio Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">Quando Android Auto si connette</string>
     <string name="automation_trigger_desc_car_disconnected">Quando Android Auto si disconnette</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Trigger: Folla raggiunge %1$d+ avatar</string>
