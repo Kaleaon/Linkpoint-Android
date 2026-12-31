@@ -413,6 +413,8 @@ internal suspend fun ViewerSession.enterSimulator(
                 _capabilities.value = emptyMap()
                 _capabilitiesSettled.value = false
                 _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
+                eventQueueTelemetry.reset()
+                lastEventQueueUrl = ""
                 val canStartCaps = startCapabilities &&
                     !tearingDown &&
                     _state.value != ConnectionState.DISCONNECTED &&
