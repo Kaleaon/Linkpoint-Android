@@ -813,6 +813,8 @@
     <string name="phototools_scene_preset_empty">Salva una scena per richiamare Cielo, Aspetto, Qualità e Fotocamera con un tocco.</string>
     <string name="phototools_scene_preset_menu_cd">Opzioni per %1$s</string>
     <string name="phototools_scene_preset_name_placeholder">Nome preimpostazione</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">%1$s applicato · Limitato: %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">%1$s applicato · Limitato: %2$s · Ignorati: %3$s</string>
     <string name="phototools_scene_preset_notice_applied_with_skips">Applicato %1$s · Saltati: %2$s</string>
     <string name="phototools_scene_preset_notice_only_skips">Saltati per %1$s: %2$s</string>
     <string name="phototools_scene_preset_overwrite">Sovrascrivi con attuale</string>
@@ -823,11 +825,14 @@
     <string name="phototools_scene_preset_selective_apply">Applicazione selettiva…</string>
     <string name="phototools_scene_preset_skip_battery">Risparmio energetico</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Fotocamera non disponibile</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">Dispositivo limitato</string>
+    <string name="phototools_scene_preset_skip_gles">Limite GLES</string>
     <string name="phototools_scene_preset_skip_gles2">Limite GLES 2</string>
     <string name="phototools_scene_preset_skip_inventory">Risorsa EEP non disponibile</string>
     <string name="phototools_scene_preset_skip_not_saved">Non salvato</string>
     <string name="phototools_scene_preset_skip_rlva">Bloccato da RLVa</string>
     <string name="phototools_scene_preset_skip_thermal">Limitazione termica</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">Pre-limitazione termica</string>
     <string name="phototools_split_compare">Dividi</string>
     <string name="phototools_split_compare_cd">Attiva o disattiva il confronto live a schermo diviso</string>
     <string name="phototools_split_fallback_battery">Divisione live in pausa con Risparmio energetico; tieni premuto Confronta per l\'anteprima.</string>
@@ -1688,12 +1693,15 @@
     <string name="world_area_search_empty_selection">Nessun oggetto selezionato. Scegli un oggetto in Vicini o ispeziona l’oggetto più vicino.</string>
     <string name="world_area_search_filter_all">Tutti</string>
     <string name="world_area_search_filter_click_action_any">Qualsiasi</string>
+    <string name="world_area_search_filter_conflict_cleared_status">%1$s ha disattivato %2$s.</string>
     <string name="world_area_search_filter_creator_placeholder">Nome del creatore o UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contiene testo nella descrizione…</string>
     <string name="world_area_search_filter_display_header">Visualizzazione e raggio</string>
     <string name="world_area_search_filter_distance_header">Distanza (m)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">Escludi %1$s</string>
     <string name="world_area_search_filter_exclude_header">Escludi</string>
     <string name="world_area_search_filter_group_placeholder">Nome del gruppo o UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">Includi %1$s</string>
     <string name="world_area_search_filter_max_distance">Massimo (m)</string>
     <string name="world_area_search_filter_min_distance">Minimo (m)</string>
     <string name="world_area_search_filter_mine">Miei</string>
@@ -1701,7 +1709,9 @@
     <string name="world_area_search_filter_object_flags_header">Flag oggetto</string>
     <string name="world_area_search_filter_owner_placeholder">Nome del proprietario o UUID…</string>
     <string name="world_area_search_filter_permissions_header">Permessi</string>
+    <string name="world_area_search_filter_range_header">Raggio</string>
     <string name="world_area_search_filter_reset">Ripristina filtri</string>
+    <string name="world_area_search_filter_sort_header">Ordinamento</string>
     <string name="world_area_search_filter_temp">Temporaneo</string>
     <string name="world_area_search_filters_subtitle">Filtra per flag, azione clic, distanza, metadati e vendita</string>
     <string name="world_area_search_filters_title">Filtri ricerca area</string>
@@ -2072,6 +2082,7 @@
     <string name="world_build_redo_kind_cd">Ripristina %1$s</string>
     <string name="world_build_refresh_contents_cd">Aggiorna contenuti</string>
     <string name="world_build_remove_item_cd">Rimuovi elemento</string>
+    <string name="world_build_rez_platform_chip">Rezza piattaforma (%1$sm)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Land Impact stimato (indicativo): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Solo stima indicativa; GetObjectCost del simulatore è autorevole quando connesso.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Pesi indicativi — Download: %1$s · Fisica: %2$s · Server: %3$s</string>
@@ -3145,6 +3156,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">UUID oggetto non disponibile</string>
     <string name="world_build_studio_status_removed_item">Rimosso %1$s</string>
     <string name="world_build_studio_status_rezzed_foliage">%1$s creato</string>
+    <string name="world_build_studio_status_rezzed_platform">Piattaforma da %1$sm rezzata sotto l\'avatar</string>
     <string name="world_build_studio_status_rezzed_preset">%1$s materializzato 2 m avanti</string>
     <string name="world_build_studio_status_rezzed_random_grass">Erba casuale creata</string>
     <string name="world_build_studio_status_rezzed_random_tree">Albero casuale creato</string>
@@ -3282,6 +3294,7 @@
     <string name="world_chat_error_invalid_slash_command">Comando slash non valido: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">Nessun residente vicino corrisponde a \"%1$s\"</string>
     <string name="world_chat_error_region_lookup_failed">Ricerca della regione non riuscita</string>
+    <string name="world_chat_error_rez_platform_failed">Impossibile rezzare la piattaforma</string>
     <string name="world_chat_error_teleport_altitude_not_started">Impossibile avviare il teletrasporto in quota</string>
     <string name="world_chat_error_teleport_camera_not_started">Impossibile avviare il teletrasporto alla telecamera</string>
     <string name="world_chat_error_teleport_ground_not_started">Impossibile avviare il teletrasporto a terra</string>
@@ -3303,6 +3316,7 @@
     <string name="world_chat_error_usage_mapto">Uso: %1$smapto &lt;regione&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Inserisci un messaggio dopo /%1$s</string>
     <string name="world_chat_error_usage_message_command">Uso: /%1$s &lt;messaggio&gt;</string>
+    <string name="world_chat_error_usage_rezplat">Uso: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Uso: /roll [private] &lt;NdS[+/-M]&gt; (es. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Uso: /tp x y [z] o /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Uso: %1$stp2 &lt;nome del residente&gt;</string>
@@ -3326,6 +3340,7 @@
     <string name="world_chat_status_landmark_created">Segnalibro creato</string>
     <string name="world_chat_status_landmark_created_named">Segnalibro \"%1$s\" creato</string>
     <string name="world_chat_status_looking_at">Guardando %1$s</string>
+    <string name="world_chat_status_rez_platform">Piattaforma da %1$sm rezzata sotto l\'avatar</string>
     <string name="world_chat_status_teleport_altitude">Teletrasporto alla quota %1$d m</string>
     <string name="world_chat_status_teleport_camera">Teletrasporto alla telecamera (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_coords">Teletrasporto a %1$d, %2$d, %3$d</string>

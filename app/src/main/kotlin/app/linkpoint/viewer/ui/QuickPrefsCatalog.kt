@@ -359,19 +359,20 @@ object QuickPrefsCatalog {
                 },
                 readPolicyState = { host, _, controlCap, budget, locale ->
                     val target by host.avatarLodFactor.collectAsStateWithLifecycle()
-                    val clampedAvatarLod = RenderSettingBounds.clampAvatarLodFactor(target)
+                    val clampedTarget = RenderSettingBounds.clampAvatarLodFactor(target)
                     val avatarQualityState = rememberAvatarQualityUiState(
                         host = host,
                         controlCap = controlCap,
                         budget = budget,
                     )
-                    val avatarQuality = avatarQualityState.resolution
-                    val lodScaledOrClamped = avatarQuality.lodClampedBySafetyCeiling ||
-                        avatarQuality.effectiveAvatarLodFactor < avatarQualityState.requestedAvatarLodFactor - 0.01f
-                    val targetLabel = if (clampedAvatarLod <= RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD) {
+                    val resolution = avatarQualityState.resolution
+                    val lodScaledOrClamped = resolution.lodClampedBySafetyCeiling ||
+                        resolution.effectiveAvatarLodFactor < avatarQualityState.requestedAvatarLodFactor - 0.01f
+                    val badgeLabel = controlCap.sliderGovernorBadgeKey(lodScaledOrClamped)?.localizedLabel()
+                    val targetLabel = if (clampedTarget <= RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD) {
                         stringResource(R.string.settings_graphics_avatar_lod_match_world)
                     } else {
-                        LocaleFormatters.formatMultiplier(clampedAvatarLod, locale = locale)
+                        LocaleFormatters.formatMultiplier(clampedTarget, locale = locale)
                     }
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = if (lodScaledOrClamped) {
@@ -379,7 +380,7 @@ object QuickPrefsCatalog {
                                 R.string.settings_graphics_slider_effective_value,
                                 targetLabel,
                                 LocaleFormatters.formatMultiplier(
-                                    avatarQuality.effectiveAvatarLodFactor,
+                                    resolution.effectiveAvatarLodFactor,
                                     locale = locale,
                                 ),
                             )
@@ -391,7 +392,7 @@ object QuickPrefsCatalog {
                         } else {
                             null
                         },
-                        badgeLabel = controlCap.sliderGovernorBadgeKey(lodScaledOrClamped)?.localizedLabel(),
+                        badgeLabel = badgeLabel,
                     )
                 },
             ),
@@ -413,11 +414,11 @@ object QuickPrefsCatalog {
                         budget = runtimePolicy.governorBudget,
                     )
                     val pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan
-                    val secondaryMapsClamped = !pbrAutoDisabledForVulkan &&
+                    val pbrSecondaryMapsClamped = !pbrAutoDisabledForVulkan &&
                         avatarQualityState.resolution.secondaryMapsClampedBySafetyCeiling
                     val badgeLabel = when {
                         pbrAutoDisabledForVulkan -> controlCap.pbrMaterialsBadgeKey?.localizedLabel()
-                        secondaryMapsClamped -> controlCap.sliderGovernorBadgeKey(true)?.localizedLabel()
+                        pbrSecondaryMapsClamped -> controlCap.sliderGovernorBadgeKey(true)?.localizedLabel()
                         else -> null
                     }
                     val summary = when {
@@ -425,7 +426,7 @@ object QuickPrefsCatalog {
                             R.string.settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2,
                         )
 
-                        secondaryMapsClamped -> {
+                        pbrSecondaryMapsClamped -> {
                             val effectiveReadout = stringResource(
                                 R.string.settings_graphics_slider_effective_value,
                                 stringResource(mode.shortLabelRes),
@@ -434,7 +435,7 @@ object QuickPrefsCatalog {
                             val ceilingSummary = stringResource(
                                 R.string.settings_graphics_avatar_pbr_mode_summary_ceiling,
                             )
-                            "$effectiveReadout · $ceilingSummary"
+                            "$effectiveReadout — $ceilingSummary"
                         }
 
                         else -> null
@@ -480,7 +481,7 @@ object QuickPrefsCatalog {
                 },
                 readPolicyState = { host, _, controlCap, budget, locale ->
                     val target by host.avatarDrawDistanceMeters.collectAsStateWithLifecycle()
-                    val clampedAvatarDraw = RenderSettingBounds.clampAvatarDrawDistance(target)
+                    val clampedTarget = RenderSettingBounds.clampAvatarDrawDistance(target)
                     val avatarQualityState = rememberAvatarQualityUiState(
                         host = host,
                         controlCap = controlCap,
@@ -489,8 +490,8 @@ object QuickPrefsCatalog {
                     val resolvedAvatarDraw = avatarQualityState.resolution.effectiveAvatarDrawDistanceMeters
                     val activeAvatarDrawMeters: Float? = when {
                         resolvedAvatarDraw != null -> {
-                            if (clampedAvatarDraw <= RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD ||
-                                resolvedAvatarDraw < clampedAvatarDraw - 0.5f
+                            if (clampedTarget <= RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD ||
+                                resolvedAvatarDraw < clampedTarget - 0.5f
                             ) {
                                 resolvedAvatarDraw
                             } else {
@@ -498,22 +499,20 @@ object QuickPrefsCatalog {
                             }
                         }
 
-                        clampedAvatarDraw <= RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD &&
+                        clampedTarget <= RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD &&
                             avatarQualityState.worldDrawDistanceScaledDown ->
                             avatarQualityState.effectiveWorldDrawDistanceMeters
 
                         else -> null
                     }
                     val drawDistanceRestricted = activeAvatarDrawMeters != null
-                    val targetLabel = if (clampedAvatarDraw <= RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD) {
+                    val badgeLabel = controlCap.sliderGovernorBadgeKey(
+                        drawDistanceRestricted && avatarQualityState.worldDrawDistanceScaledDown,
+                    )?.localizedLabel()
+                    val targetLabel = if (clampedTarget <= RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD) {
                         stringResource(R.string.settings_graphics_avatar_draw_distance_match_world)
                     } else {
-                        "${LocaleFormatters.formatInteger(clampedAvatarDraw.roundToInt(), locale)} m"
-                    }
-                    val badgeLabel = if (drawDistanceRestricted && avatarQualityState.worldDrawDistanceScaledDown) {
-                        controlCap.sliderGovernorBadgeKey(true)?.localizedLabel()
-                    } else {
-                        null
+                        "${LocaleFormatters.formatInteger(clampedTarget.roundToInt(), locale)} m"
                     }
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = activeAvatarDrawMeters?.let { activeDist ->
@@ -558,30 +557,32 @@ object QuickPrefsCatalog {
                 rangeFormatter = { _, _, _ -> "Auto–Unlimited" },
                 readPolicyState = { host, _, controlCap, budget, locale ->
                     val target by host.maxAttachmentsPerAvatar.collectAsStateWithLifecycle()
-                    val clampedAttach = RenderSettingBounds.clampMaxAttachmentsPerAvatar(target)
+                    val clampedTarget = RenderSettingBounds.clampMaxAttachmentsPerAvatar(target)
                     val avatarQualityState = rememberAvatarQualityUiState(
                         host = host,
                         controlCap = controlCap,
                         budget = budget,
                     )
-                    val avatarQuality = avatarQualityState.resolution
-                    val governorBadgeLabel = controlCap.governorBadgeKey?.localizedLabel()
-                    val cappedActiveAttachments = avatarQuality.maxAttachmentsPerAvatar.takeIf { activeCap ->
+                    val resolution = avatarQualityState.resolution
+                    val governorBadgeActive = controlCap.sliderGovernorBadgeKey(true) != null
+                    val cappedActiveAttachments = resolution.maxAttachmentsPerAvatar.takeIf { activeCap ->
                         activeCap in 1 until RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR && (
-                            avatarQuality.attachmentsClampedBySafetyCeiling ||
-                                (governorBadgeLabel != null && clampedAttach == RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO) ||
-                                clampedAttach == RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED ||
-                                (clampedAttach > 0 && activeCap < clampedAttach)
+                            resolution.attachmentsClampedBySafetyCeiling ||
+                                (governorBadgeActive && clampedTarget == RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO) ||
+                                clampedTarget == RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED ||
+                                (clampedTarget > 0 && activeCap < clampedTarget)
                             )
                     }
-                    val targetLabel = when (clampedAttach) {
+                    val badgeLabel = controlCap.sliderGovernorBadgeKey(cappedActiveAttachments != null)
+                        ?.localizedLabel()
+                    val targetLabel = when (clampedTarget) {
                         RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO ->
                             stringResource(R.string.settings_graphics_max_attachments_per_avatar_tick_auto)
 
                         RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED ->
                             stringResource(R.string.settings_graphics_max_attachments_per_avatar_unlimited)
 
-                        else -> LocaleFormatters.formatInteger(clampedAttach, locale)
+                        else -> LocaleFormatters.formatInteger(clampedTarget, locale)
                     }
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = cappedActiveAttachments?.let { activeCap ->
@@ -596,8 +597,7 @@ object QuickPrefsCatalog {
                         } else {
                             null
                         },
-                        badgeLabel = controlCap.sliderGovernorBadgeKey(cappedActiveAttachments != null)
-                            ?.localizedLabel(),
+                        badgeLabel = badgeLabel,
                     )
                 },
             ),

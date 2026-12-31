@@ -50,6 +50,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
@@ -813,7 +814,17 @@ internal fun NotificationCardLeadingIcon(
                 .width(4.dp)
                 .height(36.dp)
                 .clip(LocalLinkpointLook.current.badgeShape)
-                .background(if (item.isActive) severityAccentColor else severityAccentColor.copy(alpha = 0.4f))
+                .background(
+                    if (item.isActive) {
+                        severityAccentColor
+                    } else {
+                        cs.themedSurfaceTint(
+                            tint = severityAccentColor,
+                            alpha = 0.4f,
+                            opaqueFallback = cs.outlineVariant,
+                        )
+                    },
+                )
                 .testTag("notification_severity_accent_${item.id}"),
         )
     }

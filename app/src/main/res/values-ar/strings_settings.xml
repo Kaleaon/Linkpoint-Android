@@ -1089,7 +1089,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">تقسيم الرسائل التي تتجاوز 1,023 بايت عند حدود الكلمات إلى حزم مرتبة</string>
     <string name="settings_chat_auto_split_long_messages_title">تقسيم الرسائل الطويلة تلقائيًا</string>
     <string name="settings_chat_bar_command_line_summary_off">طلب شرطة مائلة في البداية لأوامر الدردشة؛ تُرسل الكلمات العادية إلى الدردشة المحلية</string>
-    <string name="settings_chat_bar_command_line_summary_on">تشغيل أوامر Firestorm (gth و gtp و flr و tp2cam و dd و cao و calc) بدون شرطة مائلة</string>
+    <string name="settings_chat_bar_command_line_summary_on">تشغيل أوامر Firestorm (gth و gtp و flr و tp2cam و rezplat و dd و cao و calc) بدون شرطة مائلة</string>
     <string name="settings_chat_bar_command_line_title">سطر أوامر شريط الدردشة</string>
     <string name="settings_chat_behavior_panel_title">سلوك الدردشة والإدخال</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">الاستبدال التلقائي</string>
@@ -1120,6 +1120,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">متوقف — يحتفظ الأفاتار بوضعيته الحالية أثناء الكتابة في الدردشة المحلية</string>
     <string name="settings_chat_play_typing_animation_summary_on">مفعّل — تشغيل حركة الكتابة للأفاتار أثناء الكتابة في الدردشة المحلية</string>
     <string name="settings_chat_play_typing_animation_title">تشغيل حركة الكتابة</string>
+    <string name="settings_chat_rez_platform_size_summary">العرض الافتراضي بالأمتار المستخدم مع /rezplat و Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">الحجم الافتراضي للمنصة</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">متوقف — إخفاء مؤشر الكتابة أثناء الرسائل الفورية الفردية</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">مفعّل — إعلام المستخدم الآخر عند الكتابة في الرسائل الفورية الفردية</string>
     <string name="settings_chat_send_im_typing_indicators_title">إرسال إشعارات الكتابة في الرسائل الفورية</string>
@@ -3629,7 +3631,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">فتح إعدادات القناة</string>
     <string name="sound_notif_dnd_rotation_guard_title">سيتم إعادة تعيين تجاوز وضع عدم الإزعاج</string>
     <string name="sound_notif_os_settings">إعدادات النظام</string>
-    <string name="sound_notif_panel_subtitle">5 قنوات Android موحدة</string>
+    <string name="sound_notif_panel_subtitle">15 قناة Android موحدة</string>
     <string name="sound_notif_panel_title">تنبيهات الإشعارات والنغمات</string>
     <string name="sound_notif_picker_title">اختر نغمة لـ %1$s</string>
     <string name="sound_notif_preview">معاينة</string>
