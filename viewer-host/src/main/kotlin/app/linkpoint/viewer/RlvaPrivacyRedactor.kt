@@ -4,12 +4,15 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsAnalyzer
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.viewer.ui.NearbyChatNamePolicy
 import java.util.UUID
 
 /**
@@ -77,6 +80,14 @@ data class RedactedTeleportHistoryEntry(
     val timestampMs: Long,
 )
 
+/** Redacted projection of a [ChatEntry] for MCP responses. */
+data class RedactedChatEntry(
+    val from: String,
+    val text: String,
+    val kind: ChatKind,
+    val timestampMs: Long,
+)
+
 /**
  * Pure RLVa privacy redaction policy for MCP read builders, teleport history handlers, and render
  * diagnostics snapshots.
@@ -88,6 +99,12 @@ object RlvaPrivacyRedactor {
     const val REDACTED_LOCATION: String = "Location hidden"
     const val REDACTED_RESIDENT_NAME: String = PrivacyShieldPolicy.DEFAULT_REDACTED_RESIDENT_NAME
     const val UNKNOWN_PLACEHOLDER: String = "—"
+
+    private val CHAT_SLURL_PATTERN =
+        Regex("""(?:secondlife://[^\s<>"]+|https?://maps\.secondlife\.com/secondlife/[^\s<>"]+)""", RegexOption.IGNORE_CASE)
+
+    private val CHAT_TELEPORT_OFFER_DETAIL_PATTERN =
+        Regex("""^(.+?\b(?:offered you a teleport|requested a teleport)):\s*.+$""", RegexOption.IGNORE_CASE)
 
     private val HUD_ATTACHMENT_POINT_NAMES: Set<String> =
         AttachmentPoint.ALL.filter { it.isHud }.mapTo(HashSet()) { it.name }
@@ -202,6 +219,105 @@ object RlvaPrivacyRedactor {
         hideNames = policy.hideNames,
         fallback = fallback,
     ) ?: fallback
+
+    /**
+     * Redacts the sender name of a [ChatEntry] under [RlvaPrivacyPolicy.hideNames], matching
+     * [NearbyChatNamePolicy.displayChatEntrySender] (preserving self/outgoing, scripted objects,
+     * and generic system notices while replacing other residents with [REDACTED_RESIDENT_NAME]).
+     */
+    fun redactChatSender(
+        entry: ChatEntry,
+        policy: RlvaPrivacyPolicy,
+        selfId: UUID? = null,
+    ): String {
+        if (!policy.hideNames) return entry.fromName
+        return NearbyChatNamePolicy.displayChatEntrySender(
+            entry = entry,
+            selfId = selfId,
+            canShowNames = false,
+            localizedFallback = REDACTED_RESIDENT_NAME,
+        )
+    }
+
+    /**
+     * Redacts resident-derived system text under [RlvaPrivacyPolicy.hideNames] and location
+     * details (SLURLs, location-bearing system notices, and optional current region/parcel names)
+     * under [RlvaPrivacyPolicy.hideLocation].
+     */
+    fun redactChatText(
+        rawText: String,
+        kind: ChatKind,
+        policy: RlvaPrivacyPolicy,
+        regionName: String? = null,
+        parcelName: String? = null,
+    ): String {
+        if (!policy.isRedacting) return rawText
+        var text = rawText
+        if (policy.hideNames && kind == ChatKind.SYSTEM) {
+            text = PrivacyShieldPolicy.redactSystemChatText(
+                rawText = text,
+                hideNames = true,
+                residentFallback = REDACTED_RESIDENT_NAME,
+            )
+        }
+        if (policy.hideLocation) {
+            if (kind == ChatKind.SYSTEM) {
+                CHAT_TELEPORT_OFFER_DETAIL_PATTERN.matchEntire(text.trim())?.let { match ->
+                    text = "${match.groupValues[1]}: $REDACTED_LOCATION"
+                }
+                val isWholeLineLocationNotice =
+                    text.contains("Entered region ", ignoreCase = true) ||
+                        text.contains("Teleporting to ", ignoreCase = true) ||
+                        text.contains("Teleported to ", ignoreCase = true) ||
+                        text.contains("Arrived at ", ignoreCase = true) ||
+                        text.contains("Home location set to ", ignoreCase = true) ||
+                        text.contains("Teleport Landmark", ignoreCase = true) ||
+                        text.contains("Teleport Location", ignoreCase = true) ||
+                        text.contains("Parcel URI:", ignoreCase = true) ||
+                        text.contains("parcel purchase request for \"", ignoreCase = true) ||
+                        text.contains("parcel access pass for \"", ignoreCase = true) ||
+                        text.contains("parcel release request for \"", ignoreCase = true) ||
+                        text.contains("parcel sale for \"", ignoreCase = true)
+                if (isWholeLineLocationNotice) {
+                    return REDACTED_LOCATION
+                }
+            }
+            text = CHAT_SLURL_PATTERN.replace(text, REDACTED_LOCATION)
+            regionName?.trim()?.takeIf { it.length >= 2 }?.let { region ->
+                if (text.contains(region, ignoreCase = true)) {
+                    text = text.replace(region, REDACTED_LOCATION, ignoreCase = true)
+                }
+            }
+            parcelName?.trim()?.takeIf { it.length >= 2 }?.let { parcel ->
+                if (text.contains(parcel, ignoreCase = true)) {
+                    text = text.replace(parcel, REDACTED_LOCATION, ignoreCase = true)
+                }
+            }
+        }
+        return text
+    }
+
+    /**
+     * Returns a redacted MCP projection of [entry] without mutating raw session chat history.
+     */
+    fun redactChatEntry(
+        entry: ChatEntry,
+        policy: RlvaPrivacyPolicy,
+        selfId: UUID? = null,
+        regionName: String? = null,
+        parcelName: String? = null,
+    ): RedactedChatEntry = RedactedChatEntry(
+        from = redactChatSender(entry = entry, policy = policy, selfId = selfId),
+        text = redactChatText(
+            rawText = entry.text,
+            kind = entry.kind,
+            policy = policy,
+            regionName = regionName,
+            parcelName = parcelName,
+        ),
+        kind = entry.kind,
+        timestampMs = entry.timestampMs,
+    )
 
     fun redactNearbyAvatar(
         avatar: NearbyAvatar,

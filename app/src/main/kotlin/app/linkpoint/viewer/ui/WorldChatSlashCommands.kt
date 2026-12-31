@@ -17,6 +17,8 @@ import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RlvaNearbyFilter
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -758,6 +760,7 @@ fun dispatchChatOrSlashCommand(
     context = context,
     commandLineEnabled = host.chatBarCommandLineEnabled.value,
     defaultRezPlatformSizeMeters = host.rezPlatformSizeMeters.value,
+    rlvaEnabled = host.rlvaEnabled.value,
     onSendChat = { text, chatType, channel ->
         host.session.sendChat(text = text, chatType = chatType, channel = channel)
     },
@@ -830,6 +833,7 @@ internal fun dispatchChatOrSlashCommandResult(
     context: Context? = null,
     commandLineEnabled: Boolean = true,
     defaultRezPlatformSizeMeters: Float = REZ_PLATFORM_DEFAULT_WIDTH_METERS,
+    rlvaEnabled: Boolean = session.rlva.enabled,
     onSendChat: (text: String, chatType: Int, channel: Int) -> Unit = { text, chatType, channel ->
         session.sendChat(text = text, chatType = chatType, channel = channel)
     },
@@ -959,7 +963,9 @@ internal fun dispatchChatOrSlashCommandResult(
             }
 
             is SlashCommandAction.TeleportToResident -> {
-                if (!session.rlva.canShowNames()) {
+                val privacy = RlvaPrivacyRedactor.resolve(rlvaEnabled, session.rlva)
+                val canShowNearby = RlvaNearbyFilter.canShowNearby(rlvaEnabled, session.rlva)
+                if (privacy.hideNames || !canShowNearby) {
                     return@runCatching SlashCommandDispatchResult.Error(
                         message = "Resident lookup is restricted by RLVa",
                         clearInput = true,
@@ -1066,7 +1072,9 @@ internal fun dispatchChatOrSlashCommandResult(
             }
 
             is SlashCommandAction.FollowResident -> {
-                if (!session.rlva.canShowNames()) {
+                val privacy = RlvaPrivacyRedactor.resolve(rlvaEnabled, session.rlva)
+                val canShowNearby = RlvaNearbyFilter.canShowNearby(rlvaEnabled, session.rlva)
+                if (privacy.hideNames || !canShowNearby) {
                     return@runCatching SlashCommandDispatchResult.Error(
                         message = "Resident lookup is restricted by RLVa",
                         clearInput = true,
@@ -1099,7 +1107,9 @@ internal fun dispatchChatOrSlashCommandResult(
             }
 
             is SlashCommandAction.LookAtResident -> {
-                if (!session.rlva.canShowNames()) {
+                val privacy = RlvaPrivacyRedactor.resolve(rlvaEnabled, session.rlva)
+                val canShowNearby = RlvaNearbyFilter.canShowNearby(rlvaEnabled, session.rlva)
+                if (privacy.hideNames || !canShowNearby) {
                     return@runCatching SlashCommandDispatchResult.Error(
                         message = "Resident lookup is restricted by RLVa",
                         clearInput = true,
