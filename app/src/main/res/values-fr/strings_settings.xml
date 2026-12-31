@@ -457,6 +457,7 @@
     <string name="enum_world_action_strafe_left">Pas latéral gauche</string>
     <string name="enum_world_action_strafe_right">Pas latéral droite</string>
     <string name="enum_world_action_toggle_fly">Basculer le vol</string>
+    <string name="enum_world_action_toggle_flycam">Activer la caméra libre</string>
     <string name="enum_world_action_toggle_master_mute">Couper / rétablir tout l\'audio</string>
     <string name="enum_world_action_toggle_mouselook">Basculer vue libre</string>
     <string name="enum_world_action_toggle_run">Basculer course continue</string>
@@ -1203,6 +1204,7 @@
     <string name="settings_controller_action_short_strafe_left">Pas de côté G</string>
     <string name="settings_controller_action_short_strafe_right">Pas de côté D</string>
     <string name="settings_controller_action_short_toggle_fly">Basculer le vol</string>
+    <string name="settings_controller_action_short_toggle_flycam">Caméra libre</string>
     <string name="settings_controller_action_short_toggle_master_mute">Couper l\'audio</string>
     <string name="settings_controller_action_short_toggle_mouselook">Vue souris</string>
     <string name="settings_controller_action_short_toggle_run">Courir toujours</string>
@@ -2072,6 +2074,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">Recherchez par nom d\'expérience ou saisissez un UUID d\'expérience.</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">Saisissez un UUID d\'expérience à ajouter à cette liste.</string>
     <string name="settings_land_experiences_add_dialog_title">Ajouter une expérience</string>
+    <string name="settings_land_experiences_add_failed">Impossible d\'ajouter cette expérience. Veuillez réessayer.</string>
     <string name="settings_land_experiences_add_item_action">Ajouter</string>
     <string name="settings_land_experiences_already_in_list">Cette expérience figure déjà dans la liste sélectionnée.</string>
     <string name="settings_land_experiences_chip_allowed">Autorisées (%1$d)</string>
@@ -2092,7 +2095,11 @@
     <string name="settings_land_experiences_read_only_notice">Affichage en lecture seule. Seul le propriétaire du terrain ou un gestionnaire autorisé peut modifier les expériences.</string>
     <string name="settings_land_experiences_remove">Retirer</string>
     <string name="settings_land_experiences_remove_cd">Retirer l\'expérience %1$s</string>
+    <string name="settings_land_experiences_remove_confirm_body">Supprimer « %1$s » de cette liste ? Les scripts de cette expérience n\'utiliseront plus cette entrée.</string>
+    <string name="settings_land_experiences_remove_confirm_title">Supprimer l\'expérience ?</string>
+    <string name="settings_land_experiences_remove_failed">Impossible de supprimer cette expérience. Veuillez réessayer.</string>
     <string name="settings_land_experiences_search_empty">Aucune expérience trouvée correspondant à \"%1$s\".</string>
+    <string name="settings_land_experiences_search_failed">Impossible de rechercher des expériences. Veuillez réessayer.</string>
     <string name="settings_land_experiences_search_label">Nom d\'expérience ou UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">UUID d\'expérience</string>
     <string name="settings_land_experiences_searching">Recherche d\'expériences…</string>
@@ -2339,7 +2346,7 @@
     <string name="settings_mcp_confirm_rotate_token_message">Immédiatement invalide le jeton de porteur actuel. Les clients MCP connectés auront besoin du nouveau jeton pour se reconnecter.</string>
     <string name="settings_mcp_confirm_rotate_token_title">Rotation du jeton de porteur MCP ?</string>
     <string name="settings_mcp_connection_block_http_header">Connexion MCP Linkpoint - collez tout ce bloc dans n\'importe quel agent</string>
-    <string name="settings_mcp_connection_block_http_how_to_connect_line">Comment se connecter : envoyez un POST JSON-RPC 2.0 au point de terminaison avec l\'en-tête Authorization ci-dessus. Envoyez d\'abord une requête MCP initialize (protocole 2025-03-26), puis tools/list.</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">Comment se connecter : envoyez un POST JSON-RPC 2.0 au point de terminaison avec l\'en-tête Authorization ci-dessus. Envoyez d\'abord une requête MCP initialize (protocole 2025-03-26), puis tools/list.</string>
     <string name="settings_mcp_connection_block_http_rules_line">Règles : cela ne fonctionne que lorsque MCP est activé dans Linkpoint. Les autorisations d\'outils et demandes d\'approbation sur cet appareil peuvent s\'appliquer ; l\'arrêt d\'urgence stoppe tout. Traitez ce jeton comme un mot de passe : ne le partagez pas et ne le journalisez pas.</string>
     <string name="settings_mcp_connection_block_http_token_lifecycle_line">Le jeton Bearer est renouvelé à chaque activation de MCP ; désactiver MCP révoque ce bloc.</string>
     <string name="settings_mcp_connection_block_problem_local_only_endpoint">ce point de terminaison n\'est accessible que sur cet appareil ou votre Wi-Fi domestique, pas sur Internet - choisissez la portée Relais WSS Internet (connexion sortante sans PC) ou un tunnel https public</string>
@@ -2865,6 +2872,7 @@
     <string name="settings_parcel_admin_brush_radius">Rayon du pinceau</string>
     <string name="settings_parcel_admin_brush_size">Taille de la brosse: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Petit</string>
+    <string name="settings_parcel_admin_clear_highlight">Effacer la surbrillance</string>
     <string name="settings_parcel_admin_confirm_return_group_message">Renvoie tous les objets appartenant ou affectés à un groupe sur cette parcelle dans l\'inventaire de leurs propriétaires. Cette action est irréversible.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Retour d\'objets de groupe ?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Renvoie tous les objets de cette parcelle appartenant à d\'autres résidents dans l\'inventaire de leurs propriétaires. Cette action est irréversible.</string>
@@ -2882,6 +2890,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Saisissez un UUID de résident valide (ex. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Recherchez et sélectionnez d\'abord un résident.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Cacher l\'entrée UUID avancée</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Effacer la surbrillance 3D de %1$s</string>
+    <string name="settings_parcel_admin_highlight_group_label">Groupe</string>
+    <string name="settings_parcel_admin_highlight_others_label">Autres</string>
+    <string name="settings_parcel_admin_highlight_selected">Mettre en évidence (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d propriétaires</string>
     <string name="settings_parcel_admin_keep_editing">Continuer l\'édition</string>
     <string name="settings_parcel_admin_keep_local_edits">Conserver les modifications locales</string>
     <string name="settings_parcel_admin_land_and_parcel">Terrain et parcelle</string>
@@ -2962,6 +2975,10 @@
     <string name="settings_parcel_admin_see_avatars_title">Les avatars sur d\'autres parcelles peuvent voir et discuter avec les avatars sur cette parcelle</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">Cette région ne prend pas en charge la confidentialité des avatars de parcelle.</string>
     <string name="settings_parcel_admin_selected_resident">Sélectionné : %1$s</string>
+    <string name="settings_parcel_admin_show_group">Afficher le groupe</string>
+    <string name="settings_parcel_admin_show_others">Afficher les autres</string>
+    <string name="settings_parcel_admin_show_owner">Afficher</string>
+    <string name="settings_parcel_admin_show_owner_cd">Mettre en évidence les objets de %1$s en 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Limite les sons des gestes et des objets aux bordures de la parcelle</string>
     <string name="settings_parcel_admin_sound_local_title">Restreindre le son à cette parcelle</string>
     <string name="settings_parcel_admin_subtitle">Région : %1$s · %2$d m² · Prims %3$s/%4$s</string>
@@ -3625,6 +3642,7 @@
     <string name="theme_studio_error_unable_open_selected">Impossible d\'ouvrir le fichier sélectionné.</string>
     <string name="theme_studio_error_unable_read_file">Impossible de lire le fichier.</string>
     <string name="theme_studio_error_unsupported_version">Version de thème non prise en charge : %1$s. Seule la version %2$d est prise en charge.</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint ajuste les couleurs affichées pour préserver le contraste.</string>
     <string name="theme_studio_low_contrast_title">Faible contraste</string>
     <string name="theme_studio_name_label">Nom du thème</string>
     <string name="theme_studio_name_placeholder">Mon thème Linkpoint</string>

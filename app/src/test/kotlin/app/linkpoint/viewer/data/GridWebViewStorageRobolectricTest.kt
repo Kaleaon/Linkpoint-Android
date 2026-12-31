@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.webkit.WebView
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
@@ -108,6 +109,81 @@ class GridWebViewStorageRobolectricTest {
         assertTrue("grid_kitely" in backend.profiles)
 
         manager.detachWebView(wvOsgrid, Grid.OSGRID.key)
+        manager.detachWebView(wvKitely, Grid.KITELY.key)
+    }
+
+    @Test
+    fun reclaimInactiveProfilesSkipsAttachedInactiveProfilesAndReclaimsDetachedOnes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val mib = 1024L * 1024L
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        var now = 1_000L
+        val manager = GridWebViewStorageManager(
+            initialGridKey = Grid.AGNI.key,
+            backend = backend,
+            mainThreadExecutor = { it.run() },
+            maxProfiles = 6,
+            clockMs = { now },
+        )
+
+        val wvAgni = WebView(app)
+        val wvAditi = WebView(app)
+        val wvKitely = WebView(app)
+
+        // Oldest inactive profile (agni) remains attached; aditi & kitely are detached; osgrid is active.
+        val _ = manager.attachWebView(wvAgni, Grid.AGNI.key) // t=1000
+        now = 2_000L
+        manager.onGridSwitched(Grid.ADITI.key)
+        val _ = manager.attachWebView(wvAditi, Grid.ADITI.key) // t=2000
+        manager.detachWebView(wvAditi, Grid.ADITI.key)
+        now = 3_000L
+        manager.onGridSwitched(Grid.KITELY.key)
+        val _ = manager.attachWebView(wvKitely, Grid.KITELY.key) // t=3000
+        manager.detachWebView(wvKitely, Grid.KITELY.key)
+        now = 4_000L
+        manager.onGridSwitched(Grid.OSGRID.key)
+        val _ = backend.profiles.add("grid_osgrid")
+
+        manager.setCachedStorageSnapshotForTest(
+            WebViewStorageSnapshot(
+                sharedBytes = 4L * mib,
+                perGridBytes = mapOf(
+                    Grid.AGNI.key to 8L * mib,
+                    Grid.ADITI.key to 6L * mib,
+                    Grid.KITELY.key to 5L * mib,
+                    Grid.OSGRID.key to 3L * mib,
+                ),
+            ),
+        )
+
+        // Budget of 5 MiB must skip attached grid_agni, reclaim detached grid_aditi (6 MiB), and spare grid_kitely.
+        val partialResult = manager.reclaimInactiveProfiles(bytesToFree = 5L * mib)
+
+        assertEquals(1, partialResult.filesRemoved)
+        assertEquals(6L * mib, partialResult.bytesFreed)
+        assertEquals(listOf("grid_aditi"), backend.deletedProfiles)
+        assertEquals(listOf("grid_aditi"), backend.clearedProfiles)
+        assertTrue("Attached inactive WebView HTTP cache must not be cleared", backend.clearedHttpCacheViews.isEmpty())
+        assertTrue("Attached inactive profile must stay in backend", "grid_agni" in backend.profiles)
+        assertFalse("Attached inactive profile must not be marked pending deletion", manager.isProfilePendingDeletion(Grid.AGNI.key))
+        assertTrue("Newer detached profile should be spared once budget is met", "grid_kitely" in backend.profiles)
+        assertTrue("Active grid must survive reclamation", "grid_osgrid" in backend.profiles)
+
+        // Re-attach kitely so every remaining inactive profile has a live WebView -> reclamation returns empty result.
+        val _ = manager.attachWebView(wvKitely, Grid.KITELY.key)
+        val allAttachedResult = manager.reclaimInactiveProfiles(bytesToFree = 32L * mib)
+
+        assertEquals(0, allAttachedResult.filesRemoved)
+        assertEquals(0L, allAttachedResult.bytesFreed)
+        assertEquals(listOf("grid_aditi"), backend.deletedProfiles)
+        assertEquals(listOf("grid_aditi"), backend.clearedProfiles)
+        assertTrue(backend.clearedHttpCacheViews.isEmpty())
+        assertFalse(manager.isProfilePendingDeletion(Grid.AGNI.key))
+        assertFalse(manager.isProfilePendingDeletion(Grid.KITELY.key))
+        assertTrue("grid_agni" in backend.profiles)
+        assertTrue("grid_kitely" in backend.profiles)
+
+        manager.detachWebView(wvAgni, Grid.AGNI.key)
         manager.detachWebView(wvKitely, Grid.KITELY.key)
     }
 
@@ -811,12 +887,12 @@ class GridWebViewStorageRobolectricTest {
 
     @Test
     fun webViewCallSitesBindPerGridProfileBeforeLoadUrl() {
-        val appUiRootRelPath = "app/src/main/kotlin/app/linkpoint/viewer/ui"
-        val settingsUiRootRelPath = "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui"
-        val sharedMediaSrc = readRepoFile("$appUiRootRelPath/SharedMediaSheet.kt")
-        val sharedMediaCanvasesSrc = readRepoFile("$appUiRootRelPath/SharedMediaPlaybackCanvases.kt")
-        val splashSrc = readRepoFile("$settingsUiRootRelPath/GridSplashPanel.kt")
-        val placesSrc = readRepoFile("$appUiRootRelPath/DestinationsGuidePane.kt")
+        val repoRoot = KotlinPackageSourceLookup.findRepoRoot()
+        val uiPackagePath = "src/main/kotlin/app/linkpoint/viewer/ui"
+        val sharedMediaSrc = KotlinPackageSourceLookup.readAppSource("$uiPackagePath/SharedMediaSheet.kt", repoRoot)
+        val sharedMediaCanvasesSrc = KotlinPackageSourceLookup.readAppSource("$uiPackagePath/SharedMediaPlaybackCanvases.kt", repoRoot)
+        val splashSrc = KotlinPackageSourceLookup.readAppSource("$uiPackagePath/GridSplashPanel.kt", repoRoot)
+        val placesSrc = KotlinPackageSourceLookup.readAppSource("$uiPackagePath/DestinationsGuidePane.kt", repoRoot)
 
         val smAttachIdx = sharedMediaCanvasesSrc.indexOf("webViewStorage?.attachWebView(this, gridCacheKey)")
         val smLoadIdx = sharedMediaCanvasesSrc.indexOf("loadUrl(url, headers)", startIndex = smAttachIdx.coerceAtLeast(0))
@@ -837,22 +913,25 @@ class GridWebViewStorageRobolectricTest {
         assertTrue(placesSrc.contains("webViewStorage = host.webViewStorage"))
 
         val expectedWebViewCallSiteFiles = setOf(
-            "$settingsUiRootRelPath/GridSplashPanel.kt",
-            "$appUiRootRelPath/DestinationsGuidePane.kt",
-            "$appUiRootRelPath/SharedMediaPlaybackCanvases.kt",
-        )
+            "GridSplashPanel.kt",
+            "DestinationsGuidePane.kt",
+            "SharedMediaPlaybackCanvases.kt",
+        ).map { fileName ->
+            KotlinPackageSourceLookup.resolveAppSourceFile("$uiPackagePath/$fileName", repoRoot)
+                .relativeTo(repoRoot)
+                .invariantSeparatorsPath
+        }.toSet()
         val webViewCallRegex = Regex("""\b(?:WebView|SlurlWebView|createWebView)\s*\(""")
-        val actualWebViewCallSiteFiles = listOf(appUiRootRelPath, settingsUiRootRelPath)
-            .flatMap { rootRelPath ->
-                val uiDir = locateRepoDir(rootRelPath)
-                uiDir.walkTopDown()
-                    .filter { it.isFile && it.extension == "kt" }
-                    .mapNotNull { file ->
-                        val relPath = "$rootRelPath/${file.relativeTo(uiDir).invariantSeparatorsPath}"
-                        val strippedSource = stripKotlinCommentsAndStrings(readRepoFile(relPath))
-                        if (webViewCallRegex.find(strippedSource) != null) relPath else null
-                    }
-                    .toList()
+        val actualWebViewCallSiteFiles = KotlinPackageSourceLookup
+            .listPackageFilesAcrossModules(
+                packageName = "app.linkpoint.viewer.ui",
+                includeSubpackages = true,
+                repoRoot = repoRoot,
+            )
+            .mapNotNull { file ->
+                val relPath = file.relativeTo(repoRoot).invariantSeparatorsPath
+                val strippedSource = stripKotlinCommentsAndStrings(file.readText(Charsets.UTF_8))
+                if (webViewCallRegex.find(strippedSource) != null) relPath else null
             }
             .toSet()
 
@@ -935,18 +1014,5 @@ class GridWebViewStorageRobolectricTest {
             i++
         }
         return out.toString()
-    }
-
-    private fun locateRepoDir(relPath: String): File {
-        val candidates = listOf(File(relPath), File("..", relPath))
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate directory $relPath from ${File(".").absolutePath}")
-    }
-
-    private fun readRepoFile(relPath: String): String {
-        val candidates = listOf(File(relPath), File("..", relPath))
-        val file = candidates.firstOrNull { it.isFile }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
     }
 }

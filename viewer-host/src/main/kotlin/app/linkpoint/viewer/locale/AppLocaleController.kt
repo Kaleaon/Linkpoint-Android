@@ -340,7 +340,9 @@ object AppLocaleController {
 
     /**
      * Reads the authoritative platform locale tag on API 33+ (or stored tag on API 26–32) and
-     * syncs it back into [prefs]. Used by [LinkpointApp.onConfigurationChanged].
+     * syncs it back into [prefs]. On API 26–32, also restores [Locale.setDefault] so configuration
+     * changes do not revert the JVM default locale to the system language. Used by
+     * [LinkpointApp.onConfigurationChanged].
      */
     fun syncFromPlatform(
         context: Context,
@@ -357,7 +359,14 @@ object AppLocaleController {
                 return platformTag
             }
         }
-        return readStoredTag(prefs)
+        val storedTag = readStoredTag(prefs)
+        val targetLocale = if (storedTag.isEmpty()) {
+            resolveSystemLocale(context)
+        } else {
+            AppLanguages.toLocale(storedTag)
+        }
+        Locale.setDefault(targetLocale)
+        return storedTag
     }
 
     private fun readAndMigratePlatformTag(manager: LocaleManager): String {
@@ -439,7 +448,7 @@ object AppLocaleController {
      * - On API 33+, defers refresh until [LinkpointApp.onConfigurationChanged] observes the new
      *   configuration whenever the effective configuration locale will change; otherwise refreshes
      *   immediately using a target-locale configuration context.
-     * - On API 26–32, refreshes immediately against [context].
+     * - On API 26–32, refreshes immediately using a target-locale configuration context.
      */
     fun applyAppLocaleAndRefresh(
         context: Context,
@@ -452,14 +461,11 @@ object AppLocaleController {
                 pendingConfigRefresh = true
             }
 
-            LocaleRefreshMode.IMMEDIATE_WITH_TARGET_CONTEXT -> {
+            LocaleRefreshMode.IMMEDIATE_WITH_TARGET_CONTEXT,
+            LocaleRefreshMode.IMMEDIATE_LEGACY,
+            -> {
                 pendingConfigRefresh = false
                 onRefresh(createTargetLocaleContext(context, normalized))
-            }
-
-            LocaleRefreshMode.IMMEDIATE_LEGACY -> {
-                pendingConfigRefresh = false
-                onRefresh(context)
             }
         }
     }
