@@ -50,6 +50,7 @@ enum class RadarCrosshairStyle {
  * by [LookResolver.radarChromeProfileFor].
  */
 enum class RadarRingStyle {
+    STARGATE_TACTICAL,
     CYBERPUNK,
     ART_DECO,
     PIP_BOY,
