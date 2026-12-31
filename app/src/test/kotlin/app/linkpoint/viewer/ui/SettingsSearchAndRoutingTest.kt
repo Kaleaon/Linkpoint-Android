@@ -67,7 +67,7 @@ class SettingsSearchAndRoutingTest {
     fun panelDescriptorsHaveUniqueKeysAndDefaultCollapseStateForNichePanels() {
         val keys = SETTINGS_PANEL_DESCRIPTORS.map { it.key }
         assertEquals("Every Settings panel key must be unique", keys.size, keys.toSet().size)
-        assertEquals(28, SETTINGS_PANEL_DESCRIPTORS.size)
+        assertEquals(30, SETTINGS_PANEL_DESCRIPTORS.size)
         assertEquals(
             listOf(
                 SETTINGS_BRAND_HEADER_KEY,
@@ -81,6 +81,8 @@ class SettingsSearchAndRoutingTest {
                 SETTINGS_KEYWORD_ALERTS_PANEL_KEY,
                 SETTINGS_NOTIFICATIONS_PANEL_KEY,
                 SETTINGS_CONNECTION_PANEL_KEY,
+                SETTINGS_CELLULAR_DATA_SAVER_PANEL_KEY,
+                SETTINGS_PROXY_HANDOFF_PANEL_KEY,
                 SETTINGS_MATURITY_PANEL_KEY,
                 SETTINGS_AUDIO_VOICE_PANEL_KEY,
                 SETTINGS_VOICE_SHORTCUTS_PANEL_KEY,
@@ -122,11 +124,15 @@ class SettingsSearchAndRoutingTest {
     fun resolveSettingsPanelIndexTracksKeyAcrossInsertionsAndReordering() {
         val baseNotifications = resolveSettingsPanelIndex(SETTINGS_PANEL_DESCRIPTORS, SETTINGS_NOTIFICATIONS_PANEL_KEY)
         val baseConnection = resolveSettingsPanelIndex(SETTINGS_PANEL_DESCRIPTORS, SETTINGS_CONNECTION_PANEL_KEY)
+        val baseCellular = resolveSettingsPanelIndex(SETTINGS_PANEL_DESCRIPTORS, SETTINGS_CELLULAR_DATA_SAVER_PANEL_KEY)
+        val baseProxyHandoff = resolveSettingsPanelIndex(SETTINGS_PANEL_DESCRIPTORS, SETTINGS_PROXY_HANDOFF_PANEL_KEY)
         val baseMaturity = resolveSettingsPanelIndex(SETTINGS_PANEL_DESCRIPTORS, SETTINGS_MATURITY_PANEL_KEY)
 
         assertTrue(baseNotifications >= 0)
         assertEquals(baseNotifications + 1, baseConnection)
-        assertEquals(baseConnection + 1, baseMaturity)
+        assertEquals(baseConnection + 1, baseCellular)
+        assertEquals(baseCellular + 1, baseProxyHandoff)
+        assertEquals(baseProxyHandoff + 1, baseMaturity)
         assertEquals(-1, resolveSettingsPanelIndex(SETTINGS_PANEL_DESCRIPTORS, "settings_unknown_panel"))
 
         val syntheticPanel = SettingsPanelDescriptor(
@@ -247,6 +253,8 @@ class SettingsSearchAndRoutingTest {
         assertEquals(
             listOf(
                 SETTINGS_CONNECTION_PANEL_KEY,
+                SETTINGS_CELLULAR_DATA_SAVER_PANEL_KEY,
+                SETTINGS_PROXY_HANDOFF_PANEL_KEY,
                 SETTINGS_LOVENSE_PANEL_KEY,
                 SETTINGS_ADVANCED_PANEL_KEY,
                 SETTINGS_LOCAL_REGION_PANEL_KEY,
@@ -792,6 +800,8 @@ class SettingsSearchAndRoutingTest {
         assertEquals(
             listOf(
                 SETTINGS_CONNECTION_PANEL_KEY,
+                SETTINGS_CELLULAR_DATA_SAVER_PANEL_KEY,
+                SETTINGS_PROXY_HANDOFF_PANEL_KEY,
                 SETTINGS_LOVENSE_PANEL_KEY,
                 SETTINGS_ADVANCED_PANEL_KEY,
                 SETTINGS_LOCAL_REGION_PANEL_KEY,
@@ -1416,5 +1426,142 @@ class SettingsSearchAndRoutingTest {
         val _ = composeRule.onNodeWithTag("settings_backup_export_button").assertExists()
         // Header scrolled off-screen with the LazyColumn, confirming it folded into the list.
         composeRule.onNodeWithTag("settings_search_and_category_header").assertDoesNotExist()
+    }
+
+    @Test
+    fun searchCoverageContractCoversSplitConnectionPanelsSiblingKeywordsAndSectionTitles() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val titles = SETTINGS_PANEL_DESCRIPTORS.associate { it.key to app.getString(it.titleRes) }
+        val keywords = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
+            descriptor.key to if (descriptor.keywordsRes != 0) app.getString(descriptor.keywordsRes) else ""
+        }
+        val sectionTitles = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
+            descriptor.key to descriptor.sectionTitleResIds.joinToString(" ") { resId -> app.getString(resId) }
+        }
+        val categories = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
+            descriptor.key to app.getString(descriptor.category.titleRes)
+        }
+
+        fun matchesFor(query: String): List<String> = filterSettingsPanels(
+            descriptors = SETTINGS_PANEL_DESCRIPTORS,
+            query = query,
+            titleProvider = { titles[it.key].orEmpty() },
+            sectionTitlesProvider = { sectionTitles[it.key].orEmpty() },
+            keywordsProvider = { keywords[it.key].orEmpty() },
+            categoryProvider = { categories[it.key].orEmpty() },
+        ).map { it.key }
+
+        for (query in listOf("cellular", "data saver", "metered", "budget", "forecast", "thermal")) {
+            val matches = matchesFor(query)
+            assertTrue(
+                "Expected query '$query' to match $SETTINGS_CELLULAR_DATA_SAVER_PANEL_KEY (got $matches)",
+                SETTINGS_CELLULAR_DATA_SAVER_PANEL_KEY in matches,
+            )
+        }
+
+        for (query in listOf("proxy", "socks", "handoff", "continuity")) {
+            val matches = matchesFor(query)
+            assertTrue(
+                "Expected query '$query' to match $SETTINGS_PROXY_HANDOFF_PANEL_KEY (got $matches)",
+                SETTINGS_PROXY_HANDOFF_PANEL_KEY in matches,
+            )
+        }
+
+        for (query in listOf("colors", "text colors")) {
+            val matches = matchesFor(query)
+            assertTrue(
+                "Expected query '$query' to match $SETTINGS_CHAT_BEHAVIOR_PANEL_KEY (got $matches)",
+                SETTINGS_CHAT_BEHAVIOR_PANEL_KEY in matches,
+            )
+        }
+
+        for (query in listOf("avatar", "complexity", "impostor", "preset", "thermal")) {
+            val matches = matchesFor(query)
+            assertTrue(
+                "Expected query '$query' to match $SETTINGS_GRAPHICS_PANEL_KEY (got $matches)",
+                SETTINGS_GRAPHICS_PANEL_KEY in matches,
+            )
+        }
+
+        for (query in listOf("password", "passwords", "mfa")) {
+            val matches = matchesFor(query)
+            assertTrue(
+                "Expected query '$query' to match $SETTINGS_SECURITY_PANEL_KEY (got $matches)",
+                SETTINGS_SECURITY_PANEL_KEY in matches,
+            )
+        }
+
+        val descriptorsWithSections = SETTINGS_PANEL_DESCRIPTORS.filter { it.sectionTitleResIds.isNotEmpty() }
+        assertTrue("Expected descriptors to declare sectionTitleResIds", descriptorsWithSections.isNotEmpty())
+        for (descriptor in descriptorsWithSections) {
+            for (sectionResId in descriptor.sectionTitleResIds) {
+                val sectionTitle = app.getString(sectionResId)
+                assertTrue(
+                    "Section title resource $sectionResId on ${descriptor.key} must not be blank",
+                    sectionTitle.isNotBlank(),
+                )
+                val matches = matchesFor(sectionTitle)
+                assertTrue(
+                    "Expected section title '$sectionTitle' to match owning panel ${descriptor.key} (got $matches)",
+                    descriptor.key in matches,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun splitConnectionPanelsExpandOnSearchAndRenderInConnectionsCategory() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
+        app.host.openSettingsTargetKey.value = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SettingsScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val searchInput = composeRule.onNodeWithTag("settings_search_input")
+        val prefsList = composeRule.onNodeWithTag("settings_prefs_section")
+
+        searchInput.performTextInput("cellular")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("${SETTINGS_CELLULAR_DATA_SAVER_PANEL_KEY}_header").assertIsDisplayed()
+        val _ = prefsList.performScrollToNode(hasTestTag("settings_cellular_preset_ultra"))
+        val _ = composeRule.onNodeWithTag("settings_cellular_preset_ultra").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("settings_search_clear").performClick()
+        composeRule.waitForIdle()
+        searchInput.performTextInput("proxy")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("${SETTINGS_PROXY_HANDOFF_PANEL_KEY}_header").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_proxy_row").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("settings_search_clear").performClick()
+        composeRule.waitForIdle()
+        searchInput.performTextInput("handoff")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("${SETTINGS_PROXY_HANDOFF_PANEL_KEY}_header").assertIsDisplayed()
+        val _ = prefsList.performScrollToNode(hasTestTag("settings_android_handoff_toggle"))
+        val _ = composeRule.onNodeWithTag("settings_android_handoff_toggle").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("settings_search_clear").performClick()
+        composeRule.waitForIdle()
+
+        val pillBar = composeRule.onNodeWithTag("settings_category_pill_bar")
+        val connectionsTag = settingsCategoryPillTag(SettingsPanelCategory.CONNECTIONS_INTEGRATIONS)
+        val _ = pillBar.performScrollToNode(hasTestTag(connectionsTag))
+        val _ = composeRule.onNodeWithTag(connectionsTag).performClick()
+        composeRule.waitForIdle()
+
+        for (panelKey in listOf(
+            SETTINGS_CONNECTION_PANEL_KEY,
+            SETTINGS_CELLULAR_DATA_SAVER_PANEL_KEY,
+            SETTINGS_PROXY_HANDOFF_PANEL_KEY,
+        )) {
+            val _ = prefsList.performScrollToNode(hasTestTag("${panelKey}_header"))
+            val _ = composeRule.onNodeWithTag("${panelKey}_header").assertIsDisplayed()
+        }
     }
 }

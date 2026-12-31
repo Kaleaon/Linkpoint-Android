@@ -63,6 +63,14 @@ fun settingsAvatarNameplatesPanelDescriptor(): SettingsPanelDescriptor = Setting
         "sets",
         "own",
     ),
+    sectionTitleResIds = listOf(
+        FeatureSettingsR.string.settings_avatar_nameplates_visibility_label,
+        FeatureSettingsR.string.settings_avatar_nameplates_fade_label,
+        FeatureSettingsR.string.settings_avatar_nameplates_group_titles_label,
+        FeatureSettingsR.string.settings_avatar_nameplates_show_own_title,
+        FeatureSettingsR.string.settings_avatar_nameplates_highlight_friends_title,
+        FeatureSettingsR.string.settings_avatar_nameplates_contact_set_colors_title,
+    ),
     category = SettingsPanelCategory.ACCOUNT_SAFETY,
     defaultExpanded = false,
 )
