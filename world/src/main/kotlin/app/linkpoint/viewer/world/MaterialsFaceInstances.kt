@@ -2,7 +2,6 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
-import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
@@ -106,11 +105,10 @@ internal fun Materials.faceImpl(
     }
     val instancedBaseName = when {
         masked -> "prim_mask"
-        useTwoPass -> RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS
-        blend -> "prim_blend"
+        useTwoPass || blend -> null
         else -> "prim"
     }
-    val instancedMaterial = if (stripTint && !hud) {
+    val instancedMaterial = if (stripTint && !hud && instancedBaseName != null) {
         Materials.resolveInstancedTintMaterialName(instancedBaseName, activeDeviceTier)?.let { ensureInstancedTintMaterial(it) }
     } else {
         null
@@ -277,11 +275,7 @@ internal fun Materials.faceLitBlendImpl(
         material = baseMaterial,
         extendedMaterial = if (useTwoPass) (primLitExtBlend2Pass ?: primLitExtBlend) else primLitExtBlend,
         extendedProbeMaterial = if (useTwoPass) (primLitExtProbeBlend2Pass ?: primLitExtProbeBlend) else primLitExtProbeBlend,
-        instancedTintBaseName = if (useTwoPass) {
-            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS
-        } else {
-            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND
-        },
+        instancedTintBaseName = null,
         cache = litBlendInstances,
         cacheKind = CacheKind.LIT_BLEND,
         app = app,

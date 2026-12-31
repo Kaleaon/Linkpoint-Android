@@ -204,7 +204,11 @@ fun EepCameraLightingCaptureDialog(
                 },
                 { err ->
                     captureHandle = null
-                    cameraError = err.message ?: ctx.getString(ViewerResourceBridge.stringResByName("upload_camera_unavailable", "Camera preview unavailable on this device."))
+                    cameraError = err.toUserFacingError(
+                        ctx,
+                        fallbackResId = ViewerResourceBridge.stringResByName("upload_camera_unavailable", "Camera preview unavailable on this device."),
+                        logTag = "EepCameraLightingCapture",
+                    )
                 },
             )
             onDispose {
@@ -253,7 +257,11 @@ fun EepCameraLightingCaptureDialog(
                         onError = { err ->
                             if (dialogDisposed.get()) return@captureLighting
                             captureBusy = false
-                            cameraError = err.message ?: ctx.getString(FeatureWorldToolsR.string.world_eep_match_error_unreadable)
+                            cameraError = err.toUserFacingError(
+                                ctx,
+                                fallbackResId = FeatureWorldToolsR.string.world_eep_match_error_unreadable,
+                                logTag = "EepCameraLightingCapture",
+                            )
                         },
                     )
                 },
