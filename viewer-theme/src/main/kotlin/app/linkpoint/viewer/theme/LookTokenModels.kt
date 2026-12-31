@@ -440,6 +440,7 @@ enum class DialogFooterDividerKind {
     SWISS_HAIRLINE,
     ART_DECO_RULE,
     CYBERPUNK_RULE,
+    STARGATE_RULE,
 }
 
 /**
