@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "linkpoint-navigation-taxonomy-v1",
-  "description": "Shared navigation taxonomy contract governing primary wide-rail items (5 design, 12 Android), compact bottom tabs (5 design, 6 Android), compact Metro pivot sections (4), canonical More hub categories (3), and all 31 combined More hub destinations with explicit platform visibility flags and zero overlap with wideRailIds.",
-  "sourceCommit": "a250016dae3a31a716fe24e545733d8beaf63a70",
-  "contentHash": "sha256:a552a82b4bc5ea4c2e55a4f8a7bd4e34ae834b8e0de5b3dec5822c4139d95091",
-  "sourceContentHash": "sha256:a552a82b4bc5ea4c2e55a4f8a7bd4e34ae834b8e0de5b3dec5822c4139d95091",
+  "description": "Shared navigation taxonomy contract governing primary wide-rail items (5), compact bottom tabs (5), compact Metro pivot sections (4), canonical More hub categories (3), and all 27 combined More hub destinations with explicit platform visibility flags and zero overlap with wideRailIds.",
+  "sourceCommit": "2b5c9d8778127d7915d7174898a05403fa07ca23",
+  "contentHash": "sha256:57236f9ccc6b4dbab79d34d73d5c1a9369d5d1eefc310b83e1846c2ca26bd033",
+  "sourceContentHash": "sha256:57236f9ccc6b4dbab79d34d73d5c1a9369d5d1eefc310b83e1846c2ca26bd033",
   "wideRailIds": [
     "Chat",
     "Friends",
@@ -17,28 +17,6 @@
     "Friends",
     "Map",
     "3D View",
-    "More"
-  ],
-  "androidWideRailIds": [
-    "Chat",
-    "Friends",
-    "Groups",
-    "Map",
-    "3D View",
-    "Inventory",
-    "Outfits",
-    "Objects",
-    "Parcel",
-    "Transactions",
-    "Mute List",
-    "More"
-  ],
-  "androidCompactTabIds": [
-    "Chat",
-    "Friends",
-    "Map",
-    "3D View",
-    "Inventory",
     "More"
   ],
   "compactPivotSections": [
@@ -297,15 +275,6 @@
       "requiresDeveloperMode": false
     },
     {
-      "id": "PERFORMANCE_DECK",
-      "label": "Performance Deck",
-      "category": "World and Assets",
-      "platforms": [
-        "android"
-      ],
-      "requiresDeveloperMode": false
-    },
-    {
       "id": "ASSET_BLACKLIST",
       "label": "Asset Blacklist",
       "category": "World and Assets",
@@ -313,33 +282,6 @@
         "android",
         "apple",
         "design"
-      ],
-      "requiresDeveloperMode": false
-    },
-    {
-      "id": "AVATAR_RENDER_SETTINGS",
-      "label": "Avatar Render Settings",
-      "category": "World and Assets",
-      "platforms": [
-        "android"
-      ],
-      "requiresDeveloperMode": false
-    },
-    {
-      "id": "MY_LAND",
-      "label": "My Land",
-      "category": "World and Assets",
-      "platforms": [
-        "android"
-      ],
-      "requiresDeveloperMode": false
-    },
-    {
-      "id": "EXPERIENCES",
-      "label": "Experiences",
-      "category": "Social and Grid",
-      "platforms": [
-        "android"
       ],
       "requiresDeveloperMode": false
     },

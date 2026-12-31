@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v7.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 7,
-  "sourceCommit": "a250016dae3a31a716fe24e545733d8beaf63a70",
-  "contentHash": "sha256:2a6115728d7d08802dd7c21ef34e6adf8e188f73b5b7329a5e082417e809c5aa",
+  "sourceCommit": "35617e794f0e59e721aa9e4d888f4266fefcd711",
+  "contentHash": "sha256:d13c2abe391fb2f083855c82e466a1278b650b380d40579a2373d0d834006885",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -91,41 +91,13 @@
         "reflowMs": 200,
         "toggleSlideMs": 180,
         "overlayMs": 200,
-        "pressRangeMs": [
-          80,
-          150
-        ],
+        "pressRangeMs": [80, 150],
         "curves": {
-          "settle": [
-            0.1,
-            0.9,
-            0.2,
-            1
-          ],
-          "press": [
-            0.4,
-            0,
-            0.2,
-            1
-          ],
-          "reflow": [
-            0.4,
-            0,
-            0.2,
-            1
-          ],
-          "toggleSlide": [
-            0.4,
-            0,
-            0.2,
-            1
-          ],
-          "overlay": [
-            0.4,
-            0,
-            0.2,
-            1
-          ]
+          "settle": [0.1, 0.9, 0.2, 1],
+          "press": [0.4, 0, 0.2, 1],
+          "reflow": [0.4, 0, 0.2, 1],
+          "toggleSlide": [0.4, 0, 0.2, 1],
+          "overlay": [0.4, 0, 0.2, 1]
         },
         "spring": {
           "enabled": false,
@@ -141,41 +113,13 @@
         "reflowMs": 240,
         "toggleSlideMs": 220,
         "overlayMs": 240,
-        "pressRangeMs": [
-          80,
-          150
-        ],
+        "pressRangeMs": [80, 150],
         "curves": {
-          "settle": [
-            0.1,
-            0.9,
-            0.2,
-            1
-          ],
-          "press": [
-            0.4,
-            0,
-            0.2,
-            1
-          ],
-          "reflow": [
-            0.4,
-            0,
-            0.2,
-            1
-          ],
-          "toggleSlide": [
-            0.4,
-            0,
-            0.2,
-            1
-          ],
-          "overlay": [
-            0.4,
-            0,
-            0.2,
-            1
-          ]
+          "settle": [0.1, 0.9, 0.2, 1],
+          "press": [0.4, 0, 0.2, 1],
+          "reflow": [0.4, 0, 0.2, 1],
+          "toggleSlide": [0.4, 0, 0.2, 1],
+          "overlay": [0.4, 0, 0.2, 1]
         },
         "spring": {
           "enabled": true,
@@ -191,41 +135,13 @@
         "reflowMs": 0,
         "toggleSlideMs": 0,
         "overlayMs": 0,
-        "pressRangeMs": [
-          0,
-          0
-        ],
+        "pressRangeMs": [0, 0],
         "curves": {
-          "settle": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "press": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "reflow": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "toggleSlide": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "overlay": [
-            0,
-            0,
-            1,
-            1
-          ]
+          "settle": [0, 0, 1, 1],
+          "press": [0, 0, 1, 1],
+          "reflow": [0, 0, 1, 1],
+          "toggleSlide": [0, 0, 1, 1],
+          "overlay": [0, 0, 1, 1]
         },
         "spring": {
           "enabled": false,
@@ -252,12 +168,7 @@
       "overlay": {
         "mode": "CROSSFADE",
         "durationMs": 150,
-        "curve": [
-          0.4,
-          0,
-          0.2,
-          1
-        ]
+        "curve": [0.4, 0, 0.2, 1]
       }
     }
   },
@@ -6471,7 +6382,7 @@
         "onbdg": "#FFFFFF",
         "info": "#7D5260",
         "outv": "#CAC4D0",
-        "ok": "#6750A4",
+        "ok": "#196B37",
         "onok": "#FFFFFF",
         "err": "#B3261E",
         "onerr": "#FFFFFF",
@@ -6589,7 +6500,7 @@
         "onbdg": "#332D41",
         "info": "#EFB8C8",
         "outv": "#676270",
-        "ok": "#D0BCFF",
+        "ok": "#6CE094",
         "onok": "#1F1F1F",
         "err": "#F2B8B5",
         "onerr": "#000000",

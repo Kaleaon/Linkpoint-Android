@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -1344,14 +1345,72 @@ data class FrostedSurfaceTreatmentSpec(
     val secondary: Color,
     val tertiary: Color,
     val error: Color,
+    val outline: Color = rimBorderColor,
+    val outlineVariant: Color = rimBorderColor,
+    val linkpointColors: LinkpointColors? = null,
 )
+
+/**
+ * Calibrates the semantic foreground tokens on [linkpointColors] (`ok`, `warn`, `info`,
+ * `mutedOnSurface`, and `mutedTabOnBackground`) against every stop in [compositeEnvelope] so
+ * direct `LocalLinkpoint.current` consumers inside frosted hosts satisfy [minTextContrast].
+ */
+fun calibrateFrostedLinkpointColors(
+    linkpointColors: LinkpointColors,
+    compositeEnvelope: List<Color>,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
+): LinkpointColors {
+    if (compositeEnvelope.isEmpty()) return linkpointColors
+    val calibratedOk = ColorContrast.ensureMinContrastAgainstAll(
+        fg = linkpointColors.ok,
+        backgrounds = compositeEnvelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedWarn = ColorContrast.ensureMinContrastAgainstAll(
+        fg = linkpointColors.warn,
+        backgrounds = compositeEnvelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedInfo = ColorContrast.ensureMinContrastAgainstAll(
+        fg = linkpointColors.info,
+        backgrounds = compositeEnvelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedMutedOnSurface = ColorContrast.ensureMinContrastAgainstAll(
+        fg = linkpointColors.mutedOnSurface,
+        backgrounds = compositeEnvelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedMutedTabOnBackground = ColorContrast.ensureMinContrastAgainstAll(
+        fg = linkpointColors.mutedTabOnBackground,
+        backgrounds = compositeEnvelope,
+        minRatio = minTextContrast,
+    )
+    return if (
+        calibratedOk != linkpointColors.ok ||
+        calibratedWarn != linkpointColors.warn ||
+        calibratedInfo != linkpointColors.info ||
+        calibratedMutedOnSurface != linkpointColors.mutedOnSurface ||
+        calibratedMutedTabOnBackground != linkpointColors.mutedTabOnBackground
+    ) {
+        linkpointColors.copy(
+            ok = calibratedOk,
+            warn = calibratedWarn,
+            info = calibratedInfo,
+            mutedOnSurface = calibratedMutedOnSurface,
+            mutedTabOnBackground = calibratedMutedTabOnBackground,
+        )
+    } else {
+        linkpointColors
+    }
+}
 
 /**
  * Pure, JVM-testable resolver for frosted [Modifier.themedSurfaceTreatment] containers.
  * Derives polarity from [resolvedContainer] via [ColorContrast.isLightSurface], applies palette
  * overlays before [ColorContrast.resolveLiquidGlassTint], and calibrates rim, primary content,
- * `onSurface`, `onSurfaceVariant`, `primary`, `secondary`, `tertiary`, and `error` colors against
- * the full frosted composite envelope.
+ * `onSurface`, `onSurfaceVariant`, `primary`, `secondary`, `tertiary`, `error`, `outline`,
+ * `outlineVariant`, and optional [linkpointColors] against the full frosted composite envelope.
  */
 fun resolveFrostedSurfaceTreatment(
     resolvedContainer: Color,
@@ -1366,7 +1425,11 @@ fun resolveFrostedSurfaceTreatment(
     refractionStrength: Float = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
     minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
     minChromeContrast: Double = ColorContrast.WCAG_AA_CHROME,
+    linkpointColors: LinkpointColors? = null,
+    highContrast: Boolean = false,
 ): FrostedSurfaceTreatmentSpec {
+    val effectiveTextContrast = maxOf(minTextContrast, ColorContrast.textFloor(highContrast))
+    val effectiveChromeContrast = maxOf(minChromeContrast, ColorContrast.chromeFloor(highContrast))
     val opaqueContainer = resolvedContainer.copy(alpha = 1f)
     val isLightBackdrop = if (resolvedContainer == Color.Unspecified || resolvedContainer == Color.Transparent) {
         isLight
@@ -1386,7 +1449,7 @@ fun resolveFrostedSurfaceTreatment(
         highlight = highlight,
         isLight = isLightBackdrop,
         refractionStrength = refractionStrength,
-        minTextContrast = minTextContrast,
+        minTextContrast = effectiveTextContrast,
     )
     val envelope = listOf(opaqueContainer) + ColorContrast.liquidGlassCompositeEnvelope(
         tint = calibratedTint,
@@ -1402,43 +1465,60 @@ fun resolveFrostedSurfaceTreatment(
         rimBorderColor = ColorContrast.ensureMinContrastAgainstAll(
             fg = frostedRimBorderColor,
             backgrounds = envelope,
-            minRatio = minChromeContrast,
+            minRatio = effectiveChromeContrast,
         ),
         contentColor = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawContentColor,
             backgrounds = envelope,
-            minRatio = minTextContrast,
+            minRatio = effectiveTextContrast,
         ),
         onSurface = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.onSurface,
             backgrounds = envelope,
-            minRatio = minTextContrast,
+            minRatio = effectiveTextContrast,
         ),
         onSurfaceVariant = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.onSurfaceVariant,
             backgrounds = envelope,
-            minRatio = minTextContrast,
+            minRatio = effectiveTextContrast,
         ),
         primary = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.primary,
             backgrounds = envelope,
-            minRatio = minTextContrast,
+            minRatio = effectiveTextContrast,
         ),
         secondary = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.secondary,
             backgrounds = envelope,
-            minRatio = minTextContrast,
+            minRatio = effectiveTextContrast,
         ),
         tertiary = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.tertiary,
             backgrounds = envelope,
-            minRatio = minTextContrast,
+            minRatio = effectiveTextContrast,
         ),
         error = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.error,
             backgrounds = envelope,
-            minRatio = minTextContrast,
+            minRatio = effectiveTextContrast,
         ),
+        outline = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.outline,
+            backgrounds = envelope,
+            minRatio = effectiveChromeContrast,
+        ),
+        outlineVariant = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.outlineVariant,
+            backgrounds = envelope,
+            minRatio = effectiveChromeContrast,
+        ),
+        linkpointColors = linkpointColors?.let { lp ->
+            calibrateFrostedLinkpointColors(
+                linkpointColors = lp,
+                compositeEnvelope = envelope,
+                minTextContrast = effectiveTextContrast,
+            )
+        },
     )
 }
 

@@ -25,8 +25,7 @@ internal object GlesTextureUploadPlanner {
         isEs3: Boolean = false,
     ): Boolean = format == TexturePixelFormat.RGBA8 ||
         (isEs3 && format == TexturePixelFormat.RG8) ||
-        format == profile.opaqueFormat ||
-        format == profile.alphaFormat
+        profile.supportsCompressedFormat(format)
 
     fun extractLosslessPreparedRgbaLevel0(
         data: TextureData,

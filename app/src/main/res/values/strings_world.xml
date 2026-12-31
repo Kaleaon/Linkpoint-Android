@@ -1469,6 +1469,7 @@
     <string name="world_hud_rlva_hidden_notice">RLVa restriction active: worn HUDs are hidden (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa restriction active: HUD interaction is locked (@touchhud=n).</string>
     <string name="world_hud_show_all">Show All</string>
+    <string name="world_hud_slt_clock_cd">Second Life Time %1$s, local time %2$s. Tap to switch clock display mode.</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="one">%1$d particle</item>
         <item quantity="other">%1$d particles</item>
@@ -1741,6 +1742,7 @@
     <string name="world_map_pan_west_cd">Pan west</string>
     <string name="world_map_photo_memory_captured_at">Captured %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">Copy SLURL</string>
+    <string name="world_map_photo_memory_copy_style_card">Copy style card</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="one">%1$d photo</item>
         <item quantity="other">%1$d photos</item>
@@ -1748,6 +1750,7 @@
     <string name="world_map_photo_memory_file_missing">Original photo was removed from your device gallery. Showing cached preview.</string>
     <string name="world_map_photo_memory_item_label">Photo %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Open photo memory</string>
+    <string name="world_map_photo_memory_outfit_credits_title">Outfit credits</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d photo memory</item>
         <item quantity="other">%1$s, %2$d photo memories</item>
@@ -2046,6 +2049,12 @@
     <string name="world_phototools_camera_preset_name">Camera Preset Name</string>
     <string name="world_phototools_camera_roll">Camera Roll</string>
     <string name="world_phototools_cinematic_look_studio">Cinematic Look &amp; Studio</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">Permanently removes the saved camera preset \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">Delete Camera Preset?</string>
+    <string name="world_phototools_confirm_delete_look_message">Permanently removes the saved look \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_look_title">Delete Saved Look?</string>
+    <string name="world_phototools_confirm_delete_rail_message">Permanently removes the saved camera rail \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_rail_title">Delete Camera Rail?</string>
     <string name="world_phototools_contrast_label">Contrast</string>
     <string name="world_phototools_delete_look">Delete Look</string>
     <string name="world_phototools_delete_preset">Delete preset</string>
@@ -2074,6 +2083,7 @@
     <string name="world_phototools_lightning_activity">Lightning Activity</string>
     <string name="world_phototools_look_name">Look Name</string>
     <string name="world_phototools_midtones">Midtones</string>
+    <string name="world_phototools_overwrite_bookmark_undo">Updated camera preset \"%1$s\"</string>
     <string name="world_phototools_overwrite_preset">Overwrite Preset</string>
     <string name="world_phototools_panel_subtitle">EEP Lighting · Camera Rig · 2D &amp; 360° Snapshots</string>
     <string name="world_phototools_panel_title">Phototools Studio</string>
@@ -2100,12 +2110,15 @@
     <string name="world_phototools_quality_thermal_note">SSAO, TAA, and SSR are paused while thermal protection is active.</string>
     <string name="world_phototools_reset_cam">Reset Cam</string>
     <string name="world_phototools_reset_cam_feedback">Camera reset to standard framing (FOV 60°, roll 0°).</string>
+    <string name="world_phototools_reset_cam_undo">Camera reset to default framing</string>
     <string name="world_phototools_reset_look">Reset Look</string>
+    <string name="world_phototools_reset_look_undo">Look reset to default</string>
     <string name="world_phototools_saturation_label">Saturation</string>
     <string name="world_phototools_save_look">Save Look</string>
     <string name="world_phototools_save_preset">Save Preset</string>
     <string name="world_phototools_saved_camera_presets">Saved Camera Presets</string>
     <string name="world_phototools_saved_looks">Saved Looks</string>
+    <string name="world_phototools_scene_lights_title">Scene Lights</string>
     <string name="world_phototools_section_camera_lens">Camera Lens &amp; Rig</string>
     <string name="world_phototools_section_capture_export">Capture &amp; Export</string>
     <string name="world_phototools_section_eep_sky">EEP Sky &amp; Lighting</string>
@@ -2287,13 +2300,39 @@
     <string name="world_poser_export_failed">Could not export .anim file: %1$s</string>
     <string name="world_poser_export_io_error">I/O error</string>
     <string name="world_poser_export_open_failed">Could not open destination document for writing.</string>
+    <string name="world_poser_export_pose_action">Export Pose</string>
+    <string name="world_poser_export_pose_dialog_body">Choose a format to save the current joint rotations and position offsets.</string>
+    <string name="world_poser_export_pose_dialog_title">Export Editable Pose</string>
+    <string name="world_poser_export_pose_failed">Could not export pose file: %1$s</string>
+    <string name="world_poser_export_pose_format_json" translatable="false">Linkpoint JSON (.json)</string>
+    <string name="world_poser_export_pose_format_xml" translatable="false">Firestorm XML (.xml)</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="one">Exported pose file (%1$d bone).</item>
+        <item quantity="other">Exported pose file (%1$d bones).</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="one">Exported validated .anim v1.0 (%1$d joint).</item>
         <item quantity="other">Exported validated .anim v1.0 (%1$d joints).</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">Flip Joint</string>
+    <string name="world_poser_flip_pose_chip">Flip Pose</string>
     <string name="world_poser_group_preset_apply_summary">Applies roles locally to you and nearby avatars</string>
+    <string name="world_poser_import_pose_action">Import Pose</string>
+    <string name="world_poser_import_pose_failed">Could not import pose: %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="one">Imported %1$d bone (tap Undo to revert).</item>
+        <item quantity="other">Imported %1$d bones (tap Undo to revert).</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="one">Imported %1$d bone (%2$d unsupported skipped).</item>
+        <item quantity="other">Imported %1$d bones (%2$d unsupported skipped).</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">Pose file exceeds the 2 MiB size limit.</string>
     <string name="world_poser_invalid_pose">Invalid pose</string>
     <string name="world_poser_joint_pitch">%1$s Pitch</string>
+    <string name="world_poser_joint_pos_x">%1$s X (Forward)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (Left)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (Up)</string>
     <string name="world_poser_joint_roll">%1$s Roll</string>
     <string name="world_poser_joint_yaw">%1$s Yaw</string>
     <string name="world_poser_mirror_lr_summary">Applies symmetric yaw/roll to paired limbs.</string>
@@ -2379,6 +2418,8 @@
     <string name="world_poser_spatial_offset_y">Offset Y</string>
     <string name="world_poser_spatial_offset_yaw">Turn Yaw</string>
     <string name="world_poser_spatial_offset_z">Height Z</string>
+    <string name="world_poser_symmetrize_lr_chip">L → R</string>
+    <string name="world_poser_symmetrize_rl_chip">R → L</string>
     <string name="world_poser_target_jellydoll_badge">%1$s (Simplified)</string>
     <string name="world_poser_target_jellydoll_notice">This avatar is currently simplified (JellyDoll). Local spatial alignment still applies; raise complexity or always render them to see joint poses.</string>
     <string name="world_poser_target_self">Me (Self)</string>
@@ -2405,6 +2446,8 @@
         <item quantity="one">%1$d keyframe · %2$ss</item>
         <item quantity="other">%1$d keyframes · %2$ss</item>
     </plurals>
+    <string name="world_poser_transform_position">Position</string>
+    <string name="world_poser_transform_rotation">Rotation</string>
     <string name="world_posture_controls_cd">Posture controls</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · scale %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s is not for sale</string>

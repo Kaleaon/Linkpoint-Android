@@ -120,6 +120,10 @@ class ScreenSubViewRegistry(
         const val SCREEN_SEARCH = "SEARCH"
         const val SCREEN_BUILD = "BUILD"
         const val SCREEN_CALENDAR = "CALENDAR"
+        const val SCREEN_ASSET_BLACKLIST = "ASSET_BLACKLIST"
+        const val SCREEN_ROUTINES_AND_RULES = "ROUTINES_AND_RULES"
+        const val SCREEN_SOUND = "SOUND"
+        const val SCREEN_DESTINATIONS = "DESTINATIONS"
 
         /** All 21 canonical screen keys matching `CSUB` in linkpoint-design `constants.js`. */
         val CANONICAL_SCREENS: Set<String> = linkedSetOf(
@@ -173,6 +177,11 @@ class ScreenSubViewRegistry(
             SCREEN_DIAGNOSTICS,
             SCREEN_OFFLINE_GRID,
             SCREEN_GRID_CONSOLE,
+            SCREEN_CALENDAR,
+            SCREEN_ASSET_BLACKLIST,
+            SCREEN_ROUTINES_AND_RULES,
+            SCREEN_SOUND,
+            SCREEN_DESTINATIONS,
         )
 
         /** Returns true when [screenKey] has an active screen consumer for shell/cockpit sub-views. */
@@ -723,6 +732,74 @@ class ScreenSubViewRegistry(
                     id = "watchdog",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.CALENDAR_TAB_LAND_WATCHDOG),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.CALENDAR_TAB_LAND_WATCHDOG_SHORT),
+                    code = "02",
+                ),
+            ),
+            SCREEN_ASSET_BLACKLIST to listOf(
+                SubViewEntry(
+                    id = "all",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.BLACKLIST_FILTER_ALL),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.BLACKLIST_FILTER_ALL),
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "temporary",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.BLACKLIST_FILTER_TEMPORARY),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.PARCEL_PRIM_BREAKDOWN_TEMP),
+                    code = "02",
+                ),
+                SubViewEntry(
+                    id = "permanent",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.BLACKLIST_FILTER_PERMANENT),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_PARCEL_PERMISSIONS_SHORT),
+                    code = "03",
+                ),
+            ),
+            SCREEN_ROUTINES_AND_RULES to listOf(
+                SubViewEntry(
+                    id = "auto_rules",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.AUTOMATION_TAB_AUTO_RULES),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.AUTOMATION_TAB_AUTO_RULES),
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "routines",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.AUTOMATION_TAB_ROUTINES),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.AUTOMATION_TAB_ROUTINES),
+                    code = "02",
+                ),
+            ),
+            SCREEN_SOUND to listOf(
+                SubViewEntry(
+                    id = "mixer",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOUND_TAB_MIXER),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOUND_TAB_MIXER),
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "ui_sounds",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOUND_TAB_UI_SOUNDS),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOUND_TAB_UI_SOUNDS),
+                    code = "02",
+                ),
+                SubViewEntry(
+                    id = "alerts",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOUND_TAB_ALERTS),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOUND_TAB_ALERTS),
+                    code = "03",
+                ),
+            ),
+            SCREEN_DESTINATIONS to listOf(
+                SubViewEntry(
+                    id = "featured",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_DESTINATIONS_FEATURED),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_DESTINATIONS_FEATURED),
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "categories",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_DESTINATIONS_CATEGORIES),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_DESTINATIONS_CATEGORIES),
                     code = "02",
                 ),
             ),

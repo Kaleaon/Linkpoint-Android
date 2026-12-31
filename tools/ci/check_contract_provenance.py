@@ -64,11 +64,56 @@ def canonicalize_for_hash(value: Any) -> Any:
     return value
 
 
+def format_json_deterministic(
+    value: Any,
+    indent_level: int = 0,
+    key_prefix_len: int = 0,
+) -> str:
+    """Format JSON matching linkpoint-design's formatJsonDeterministic (Prettier-style)."""
+    indent = "  " * indent_level
+    child_indent = "  " * (indent_level + 1)
+
+    if value is None or not isinstance(value, (dict, list)):
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        return json.dumps(value, ensure_ascii=False)
+
+    if isinstance(value, list):
+        if not value:
+            return "[]"
+        all_primitive = all(item is None or not isinstance(item, (dict, list)) for item in value)
+        if all_primitive:
+            single_line = "[" + ", ".join(
+                json.dumps(
+                    int(item) if isinstance(item, float) and item.is_integer() else item,
+                    ensure_ascii=False,
+                )
+                for item in value
+            ) + "]"
+            if len(indent) + key_prefix_len + len(single_line) <= 80:
+                return single_line
+        items = [
+            f"{child_indent}{format_json_deterministic(item, indent_level + 1)}"
+            for item in value
+        ]
+        return "[\n" + ",\n".join(items) + f"\n{indent}]"
+
+    if not value:
+        return "{}"
+
+    lines = []
+    for key, val in value.items():
+        key_part = f"{json.dumps(key, ensure_ascii=False)}: "
+        rendered = format_json_deterministic(val, indent_level + 1, len(key_part))
+        lines.append(f"{child_indent}{key_part}{rendered}")
+    return "{\n" + ",\n".join(lines) + f"\n{indent}}}"
+
+
 def compute_content_hash(document: dict[str, Any], hash_mode: str = "compact_sorted") -> str:
     """Compute canonical SHA-256 matching Android's contract verifiers."""
     payload = {k: v for k, v in document.items() if k not in PROVENANCE_KEYS}
     if hash_mode == "indented":
-        canonical_json = json.dumps(payload, indent=2, ensure_ascii=False)
+        canonical_json = format_json_deterministic(payload, 0, 0)
     else:
         canonical_json = json.dumps(
             canonicalize_for_hash(payload),

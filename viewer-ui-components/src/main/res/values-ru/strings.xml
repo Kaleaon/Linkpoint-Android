@@ -1687,6 +1687,7 @@
     <string name="inventory_hygiene_badge_keep">Оставить</string>
     <string name="inventory_hygiene_badge_no_copy_protected">Без копирования · Защищено</string>
     <string name="inventory_hygiene_badge_worn_protected">Надето · Защищено</string>
+    <string name="inventory_hygiene_batch_limit_notice">Показаны первые %1$d из %2$d — очистите эту группу, чтобы увидеть остальные.</string>
     <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
     <string name="inventory_hygiene_bloat_empty">Пока нет заполненных личных папок для рейтинга.</string>
     <string name="inventory_hygiene_bloat_rank">#%1$d</string>

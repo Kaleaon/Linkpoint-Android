@@ -6,6 +6,7 @@ import java.net.URI
 import java.net.URISyntaxException
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Object-media (MoaP) playback — the pure state machine + resolvers (design §6,
@@ -817,7 +818,19 @@ object ObjectMediaPlayback {
         val dirtyHeight: Int,
         /** dirtyWidth*dirtyHeight*4 bytes, row-major RGBA8, top-left origin. */
         val rgba: ByteArray,
+        private val onRelease: ((ByteArray) -> Unit)? = null,
     ) {
+        private val releaseCallback = AtomicReference(onRelease)
+
+        /**
+         * Returns the backing [rgba] buffer to its producer pool once the consumer has finished
+         * uploading or discarding this frame. Safe to call from any thread and idempotent.
+         */
+        fun release() {
+            val callback = releaseCallback.getAndSet(null) ?: return
+            callback(rgba)
+        }
+
         /**
          * The rect sits inside the texture and the byte count matches it.
          * The V orientation of the rect (whether dirtyY counts from the top,

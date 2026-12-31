@@ -12,15 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +56,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveListSection
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -401,44 +400,37 @@ internal fun WorldTargetPickerSheetContent(
             }
         } else {
             val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-            if (unifiedScroll) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("world_target_picker_list"),
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
-                ) {
-                    entries.forEachIndexed { index, entry ->
-                        key(entry.localId) {
+            CompactChromeAdaptiveList(
+                sections = listOf(
+                    CompactChromeAdaptiveListSection(
+                        id = "targets",
+                        items = entries,
+                        key = { it.localId },
+                        itemContent = { index, entry ->
                             TargetPickerRow(
                                 entry = entry,
                                 highlighted = index == 0,
                                 onClick = { onSelectEntry(entry) },
                             )
-                        }
-                    }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .adaptiveSheetListHeight(
-                            columnScope = this,
-                            phoneMaxHeight = 360.dp,
-                            useWeightOnBottomSheet = true,
-                        )
-                        .testTag("world_target_picker_list"),
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
-                ) {
-                    itemsIndexed(entries, key = { _, entry -> entry.localId }) { index, entry ->
-                        TargetPickerRow(
-                            entry = entry,
-                            highlighted = index == 0,
-                            onClick = { onSelectEntry(entry) },
-                        )
-                    }
-                }
-            }
+                        },
+                    ),
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (unifiedScroll) {
+                            Modifier
+                        } else {
+                            Modifier.adaptiveSheetListHeight(
+                                columnScope = this,
+                                phoneMaxHeight = 360.dp,
+                                useWeightOnBottomSheet = true,
+                            )
+                        },
+                    )
+                    .testTag("world_target_picker_list"),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
+            )
         }
     }
 }

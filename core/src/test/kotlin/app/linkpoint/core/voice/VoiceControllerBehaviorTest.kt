@@ -1118,6 +1118,63 @@ class VoiceControllerBehaviorTest {
         }
     }
 
+    @Test
+    fun activeSpeakerCountStaysQuietOnLevelTicksAndResetsOnLeave() = runBlocking {
+        val sc = newScope()
+        try {
+            val engine = FakeEngine()
+            val controller = VoiceController(fakeHttp(), sc) { caps }.also { it.engine = engine }
+            controller.joinLocal()
+            val channel = engine.peers.last().channel
+            channel.open()
+
+            val p1 = UUID(201, 1)
+            val p2 = UUID(202, 2)
+            val speakerCountEmissions = CopyOnWriteArrayList<Int>()
+            val collector = sc.launch(start = CoroutineStart.UNDISPATCHED) {
+                controller.activeSpeakerCount.collect { speakerCountEmissions += it }
+            }
+            try {
+                assertEquals(listOf(0), speakerCountEmissions.toList())
+
+                // Peer 1 starts speaking -> activeSpeakerCount becomes 1.
+                channel.incoming("""{"$p1":{"p":40.0,"V":true},"$p2":{"p":0.0,"V":false}}""")
+                val _ = controller.activeSpeakerCount.awaitState(what = "1 active speaker") { it == 1 }
+                assertEquals(listOf(0, 1), speakerCountEmissions.toList())
+
+                // Continuous float level ticks with unchanged speaking booleans must NOT emit on activeSpeakerCount.
+                channel.incoming("""{"$p1":{"p":50.0,"V":true},"$p2":{"p":0.0,"V":false}}""")
+                val firstTickLevel = controller.participants.awaitState(what = "p1 level updated tick 1") {
+                    it[p1]?.level != null && it[p1]!!.level > 0.39f
+                }[p1]!!.level
+                channel.incoming("""{"$p1":{"p":60.0,"V":true},"$p2":{"p":0.0,"V":false}}""")
+                val _ = controller.participants.awaitState(what = "p1 level updated tick 2") {
+                    (it[p1]?.level ?: 0f) > firstTickLevel
+                }
+                assertEquals(listOf(0, 1), speakerCountEmissions.toList())
+
+                // Peer 2 starts speaking -> activeSpeakerCount becomes 2.
+                channel.incoming("""{"$p1":{"p":52.0,"V":true},"$p2":{"p":45.0,"V":true}}""")
+                val _ = controller.activeSpeakerCount.awaitState(what = "2 active speakers") { it == 2 }
+                assertEquals(listOf(0, 1, 2), speakerCountEmissions.toList())
+
+                // Peer 1 stops speaking -> activeSpeakerCount becomes 1.
+                channel.incoming("""{"$p1":{"p":0.0,"V":false},"$p2":{"p":48.0,"V":true}}""")
+                val _ = controller.activeSpeakerCount.awaitState(what = "1 active speaker after p1 stops") { it == 1 }
+                assertEquals(listOf(0, 1, 2, 1), speakerCountEmissions.toList())
+
+                // Leaving resets activeSpeakerCount to 0.
+                controller.leave()
+                val _ = controller.activeSpeakerCount.awaitState(what = "0 active speakers after leave") { it == 0 }
+                assertEquals(listOf(0, 1, 2, 1, 0), speakerCountEmissions.toList())
+            } finally {
+                collector.cancel()
+            }
+        } finally {
+            sc.cancel()
+        }
+    }
+
     companion object {
         private const val OFFER_SDP = "v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n"
         private const val ANSWER_SDP = "v=0\r\no=- 2 2 IN IP4 0.0.0.0\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n"

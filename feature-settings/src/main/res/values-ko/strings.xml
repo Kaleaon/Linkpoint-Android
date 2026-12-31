@@ -249,6 +249,25 @@
     <string name="render_fallback_dismiss_action">닫기</string>
     <string name="render_fallback_retry_filament">Filament 다시 시도</string>
     <string name="render_fallback_retry_vulkan">Vulkan 다시 시도</string>
+    <string name="settings_account_privacy_error_disconnected">계정 개인정보 보호를 변경하려면 먼저 그리드에 연결하세요.</string>
+    <string name="settings_account_privacy_error_failed">그리드에서 계정 개인정보 보호 변경 사항을 저장하지 못했습니다.</string>
+    <string name="settings_account_privacy_error_timeout">그리드의 계정 개인정보 보호 확인 응답 시간이 초과되었습니다.</string>
+    <string name="settings_account_privacy_im_via_email_summary_no_email">오프라인 인스턴트 메시지를 등록된 계정 이메일로 전달합니다.</string>
+    <string name="settings_account_privacy_im_via_email_summary_with_email">오프라인 인스턴트 메시지를 %1$s(으)로 전달합니다.</string>
+    <string name="settings_account_privacy_im_via_email_title">오프라인일 때 IM을 이메일로 받기</string>
+    <string name="settings_account_privacy_notice_disconnected">계정 개인정보 보호를 동기화하려면 그리드에 연결하세요.</string>
+    <string name="settings_account_privacy_online_visibility_summary">친구 목록 및 그룹 외부의 사용자에게 온라인 상태를 숨깁니다.</string>
+    <string name="settings_account_privacy_online_visibility_title">친구와 그룹에게만 온라인 상태 표시</string>
+    <string name="settings_account_privacy_subtitle_disconnected">동기화하려면 그리드에 연결하세요</string>
+    <string name="settings_account_privacy_subtitle_everyone">모든 사용자에게 표시</string>
+    <string name="settings_account_privacy_subtitle_friends_only">친구 및 그룹만</string>
+    <string name="settings_account_privacy_subtitle_im_email_off">IM 이메일 전달 꺼짐</string>
+    <string name="settings_account_privacy_subtitle_im_email_on">IM 이메일 전달 켜짐</string>
+    <string name="settings_account_privacy_subtitle_loading">계정 개인정보 보호 불러오는 중…</string>
+    <string name="settings_account_privacy_sync_failed">계정 개인정보 보호를 업데이트하지 못했습니다: %1$s</string>
+    <string name="settings_account_privacy_synced">Second Life와 동기화됨</string>
+    <string name="settings_account_privacy_syncing">그리드와 계정 개인정보 보호 동기화 중…</string>
+    <string name="settings_account_privacy_title">계정 개인정보 보호</string>
     <string name="settings_advanced_rlva_panel_title">고급 및 RLVa</string>
     <string name="settings_anti_spam_enabled_summary_off">도배 및 줄바꿈 폭탄 보호가 일시 중지되었습니다</string>
     <string name="settings_anti_spam_enabled_summary_on">채팅, IM, 스크립트 대화상자, 제안 및 텔레포트 초대 도배를 자동 격리합니다</string>
@@ -582,6 +601,9 @@
     <string name="settings_clear_history_summary">3D 캐시를 삭제하지 않고 텔레포트 기록, 검색 색인, 채팅 로그, 쿠키 또는 저장된 비밀번호를 선택적으로 지웁니다.</string>
     <string name="settings_clear_history_summary_done">%1$s 지움 (%2$s).</string>
     <string name="settings_clear_history_title">기록 지우기</string>
+    <string name="settings_clock_display_mode_both">둘 다</string>
+    <string name="settings_clock_display_mode_label">시계 및 타임스탬프 시간대</string>
+    <string name="settings_clock_display_mode_local">로컬</string>
     <string name="settings_color_vision_mode_off">꺼짐</string>
     <string name="settings_color_vision_mode_protanopia">적색맹</string>
     <string name="settings_color_vision_mode_tritanopia">청색맹</string>
@@ -755,6 +777,9 @@
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">켜짐 — 3D 해상도를 낮추고 (50%–72%) 30 FPS로 제한하여 모바일 배터리를 절약합니다</string>
     <string name="settings_graphics_battery_saver_summary_off">꺼짐 — 3D 렌더링 해상도를 줄이고 30 FPS로 제한해 전력 효율을 높입니다</string>
     <string name="settings_graphics_bloom_strength_label">블룸 발광 강도</string>
+    <string name="settings_graphics_confirm_delete_preset_action">삭제</string>
+    <string name="settings_graphics_confirm_delete_preset_message">저장된 그래픽 프리셋 \"%1$s\"을(를) 영구적으로 삭제합니다.</string>
+    <string name="settings_graphics_confirm_delete_preset_title">그래픽 프리셋을 삭제할까요?</string>
     <string name="settings_graphics_delete_preset_cd">저장된 프리셋 %1$s 삭제</string>
     <string name="settings_graphics_draw_distance_summary">프림, 메시, 거주자의 가시 범위 (32m–512m, SL 표준)</string>
     <string name="settings_graphics_dynamic_res_scaling">동적 해상도 스케일링</string>
@@ -1073,6 +1098,7 @@
     <string name="settings_search_clear_cd">검색 지우기</string>
     <string name="settings_search_empty_message">\"%1$s\"와 일치하는 설정 패널이 없습니다.</string>
     <string name="settings_search_empty_title">일치하는 설정 없음</string>
+    <string name="settings_search_keywords_account_privacy">개인정보 보호 온라인 상태 친구 그룹 오프라인 IM 이메일 전달 표시</string>
     <string name="settings_search_keywords_advanced">고급 제한 소유자 명령</string>
     <string name="settings_search_keywords_appearance">외관 테마 레이아웃 팔레트 색상 다크 라이트 스타일</string>
     <string name="settings_search_keywords_audio_voice">오디오 볼륨 음소거 음성 공간 vivox 사운드 음악 구획 미디어 moap 자동재생</string>

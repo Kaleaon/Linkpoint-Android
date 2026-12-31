@@ -892,4 +892,195 @@ class HudSharedMediaWebViewProducerRobolectricTest {
             scope.cancel()
         }
     }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun androidOffscreenSurfaceReusesPooledRgbaBuffersAcrossChangedFramesAndReleasesOnResizeAndDispose() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.STANDARD)
+            val hudId = UUID.randomUUID()
+            session.scene.putForTest(
+                SimObject(
+                    localId = 760L,
+                    fullId = hudId,
+                    attachmentPoint = AttachmentPoint.HUD_TOP,
+                    position = Vec3.ZERO,
+                    mediaEntries = listOf(
+                        MediaEntry(
+                            homeUrl = "https://example.com/hud-rgba-pool",
+                            currentUrl = "https://example.com/hud-rgba-pool",
+                            autoPlay = true,
+                            autoLoop = true,
+                            widthPx = 32,
+                            heightPx = 16,
+                        ),
+                    ),
+                    mediaTextureIds = listOf(UUID.randomUUID()),
+                ),
+            )
+            session.focusObjectMedia(hudId, 0)
+            session.playObjectMedia(hudId, 0)
+
+            var fillColorArgb = 0xFF102030.toInt()
+            val createdSurfaces = mutableListOf<AndroidOffscreenWebViewSurface>()
+            var nowMs = 1_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.STANDARD },
+                surfaceFactory = { width, height, onCrash ->
+                    AndroidOffscreenWebViewSurface(
+                        context = app,
+                        initialWidth = width,
+                        initialHeight = height,
+                        onRenderProcessGone = onCrash,
+                        webViewFactory = { ctx ->
+                            object : WebView(ctx) {
+                                override fun draw(canvas: Canvas) {
+                                    canvas.drawColor(fillColorArgb)
+                                }
+                            }
+                        },
+                    ).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+            )
+
+            // Tick 1: allocates first RGBA buffer; releasing after drain returns it to the surface pool.
+            assertEquals(1, producer.pollAndProduce())
+            val surface = createdSurfaces.single()
+            assertEquals(0, surface.pooledRgbaBufferCount)
+            val firstEvent = session.drainMediaFrames().single()
+            val firstRgba = firstEvent.frame.rgba
+            firstEvent.frame.release()
+            assertEquals(1, surface.pooledRgbaBufferCount)
+
+            // Tick 2 (changed pixels): reuses exact same ByteArray instance without allocating.
+            fillColorArgb = 0xFF405060.toInt()
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(0, surface.pooledRgbaBufferCount)
+
+            // Tick 3 (changed pixels) while Tick 2 is still queued: allocates a distinct buffer.
+            fillColorArgb = 0xFF708090.toInt()
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            val drainedTwo = session.drainMediaFrames()
+            assertEquals(2, drainedTwo.size)
+            assertSame(firstRgba, drainedTwo[0].frame.rgba)
+            assertNotSame(drainedTwo[0].frame.rgba, drainedTwo[1].frame.rgba)
+
+            drainedTwo[0].frame.release()
+            drainedTwo[1].frame.release()
+            assertEquals(2, surface.pooledRgbaBufferCount)
+
+            // resize() drops all idle pooled buffers immediately.
+            surface.resize(16, 16)
+            assertEquals(0, surface.pooledRgbaBufferCount)
+
+            // dispose() destroys surface and ensures pool stays empty.
+            fillColorArgb = 0xFFAABBCC.toInt()
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            val postResizeEvent = session.drainMediaFrames().single()
+            producer.dispose()
+            assertEquals(0, surface.pooledRgbaBufferCount)
+            postResizeEvent.frame.release()
+            assertEquals(0, surface.pooledRgbaBufferCount)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun viewerHostNormalTrimShrinksHudPoolToOneFocusedFaceAndThrottlesCadence() {
+        val activityController = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = activityController.get()
+        val hostContainer = FrameLayout(activity)
+        activity.setContentView(hostContainer)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sp = app.getSharedPreferences("shared_media_normal_trim_robolectric_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, deviceTierDefaults = DeviceTierDefaults.HIGH_END)
+        val host = ViewerHost(app, prefs)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val hudA = UUID(0L, 770L)
+            val hudB = UUID(0L, 771L)
+            for ((idx, id) in listOf(hudA, hudB).withIndex()) {
+                host.session.scene.putForTest(
+                    SimObject(
+                        localId = 770L + idx,
+                        fullId = id,
+                        attachmentPoint = AttachmentPoint.HUD_TOP,
+                        position = Vec3.ZERO,
+                        mediaEntries = listOf(
+                            MediaEntry(
+                                homeUrl = "https://example.com/hud-normal-$idx",
+                                currentUrl = "https://example.com/hud-normal-$idx",
+                                autoPlay = true,
+                                autoLoop = true,
+                                widthPx = 64,
+                                heightPx = 32,
+                            ),
+                        ),
+                        mediaTextureIds = listOf(UUID.randomUUID()),
+                    ),
+                )
+                host.session.focusObjectMedia(id, 0)
+                host.session.playObjectMedia(id, 0)
+            }
+            host.session.focusObjectMedia(hudB, 0)
+
+            val createdSurfaces = mutableListOf<AndroidOffscreenWebViewSurface>()
+            var nowMs = 4_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = host.session,
+                deviceTierProvider = { DeviceTier.HIGH_END },
+                surfaceFactory = { width, height, onCrash ->
+                    AndroidOffscreenWebViewSurface(
+                        context = activity,
+                        initialWidth = width,
+                        initialHeight = height,
+                        hostContainer = hostContainer,
+                        onRenderProcessGone = onCrash,
+                        webViewFactory = WebViewLocaleGuard::createWebView,
+                    ).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+                normalTrimThrottleMs = 15_000L,
+            )
+
+            val collectJob = scope.launch {
+                host.sharedMediaTrimEvent.drop(1).collect { event ->
+                    producer.trimMemory(event.tier)
+                }
+            }
+
+            assertEquals(2, producer.pollAndProduce())
+            assertEquals(2, producer.activePoolSize)
+            assertEquals(2, hostContainer.childCount)
+            val _ = host.session.drainMediaFrames()
+
+            // ViewerHost.trimMemory(NORMAL) shrinks pool to 1 focused HUD (hudB) and throttles cadence.
+            host.trimMemory(MemoryTrimTier.NORMAL)
+            assertEquals(1L, host.sharedMediaTrimEvent.value.sequence)
+            assertEquals(MemoryTrimTier.NORMAL, host.sharedMediaTrimEvent.value.tier)
+            assertEquals(setOf(HudSharedMediaFaceKey(hudB, 0)), producer.activeFaceKeys)
+            assertEquals(1, hostContainer.childCount)
+            assertEquals(1, createdSurfaces.count { it.isDestroyed })
+            assertTrue(producer.isInNormalTrimThrottle(nowMs))
+            assertEquals(
+                HudSharedMediaWebViewProducer.THROTTLED_CAPTURE_INTERVAL_MS,
+                producer.currentCaptureIntervalMs(lowPriority = false, nowMs = nowMs),
+            )
+
+            collectJob.cancel()
+            producer.dispose()
+        } finally {
+            scope.cancel()
+            val _ = activityController.pause().stop().destroy()
+        }
+    }
 }

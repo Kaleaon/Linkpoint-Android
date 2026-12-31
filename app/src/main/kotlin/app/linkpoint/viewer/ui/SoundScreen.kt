@@ -47,6 +47,7 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -127,6 +128,7 @@ fun SoundScreen(host: ViewerHost) {
     var pendingClearBucket by remember { mutableStateOf<CacheBucket?>(null) }
     var pendingBookmarkAdd by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingBookmarkRename by remember { mutableStateOf<StreamBookmark?>(null) }
+    var pendingBookmarkDelete by remember { mutableStateOf<StreamBookmark?>(null) }
     var pendingClearTracks by remember { mutableStateOf(false) }
     var showManageMediaSites by remember { mutableStateOf(false) }
 
@@ -151,7 +153,8 @@ fun SoundScreen(host: ViewerHost) {
     }
 
     val soundListState = rememberLazyListState()
-    var selectedTab by rememberSaveable { mutableStateOf(SoundScreenTab.MIXER) }
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
+    val selectedTab = SoundScreenTab.fromSubViewId(subViewSelections[ScreenSubViewRegistry.SCREEN_SOUND])
     var parcelMusicExpanded by rememberSaveable { mutableStateOf(castState.isConnected) }
     var local3dExpanded by rememberSaveable { mutableStateOf(false) }
     var localUiSoundsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -164,7 +167,7 @@ fun SoundScreen(host: ViewerHost) {
         val targetKey = pendingSoundTargetKey ?: return@LaunchedEffect
         val targetIndex = resolveSoundTargetIndex(targetKey)
         if (targetIndex >= 0) {
-            selectedTab = SoundScreenTab.MIXER
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, SoundScreenTab.MIXER.subViewId)
             when (targetKey) {
                 SOUND_NOTIFICATIONS_PANEL_KEY -> notificationsExpanded = true
                 SOUND_UI_SOUNDS_PANEL_KEY -> localUiSoundsExpanded = true
@@ -176,12 +179,15 @@ fun SoundScreen(host: ViewerHost) {
     }
 
     val density = LocalLinkpointLook.current.densityTokens
+    val hostedInShell = LocalShellHostedSubViewKey.current == ScreenSubViewRegistry.SCREEN_SOUND
 
     Column(Modifier.fillMaxSize()) {
-        SoundScreenTabStrip(
-            selectedTab = selectedTab,
-            onSelectTab = { selectedTab = it },
-        )
+        if (!hostedInShell) {
+            SoundScreenTabStrip(
+                selectedTab = selectedTab,
+                onSelectTab = { host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, it.subViewId) },
+            )
+        }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             when (selectedTab) {
                 SoundScreenTab.UI_SOUNDS -> SoundUiSoundsTabContent(
@@ -288,6 +294,7 @@ fun SoundScreen(host: ViewerHost) {
                             onRequestBookmarkAdd = { suggested, url -> pendingBookmarkAdd = suggested to url },
                             onRequestBookmarkRename = { bookmark -> pendingBookmarkRename = bookmark },
                             onRequestClearTracks = { pendingClearTracks = true },
+                            onRequestBookmarkDelete = { bookmark -> pendingBookmarkDelete = bookmark },
                             collapsible = true,
                             expanded = parcelMusicExpanded,
                             onToggleExpanded = { parcelMusicExpanded = !parcelMusicExpanded },
@@ -1023,5 +1030,11 @@ fun SoundScreen(host: ViewerHost) {
             pendingClearTracks = false
         },
         onDismissClearTracks = { pendingClearTracks = false },
+        pendingBookmarkDelete = pendingBookmarkDelete,
+        onConfirmDeleteBookmark = { bookmark ->
+            val _ = host.parcelAudio.removeBookmark(bookmark.id)
+            pendingBookmarkDelete = null
+        },
+        onDismissDeleteBookmark = { pendingBookmarkDelete = null },
     )
 }

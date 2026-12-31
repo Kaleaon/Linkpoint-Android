@@ -835,7 +835,10 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
         val resolved = pbr ?: resolvePbr(o, f)
         val legacyMat = legacyMaterial ?: resolveLegacyMaterial(o, f.faceIndex, app)
         val rawMediaIdForFace = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
-        val mediaIdForFace = resolveRlvaEffectiveMediaId(rawMediaIdForFace, rlvaCameraTextureOverride, hud)
+        val rlvaMediaIdForFace = resolveRlvaEffectiveMediaId(rawMediaIdForFace, rlvaCameraTextureOverride, hud)
+        val mediaIdForFace = resolveResidentMediaTextureId(rlvaMediaIdForFace) {
+            gpuTextures.getResidentMedia(it, TextureColorSpace.SRGB)
+        }
         val effectiveRawTexId = effectiveBaseColorTexture(
             resolved,
             if (app.hasTexture) app.textureId else null,

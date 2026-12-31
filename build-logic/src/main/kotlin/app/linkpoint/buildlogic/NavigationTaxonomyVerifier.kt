@@ -172,61 +172,78 @@ object NavigationTaxonomyVerifier {
             }
         }
 
-        val seenAndroidWideRail = linkedSetOf<String>()
-        if (parsed.containsKey("androidWideRailIds")) {
-            val androidWideRailIds = parsed["androidWideRailIds"] as? List<*>
-            if (androidWideRailIds == null || androidWideRailIds.isEmpty()) {
-                errors += "'androidWideRailIds' must be a non-empty JSON array when present"
-            } else {
-                for (entry in androidWideRailIds) {
-                    val id = entry as? String
-                    if (id.isNullOrBlank()) {
-                        errors += "androidWideRailIds contains blank or non-string entry '$entry'"
-                    } else if (!seenAndroidWideRail.add(id)) {
-                        errors += "duplicate androidWideRailIds entry '$id'"
-                    }
+        val moreCategories = parsed["moreCategories"] as? List<*>
+        val seenCategories = linkedSetOf<String>()
+        if (moreCategories == null || moreCategories.isEmpty()) {
+            errors += "'moreCategories' must be a non-empty JSON array"
+        } else {
+            for (entry in moreCategories) {
+                val categoryMap = entry as? Map<*, *>
+                if (categoryMap == null) {
+                    errors += "moreCategories entry must be a JSON object with 'id' and 'defaultExpanded' (found '$entry')"
+                    continue
                 }
-                for (recovery in requiredRecoveryDestinations) {
-                    if (recovery !in seenAndroidWideRail) {
-                        errors += "androidWideRailIds must include required recovery destination '$recovery'"
-                    }
+                val category = categoryMap["id"] as? String
+                val defaultExpanded = categoryMap["defaultExpanded"]
+                if (category.isNullOrBlank()) {
+                    errors += "moreCategories entry missing non-blank 'id'"
+                } else if (!seenCategories.add(category)) {
+                    errors += "duplicate moreCategories entry '$category'"
+                }
+                if (defaultExpanded !is Boolean) {
+                    errors += "moreCategories '$category' must declare boolean 'defaultExpanded'"
                 }
             }
         }
 
-        if (parsed.containsKey("androidCompactTabIds")) {
-            val androidCompactTabIds = parsed["androidCompactTabIds"] as? List<*>
-            val seenAndroidCompactTabs = linkedSetOf<String>()
-            if (androidCompactTabIds == null || androidCompactTabIds.isEmpty()) {
-                errors += "'androidCompactTabIds' must be a non-empty JSON array when present"
-            } else {
-                val railForAndroid = if (seenAndroidWideRail.isNotEmpty()) seenAndroidWideRail else seenWideRail
-                for (entry in androidCompactTabIds) {
-                    val id = entry as? String
-                    if (id.isNullOrBlank()) {
-                        errors += "androidCompactTabIds contains blank or non-string entry '$entry'"
-                    } else {
-                        if (!seenAndroidCompactTabs.add(id)) {
-                            errors += "duplicate androidCompactTabIds entry '$id'"
-                        }
-                        if (railForAndroid.isNotEmpty() && id !in railForAndroid) {
-                            errors += "androidCompactTabIds entry '$id' must also be declared in androidWideRailIds"
+        val moreHubDestinations = parsed["moreHubDestinations"] as? List<Map<String, Any?>>
+        val seenDestinationIds = linkedSetOf<String>()
+        if (moreHubDestinations == null || moreHubDestinations.isEmpty()) {
+            errors += "'moreHubDestinations' must be a non-empty JSON array"
+        } else {
+            for (entry in moreHubDestinations) {
+                val id = entry["id"] as? String
+                val label = entry["label"] as? String
+                val category = entry["category"] as? String
+                val platforms = entry["platforms"] as? List<*>
+                val requiresDeveloperMode = entry["requiresDeveloperMode"]
+                if (id.isNullOrBlank()) {
+                    errors += "moreHubDestinations entry missing non-blank 'id'"
+                } else {
+                    if (!seenDestinationIds.add(id)) {
+                        errors += "duplicate moreHubDestinations entry '$id'"
+                    }
+                    if (id in seenWideRail) {
+                        errors += "moreHubDestinations entry '$id' must not overlap with wideRailIds"
+                    }
+                }
+                if (label.isNullOrBlank()) {
+                    errors += "moreHubDestinations '$id' missing non-blank 'label'"
+                }
+                if (category.isNullOrBlank() || (seenCategories.isNotEmpty() && category !in seenCategories)) {
+                    errors += "moreHubDestinations '$id' references unknown category '$category'"
+                }
+                if (platforms == null || platforms.isEmpty()) {
+                    errors += "moreHubDestinations '$id' must declare non-empty 'platforms'"
+                } else {
+                    for (platformEntry in platforms) {
+                        val platform = platformEntry as? String
+                        if (platform == null || platform !in allowedPlatforms) {
+                            errors += "moreHubDestinations '$id' declares invalid platform '$platformEntry'"
                         }
                     }
                 }
-                for (recovery in requiredRecoveryDestinations) {
-                    if (recovery !in seenAndroidCompactTabs) {
-                        errors += "androidCompactTabIds must include required recovery destination '$recovery'"
-                    }
+                if (requiresDeveloperMode !is Boolean) {
+                    errors += "moreHubDestinations '$id' must declare boolean 'requiresDeveloperMode'"
                 }
             }
         }
 
         val compactPivotSections = parsed["compactPivotSections"] as? List<Map<String, Any?>>
-        val railForPivots = if (seenAndroidWideRail.isNotEmpty()) seenAndroidWideRail else seenWideRail
         if (compactPivotSections == null || compactPivotSections.isEmpty()) {
             errors += "'compactPivotSections' must be a non-empty JSON array"
         } else {
+            val validPivotScreens = seenWideRail + seenDestinationIds
             val seenPivotIds = linkedSetOf<String>()
             val seenPivotScreens = linkedSetOf<String>()
             for (entry in compactPivotSections) {
@@ -243,62 +260,9 @@ object NavigationTaxonomyVerifier {
                     if (!seenPivotScreens.add(screen)) {
                         errors += "duplicate compactPivotSections screen '$screen'"
                     }
-                    if (railForPivots.isNotEmpty() && screen !in railForPivots) {
-                        errors += "compactPivotSections '$id' references screen '$screen' not in wideRailIds/androidWideRailIds"
-                    }
-                }
-            }
-        }
-
-        val moreCategories = parsed["moreCategories"] as? List<*>
-        val seenCategories = linkedSetOf<String>()
-        if (moreCategories == null || moreCategories.isEmpty()) {
-            errors += "'moreCategories' must be a non-empty JSON array"
-        } else {
-            for (entry in moreCategories) {
-                val category =
-                    when (entry) {
-                        is String -> entry
-                        is Map<*, *> -> entry["id"] as? String
-                        else -> null
-                    }
-                if (category.isNullOrBlank()) {
-                    errors += "moreCategories contains blank or invalid entry '$entry'"
-                } else if (!seenCategories.add(category)) {
-                    errors += "duplicate moreCategories entry '$category'"
-                }
-            }
-        }
-
-        val moreHubDestinations = parsed["moreHubDestinations"] as? List<Map<String, Any?>>
-        if (moreHubDestinations == null || moreHubDestinations.isEmpty()) {
-            errors += "'moreHubDestinations' must be a non-empty JSON array"
-        } else {
-            val seenDestinationIds = linkedSetOf<String>()
-            for (entry in moreHubDestinations) {
-                val id = entry["id"] as? String
-                val label = entry["label"] as? String
-                val category = entry["category"] as? String
-                val platforms = entry["platforms"] as? List<*>
-                if (id.isNullOrBlank()) {
-                    errors += "moreHubDestinations entry missing non-blank 'id'"
-                } else if (!seenDestinationIds.add(id)) {
-                    errors += "duplicate moreHubDestinations entry '$id'"
-                }
-                if (label.isNullOrBlank()) {
-                    errors += "moreHubDestinations '$id' missing non-blank 'label'"
-                }
-                if (category.isNullOrBlank() || (seenCategories.isNotEmpty() && category !in seenCategories)) {
-                    errors += "moreHubDestinations '$id' references unknown category '$category'"
-                }
-                if (platforms == null || platforms.isEmpty()) {
-                    errors += "moreHubDestinations '$id' must declare non-empty 'platforms'"
-                } else {
-                    for (platformEntry in platforms) {
-                        val platform = platformEntry as? String
-                        if (platform == null || platform !in allowedPlatforms) {
-                            errors += "moreHubDestinations '$id' declares invalid platform '$platformEntry'"
-                        }
+                    if (validPivotScreens.isNotEmpty() && screen !in validPivotScreens) {
+                        errors +=
+                            "compactPivotSections '$id' references screen '$screen' not in wideRailIds or moreHubDestinations"
                     }
                 }
             }

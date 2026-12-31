@@ -453,7 +453,7 @@ class ViewerHost private constructor(
     internal val pendingGridCacheJobs get() = runtime.pendingGridCacheJobs
     internal val inventorySnapshotJobsLock get() = runtime.inventorySnapshotJobsLock
     internal val pendingInventorySnapshotJobsByAccount get() = runtime.pendingInventorySnapshotJobsByAccount
-    internal fun trackInventorySnapshotWriteJob(accountScope: String, block: suspend (OfflineInventorySnapshotStore.WriteEpoch) -> Unit): Job = runtime.trackInventorySnapshotWriteJob(accountScope = accountScope, block = block)
+    internal fun trackInventorySnapshotWriteJob(accountScope: String, isClosingSnapshot: Boolean = false, expectedWriteEpoch: OfflineInventorySnapshotStore.WriteEpoch? = null, block: suspend (OfflineInventorySnapshotStore.WriteEpoch) -> Unit): Job = runtime.trackInventorySnapshotWriteJob(accountScope, isClosingSnapshot, expectedWriteEpoch, block)
 
     @JvmName("clearSessionTransientState")
     internal fun clearSessionTransientState(userInitiated: Boolean, clearTransientUserStores: Boolean = userInitiated) = runtime.clearSessionTransientState(userInitiated, clearTransientUserStores, true)
@@ -483,9 +483,9 @@ class ViewerHost private constructor(
     internal val _nearbyAvatarComplexity get() = renderDomain._nearbyAvatarComplexity
     fun resolveSelfAvatarComplexity(rendererReport: AvatarComplexityReport? = _selfAvatarComplexity.value, localAttachmentProps: Map<UUID, ObjectPropertiesInfo>? = null): AvatarComplexityReport? = renderDomain.resolveSelfAvatarComplexity(rendererReport, localAttachmentProps)
     internal fun cancelPendingInventorySnapshotWritesForAccount(accountScope: String) = renderDomain.cancelPendingInventorySnapshotWritesForAccount(accountScope)
-    internal fun cancelPendingInventorySnapshotWritesForGrid(gridCacheKey: String) = renderDomain.cancelPendingInventorySnapshotWritesForGrid(gridCacheKey)
+    internal fun cancelPendingInventorySnapshotWritesForGrid(gridCacheKey: String, includeClosingSnapshots: Boolean = true) = renderDomain.cancelPendingInventorySnapshotWritesForGrid(gridCacheKey, includeClosingSnapshots)
     internal fun cancelAllPendingInventorySnapshotWrites() = renderDomain.cancelAllPendingInventorySnapshotWrites()
-    fun persistInventorySnapshotAsync(state: InventoryState, accountScope: String? = resolveLiveSessionAccountScopeOrNull()): Job? = renderDomain.persistInventorySnapshotAsync(state, accountScope)
+    fun persistInventorySnapshotAsync(state: InventoryState, accountScope: String? = resolveLiveSessionAccountScopeOrNull(), persistenceScope: SessionPersistenceScope? = null, isClosingSnapshot: Boolean = false): Job? = renderDomain.persistInventorySnapshotAsync(state, accountScope, persistenceScope, isClosingSnapshot)
     fun prepareForOverlayRenderEngine(deviceTier: DeviceTier = deviceTierState.value, profile: MemoryBudgetProfile = memoryBudgetProfile, exclude: RenderMemoryTrimmable? = null): Boolean = renderDomain.prepareForOverlayRenderEngine(deviceTier, profile, exclude)
     internal val _cameraPassthroughTrimSignal get() = graphicsCameraDomain._cameraPassthroughTrimSignal
     internal val _desktopCameraHudVisible get() = graphicsCameraDomain._desktopCameraHudVisible
@@ -640,7 +640,7 @@ class ViewerHost private constructor(
     internal fun cancelPendingLookbookWritesForGrid(gridCacheKey: String) = inventoryAppearanceDomain.cancelPendingLookbookWritesForGrid(gridCacheKey)
     internal fun cancelAllPendingLookbookWrites() = inventoryAppearanceDomain.cancelAllPendingLookbookWrites()
     internal fun syncOutfitMetadataAsync(entries: List<CachedOutfitMetadata>, accountScope: String? = resolveLiveSessionAccountScopeOrNull(), persistenceScope: SessionPersistenceScope? = null, pruneMissing: Boolean = true, excludedFolderIds: Set<UUID> = emptySet()): Job? = inventoryAppearanceDomain.syncOutfitMetadataAsync(entries, accountScope, persistenceScope, pruneMissing, excludedFolderIds)
-    fun recordCachedNotecardAsync(assetId: UUID, accountScope: String? = resolveLiveSessionAccountScopeOrNull()): Job? = inventoryAppearanceDomain.recordCachedNotecardAsync(assetId, accountScope)
+    fun recordCachedNotecardAsync(assetId: UUID, accountScope: String? = resolveLiveSessionAccountScopeOrNull(), persistenceScope: SessionPersistenceScope? = null, requireActiveCacheGridMatch: Boolean = false): Job? = inventoryAppearanceDomain.recordCachedNotecardAsync(assetId, accountScope, persistenceScope, requireActiveCacheGridMatch)
     fun openAbuseReport(target: AbuseReportTarget = AbuseReportTarget()) = inventoryAppearanceDomain.openAbuseReport(target)
     fun computeCrowdDietPlan(preset: CrowdDietPreset = crowdDietController.state.value.preset, complexityReport: AvatarComplexityReport? = resolveSelfAvatarComplexity(), scriptReport: app.linkpoint.core.model.AttachmentResourcesReport? = null): CrowdDietPlan = inventoryAppearanceDomain.computeCrowdDietPlan(preset, complexityReport, scriptReport)
     suspend fun startCrowdDiet(preset: CrowdDietPreset = crowdDietController.state.value.preset, complexityReport: AvatarComplexityReport? = resolveSelfAvatarComplexity(), scriptReport: app.linkpoint.core.model.AttachmentResourcesReport? = null): CrowdDietStartResult = inventoryAppearanceDomain.startCrowdDiet(preset, complexityReport, scriptReport)
@@ -788,6 +788,8 @@ class ViewerHost private constructor(
     data class InventoryShareTarget(
         val recipientId: UUID,
         val recipientName: String,
+        val initialFolderId: UUID? = null,
+        val matchedListingFolderIds: List<UUID> = emptyList(),
     )
 
     /** Status feedback emitted after an inventory share attempt completes. */

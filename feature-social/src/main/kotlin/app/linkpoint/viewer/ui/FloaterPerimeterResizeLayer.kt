@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.layout.LayoutPackStateController
@@ -57,6 +58,7 @@ import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedInteractiveStateOverlay
 import app.linkpoint.viewer.ui.components.themedPointerHoverIcon
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import android.view.PointerIcon as AndroidPointerIcon
 
 val FLOATER_RESIZE_EDGE_THICKNESS = 8.dp
@@ -64,6 +66,27 @@ val FLOATER_RESIZE_OUTER_OUTSET = 4.dp
 val FLOATER_RESIZE_TOP_INNER_LIP = 2.dp
 val FLOATER_RESIZE_TOP_THICKNESS = FLOATER_RESIZE_OUTER_OUTSET + FLOATER_RESIZE_TOP_INNER_LIP
 val FLOATER_RESIZE_CORNER_SIZE = 16.dp
+val FLOATER_RESIZE_GRIP_ICON_SIZE = 12.dp
+private val FLOATER_RESIZE_CORNER_INSET_THRESHOLD = 10.dp
+
+/**
+ * Computes the diagonal inset needed to keep the bottom-end resize grip icon inside a rounded
+ * floater corner of [bottomCornerRadius], returning `0.dp` for standard packs (`<= 10.dp`).
+ */
+fun floaterResizeGripCornerInset(bottomCornerRadius: Dp): Dp = if (bottomCornerRadius > FLOATER_RESIZE_CORNER_INSET_THRESHOLD) {
+    (bottomCornerRadius.value * (1f - 1f / sqrt(2f))).dp
+} else {
+    0.dp
+}
+
+/**
+ * Computes the primary bottom-end resize corner box size so it accommodates the outset,
+ * radius-aware grip inset, and 12dp grip icon without shrinking below [FLOATER_RESIZE_CORNER_SIZE].
+ */
+fun floaterPrimaryResizeCornerSize(bottomCornerRadius: Dp): Dp = maxOf(
+    FLOATER_RESIZE_CORNER_SIZE,
+    FLOATER_RESIZE_OUTER_OUTSET + floaterResizeGripCornerInset(bottomCornerRadius) + FLOATER_RESIZE_GRIP_ICON_SIZE,
+)
 
 /**
  * Returns true when an initial pointer press should trigger floater drag, double-click shade,
@@ -241,6 +264,7 @@ fun BoxScope.FloaterPerimeterResizeLayer(
     val edgeThickness = FLOATER_RESIZE_EDGE_THICKNESS
     val topThickness = FLOATER_RESIZE_TOP_THICKNESS
     val cornerSize = FLOATER_RESIZE_CORNER_SIZE
+    val primaryCornerSize = floaterPrimaryResizeCornerSize(chrome.bottomCornerRadius)
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     FloaterResizeHandle(
@@ -292,7 +316,7 @@ fun BoxScope.FloaterPerimeterResizeLayer(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
-            .padding(horizontal = cornerSize)
+            .padding(start = cornerSize, end = primaryCornerSize)
             .height(edgeThickness),
     )
     FloaterResizeHandle(
@@ -318,7 +342,7 @@ fun BoxScope.FloaterPerimeterResizeLayer(
         modifier = Modifier
             .align(AbsoluteAlignment.CenterLeft)
             .fillMaxHeight()
-            .padding(vertical = cornerSize)
+            .padding(top = cornerSize, bottom = if (isRtl) primaryCornerSize else cornerSize)
             .width(edgeThickness),
     )
     FloaterResizeHandle(
@@ -344,7 +368,7 @@ fun BoxScope.FloaterPerimeterResizeLayer(
         modifier = Modifier
             .align(AbsoluteAlignment.CenterRight)
             .fillMaxHeight()
-            .padding(vertical = cornerSize)
+            .padding(top = cornerSize, bottom = if (isRtl) cornerSize else primaryCornerSize)
             .width(edgeThickness),
     )
     FloaterResizeHandle(
@@ -528,6 +552,7 @@ fun BoxScope.FloaterPrimaryResizeHandle(
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val primaryEdge = if (isRtl) FloaterResizeEdge.BOTTOM_LEFT else FloaterResizeEdge.BOTTOM_RIGHT
     val primaryAlignment = if (isRtl) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight
+    val primaryCornerSize = floaterPrimaryResizeCornerSize(chrome.bottomCornerRadius)
     FloaterResizeHandle(
         panelId = panelId,
         edge = primaryEdge,
@@ -552,7 +577,7 @@ fun BoxScope.FloaterPrimaryResizeHandle(
         onMinimise = onMinimise,
         modifier = Modifier
             .align(primaryAlignment)
-            .size(FLOATER_RESIZE_CORNER_SIZE),
+            .size(primaryCornerSize),
         showGripIcon = showPrimaryGripIcon,
     )
 }
@@ -735,13 +760,14 @@ private fun FloaterResizeHandle(
         contentAlignment = Alignment.BottomEnd,
     ) {
         if (showGripIcon) {
+            val gripPadding = FLOATER_RESIZE_OUTER_OUTSET + floaterResizeGripCornerInset(chrome.bottomCornerRadius)
             Icon(
                 imageVector = LinkpointIcons.Layout.DragHandle,
                 contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier
-                    .padding(end = FLOATER_RESIZE_OUTER_OUTSET, bottom = FLOATER_RESIZE_OUTER_OUTSET)
-                    .size(12.dp)
+                    .padding(end = gripPadding, bottom = gripPadding)
+                    .size(FLOATER_RESIZE_GRIP_ICON_SIZE)
                     .testTag("floater_resize_grip_$panelId")
                     .graphicsLayer { scaleX = if (isRtl) -1f else 1f },
             )
