@@ -1605,6 +1605,10 @@ internal fun resolveStringResChunk36(name: String): Int = when (name) {
     "world_screen_banner_unable_to_sit_on" -> R.string.world_screen_banner_unable_to_sit_on
     "world_screen_banner_unable_to_touch" -> R.string.world_screen_banner_unable_to_touch
     "world_script_debug_coords" -> R.string.world_script_debug_coords
+    "world_script_debug_copy_entry_cd" -> R.string.world_script_debug_copy_entry_cd
+    "world_script_debug_copy_entry_unnamed_cd" -> R.string.world_script_debug_copy_entry_unnamed_cd
+    "world_script_debug_copy_outbound_cd" -> R.string.world_script_debug_copy_outbound_cd
+    "world_script_debug_tag_runtime_error" -> R.string.world_script_debug_tag_runtime_error
     "world_shared_media_badge_status" -> R.string.world_shared_media_badge_status
     "world_shared_media_chip_label" -> R.string.world_shared_media_chip_label
     "world_shared_media_error_page_load_failed" -> R.string.world_shared_media_error_page_load_failed
