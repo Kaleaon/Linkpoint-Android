@@ -237,3 +237,23 @@ internal fun resolveRlvaCameraTextureOverride(store: RlvaRestrictionStore): Rlva
         textureId = if (bareActive && explicitUuid == null) null else explicitUuid,
     )
 }
+
+internal fun resolveRlvaMinDistanceLimitMeters(
+    store: RlvaRestrictionStore,
+    behaviour: String,
+    defaultMeters: Float,
+): Float? {
+    var limit: Float? = null
+    val prefix = "$behaviour:"
+    store.forEachRestrictionKey { k ->
+        if (k == behaviour) {
+            limit = minOf(limit ?: defaultMeters, defaultMeters)
+        } else if (k.startsWith(prefix)) {
+            val d = k.substringAfter(':').toFloatOrNull()
+            if (d != null && d.isFinite() && d >= 0f) {
+                limit = minOf(limit ?: d, d)
+            }
+        }
+    }
+    return limit
+}
