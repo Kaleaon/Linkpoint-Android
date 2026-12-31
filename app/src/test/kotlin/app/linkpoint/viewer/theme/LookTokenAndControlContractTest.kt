@@ -8484,10 +8484,10 @@ class LookTokenAndControlContractTest {
         val da = pack.desktopAdaptation
         assertEquals(DesktopHeaderStyle.GLASS, da.windowChrome.headerStyle)
         assertEquals(DesktopCornerStyle.ROUNDED, da.windowChrome.cornerStyle)
-        assertEquals(22.dp, da.windowChrome.panelRadius)
-        assertEquals(999.dp, da.windowChrome.controlRadius)
-        assertEquals(999.dp, da.taskbar.buttonRadius)
-        assertEquals(999.dp, da.taskbar.quickChatBorderRadius)
+        assertEquals(18.dp, da.windowChrome.panelRadius)
+        assertEquals(14.dp, da.windowChrome.controlRadius)
+        assertEquals(14.dp, da.taskbar.buttonRadius)
+        assertEquals(14.dp, da.taskbar.quickChatBorderRadius)
         assertEquals(pack, LayoutPacks.byKey(pack.key))
         assertTrue(pack in LayoutPacks.ALL)
 

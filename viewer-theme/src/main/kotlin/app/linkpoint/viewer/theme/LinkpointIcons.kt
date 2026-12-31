@@ -317,7 +317,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 /** Immutable canonical icon registry generated from linkpoint-design icon-registry.v1.json. */
 object LinkpointIcons {
-    const val ICON_COUNT: Int = 317
+    const val ICON_COUNT: Int = 320
 
     object Action {
         val Add: ImageVector
@@ -372,6 +372,8 @@ object LinkpointIcons {
             get() = Icons.Filled.VerticalAlignBottom
         val Edit: ImageVector
             get() = Icons.Filled.Edit
+        val EditPencil: ImageVector
+            get() = Icons.Filled.Edit
         val Eyedropper: ImageVector
             get() = Icons.Filled.Colorize
         val Favorite: ImageVector
@@ -390,6 +392,8 @@ object LinkpointIcons {
             get() = Icons.AutoMirrored.Filled.OpenInNew
         val Paste: ImageVector
             get() = Icons.Filled.ContentPaste
+        val Pencil: ImageVector
+            get() = Icons.Filled.Edit
         val Pin: ImageVector
             get() = Icons.Filled.PushPin
         val PlaylistAdd: ImageVector
@@ -753,6 +757,8 @@ object LinkpointIcons {
     object Status {
         val Activity: ImageVector
             get() = Icons.AutoMirrored.Filled.ShowChart
+        val AlertCircle: ImageVector
+            get() = Icons.Filled.ErrorOutline
         val BadgeAlert: ImageVector
             get() = Icons.Filled.Error
         val CheckCircle: ImageVector

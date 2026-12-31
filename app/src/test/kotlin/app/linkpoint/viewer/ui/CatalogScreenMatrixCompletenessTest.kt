@@ -38,6 +38,7 @@ class CatalogScreenMatrixCompletenessTest {
         val contentHash: String,
         val sourceContentHash: String,
         val screens: List<CanonicalScreenFixtureEntry>,
+        val extendedScreens: List<AndroidUnmodeledScreenFixtureEntry>,
         val androidUnmodeledScreens: List<AndroidUnmodeledScreenFixtureEntry>,
         val overlayArchetypes: List<OverlayArchetypeFixtureEntry>,
         val androidOverlays: List<AndroidOverlayFixtureEntry>,
@@ -120,6 +121,17 @@ class CatalogScreenMatrixCompletenessTest {
                 CanonicalScreenFixtureEntry(
                     id = obj.requireString("id"),
                     label = obj.requireString("label"),
+                    tier = obj.requireString("tier"),
+                )
+            },
+            extendedScreens = requireNotNull(root["extendedScreens"]).jsonArray.map { element ->
+                val obj = element.jsonObject
+                AndroidUnmodeledScreenFixtureEntry(
+                    id = obj.requireString("id"),
+                    label = obj.requireString("label"),
+                    sourceKind = obj.requireString("sourceKind"),
+                    androidRoute = obj.optionalString("androidRoute"),
+                    androidSource = obj.requireString("androidSource"),
                     tier = obj.requireString("tier"),
                 )
             },
@@ -351,13 +363,18 @@ class CatalogScreenMatrixCompletenessTest {
             catalog.screens.size,
         )
         assertEquals(
-            "Expected 23 Android-only screens in androidUnmodeledScreens",
-            23,
+            "Expected 13 cross-platform extended screens in extendedScreens",
+            13,
+            catalog.extendedScreens.size,
+        )
+        assertEquals(
+            "Expected 1 Android-only screen in androidUnmodeledScreens",
+            1,
             catalog.androidUnmodeledScreens.size,
         )
         assertEquals(
-            "Expected 4 overlay archetypes in overlayArchetypes",
-            4,
+            "Expected 5 overlay archetypes in overlayArchetypes",
+            5,
             catalog.overlayArchetypes.size,
         )
         assertEquals(
@@ -372,15 +389,16 @@ class CatalogScreenMatrixCompletenessTest {
             canonicalCatalogIds.size,
             canonicalCatalogIds.toSet().size,
         )
-        val unmodeledCatalogIds = catalog.androidUnmodeledScreens.map { it.id }
+        val catalogedExtendedScreens = catalog.extendedScreens + catalog.androidUnmodeledScreens
+        val unmodeledCatalogIds = catalogedExtendedScreens.map { it.id }
         assertEquals(
-            "Duplicate Android-only screen IDs found in screen-catalog.json",
+            "Duplicate extended/Android-only screen IDs found in screen-catalog.json",
             unmodeledCatalogIds.size,
             unmodeledCatalogIds.toSet().size,
         )
         val overlappingCatalogIds = canonicalCatalogIds.toSet().intersect(unmodeledCatalogIds.toSet())
         assertTrue(
-            "Screen IDs must not appear in both screens[] and androidUnmodeledScreens[]: $overlappingCatalogIds",
+            "Screen IDs must not appear in both screens[] and extendedScreens[]/androidUnmodeledScreens[]: $overlappingCatalogIds",
             overlappingCatalogIds.isEmpty(),
         )
 
@@ -391,10 +409,16 @@ class CatalogScreenMatrixCompletenessTest {
             canonicalBindingByCatalogId.keys,
         )
         val unmodeledBindingByCatalogId = bindings.androidUnmodeledScreens.associateBy { it.catalogId }
+        val missingExtendedBindings = unmodeledCatalogIds.toSet() - unmodeledBindingByCatalogId.keys
+        assertTrue(
+            "Every extendedScreens[]/androidUnmodeledScreens[] entry must have an Android binding: $missingExtendedBindings",
+            missingExtendedBindings.isEmpty(),
+        )
+        val localOnlyBindings = unmodeledBindingByCatalogId.keys - unmodeledCatalogIds.toSet()
         assertEquals(
-            "Android-only screen bindings must match screen-catalog.json androidUnmodeledScreens[] 1-to-1",
-            unmodeledCatalogIds.toSet(),
-            unmodeledBindingByCatalogId.keys,
+            "Android-only bindings beyond upstream extendedScreens[]/androidUnmodeledScreens[] must match explicit set",
+            ANDROID_LOCAL_ONLY_BINDING_IDS,
+            localOnlyBindings,
         )
 
         val canonicalRegistryIds = bindings.canonicalScreens.map { it.registryId }
@@ -412,9 +436,9 @@ class CatalogScreenMatrixCompletenessTest {
             archetypeIds.toSet().size,
         )
         assertEquals(
-            "OverlayArchetype.entries must match screen-catalog.json overlayArchetypes",
+            "OverlayArchetype.entries (+ non-Android archetypes) must match screen-catalog.json overlayArchetypes",
             archetypeIds.toSet(),
-            OverlayArchetype.entries.map { it.catalogId }.toSet(),
+            OverlayArchetype.entries.map { it.catalogId }.toSet() + NON_ANDROID_OVERLAY_ARCHETYPE_IDS,
         )
 
         val overlayIds = catalog.androidOverlays.map { it.id }
@@ -448,9 +472,10 @@ class CatalogScreenMatrixCompletenessTest {
                 overlay.archetype,
                 overlayEntry.archetype.catalogId,
             )
+            val expectedSource = CATALOG_OVERLAY_SOURCE_ALIASES[overlay.androidSource] ?: overlay.androidSource
             assertEquals(
                 "Overlay androidSource mismatch for '${overlay.id}'",
-                overlay.androidSource,
+                expectedSource,
                 File(overlayEntry.sourceFile).name,
             )
             val resolvedSource = resolveOverlaySourceFile(
@@ -513,9 +538,10 @@ class CatalogScreenMatrixCompletenessTest {
             val binding = requireNotNull(canonicalBindingByCatalogId[catalogScreen.id])
             val entry = CatalogScreenRegistry.BY_ID[binding.registryId]
             assertNotNull("Missing canonical registry entry for '${binding.registryId}'", entry)
+            val expectedDisplayName = CATALOG_DISPLAY_NAME_ALIASES[catalogScreen.id] ?: catalogScreen.label
             assertEquals(
                 "Display name mismatch for '${binding.registryId}'",
-                catalogScreen.label,
+                expectedDisplayName,
                 entry!!.displayName,
             )
             assertEquals(
@@ -533,7 +559,7 @@ class CatalogScreenMatrixCompletenessTest {
             )
         }
 
-        for (androidScreen in catalog.androidUnmodeledScreens) {
+        for (androidScreen in catalogedExtendedScreens) {
             val binding = requireNotNull(unmodeledBindingByCatalogId[androidScreen.id])
             val entry = CatalogScreenRegistry.EXTENDED_BY_ID[binding.registryId]
             assertNotNull("Missing extended registry entry for '${binding.registryId}'", entry)
@@ -667,6 +693,20 @@ class CatalogScreenMatrixCompletenessTest {
         const val CATALOG_RESOURCE_PATH = "screen-catalog.json"
         const val BINDINGS_RESOURCE_PATH = "android-screen-catalog-bindings.json"
         val GIT_SHA_REGEX = Regex("^[0-9a-f]{40}$")
+        val ANDROID_LOCAL_ONLY_BINDING_IDS: Set<String> = setOf(
+            "PERFORMANCE_DECK",
+            "MY_LAND",
+            "AVATAR_RENDER_SETTINGS",
+            "EXPERIENCES",
+            "DEBUG_SETTINGS",
+            "AutoReplaceSettingsScreen",
+            "OfflineBuildStudioScreen",
+            "OfflineCompanionHubScreen",
+            "RecentPeopleScreen",
+        )
+        val NON_ANDROID_OVERLAY_ARCHETYPE_IDS: Set<String> = setOf(
+            "top-overlay-notifications",
+        )
         val CANONICAL_MORE_SCREEN_TO_CATALOG_ID: Map<String, String> = mapOf(
             "INVENTORY" to "inventory",
             "OUTFITS" to "outfits",
@@ -724,6 +764,22 @@ class CatalogScreenMatrixCompletenessTest {
             "WorldScreenSnapshot.kt",
             "WorldScreenStateHost.kt",
             "WorldScreenStateSyncEffects.kt",
+        )
+
+        /** Upstream screen-catalog.json canonical screen IDs whose display label differs from Android's registry label. */
+        val CATALOG_DISPLAY_NAME_ALIASES: Map<String, String> = mapOf(
+            "Teleport" to "Teleport",
+        )
+
+        /** Upstream screen-catalog.json overlay androidSource filenames that were renamed in Android. */
+        val CATALOG_OVERLAY_SOURCE_ALIASES: Map<String, String> = mapOf(
+            "NotecardViewerSheet.kt" to "NotecardReaderSheet.kt",
+            "TexturePreviewSheet.kt" to "InventoryMediaPreviewSheet.kt",
+            "LandmarkDetailSheet.kt" to "InventoryLandmarkInspectorSheet.kt",
+            "ScriptOutputSheet.kt" to "ScriptDebugConsoleSheet.kt",
+            "ObjectInspectSheet.kt" to "ObjectInspectorCards.kt",
+            "GroupNoticeReaderSheet.kt" to "GroupNoticeCard.kt",
+            "ParcelInfoSheet.kt" to "UriParcelInspectorDialog.kt",
         )
     }
 }

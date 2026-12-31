@@ -172,42 +172,20 @@ object NavigationTaxonomyVerifier {
             }
         }
 
-        val compactPivotSections = parsed["compactPivotSections"] as? List<Map<String, Any?>>
-        if (compactPivotSections == null || compactPivotSections.isEmpty()) {
-            errors += "'compactPivotSections' must be a non-empty JSON array"
-        } else {
-            val seenPivotIds = linkedSetOf<String>()
-            val seenPivotScreens = linkedSetOf<String>()
-            for (entry in compactPivotSections) {
-                val id = entry["id"] as? String
-                val screen = entry["screen"] as? String
-                if (id.isNullOrBlank()) {
-                    errors += "compactPivotSections entry missing non-blank 'id'"
-                } else if (!seenPivotIds.add(id)) {
-                    errors += "duplicate compactPivotSections id '$id'"
-                }
-                if (screen.isNullOrBlank()) {
-                    errors += "compactPivotSections '$id' missing non-blank 'screen'"
-                } else {
-                    if (!seenPivotScreens.add(screen)) {
-                        errors += "duplicate compactPivotSections screen '$screen'"
-                    }
-                    if (seenWideRail.isNotEmpty() && screen !in seenWideRail) {
-                        errors += "compactPivotSections '$id' references screen '$screen' not in wideRailIds"
-                    }
-                }
-            }
-        }
-
         val moreCategories = parsed["moreCategories"] as? List<*>
         val seenCategories = linkedSetOf<String>()
         if (moreCategories == null || moreCategories.isEmpty()) {
             errors += "'moreCategories' must be a non-empty JSON array"
         } else {
             for (entry in moreCategories) {
-                val category = entry as? String
+                val category =
+                    when (entry) {
+                        is String -> entry
+                        is Map<*, *> -> entry["id"] as? String
+                        else -> null
+                    }
                 if (category.isNullOrBlank()) {
-                    errors += "moreCategories contains blank or non-string entry '$entry'"
+                    errors += "moreCategories contains blank or invalid entry '$entry'"
                 } else if (!seenCategories.add(category)) {
                     errors += "duplicate moreCategories entry '$category'"
                 }
@@ -215,10 +193,10 @@ object NavigationTaxonomyVerifier {
         }
 
         val moreHubDestinations = parsed["moreHubDestinations"] as? List<Map<String, Any?>>
+        val seenDestinationIds = linkedSetOf<String>()
         if (moreHubDestinations == null || moreHubDestinations.isEmpty()) {
             errors += "'moreHubDestinations' must be a non-empty JSON array"
         } else {
-            val seenDestinationIds = linkedSetOf<String>()
             for (entry in moreHubDestinations) {
                 val id = entry["id"] as? String
                 val label = entry["label"] as? String
@@ -243,6 +221,34 @@ object NavigationTaxonomyVerifier {
                         if (platform == null || platform !in allowedPlatforms) {
                             errors += "moreHubDestinations '$id' declares invalid platform '$platformEntry'"
                         }
+                    }
+                }
+            }
+        }
+
+        val compactPivotSections = parsed["compactPivotSections"] as? List<Map<String, Any?>>
+        if (compactPivotSections == null || compactPivotSections.isEmpty()) {
+            errors += "'compactPivotSections' must be a non-empty JSON array"
+        } else {
+            val seenPivotIds = linkedSetOf<String>()
+            val seenPivotScreens = linkedSetOf<String>()
+            val knownScreens = seenWideRail + seenDestinationIds
+            for (entry in compactPivotSections) {
+                val id = entry["id"] as? String
+                val screen = entry["screen"] as? String
+                if (id.isNullOrBlank()) {
+                    errors += "compactPivotSections entry missing non-blank 'id'"
+                } else if (!seenPivotIds.add(id)) {
+                    errors += "duplicate compactPivotSections id '$id'"
+                }
+                if (screen.isNullOrBlank()) {
+                    errors += "compactPivotSections '$id' missing non-blank 'screen'"
+                } else {
+                    if (!seenPivotScreens.add(screen)) {
+                        errors += "duplicate compactPivotSections screen '$screen'"
+                    }
+                    if (knownScreens.isNotEmpty() && screen !in knownScreens) {
+                        errors += "compactPivotSections '$id' references screen '$screen' not in wideRailIds or moreHubDestinations"
                     }
                 }
             }

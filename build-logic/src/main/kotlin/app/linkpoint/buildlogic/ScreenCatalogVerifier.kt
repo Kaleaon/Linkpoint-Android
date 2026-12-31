@@ -15,13 +15,15 @@ object ScreenCatalogVerifier {
             "contentHash",
             "sourceContentHash",
             "screens",
+            "extendedScreens",
             "androidUnmodeledScreens",
             "overlayArchetypes",
             "androidOverlays",
         )
     private const val EXPECTED_CANONICAL_SCREEN_COUNT = 23
-    private const val EXPECTED_ANDROID_UNMODELED_SCREEN_COUNT = 23
-    private const val EXPECTED_OVERLAY_ARCHETYPE_COUNT = 4
+    private const val EXPECTED_EXTENDED_SCREEN_COUNT = 13
+    private const val EXPECTED_ANDROID_UNMODELED_SCREEN_COUNT = 1
+    private const val EXPECTED_OVERLAY_ARCHETYPE_COUNT = 5
     private const val EXPECTED_ANDROID_OVERLAY_COUNT = 22
 
     @Suppress("UNCHECKED_CAST")
@@ -128,6 +130,26 @@ object ScreenCatalogVerifier {
                     errors += "screens entry missing non-blank 'id'"
                 } else if (!seenScreenIds.add(id)) {
                     errors += "duplicate screens entry '$id'"
+                }
+            }
+        }
+
+        val extendedScreens = parsed["extendedScreens"] as? List<Map<String, Any?>>
+        if (extendedScreens == null) {
+            errors += "'extendedScreens' must be a JSON array"
+        } else {
+            if (extendedScreens.size != EXPECTED_EXTENDED_SCREEN_COUNT) {
+                errors +=
+                    "extendedScreens must contain $EXPECTED_EXTENDED_SCREEN_COUNT entries " +
+                    "(found ${extendedScreens.size})"
+            }
+            val seenExtendedIds = linkedSetOf<String>()
+            for (entry in extendedScreens) {
+                val id = entry["id"] as? String
+                if (id.isNullOrBlank()) {
+                    errors += "extendedScreens entry missing non-blank 'id'"
+                } else if (!seenExtendedIds.add(id)) {
+                    errors += "duplicate extendedScreens entry '$id'"
                 }
             }
         }
