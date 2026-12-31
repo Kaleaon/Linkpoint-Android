@@ -1,7 +1,5 @@
 package app.linkpoint.viewer
 
-import android.app.Application
-import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid

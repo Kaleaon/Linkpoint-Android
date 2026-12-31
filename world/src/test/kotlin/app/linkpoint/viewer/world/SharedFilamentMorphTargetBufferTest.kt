@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.AvatarBodyMesh
-import app.linkpoint.core.scene.ClassicVertexMorphWeights
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.RenderTierPolicy

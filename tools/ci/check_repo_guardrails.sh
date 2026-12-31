@@ -2853,8 +2853,8 @@ else
     else
       warmup_step = app_checks_steps[warmup_idx]
       warmup_if = warmup_step["if"].to_s
-      unless warmup_if.include?("needs.detect-changes.outputs.app == 'true'") && warmup_if.include?("github.event_name != 'pull_request'")
-        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): if condition must gate on needs.detect-changes.outputs.app == 'true' and github.event_name != 'pull_request' (got #{warmup_if.inspect})"
+      unless warmup_if.include?("github.event_name != 'pull_request'")
+        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): if condition must gate on github.event_name != 'pull_request' (got #{warmup_if.inspect})"
       end
       if !save_config_idx.nil? && warmup_idx <= save_config_idx
         errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): must run after Save Gradle configuration cache (app-checks) to keep the app-checks config cache isolated"

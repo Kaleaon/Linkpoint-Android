@@ -12,7 +12,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.util.Log
-import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.PurgeResult

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import android.app.NotificationChannel
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
