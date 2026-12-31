@@ -525,24 +525,52 @@ internal suspend fun ViewerSession.fetchInventoryItemsImpl(
 
         if (fetched.isNotEmpty()) {
             updateInventoryState { st, index ->
-                val nextItems = LinkedHashMap<UUID, List<InventoryItem>>(st.items)
-                val updatedFolders = LinkedHashMap<UUID, List<InventoryItem>>()
+                val stagedFolders = HashMap<UUID, LinkedHashMap<UUID, InventoryItem>>()
+                val foldersToSort = LinkedHashSet<UUID>()
+                fun stageExistingFolder(folderId: UUID): LinkedHashMap<UUID, InventoryItem>? = stagedFolders[folderId] ?: st.items[folderId]?.let { existing ->
+                    LinkedHashMap<UUID, InventoryItem>(existing.size).also { map ->
+                        for (entry in existing) {
+                            map[entry.id] = entry
+                        }
+                        stagedFolders[folderId] = map
+                    }
+                }
+
+                fun stageFolder(folderId: UUID): LinkedHashMap<UUID, InventoryItem> = stagedFolders.getOrPut(folderId) {
+                    val existing = st.items[folderId]
+                    val map = LinkedHashMap<UUID, InventoryItem>((existing?.size ?: 0) + 1)
+                    if (existing != null) {
+                        for (entry in existing) {
+                            map[entry.id] = entry
+                        }
+                    }
+                    map
+                }
+
                 for (item in fetched) {
                     if (item.id == Messages.NULL_UUID) continue
                     val priorFolder = index[item.id]
                     if (priorFolder != null && priorFolder != item.parentId) {
-                        nextItems[priorFolder]?.let { priorList ->
-                            val filtered = priorList.filterNot { it.id == item.id }
-                            nextItems[priorFolder] = filtered
-                            updatedFolders[priorFolder] = filtered
-                        }
+                        val _ = stageExistingFolder(priorFolder)?.remove(item.id)
                     }
-                    val existing = nextItems[item.parentId].orEmpty()
-                    val updatedList = (existing.filterNot { it.id == item.id } + item)
-                        .sortedBy { it.name.lowercase() }
-                    nextItems[item.parentId] = updatedList
-                    updatedFolders[item.parentId] = updatedList
+                    val destMap = stageFolder(item.parentId)
+                    destMap[item.id] = item
+                    foldersToSort += item.parentId
                     index[item.id] = item.parentId
+                }
+                if (stagedFolders.isEmpty()) {
+                    return@updateInventoryState st
+                }
+                val updatedFolders = LinkedHashMap<UUID, List<InventoryItem>>(stagedFolders.size)
+                for ((folderId, stagedMap) in stagedFolders) {
+                    val list = ArrayList(stagedMap.values)
+                    if (folderId in foldersToSort) {
+                        list.sortBy { it.name.lowercase() }
+                    }
+                    updatedFolders[folderId] = list
+                }
+                val nextItems = LinkedHashMap<UUID, List<InventoryItem>>(st.items).apply {
+                    putAll(updatedFolders)
                 }
                 st.copyWithFolderItemsDelta(
                     items = nextItems,

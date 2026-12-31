@@ -59,6 +59,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.PipBoyBracketedLabel
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -538,8 +539,7 @@ fun PipBoyInventoryCommandBar(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("inventory_demo_filter_chip"),
                     )
-                    ThemedChip(
-                        selected = false,
+                    ThemedActionChip(
                         enabled = !mutationBusy,
                         onClick = onOpenWishlist,
                         label = { Text(stringResource(ViewerResourceBridge.stringResByName("commerce_wishlist_chip", "Wishlist")), maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -566,8 +566,7 @@ fun PipBoyInventoryCommandBar(
                         )
                     }
                     if (!demoTrashPlan.isEmpty) {
-                        ThemedChip(
-                            selected = false,
+                        ThemedActionChip(
                             enabled = !mutationBusy,
                             onClick = { onRequestDemoTrash(demoTrashPlan) },
                             label = {
@@ -615,8 +614,7 @@ fun PipBoyInventoryCommandBar(
                         .testTag("inventory_filters_button"),
                 )
                 if (activeFilterCount > 0 || baseFilterState.hasActiveItemFilter || filterQuery.isNotBlank()) {
-                    ThemedChip(
-                        selected = false,
+                    ThemedActionChip(
                         enabled = !mutationBusy,
                         onClick = onClearSearchAndFilters,
                         label = { Text(stringResource(ViewerResourceBridge.stringResByName("inventory_multi_select_clear", "Clear")), maxLines = 1, overflow = TextOverflow.Ellipsis) },

@@ -23,9 +23,7 @@ object LayoutPacks {
         desktopAdaptation = COMPACT_DESKTOP_ADAPTATION,
     )
 
-    val STARGATE: LayoutPack = CanonicalLayoutPacks.STARGATE.copy(
-        desktopAdaptation = STARGATE_DESKTOP_ADAPTATION,
-    )
+    val STARGATE: LayoutPack = CanonicalLayoutPacks.STARGATE
 
     val WINAMP: LayoutPack = CanonicalLayoutPacks.WINAMP.copy(
         desktopAdaptation = WINAMP_DESKTOP_ADAPTATION,

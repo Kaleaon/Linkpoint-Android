@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogExportRequest
@@ -81,7 +82,6 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -334,7 +334,7 @@ fun ChatLogHistorySheet(
                                             .ifBlank { "linkpoint" }
                                     val shareResult =
                                         withContext(Dispatchers.IO) {
-                                            runCatching {
+                                            runCatchingCancellable {
                                                 val sharedDir = prepareSharedChatExportDir(context.cacheDir)
                                                 // Never overwrite an already granted URI with a later account/filter export.
                                                 val shareFile = File.createTempFile("linkpoint_chat_${safeName.take(64)}_", ".txt", sharedDir)
@@ -364,10 +364,9 @@ fun ChatLogHistorySheet(
                                                     ),
                                                 )
                                             val _ =
-                                                runCatching {
+                                                runCatchingCancellable {
                                                     context.startActivity(chooser)
-                                                }.onFailure { error ->
-                                                    if (error is CancellationException) throw error
+                                                }.onFailure {
                                                     statusMessage = context.getString(FeatureSocialR.string.shell_logs_share_unavailable)
                                                 }
                                         },

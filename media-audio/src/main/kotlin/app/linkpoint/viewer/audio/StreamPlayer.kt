@@ -190,11 +190,15 @@ internal class StreamPlayer(
             p.volume = currentVolume
             p.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             p.playWhenReady = play
-            if (!play && status == StreamStatus.PLAYING) {
+            if (!play && (status == StreamStatus.PLAYING || status == StreamStatus.PREPARING)) {
                 emit(StreamStatus.PAUSED, null, meta)
             }
         } else if (cleanUrl != null && play && resolveJob?.isActive != true) {
             startResolution(cleanUrl)
+        } else if (!play && status == StreamStatus.PREPARING) {
+            resolveJob?.cancel()
+            resolveJob = null
+            emit(StreamStatus.PAUSED, null, meta)
         }
     }
 

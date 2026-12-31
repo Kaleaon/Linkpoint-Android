@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -66,8 +67,14 @@ internal data class MoreHubTileModel(
     val icon: ImageVector,
     val badgeCount: Int = 0,
     val badgeTag: String? = null,
+    val badgeContentDescription: String? = null,
     val onClick: () -> Unit,
 )
+
+internal fun shouldRenderMoreTileSubtitle(
+    title: String,
+    subtitle: String,
+): Boolean = subtitle.isNotBlank() && !subtitle.trim().equals(title.trim(), ignoreCase = true)
 
 internal fun shouldMoreHubTileDrawTopHairlineRule(
     rowIndex: Int,
@@ -297,7 +304,12 @@ internal fun MoreHubTile(
             .defaultMinSize(minHeight = 64.dp)
             .clip(tileShape)
             .then(tileDecor)
-            .semantics { role = Role.Button }
+            .semantics {
+                role = Role.Button
+                tile.badgeContentDescription
+                    ?.takeIf { tile.badgeCount > 0 }
+                    ?.let { stateDescription = it }
+            }
             .testTag(tile.testTag),
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -350,7 +362,7 @@ internal fun MoreHubTile(
                         MoreCountBadge(tile.badgeCount, badgeTag)
                     }
                 }
-                if (tile.subtitle.isNotBlank()) {
+                if (shouldRenderMoreTileSubtitle(tile.title, tile.subtitle)) {
                     Text(
                         text = tile.subtitle,
                         style = MaterialTheme.typography.labelSmall,

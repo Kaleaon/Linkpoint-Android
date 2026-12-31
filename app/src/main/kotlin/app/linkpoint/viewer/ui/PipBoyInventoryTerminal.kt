@@ -66,13 +66,15 @@ import java.util.UUID
 /**
  * Returns true when [PipBoyInventoryTerminalBody] should dock [PipBoyInventoryThumbTabs] in the
  * bottom thumb zone above `shell_pipboy_bottom_dock`. Returns false whenever the shell renders a
- * start rail ([useStartRail]) or the screen is hosted inside a split-cockpit pane ([inSplitPane]),
- * so sub-view tabs dock cleanly at the top edge alongside the rest of the Pip-Boy UI.
+ * start rail ([useStartRail]), the screen is hosted inside a split-cockpit pane ([inSplitPane]),
+ * or the host requests inline sub-view tabs ([showInlineTabs]), so sub-view tabs dock cleanly at
+ * the top edge alongside the rest of the Pip-Boy UI.
  */
 internal fun shouldDockInventoryThumbTabsAtBottom(
     useStartRail: Boolean,
     inSplitPane: Boolean = false,
-): Boolean = !useStartRail && !inSplitPane
+    showInlineTabs: Boolean = false,
+): Boolean = !useStartRail && !inSplitPane && !showInlineTabs
 
 @Composable
 internal fun PipBoyInventoryThumbTabs(
@@ -231,6 +233,7 @@ internal fun PipBoyInventoryTerminalBody(
     onMoveSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
     onCopySelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
     onLinkSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
+    showInlineTabs: Boolean = false,
 ) {
     with(uiState) {
         val inventoryHostContext = LocalInventoryHostContext.current
@@ -363,6 +366,7 @@ internal fun PipBoyInventoryTerminalBody(
         val dockInventoryThumbTabsAtBottom = shouldDockInventoryThumbTabsAtBottom(
             useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
             inSplitPane = LocalInSplitCockpitPane.current,
+            showInlineTabs = showInlineTabs,
         )
         BoxWithConstraints(
             modifier = Modifier
@@ -501,11 +505,13 @@ internal fun PipBoyInventoryTerminalBody(
                                 filtersExpanded = pipBoyFiltersExpanded,
                                 folderActionsMenuExpanded = folderActionsMenuExpanded,
                                 onToggleSearch = {
-                                    if (pipBoySearchExpanded && filterQuery.isNotBlank()) {
-                                        onFilterQueryChange("")
+                                    if (pipBoySearchExpanded || filterQuery.isNotBlank()) {
+                                        if (filterQuery.isNotBlank()) {
+                                            onFilterQueryChange("")
+                                        }
                                         pipBoySearchExpanded = false
                                     } else {
-                                        pipBoySearchExpanded = !pipBoySearchExpanded
+                                        pipBoySearchExpanded = true
                                     }
                                 },
                                 onToggleFilters = { pipBoyFiltersExpanded = !pipBoyFiltersExpanded },

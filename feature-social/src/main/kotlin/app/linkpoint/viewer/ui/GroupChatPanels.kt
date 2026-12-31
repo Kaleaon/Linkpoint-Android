@@ -25,6 +25,7 @@ import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.isLocalGroupModerator
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.ViewerHost
@@ -406,7 +407,7 @@ fun LiveGroupRosterPanel(
                         pendingEjectIds = pendingEjectIds + targetId
                         scope.launch {
                             try {
-                                val ok = runCatching {
+                                val ok = runCatchingCancellable {
                                     host.session.ejectGroupMember(groupId, targetId)
                                 }.getOrDefault(false)
                                 if (!ok) {

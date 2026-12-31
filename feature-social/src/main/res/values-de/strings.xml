@@ -95,7 +95,7 @@
         <item quantity="one">%1$d Einwohner entbannen</item>
         <item quantity="other">%1$d Einwohner entbannen</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">Diese Region unterstützt die Funktion GroupBanList nicht, daher sind Gruppensperren hier deaktiviert.</string>
+    <string name="group_bans_cap_unavailable_body">Diese Region unterstützt keine Gruppen-Bannlisten, daher sind die Bann-Steuerelemente hier deaktiviert.</string>
     <string name="group_bans_cap_unavailable_title">Gruppen-Sperrliste nicht verfügbar</string>
     <string name="group_bans_empty">Derzeit sind keine Einwohner aus dieser Gruppe gesperrt.</string>
     <string name="group_bans_loading">Sperrliste wird geladen…</string>

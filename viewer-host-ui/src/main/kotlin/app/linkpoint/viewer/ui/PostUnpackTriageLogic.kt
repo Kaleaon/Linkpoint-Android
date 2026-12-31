@@ -325,18 +325,20 @@ object PostUnpackTriageLogic {
                 trashedCount += bulk.succeeded
                 failedCount += bulk.failed
                 if (bulk.failed > 0) context?.getString(ViewerResourceBridge.stringResByName("world_action_error_request_failed", "Request failed"))?.let(errors::add)
-                val failedSet = bulk.failedIds
-                val succeededEntries = validTrashItems
-                    .filter { it.id !in failedSet }
-                    .take(bulk.succeeded)
-                    .map { item ->
-                        InventoryUndoCommand.TrashedEntry(
-                            id = item.id,
-                            isFolder = false,
-                            name = item.name,
-                            previousParentId = item.parentId,
-                        )
-                    }
+                val succeededEntries = if (bulk.succeeded > 0) {
+                    validTrashItems
+                        .filter { it.id in bulk.succeededIds }
+                        .map { item ->
+                            InventoryUndoCommand.TrashedEntry(
+                                id = item.id,
+                                isFolder = false,
+                                name = item.name,
+                                previousParentId = item.parentId,
+                            )
+                        }
+                } else {
+                    emptyList()
+                }
                 if (succeededEntries.isNotEmpty()) {
                     subCommands.add(InventoryUndoCommand.Trash(entries = succeededEntries))
                 }
@@ -540,19 +542,21 @@ object PostUnpackTriageLogic {
                     itemIds = emptyList(),
                     destinationFolderId = destinationFolderId,
                 )
-                val failedSet = bulk.failedIds
-                val succeededEntries = eligible
-                    .filter { it.id !in failedSet }
-                    .take(bulk.succeeded)
-                    .mapNotNull { folder ->
-                        val prevParent = folder.parentId ?: return@mapNotNull null
-                        InventoryUndoCommand.MovedEntry(
-                            id = folder.id,
-                            isFolder = true,
-                            name = folder.name,
-                            previousParentId = prevParent,
-                        )
-                    }
+                val succeededEntries = if (bulk.succeeded > 0) {
+                    eligible
+                        .filter { it.id in bulk.succeededIds }
+                        .mapNotNull { folder ->
+                            val prevParent = folder.parentId ?: return@mapNotNull null
+                            InventoryUndoCommand.MovedEntry(
+                                id = folder.id,
+                                isFolder = true,
+                                name = folder.name,
+                                previousParentId = prevParent,
+                            )
+                        }
+                } else {
+                    emptyList()
+                }
                 val command = if (succeededEntries.isNotEmpty()) {
                     InventoryUndoCommand.Move(
                         entries = succeededEntries,
@@ -666,19 +670,21 @@ object PostUnpackTriageLogic {
                     folderIds = eligible.map { it.id },
                     itemIds = emptyList(),
                 )
-                val failedSet = bulk.failedIds
-                val succeededEntries = eligible
-                    .filter { it.id !in failedSet }
-                    .take(bulk.succeeded)
-                    .mapNotNull { folder ->
-                        val prevParent = folder.parentId ?: return@mapNotNull null
-                        InventoryUndoCommand.TrashedEntry(
-                            id = folder.id,
-                            isFolder = true,
-                            name = folder.name,
-                            previousParentId = prevParent,
-                        )
-                    }
+                val succeededEntries = if (bulk.succeeded > 0) {
+                    eligible
+                        .filter { it.id in bulk.succeededIds }
+                        .mapNotNull { folder ->
+                            val prevParent = folder.parentId ?: return@mapNotNull null
+                            InventoryUndoCommand.TrashedEntry(
+                                id = folder.id,
+                                isFolder = true,
+                                name = folder.name,
+                                previousParentId = prevParent,
+                            )
+                        }
+                } else {
+                    emptyList()
+                }
                 val command = if (succeededEntries.isNotEmpty()) {
                     InventoryUndoCommand.Trash(entries = succeededEntries).also(undoCoordinator::record)
                 } else {

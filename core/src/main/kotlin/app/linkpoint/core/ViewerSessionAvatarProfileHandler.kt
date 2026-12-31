@@ -44,7 +44,7 @@ internal fun ViewerSession.updateOwnProfileImpl(
             profileUrl = profileUrl,
         ),
     )
-    system("Updated resident profile")
+    system(SystemChatReason.UpdatedResidentProfile)
 }
 
 internal suspend fun ViewerSession.requestAvatarPicksImpl(avatarId: UUID): List<AvatarPickSummary> {
@@ -97,14 +97,14 @@ internal fun ViewerSession.savePickImpl(
             posGlobalZ = gz,
         ),
     )
-    system("Saved pick \"${name.trim().ifBlank { "My Pick" }}\"")
+    system(SystemChatReason.SavedPick(name.trim().takeIf { it.isNotEmpty() }))
     return pickId
 }
 
 internal fun ViewerSession.deletePickImpl(pickId: UUID) {
     requireConnected()
     circuit!!.send(Messages.pickDelete(agentId, sessionId, pickId))
-    system("Deleted pick")
+    system(SystemChatReason.DeletedPick)
 }
 
 internal suspend fun ViewerSession.requestAvatarClassifiedsImpl(avatarId: UUID): List<AvatarClassifiedSummary> {
@@ -327,14 +327,14 @@ internal fun ViewerSession.saveClassifiedImpl(
             priceForListing = safePrice,
         ),
     )
-    system("Published classified \"${name.trim().ifBlank { "Classified Ad" }}\"")
+    system(SystemChatReason.PublishedClassified(name.trim().takeIf { it.isNotEmpty() }))
     return classifiedId
 }
 
 internal fun ViewerSession.deleteClassifiedImpl(classifiedId: UUID) {
     requireConnected()
     circuit!!.send(Messages.classifiedDelete(agentId, sessionId, classifiedId))
-    system("Deleted classified")
+    system(SystemChatReason.DeletedClassified)
 }
 
 internal suspend fun ViewerSession.requestAvatarNotesImpl(avatarId: UUID): String? {
@@ -352,5 +352,5 @@ internal suspend fun ViewerSession.requestAvatarNotesImpl(avatarId: UUID): Strin
 internal fun ViewerSession.updateAvatarNotesImpl(avatarId: UUID, notes: String) {
     requireConnected()
     circuit!!.send(Messages.avatarNotesUpdate(agentId, sessionId, avatarId, notes))
-    system("Saved private resident notes")
+    system(SystemChatReason.SavedPrivateResidentNotes)
 }

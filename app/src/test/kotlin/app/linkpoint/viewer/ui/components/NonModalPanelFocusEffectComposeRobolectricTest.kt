@@ -358,12 +358,13 @@ class NonModalPanelFocusEffectComposeRobolectricTest {
                     ) {
                         Text("Open Minimap")
                     }
+                    val nearbyAvatarsState = remember { mutableStateOf(emptyList<app.linkpoint.core.model.NearbyAvatar>()) }
                     WorldMinimapOverlay(
                         state = MiniMapState(visible = visible),
                         selfPosState = selfPos,
                         selfId = null,
                         cameraYawRadState = yawRad,
-                        nearbyAvatars = emptyList(),
+                        nearbyAvatarsState = nearbyAvatarsState,
                         rlvaCanShowMinimap = true,
                         rlvaCanShowLocation = true,
                         onTapWalk = { _, _ -> },
