@@ -5465,6 +5465,62 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             [],
         )
 
+    def test_unguarded_brutalist_ui_wash_flags_fraction_copy_and_unguarded_tinted_helpers(self) -> None:
+        from ui_semantic_token_invariants import find_unguarded_brutalist_ui_wash_violations
+
+        offending = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun resolveCustomTintedColors(tintSource: Color, blendFraction: Float, highContrast: Boolean = false): Color {\n"
+            "    val clampedFraction = blendFraction.coerceIn(0f, 1f)\n"
+            "    val containerColor = if (highContrast) tintSource else tintSource.copy(alpha = clampedFraction)\n"
+            "    return containerColor\n"
+            "}\n"
+            "@Composable\n"
+            "fun RawBlockedBadge(cs: ColorScheme, lp: LinkpointColors) {\n"
+            "    val badgeColors = AccessibleControlsDefaults.resolveStatusBadgeColors(\n"
+            "        tone = StatusBadgeTone.WARNING,\n"
+            "        surface = cs.surface,\n"
+            "    )\n"
+            "    Box(Modifier.size(36.dp).background(badgeColors.containerColor)) {}\n"
+            "}\n"
+        )
+        violations = find_unguarded_brutalist_ui_wash_violations(
+            offending, "app/src/main/kotlin/app/linkpoint/viewer/ui/BadBadge.kt"
+        )
+        self.assertEqual(len(violations), 3, msg=f"Expected 3 violations, got: {violations}")
+        self.assertTrue(any("omits brutalist =" in v for v in violations), msg=violations)
+        self.assertTrue(any("clampedFraction" in v for v in violations), msg=violations)
+        self.assertTrue(any("instead of ThemedSurface" in v for v in violations), msg=violations)
+
+        safe = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun resolveGuardedTintedColors(tintSource: Color, blendFraction: Float, brutalist: Boolean = false): Color {\n"
+            "    val clampedFraction = blendFraction.coerceIn(0f, 1f)\n"
+            "    val containerColor = if (brutalist) tintSource else tintSource.copy(alpha = clampedFraction)\n"
+            "    return containerColor\n"
+            "}\n"
+            "@Composable\n"
+            "fun SafeBlockedBadge(cs: ColorScheme, look: ResolvedLook) {\n"
+            "    val badgeColors = AccessibleControlsDefaults.resolveStatusBadgeColors(\n"
+            "        tone = StatusBadgeTone.WARNING,\n"
+            "        surface = cs.surface,\n"
+            "        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,\n"
+            "    )\n"
+            "    ThemedSurface(containerColor = badgeColors.containerColor, borderColor = badgeColors.borderColor) {}\n"
+            "}\n"
+            "fun resolveEffectiveOnly(cs: ColorScheme): Color = AccessibleControlsDefaults.resolveTintedSurfaceColors(\n"
+            "    parentSurface = cs.surface,\n"
+            "    tintSource = cs.primary,\n"
+            "    blendFraction = 0.16f,\n"
+            ").effectiveBackground.copy(alpha = 1f)\n"
+        )
+        self.assertEqual(
+            find_unguarded_brutalist_ui_wash_violations(
+                safe, "app/src/main/kotlin/app/linkpoint/viewer/ui/SafeBadge.kt"
+            ),
+            [],
+        )
+
     def test_unguarded_brutalist_ui_wash_flags_hatch_stroke_drag_handle_and_pill_divider_washes(self) -> None:
         from ui_semantic_token_invariants import find_unguarded_brutalist_ui_wash_violations
 

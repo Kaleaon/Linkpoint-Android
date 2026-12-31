@@ -1717,6 +1717,135 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun tintedSurfaceStatusBadgeAndStatusCardReturnOpaqueContainersInBrutalistMode() {
+        val samplePalettes = listOf(
+            Palettes.byKey("ink"),
+            Palettes.byKey("paper"),
+            Palettes.byKey("pipboy"),
+            Palettes.byKey("cyber"),
+        )
+        val layout = LayoutPacks.byKey("brutalist")
+        for (palette in samplePalettes) {
+            val scheme = buildLinkpointColorScheme(palette, layout)
+            val ok = Color(palette.c.getValue("ok"))
+            val warn = Color(palette.c.getValue("warn"))
+
+            for (highContrast in listOf(false, true)) {
+                val expectedTextFloor = ColorContrast.textFloor(highContrast) - 0.05
+                val expectedChromeFloor = ColorContrast.chromeFloor(highContrast) - 0.05
+
+                // 1. resolveTintedSurfaceColors
+                val tinted = AccessibleControlsDefaults.resolveTintedSurfaceColors(
+                    parentSurface = scheme.surface,
+                    tintSource = warn,
+                    blendFraction = 0.16f,
+                    brutalist = true,
+                    highContrast = highContrast,
+                )
+                assertEquals(
+                    "${palette.key} hc=$highContrast tinted containerColor must be opaque",
+                    1f,
+                    tinted.containerColor.alpha,
+                    1e-4f,
+                )
+                assertEquals(tinted.effectiveBackground, tinted.containerColor)
+                assertTrue(
+                    "${palette.key} hc=$highContrast tinted text contrast",
+                    ColorContrast.contrastRatio(tinted.textTint, tinted.containerColor) >= expectedTextFloor,
+                )
+                assertTrue(
+                    "${palette.key} hc=$highContrast tinted icon contrast",
+                    ColorContrast.contrastRatio(tinted.iconTint, tinted.containerColor) >= expectedChromeFloor,
+                )
+                assertTrue(
+                    "${palette.key} hc=$highContrast tinted border contrast",
+                    ColorContrast.contrastRatio(tinted.borderColor, tinted.containerColor) >= expectedChromeFloor,
+                )
+
+                // 2. resolveStatusBadgeColors across all tones
+                for (tone in StatusBadgeTone.entries) {
+                    val badge = AccessibleControlsDefaults.resolveStatusBadgeColors(
+                        tone = tone,
+                        surface = scheme.surface,
+                        surfaceVariant = scheme.surfaceVariant,
+                        onSurface = scheme.onSurface,
+                        onSurfaceVariant = scheme.onSurfaceVariant,
+                        primary = scheme.primary,
+                        error = scheme.error,
+                        ok = ok,
+                        warn = warn,
+                        outlineVariant = scheme.outlineVariant,
+                        brutalist = true,
+                        highContrast = highContrast,
+                    )
+                    assertEquals(
+                        "${palette.key} hc=$highContrast tone=$tone badge containerColor must be opaque",
+                        1f,
+                        badge.containerColor.alpha,
+                        1e-4f,
+                    )
+                    assertEquals(badge.effectiveBackground, badge.containerColor)
+                    assertTrue(
+                        "${palette.key} hc=$highContrast tone=$tone badge text contrast",
+                        ColorContrast.contrastRatio(badge.textTint, badge.containerColor) >= expectedTextFloor,
+                    )
+                    assertTrue(
+                        "${palette.key} hc=$highContrast tone=$tone badge icon contrast",
+                        ColorContrast.contrastRatio(badge.iconTint, badge.containerColor) >= expectedChromeFloor,
+                    )
+                    assertTrue(
+                        "${palette.key} hc=$highContrast tone=$tone badge border vs surface contrast",
+                        ColorContrast.contrastRatio(badge.borderColor, scheme.surface) >= expectedChromeFloor,
+                    )
+                    assertTrue(
+                        "${palette.key} hc=$highContrast tone=$tone badge border vs inner contrast",
+                        ColorContrast.contrastRatio(badge.borderColor, badge.containerColor) >= expectedChromeFloor,
+                    )
+
+                    // 3. resolveStatusCardColors across all tones
+                    val card = AccessibleControlsDefaults.resolveStatusCardColors(
+                        tone = tone,
+                        parentSurface = scheme.surfaceContainerHigh,
+                        surfaceVariant = scheme.surfaceVariant,
+                        onSurface = scheme.onSurface,
+                        onSurfaceVariant = scheme.onSurfaceVariant,
+                        primary = scheme.primary,
+                        error = scheme.error,
+                        ok = ok,
+                        warn = warn,
+                        outlineVariant = scheme.outlineVariant,
+                        brutalist = true,
+                        highContrast = highContrast,
+                    )
+                    assertEquals(
+                        "${palette.key} hc=$highContrast tone=$tone card containerColor must be opaque",
+                        1f,
+                        card.containerColor.alpha,
+                        1e-4f,
+                    )
+                    assertEquals(card.effectiveBackground, card.containerColor)
+                    assertTrue(
+                        "${palette.key} hc=$highContrast tone=$tone card primary text contrast",
+                        ColorContrast.contrastRatio(card.primaryTextColor, card.containerColor) >= expectedTextFloor,
+                    )
+                    assertTrue(
+                        "${palette.key} hc=$highContrast tone=$tone card title accent contrast",
+                        ColorContrast.contrastRatio(card.titleAccentColor, card.containerColor) >= expectedTextFloor,
+                    )
+                    assertTrue(
+                        "${palette.key} hc=$highContrast tone=$tone card secondary text contrast",
+                        ColorContrast.contrastRatio(card.secondaryTextColor, card.containerColor) >= expectedTextFloor,
+                    )
+                    assertTrue(
+                        "${palette.key} hc=$highContrast tone=$tone card border vs inner contrast",
+                        ColorContrast.contrastRatio(card.borderColor, card.containerColor) >= expectedChromeFloor,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun themedHudChipSourceGuardrailBlocksDynamicActiveWithoutSemantics() {
         val appUiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
         val viewerThemeUiDir = listOf(

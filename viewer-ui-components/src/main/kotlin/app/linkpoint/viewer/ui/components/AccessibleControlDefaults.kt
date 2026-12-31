@@ -477,6 +477,10 @@ object AccessibleControlsDefaults {
      * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` icon and border) for a
      * self-tinted status pill or multi-line/key-value telemetry tile rendered over
      * [parentSurface] with a translucent [tintSource] fill at [blendFraction].
+     *
+     * When [brutalist] or [highContrast] is `true`, `containerColor` is forced to the opaque
+     * [effectiveBg] (`alpha == 1f`) so Brutalist and high-contrast themes never emit translucent
+     * container washes.
      */
     fun resolveTintedSurfaceColors(
         parentSurface: Color,
@@ -485,6 +489,7 @@ object AccessibleControlsDefaults {
         rawText: Color = tintSource,
         rawIcon: Color = tintSource,
         rawBorder: Color = tintSource,
+        brutalist: Boolean = false,
         highContrast: Boolean = false,
     ): StatusBadgeColors {
         val opaqueParent = parentSurface.copy(alpha = 1f)
@@ -493,7 +498,7 @@ object AccessibleControlsDefaults {
         val textFloor = ColorContrast.textFloor(highContrast)
         val rawEffectiveBg = ColorContrast.blend(opaqueParent, tintSource, clampedFraction)
         val effectiveBg = ensureHighContrastBackgroundAnchor(rawEffectiveBg, textFloor)
-        val containerColor = if (highContrast) effectiveBg else tintSource.copy(alpha = clampedFraction)
+        val containerColor = if (brutalist || highContrast) effectiveBg else tintSource.copy(alpha = clampedFraction)
 
         val safeBorder = ColorContrast.ensureMinContrastAgainstBoth(
             fg = rawBorder,
@@ -523,8 +528,9 @@ object AccessibleControlsDefaults {
 
     /**
      * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` icon and border, or `>= 7.0:1`
-     * text and `>= 4.5:1` icon and border when [highContrast] is `true`) for
-     * [ThemedStatusBadge] across all palettes and layout packs (WCAG 2.2 G207).
+     * text and `>= 4.5:1` icon and border when [highContrast] is `true`, with opaque fills when
+     * [brutalist] or [highContrast] is `true`) for [ThemedStatusBadge] across all palettes and
+     * layout packs (WCAG 2.2 G207).
      */
     fun resolveStatusBadgeColors(
         tone: StatusBadgeTone,
@@ -538,6 +544,7 @@ object AccessibleControlsDefaults {
         warn: Color,
         outlineVariant: Color,
         blendFraction: Float? = null,
+        brutalist: Boolean = false,
         highContrast: Boolean = false,
     ): StatusBadgeColors {
         val accent = when (tone) {
@@ -559,6 +566,7 @@ object AccessibleControlsDefaults {
             rawText = rawText,
             rawIcon = accent,
             rawBorder = rawBorder,
+            brutalist = brutalist,
             highContrast = highContrast,
         )
     }
@@ -566,8 +574,9 @@ object AccessibleControlsDefaults {
     /**
      * Computes contrast-safe multi-role colors (`>= 4.5:1` primary, title accent, and secondary
      * metadata text, or `>= 7.0:1` in [highContrast]; `>= 3.0:1` icon and border against both
-     * [parentSurface] and the composited fill, or `>= 4.5:1` in [highContrast]) for
-     * [ThemedStatusCard] across all palettes and layout packs.
+     * [parentSurface] and the composited fill, or `>= 4.5:1` in [highContrast]; opaque fills when
+     * [brutalist] or [highContrast] is `true`) for [ThemedStatusCard] across all palettes and
+     * layout packs.
      */
     fun resolveStatusCardColors(
         tone: StatusBadgeTone,
@@ -582,6 +591,7 @@ object AccessibleControlsDefaults {
         outlineVariant: Color,
         blendFraction: Float? = null,
         rawTitleAccent: Color? = null,
+        brutalist: Boolean = false,
         highContrast: Boolean = false,
     ): StatusCardColors {
         val textFloor = ColorContrast.textFloor(highContrast)
@@ -597,6 +607,7 @@ object AccessibleControlsDefaults {
             warn = warn,
             outlineVariant = outlineVariant,
             blendFraction = blendFraction,
+            brutalist = brutalist,
             highContrast = highContrast,
         )
         val effectiveBg = badgeColors.effectiveBackground

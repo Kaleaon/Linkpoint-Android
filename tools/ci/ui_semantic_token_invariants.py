@@ -5508,7 +5508,14 @@ _BRUTALIST_UI_WASH_KNOWN_SUB_OPAQUE_ALPHAS = frozenset(
     }
 )
 _BRUTALIST_UI_WASH_COPY_ALPHA_RE = re.compile(
-    r"\.copy\s*\(\s*alpha\s*=\s*(?:if\s*\([^)]*\)\s*)?(?:(0?\.\d+)[fF]?|([A-Z][A-Z0-9_]*_ALPHA)\b)"
+    r"\.copy\s*\(\s*alpha\s*=\s*(?:if\s*\([^)]*\)\s*)?"
+    r"(?:(0?\.\d+)[fF]?|([A-Z][A-Z0-9_]*_ALPHA)\b|([a-z][A-Za-z0-9_]*Fraction)\b)"
+)
+_BRUTALIST_TINTED_HELPER_CALL_RE = re.compile(
+    r"\b(resolve(?:TintedSurface|StatusBadge|StatusCard)Colors)\s*\("
+)
+_BRUTALIST_TINTED_HELPER_RAW_BG_RE = re.compile(
+    r"\.\s*background\s*\([^)]*\b\w+\.containerColor\b"
 )
 _BRUTALIST_UI_WASH_LOCAL_VAL_RE = re.compile(
     r"\bval\s+(?!\w*Disabled\w*)\w*(?:Bg|Background|Container|ContainerColor|Border|BorderColor|Fill|Tint|Wash|Surface|[Hh]atchColor|[Ss]trokeColor)\s*="
@@ -5561,14 +5568,30 @@ def _resolve_brutalist_wash_alpha(
             return None
         return f"{literal}f" if 0.0 < alpha < 1.0 else None
     const_name = match.group(2)
-    if const_name is None:
+    if const_name is not None:
+        if const_name in file_alpha_constants:
+            alpha = file_alpha_constants[const_name]
+            return f"{const_name} ({alpha}f)" if 0.0 < alpha < 1.0 else None
+        if const_name in _BRUTALIST_UI_WASH_KNOWN_SUB_OPAQUE_ALPHAS:
+            return const_name
         return None
-    if const_name in file_alpha_constants:
-        alpha = file_alpha_constants[const_name]
-        return f"{const_name} ({alpha}f)" if 0.0 < alpha < 1.0 else None
-    if const_name in _BRUTALIST_UI_WASH_KNOWN_SUB_OPAQUE_ALPHAS:
-        return const_name
+    var_name = match.group(3)
+    if var_name is not None:
+        return var_name
     return None
+
+
+def _find_matching_paren(text: str, open_paren_idx: int) -> int:
+    depth = 0
+    for i in range(open_paren_idx, len(text)):
+        ch = text[i]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
 
 
 def _has_sub_opaque_copy_alpha(source: str) -> bool:
@@ -5581,14 +5604,22 @@ def _has_sub_opaque_copy_alpha(source: str) -> bool:
 
 
 def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) -> list[str]:
-    """Flag unguarded sub-opaque `.copy(alpha = ...)` washes on UI surfaces and borders.
+    """Flag unguarded sub-opaque `.copy(alpha = ...)` washes and unguarded tinted helper calls.
 
-    Feature UI files under `app/src/main/kotlin/app/linkpoint/viewer/ui/` must route translucent
-    fills and borders through Brutalist-aware helpers (`themedSurfaceTint`, `themedBorderTint`,
-    `themedSubtleContainerTint`, `brutalistAwareSurfaceTint`, `brutalistAwareBorderColor`) so
-    `ChromeProfile.BRUTALIST` renders opaque fills and solid 1.0f borders.
+    Feature UI files under `app/src/main/kotlin/app/linkpoint/viewer/ui/` and shared UI component
+    files must route translucent fills and borders through Brutalist-aware helpers
+    (`themedSurfaceTint`, `themedBorderTint`, `themedSubtleContainerTint`,
+    `brutalistAwareSurfaceTint`, `brutalistAwareBorderColor`) and pass `brutalist = ...` when
+    calling `resolveTintedSurfaceColors` / `resolveStatusBadgeColors` / `resolveStatusCardColors`,
+    rendering their `containerColor` through `ThemedSurface` rather than raw `.background(...)`.
     """
-    if ".copy" not in source or "alpha" not in source:
+    has_copy_alpha = ".copy" in source and "alpha" in source
+    has_tinted_helper = (
+        "resolveTintedSurfaceColors" in source
+        or "resolveStatusBadgeColors" in source
+        or "resolveStatusCardColors" in source
+    )
+    if not has_copy_alpha and not has_tinted_helper:
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
     file_alpha_constants = _extract_brutalist_wash_alpha_constants(masked)
@@ -5599,6 +5630,29 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
     in_color_resolver_fn = False
     in_skin_only_fn = False
     fn_start_idx = 0
+    fn_uses_tinted_helper = False
+    if has_tinted_helper:
+        for match in _BRUTALIST_TINTED_HELPER_CALL_RE.finditer(masked):
+            # Skip function declarations (`fun resolveTintedSurfaceColors(...)`).
+            prefix_start = max(0, match.start() - 16)
+            if re.search(r"\bfun\s+$", masked[prefix_start : match.start()]) is not None:
+                continue
+            open_paren_idx = match.end() - 1
+            close_paren_idx = _find_matching_paren(masked, open_paren_idx)
+            if close_paren_idx < 0:
+                continue
+            # Callers that immediately read `.effectiveBackground` (opaque) do not emit a wash.
+            trailing = masked[close_paren_idx + 1 : close_paren_idx + 32].lstrip()
+            if trailing.startswith(".effectiveBackground"):
+                continue
+            call_args = masked[open_paren_idx + 1 : close_paren_idx]
+            if re.search(r"\bbrutalist\s*=", call_args) is None:
+                line_idx = masked.count("\n", 0, match.start())
+                raw_line = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+                violations.append(
+                    f"{display_path}:{line_idx + 1}: {match.group(1)}(...) omits brutalist = ... "
+                    f"opaque-fill guard: {raw_line}"
+                )
     for idx, mline in enumerate(masked_lines):
         if re.search(r"\bfun\s+", mline) is not None:
             fn_start_idx = idx
@@ -5607,7 +5661,17 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
                 not in_skin_only_fn
                 and _BRUTALIST_UI_WASH_RESOLVER_FN_RE.search(mline) is not None
             )
-        if in_skin_only_fn or ".copy" not in mline:
+            fn_uses_tinted_helper = False
+        if has_tinted_helper and _BRUTALIST_TINTED_HELPER_CALL_RE.search(mline) is not None:
+            if re.search(r"\bfun\s+resolve(?:TintedSurface|StatusBadge|StatusCard)Colors\s*\(", mline) is None:
+                fn_uses_tinted_helper = True
+        if fn_uses_tinted_helper and _BRUTALIST_TINTED_HELPER_RAW_BG_RE.search(mline) is not None:
+            raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{idx + 1}: tinted helper containerColor painted directly via "
+                f".background(...) instead of ThemedSurface: {raw_line}"
+            )
+        if not has_copy_alpha or in_skin_only_fn or ".copy" not in mline:
             continue
         if "==" in mline:
             continue
