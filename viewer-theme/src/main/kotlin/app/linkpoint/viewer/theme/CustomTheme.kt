@@ -199,9 +199,10 @@ object CustomThemeCodec {
 
     /**
      * Converts a resolved dynamic Material You [ColorScheme] and [LinkpointColors] pair into a
-     * [PaletteDef] carrying all 15 [EDITABLE_THEME_TOKENS] and tonal surface containers while
-     * preserving [Palettes.MATERIAL_YOU_KEY], [Palettes.MATERIAL_YOU]'s display name, and
-     * polarity (`light = !darkTheme`).
+     * [PaletteDef] carrying all 27 color tokens (15 [EDITABLE_THEME_TOKENS] plus all 12
+     * non-editable roles) and tonal surface containers while preserving
+     * [Palettes.MATERIAL_YOU_KEY], [Palettes.MATERIAL_YOU]'s display name, and polarity
+     * (`light = !darkTheme`).
      */
     fun paletteFromDynamicColors(
         scheme: ColorScheme,
@@ -212,8 +213,16 @@ object CustomThemeCodec {
         val colors = LinkedHashMap<String, Long>(baseline.c.size + EDITABLE_THEME_TOKENS.size).apply {
             putAll(baseline.c)
             put("pri", colorToArgbLong(scheme.primary))
+            put("onpri", colorToArgbLong(scheme.onPrimary))
+            put("priC", colorToArgbLong(scheme.primaryContainer))
+            put("onpriC", colorToArgbLong(scheme.onPrimaryContainer))
             put("sec", colorToArgbLong(scheme.secondary))
+            put("onsec", colorToArgbLong(scheme.onSecondary))
             put("sec2", colorToArgbLong(scheme.tertiary))
+            put("bdg", colorToArgbLong(extra.badge))
+            put("onbdg", colorToArgbLong(extra.onBadge))
+            put("info", colorToArgbLong(extra.info))
+            put("outv", colorToArgbLong(scheme.outlineVariant))
             put("bg", colorToArgbLong(scheme.background))
             put("surf", colorToArgbLong(scheme.surface))
             put("surf2", colorToArgbLong(scheme.surfaceContainerHigh))
@@ -226,6 +235,10 @@ object CustomThemeCodec {
             put("onok", colorToArgbLong(extra.onOk))
             put("onwarn", colorToArgbLong(extra.onWarn))
             put("muted", colorToArgbLong(extra.mutedOnSurface))
+            put("sky1", colorToArgbLong(extra.sky1))
+            put("sky2", colorToArgbLong(extra.sky2))
+            put("gnd", colorToArgbLong(extra.ground))
+            put("gnd2", colorToArgbLong(extra.ground2))
         }
         return PaletteDef(
             key = Palettes.MATERIAL_YOU_KEY,
@@ -506,6 +519,7 @@ object CustomThemeCodec {
         fallbackColors: Map<String, String> = fallbackColorsForPalette(basePalette),
         layout: LayoutPack = LayoutPacks.DEFAULT,
         highContrast: Boolean = false,
+        colorVisionMode: ColorVisionMode = ColorVisionMode.OFF,
     ): ThemeContrastAuditResult {
         if (draftColors == null) return ThemeContrastAuditResult()
         val minRatio = ColorContrast.textFloor(highContrast)
@@ -538,12 +552,14 @@ object CustomThemeCodec {
             palette = effectivePalette,
             layout = layout,
             highContrast = highContrast,
+            colorVisionMode = colorVisionMode,
         )
         val extra = buildLinkpointExtraColors(
             palette = effectivePalette,
             layout = layout,
             scheme = scheme,
             highContrast = highContrast,
+            colorVisionMode = colorVisionMode,
         )
         val renderedTokens = mapOf(
             "ink" to scheme.onSurface,
@@ -622,8 +638,9 @@ object CustomThemeCodec {
     }
 
     /**
-     * Merges active [customTheme] token overrides onto [base] and derives tonal surface
-     * containers (`surfaceDim`..`surfaceBright`) plus `priC`, `onpriC`, and `outv`.
+     * Merges active [customTheme] token overrides onto [base], derives tonal surface
+     * containers (`surfaceDim`..`surfaceBright`) plus `priC`, `onpriC`, and `outv`, and
+     * recomputes contrast-safe `onpri` and `onsec` whenever `pri` or `sec` overrides change.
      */
     fun mergeWithPalette(
         base: PaletteDef,
@@ -658,6 +675,37 @@ object CustomThemeCodec {
             ink = mergedInk,
             fallbackLight = base.light,
         )
+
+        val explicitOnPri = customTheme.colors["onpri"]?.let(::parseHexToArgbLong)
+        if (explicitOnPri == null && mergedColors["pri"] != base.c["pri"]) {
+            mergedColors["pri"]?.let(::Color)?.let { mergedPri ->
+                val preferred = base.c["onpri"]?.let(::Color) ?: if (effectiveLight) Color.White else mergedBg
+                val alternate = mergedInk ?: if (effectiveLight) Color.Black else Color.White
+                mergedColors["onpri"] = colorToArgbLong(
+                    ColorContrast.bestOnColor(
+                        container = mergedPri,
+                        preferred = preferred,
+                        alternate = alternate,
+                        minRatio = ColorContrast.WCAG_AA_TEXT,
+                    ),
+                )
+            }
+        }
+        val explicitOnSec = customTheme.colors["onsec"]?.let(::parseHexToArgbLong)
+        if (explicitOnSec == null && mergedColors["sec"] != base.c["sec"]) {
+            mergedColors["sec"]?.let(::Color)?.let { mergedSec ->
+                val preferred = base.c["onsec"]?.let(::Color) ?: if (effectiveLight) Color.White else mergedBg
+                val alternate = mergedInk ?: if (effectiveLight) Color.Black else Color.White
+                mergedColors["onsec"] = colorToArgbLong(
+                    ColorContrast.bestOnColor(
+                        container = mergedSec,
+                        preferred = preferred,
+                        alternate = alternate,
+                        minRatio = ColorContrast.WCAG_AA_TEXT,
+                    ),
+                )
+            }
+        }
 
         return PaletteDef(
             key = base.key,

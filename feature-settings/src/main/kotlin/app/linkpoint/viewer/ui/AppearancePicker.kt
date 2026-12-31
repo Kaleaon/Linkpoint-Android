@@ -314,6 +314,7 @@ fun AppearanceBottomSheet(
         fallbackColors,
         activeLayout,
         highContrast,
+        colorVisionMode,
     ) {
         CustomThemeCodec.auditRenderedThemeContrast(
             draftColors = draftTheme.colors,
@@ -321,6 +322,7 @@ fun AppearanceBottomSheet(
             fallbackColors = fallbackColors,
             layout = activeLayout,
             highContrast = highContrast,
+            colorVisionMode = colorVisionMode,
         )
     }
 
