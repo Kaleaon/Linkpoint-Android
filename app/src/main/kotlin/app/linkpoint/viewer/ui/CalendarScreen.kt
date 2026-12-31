@@ -223,12 +223,13 @@ internal fun CalendarScreen(
         modifier = Modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("calendar_screen_content"),
     ) {
+        val hostedInShell = LocalShellHostedSubViewKey.current == ScreenSubViewRegistry.SCREEN_CALENDAR
         val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(density.cardPadding),
         ) {
-            if (host != null) {
+            if (host != null && !hostedInShell) {
                 val selectedTabIndex = if (activeTabId == "watchdog") 1 else 0
                 ThemedTabRow(
                     selectedTabIndex = selectedTabIndex,

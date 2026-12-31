@@ -148,7 +148,7 @@ internal fun CameraTrackpadPane(
                 )
             }
             ThemedSurface(
-                role = ThemedSurfaceRole.PANEL,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.panelShape,
                 containerColor = cs.surfaceContainerLow,
                 tonalElevation = 0.dp,

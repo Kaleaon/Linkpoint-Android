@@ -481,6 +481,8 @@ fun ScriptEditorToolbar(
     onLoadFromFile: () -> Unit = {},
     onSaveToFile: () -> Unit = {},
     onSavePreprocessedLsl: () -> Unit = {},
+    showHistoryControl: Boolean = false,
+    onOpenHistory: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     var showSnippetMenu by remember { mutableStateOf(false) }
@@ -595,6 +597,17 @@ fun ScriptEditorToolbar(
                                 )
                             }
                         }
+                    }
+                }
+                if (showHistoryControl) {
+                    ThemedIconButton(
+                        onClick = onOpenHistory,
+                        modifier = Modifier.testTag("lsl_history_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Nav.History,
+                            contentDescription = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_history_button),
+                        )
                     }
                 }
                 if (showSearchToolbar) {

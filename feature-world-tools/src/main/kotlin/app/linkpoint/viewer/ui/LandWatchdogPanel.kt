@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +32,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -53,6 +55,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
@@ -391,29 +394,37 @@ fun LandWatchdogPanel(
     val ctx = LocalContext.current
     val calendarExportState = rememberCalendarExportState(key = "land_watchdog")
     var editingLease by remember { mutableStateOf<RentLeaseRecord?>(null) }
+    var pendingDeleteLease by remember { mutableStateOf<RentLeaseRecord?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
+    var actionErrorMessage by remember { mutableStateOf<String?>(null) }
+    val teleportFailedMsg = stringResource(FeatureWorldToolsR.string.land_watchdog_error_teleport_failed)
 
     LandWatchdogPanelContent(
         leases = leases,
         nowMs = clock(),
         onAddLeaseClick = {
             calendarExportState.clearError()
+            actionErrorMessage = null
             showCreateDialog = true
         },
         onEditLeaseClick = {
             calendarExportState.clearError()
+            actionErrorMessage = null
             editingLease = it
         },
         onDeleteLeaseClick = {
             calendarExportState.clearError()
-            host.landWatchdog.deleteLease(it.id)
+            actionErrorMessage = null
+            pendingDeleteLease = it
         },
         onTeleportLeaseClick = { lease ->
-            if (lease.slurl.isNotBlank()) {
-                val _ = host.handleReminderSlurl(lease.slurl, lease.gridScope)
+            actionErrorMessage = null
+            if (lease.slurl.isBlank() || !host.handleReminderSlurl(lease.slurl, lease.gridScope)) {
+                actionErrorMessage = teleportFailedMsg
             }
         },
         onExportCalendarClick = { lease ->
+            actionErrorMessage = null
             val draft = EventCalendarIntents.fromRentLease(lease, context = ctx)
             calendarExportState.exportDraft(draft)
         },
@@ -425,6 +436,8 @@ fun LandWatchdogPanel(
                 retryButtonTestTag = "land_watchdog_export_retry",
             )
         },
+        actionErrorMessage = actionErrorMessage,
+        onDismissActionError = { actionErrorMessage = null },
         modifier = modifier,
     )
 
@@ -469,6 +482,26 @@ fun LandWatchdogPanel(
             onDismiss = { editingLease = null },
         )
     }
+
+    pendingDeleteLease?.let { target ->
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureWorldToolsR.string.land_watchdog_delete_confirm_title),
+            message = stringResource(
+                FeatureWorldToolsR.string.land_watchdog_delete_confirm_body,
+                target.displayTitle(),
+            ),
+            confirmLabel = stringResource(FeatureWorldToolsR.string.land_watchdog_action_delete),
+            onConfirm = {
+                pendingDeleteLease = null
+                actionErrorMessage = null
+                calendarExportState.clearError()
+                host.landWatchdog.deleteLease(target.id)
+            },
+            onDismiss = { pendingDeleteLease = null },
+            confirmTestTag = "rent_lease_delete_confirm",
+            dismissTestTag = "rent_lease_delete_cancel",
+        )
+    }
 }
 
 @Composable
@@ -483,6 +516,8 @@ fun LandWatchdogPanelContent(
     modifier: Modifier = Modifier,
     isExportingCalendar: Boolean = false,
     exportErrorBanner: (@Composable () -> Unit)? = null,
+    actionErrorMessage: String? = null,
+    onDismissActionError: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedToolPanel(
@@ -515,6 +550,32 @@ fun LandWatchdogPanelContent(
         }
 
         exportErrorBanner?.invoke()
+
+        actionErrorMessage?.let { errorMessage ->
+            ThemedInlineStatusBanner(
+                message = errorMessage,
+                tone = StatusBadgeTone.ERROR,
+                icon = LinkpointIcons.Status.ErrorOutline,
+                liveRegionMode = LiveRegionMode.Assertive,
+                trailingAction = onDismissActionError?.let { onDismiss ->
+                    {
+                        ThemedIconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("land_watchdog_action_error_dismiss"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Close,
+                                contentDescription = stringResource(FeatureWorldToolsR.string.land_watchdog_action_error_dismiss_cd),
+                                tint = LocalContentColor.current,
+                            )
+                        }
+                    }
+                },
+                modifier = Modifier.testTag("land_watchdog_action_error_banner"),
+            )
+        }
 
         if (leases.isEmpty()) {
             LinkpointStateBlock(
@@ -666,6 +727,8 @@ private fun RentLeaseCard(
                 ThemedChip(
                     label = stringResource(FeatureWorldToolsR.string.land_watchdog_action_delete),
                     icon = LinkpointIcons.Action.Trash,
+                    active = true,
+                    accent = contentCs.error,
                     contentDescription = stringResource(ViewerResourceBridge.stringResByName("land_watchdog_action_delete_cd"), leaseTitle),
                     labelMaxLines = 2,
                     onClick = onDelete,
@@ -922,9 +985,11 @@ fun ParcelGeneralLandWatchdogAction(host: ViewerHost) {
             confirmButton = {
                 ThemedButton(
                     onClick = { showLandWatchdogDialog = false },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("parcel_land_watchdog_close_button"),
                 ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("shell_login_cancel")))
+                    Text(stringResource(FeatureWorldToolsR.string.land_watchdog_dialog_close))
                 }
             },
         ) {

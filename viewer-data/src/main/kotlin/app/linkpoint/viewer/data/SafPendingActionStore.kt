@@ -1,0 +1,277 @@
+package app.linkpoint.viewer.data
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import kotlinx.coroutines.CancellationException
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.nio.charset.Charset
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Shared disk-backed staging store for Storage Access Framework (SAF) `CreateDocument` and
+ * `OpenDocument` pending actions.
+ *
+ * Large export payloads (settings JSON, custom themes, voice transcripts, `.glb` meshes, compiled
+ * `.anim` animations) are staged into `cacheDir/saf_pending_actions/` and referenced by a compact,
+ * opaque string token stored in `rememberSaveable` or `SavedStateHandle`. This prevents Android
+ * `TransactionTooLargeException` while surviving Activity recreation and process death.
+ *
+ * Active tokens are protected from cache sweeps until the write completes, the picker is cancelled,
+ * or launch fails. When a `CreateDocument` callback receives a non-null [Uri] whose staged payload
+ * cannot be resolved (for example after OS cache eviction), [writeStagedPayloadToUri] deletes the
+ * empty document via [DocumentsContract.deleteDocument] so no 0-byte orphan file remains.
+ */
+object SafPendingActionStore {
+    const val STAGE_DIR_NAME: String = "saf_pending_actions"
+    const val DEFAULT_TTL_MS: Long = 6L * 60L * 60L * 1000L
+    private const val TOKEN_PREFIX: String = "saf_"
+    private const val PAYLOAD_EXTENSION: String = ".bin"
+    private const val TEMP_EXTENSION: String = ".tmp"
+    private val TOKEN_REGEX: Regex = Regex("^[A-Za-z0-9_-]{8,128}$")
+
+    private val stageLock = Any()
+    private val activeTokens = HashSet<String>()
+    private val inFlightTokens = HashSet<String>()
+    private val startupSweepDone = AtomicBoolean(false)
+
+    /** Dedicated managed staging directory under `cacheDir/saf_pending_actions/`. */
+    fun stageDir(cacheDir: File): File = File(cacheDir, STAGE_DIR_NAME)
+
+    /** Returns `true` when [token] is a syntactically valid opaque staging token. */
+    fun isValidToken(token: String?): Boolean = !token.isNullOrBlank() && TOKEN_REGEX.matches(token)
+
+    /** Marks [token] as active so background cache sweeps and TTL sweeps never delete its file. */
+    fun registerActiveToken(token: String?) {
+        if (!isValidToken(token)) return
+        synchronized(stageLock) {
+            val _ = activeTokens.add(requireNotNull(token))
+        }
+    }
+
+    /** Clears active protection for [token] once the SAF action completes or is cancelled. */
+    fun unregisterActiveToken(token: String?) {
+        if (token.isNullOrBlank()) return
+        synchronized(stageLock) {
+            val _ = activeTokens.remove(token)
+        }
+    }
+
+    /**
+     * Stages [bytes] into `cacheDir/saf_pending_actions/` and returns an opaque string token.
+     *
+     * The returned token is immediately registered as active. Callers must run this on
+     * `Dispatchers.IO`.
+     */
+    fun stageBytes(
+        cacheDir: File,
+        bytes: ByteArray,
+    ): String {
+        val dir = stageDir(cacheDir)
+        if (!dir.exists() && !dir.mkdirs() && !dir.isDirectory) {
+            throw IOException("Unable to create SAF staging directory: ${dir.absolutePath}")
+        }
+        val token = "$TOKEN_PREFIX${UUID.randomUUID().toString().replace("-", "")}"
+        val targetFile = File(dir, "$token$PAYLOAD_EXTENSION")
+        val tempFile = File(dir, "$token$TEMP_EXTENSION")
+        synchronized(stageLock) {
+            val _ = inFlightTokens.add(token)
+        }
+        try {
+            tempFile.outputStream().use { out ->
+                out.write(bytes)
+                out.flush()
+            }
+            if (!tempFile.renameTo(targetFile)) {
+                tempFile.inputStream().use { input ->
+                    targetFile.outputStream().use { output ->
+                        val _ = input.copyTo(output)
+                        output.flush()
+                    }
+                }
+                val _ = runCatching { tempFile.delete() }
+            }
+            synchronized(stageLock) {
+                val _ = activeTokens.add(token)
+            }
+            return token
+        } catch (t: Throwable) {
+            val _ = runCatching { tempFile.delete() }
+            val _ = runCatching { targetFile.delete() }
+            throw t
+        } finally {
+            synchronized(stageLock) {
+                val _ = inFlightTokens.remove(token)
+            }
+        }
+    }
+
+    /**
+     * Stages [content] encoded with [charset] (UTF-8 by default) into `cacheDir/saf_pending_actions/`
+     * and returns an opaque string token.
+     *
+     * Callers must run this on `Dispatchers.IO`.
+     */
+    fun stageText(
+        cacheDir: File,
+        content: String,
+        charset: Charset = Charsets.UTF_8,
+    ): String = stageBytes(cacheDir, content.toByteArray(charset))
+
+    /**
+     * Resolves the staged file for [token] if and only if [token] is valid and the resolved file
+     * resides canonically inside [stageDir].
+     */
+    fun resolveStagedFile(
+        cacheDir: File,
+        token: String?,
+    ): File? {
+        if (!isValidToken(token)) return null
+        val dir = stageDir(cacheDir)
+        val candidate = File(dir, "${requireNotNull(token)}$PAYLOAD_EXTENSION")
+        val canonicalDir = runCatching { dir.canonicalFile }.getOrNull() ?: return null
+        val canonicalCandidate = runCatching { candidate.canonicalFile }.getOrNull() ?: return null
+        if (canonicalCandidate.parentFile != canonicalDir) return null
+        return canonicalCandidate
+    }
+
+    /**
+     * Deletes the staged file for [token] (if present) and clears active protection.
+     *
+     * Callers must run this on `Dispatchers.IO`.
+     */
+    fun discardStagedFile(
+        cacheDir: File,
+        token: String?,
+    ): Boolean {
+        if (token.isNullOrBlank()) return false
+        val deleted = resolveStagedFile(cacheDir, token)?.let { file ->
+            runCatching { file.delete() }.getOrDefault(false)
+        } ?: false
+        unregisterActiveToken(token)
+        return deleted
+    }
+
+    /**
+     * Best-effort deletion of an empty SAF document created by `ACTION_CREATE_DOCUMENT` when the
+     * staged payload or request metadata could not be recovered.
+     *
+     * Rethrows [CancellationException] and must be called on `Dispatchers.IO`.
+     */
+    fun deleteOrphanDocument(
+        context: Context,
+        uri: Uri,
+    ): Boolean = try {
+        DocumentsContract.deleteDocument(context.contentResolver, uri)
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Throwable) {
+        false
+    }
+
+    /**
+     * Streams the staged payload identified by [token] to [uri] via [SafDocumentWriter.writeStream]
+     * (`"wt"` mode), then deletes the staged file and unregisters active protection.
+     *
+     * If [token] is null/invalid or its staged file is missing/unreadable, attempts
+     * [deleteOrphanDocument] on [uri] so no 0-byte orphan file remains and returns [Result.failure]
+     * with a [FileNotFoundException].
+     *
+     * Callers must run this on `Dispatchers.IO`.
+     */
+    fun writeStagedPayloadToUri(
+        context: Context,
+        uri: Uri,
+        token: String?,
+        openErrorMessage: String? = null,
+        missingPayloadMessage: String? = null,
+    ): Result<Long> {
+        val stagedFile = resolveStagedFile(context.cacheDir, token)
+        if (stagedFile == null || !stagedFile.isFile || !stagedFile.canRead()) {
+            val _ = deleteOrphanDocument(context, uri)
+            unregisterActiveToken(token)
+            return Result.failure(
+                FileNotFoundException(
+                    missingPayloadMessage
+                        ?: openErrorMessage
+                        ?: ViewerDataHostBridge.getString(
+                            context,
+                            ViewerDataStringKey.SHELL_SAF_OPEN_DESTINATION_FAILED,
+                        ),
+                ),
+            )
+        }
+        return try {
+            SafDocumentWriter.writeStream(
+                context = context,
+                uri = uri,
+                openErrorMessage = openErrorMessage,
+            ) { output ->
+                stagedFile.inputStream().use { input ->
+                    input.copyTo(output)
+                }
+            }
+        } finally {
+            val _ = discardStagedFile(context.cacheDir, token)
+        }
+    }
+
+    /**
+     * Sweeps expired staged files older than [maxAgeMs] from `cacheDir/saf_pending_actions/`,
+     * skipping any token registered as active or currently being written.
+     *
+     * Callers must run this on `Dispatchers.IO`.
+     */
+    fun cleanupStaleFiles(
+        cacheDir: File,
+        maxAgeMs: Long = DEFAULT_TTL_MS,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Int = synchronized(stageLock) {
+        val dir = stageDir(cacheDir)
+        if (!dir.isDirectory) return@synchronized 0
+        val effectiveMaxAge = maxAgeMs.coerceAtLeast(0L)
+        val files = dir.listFiles() ?: return@synchronized 0
+        var deleted = 0
+        for (file in files) {
+            if (!file.isFile) continue
+            val token = extractTokenFromFileName(file.name)
+            if (token != null && (token in activeTokens || token in inFlightTokens)) {
+                continue
+            }
+            val ageMs = nowMs - file.lastModified()
+            if (ageMs >= effectiveMaxAge) {
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    deleted++
+                }
+            }
+        }
+        deleted
+    }
+
+    /**
+     * Runs a one-time process-level TTL sweep of expired staged files, skipping active tokens.
+     *
+     * Callers must run this on `Dispatchers.IO`.
+     */
+    fun sweepExpiredOnce(cacheDir: File): Int {
+        if (!startupSweepDone.compareAndSet(false, true)) return 0
+        return cleanupStaleFiles(cacheDir)
+    }
+
+    internal fun resetForTesting() {
+        synchronized(stageLock) {
+            activeTokens.clear()
+            inFlightTokens.clear()
+        }
+        startupSweepDone.set(false)
+    }
+
+    private fun extractTokenFromFileName(fileName: String): String? = when {
+        fileName.endsWith(PAYLOAD_EXTENSION) -> fileName.removeSuffix(PAYLOAD_EXTENSION)
+        fileName.endsWith(TEMP_EXTENSION) -> fileName.removeSuffix(TEMP_EXTENSION)
+        else -> null
+    }?.takeIf { isValidToken(it) }
+}
