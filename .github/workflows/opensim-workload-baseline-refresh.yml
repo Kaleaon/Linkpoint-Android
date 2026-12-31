@@ -191,6 +191,7 @@ jobs:
             exit 0
           fi
           mkdir -p build/reports
+          trap 'rm -f build/reports/opensim_workload_baseline_candidate.json' ERR
           python3 tools/ci/report_benchmarks.py \
             --title "Nightly OpenSim Workload Baseline Candidate" \
             --results-dir build/opensim-workload-samples \
@@ -214,6 +215,7 @@ jobs:
             --opensim-workload-candidate build/reports/opensim_workload_baseline_candidate.json \
             --dry-run \
             --no-ratchet
+          trap - ERR
 
       - name: Upload OpenSim workload baseline candidate and raw samples
         if: ${{ !cancelled() }}

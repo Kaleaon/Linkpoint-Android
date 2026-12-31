@@ -2317,6 +2317,12 @@ def validate_baseline_workflow_alignment(
         )
 
 
+def _strip_yaml_comment_lines(text: str) -> str:
+    return "\n".join(
+        line for line in text.splitlines() if not line.lstrip().startswith("#")
+    )
+
+
 def _extract_workflow_dispatch_choice_options(workflow_text: str, input_name: str) -> list[str]:
     """Extract YAML list items under workflow_dispatch.inputs.<input_name>.options."""
     options: list[str] = []
@@ -2375,26 +2381,43 @@ def _validate_opensim_workload_workflow_parity(
     manifest_path: str | os.PathLike[str] | None = None,
 ) -> None:
     """Verify OpenSim workload workflows cover all canonical tiers and fail closed."""
-    manifest = load_canonical_workloads(manifest_path)
+    resolved_workflow = os.path.abspath(workflow_path)
+    workflows_dir = os.path.dirname(resolved_workflow)
+
+    if manifest_path is None:
+        candidate_manifest = os.path.join(
+            os.path.dirname(os.path.dirname(workflows_dir)),
+            "tools",
+            "ci",
+            "canonical_workloads.json",
+        )
+        effective_manifest: str | os.PathLike[str] | None = (
+            candidate_manifest if os.path.isfile(candidate_manifest) else None
+        )
+    else:
+        effective_manifest = manifest_path
+
+    manifest = load_canonical_workloads(effective_manifest)
     canonical_tiers = [str(tier["id"]).strip() for tier in manifest["tiers"]]
 
-    with open(workflow_path, encoding="utf-8") as fh:
+    with open(resolved_workflow, encoding="utf-8") as fh:
         refresh_text = fh.read()
+    refresh_active = _strip_yaml_comment_lines(refresh_text)
 
-    if re.search(r"--allow-missing-metrics\b", refresh_text):
+    if re.search(r"--allow-missing-metrics\b", refresh_active):
         raise ValueError(
             f"OpenSim refresh workflow {workflow_path!r} (checked against {baseline_source!r}) "
             f"must not pass --allow-missing-metrics; incomplete candidates must fail closed."
         )
 
     uses_dynamic_matrix = (
-        "tools/ci/canonical_workload_matrix.py" in refresh_text
-        and "fromJson(" in refresh_text
+        "tools/ci/canonical_workload_matrix.py" in refresh_active
+        and "fromJson(" in refresh_active
     )
     if not uses_dynamic_matrix:
         missing_refresh_tiers = [
             tier_id for tier_id in canonical_tiers
-            if not re.search(rf"(?<![A-Za-z0-9_-]){re.escape(tier_id)}(?![A-Za-z0-9_-])", refresh_text)
+            if not re.search(rf"(?<![A-Za-z0-9_-]){re.escape(tier_id)}(?![A-Za-z0-9_-])", refresh_active)
         ]
         if missing_refresh_tiers:
             raise ValueError(
@@ -2403,10 +2426,10 @@ def _validate_opensim_workload_workflow_parity(
             )
 
     has_fail_closed_candidate_check = (
-        "tools/ci/promote_device_baselines.py" in refresh_text
-        and bool(re.search(r"--scope\s+['\"]?opensim-workload['\"]?\b", refresh_text))
-        and "--opensim-workload-candidate" in refresh_text
-        and "--dry-run" in refresh_text
+        "tools/ci/promote_device_baselines.py" in refresh_active
+        and bool(re.search(r"--scope\s+['\"]?opensim-workload['\"]?\b", refresh_active))
+        and "--opensim-workload-candidate" in refresh_active
+        and "--dry-run" in refresh_active
     )
     if not has_fail_closed_candidate_check:
         raise ValueError(
@@ -2414,20 +2437,19 @@ def _validate_opensim_workload_workflow_parity(
             f"via 'tools/ci/promote_device_baselines.py --scope opensim-workload --opensim-workload-candidate ... --dry-run'."
         )
 
-    workflows_dir = os.path.dirname(os.path.abspath(workflow_path))
     reusable_path = os.path.join(workflows_dir, "reusable-opensim-live.yml")
     if os.path.isfile(reusable_path):
         with open(reusable_path, encoding="utf-8") as fh:
-            reusable_text = fh.read()
+            reusable_active = _strip_yaml_comment_lines(fh.read())
         reusable_dynamic = (
-            "tools/ci/canonical_workload_matrix.py" in reusable_text
-            and "fromJson(" in reusable_text
-            and "opensim-live-gate.outputs.workload_profiles" in reusable_text
+            "tools/ci/canonical_workload_matrix.py" in reusable_active
+            and "fromJson(" in reusable_active
+            and "opensim-live-gate.outputs.workload_profiles" in reusable_active
         )
         if not reusable_dynamic:
             missing_reusable_tiers = [
                 tier_id for tier_id in canonical_tiers
-                if not re.search(rf"(?<![A-Za-z0-9_-]){re.escape(tier_id)}(?![A-Za-z0-9_-])", reusable_text)
+                if not re.search(rf"(?<![A-Za-z0-9_-]){re.escape(tier_id)}(?![A-Za-z0-9_-])", reusable_active)
             ]
             if missing_reusable_tiers:
                 raise ValueError(
@@ -2596,9 +2618,13 @@ def compare_against_baseline(
     if isinstance(baseline, dict):
         contract = baseline.get("workloadContract")
         if isinstance(contract, dict):
-            calibrated_tiers = contract.get("tierFingerprints")
+            calibrated_tiers = (
+                set(contract["tierFingerprints"].keys())
+                if isinstance(contract.get("tierFingerprints"), dict)
+                else set()
+            )
             pending = contract.get("pendingCalibration")
-            if isinstance(calibrated_tiers, dict) and isinstance(pending, dict):
+            if isinstance(pending, dict):
                 target_tiers = pending.get("targetTierFingerprints")
                 if isinstance(target_tiers, dict):
                     pending_uncalibrated_suites = {
