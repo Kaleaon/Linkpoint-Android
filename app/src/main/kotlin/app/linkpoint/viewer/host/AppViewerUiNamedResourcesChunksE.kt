@@ -438,6 +438,8 @@ internal fun resolveStringResChunk30(name: String): Int = when (name) {
     "inventory_menu_new_window" -> R.string.inventory_menu_new_window
     "inventory_multi_select_clear" -> R.string.inventory_multi_select_clear
     "inventory_multi_select_toggle" -> R.string.inventory_multi_select_toggle
+    "inventory_mutation_busy_notice" -> R.string.inventory_mutation_busy_notice
+    "inventory_mutation_offline_notice" -> R.string.inventory_mutation_offline_notice
     "inventory_nav_back_cd" -> R.string.inventory_nav_back_cd
     "inventory_nav_forward_cd" -> R.string.inventory_nav_forward_cd
     "inventory_pipboy_cmd_sort_alpha" -> R.string.inventory_pipboy_cmd_sort_alpha

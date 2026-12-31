@@ -31,6 +31,7 @@ import java.util.UUID
 internal class InventoryActionSheetUiState(
     val sheetCtx: Context,
     val isConnected: Boolean,
+    val mutationGate: InventoryMutationGateState,
     val isOpenSimGrid: Boolean,
     val suitcaseFolderId: UUID?,
     val sceneStructuralRevision: Long,
@@ -92,6 +93,12 @@ internal fun rememberInventoryActionSheetUiState(
 ): InventoryActionSheetUiState {
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
+    val mutationGate = remember(isConnected, mutationBusy) {
+        InventoryMutationGateState(
+            isConnected = isConnected,
+            isBusy = mutationBusy,
+        )
+    }
     val gridCapabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
     val isOpenSimGrid = gridCapabilityProfile.platform == GridPlatform.OPENSIM ||
         gridCapabilityProfile.platform == GridPlatform.LOCAL
@@ -246,6 +253,7 @@ internal fun rememberInventoryActionSheetUiState(
     return InventoryActionSheetUiState(
         sheetCtx = sheetCtx,
         isConnected = isConnected,
+        mutationGate = mutationGate,
         isOpenSimGrid = isOpenSimGrid,
         suitcaseFolderId = suitcaseFolderId,
         sceneStructuralRevision = sceneStructuralRevision,

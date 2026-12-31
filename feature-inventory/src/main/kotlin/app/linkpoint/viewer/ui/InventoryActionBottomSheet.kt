@@ -153,6 +153,14 @@ fun InventoryActionBottomSheet(
                 showTitleAndClose = false,
             )
 
+            InventoryMutationGateNotice(
+                gateState = uiState.mutationGate,
+                modifier = Modifier.padding(
+                    horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ),
+            )
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1278,6 +1286,7 @@ private fun InventoryActionCommonManagementSection(
     onEmptyLostAndFoundRequest: () -> Unit,
 ) {
     val caps = uiState.caps
+    val canMutate = uiState.mutationGate.canMutate
     // Share action (enabled for transferable items & user folders; disabled with explanation when blocked)
     InventoryActionSheetShareRow(
         inv = inv,
@@ -1353,7 +1362,10 @@ private fun InventoryActionCommonManagementSection(
             SafeListItem(
                 headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_copy_to_suitcase)) },
                 leadingContent = { Icon(LinkpointIcons.Inventory.Package, contentDescription = null) },
-                modifier = Modifier.testTag("inventory_sheet_copy_to_suitcase"),
+                modifier = Modifier
+                    .themedEnabledState(canMutate)
+                    .testTag("inventory_sheet_copy_to_suitcase"),
+                enabled = canMutate,
                 role = Role.Button,
                 onClick = { onCopyToSuitcase(target.item, suitcaseFolderId) },
             )
@@ -1362,7 +1374,10 @@ private fun InventoryActionCommonManagementSection(
             SafeListItem(
                 headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_move_to_suitcase)) },
                 leadingContent = { Icon(LinkpointIcons.Inventory.FolderImport, contentDescription = null) },
-                modifier = Modifier.testTag("inventory_sheet_move_to_suitcase"),
+                modifier = Modifier
+                    .themedEnabledState(canMutate)
+                    .testTag("inventory_sheet_move_to_suitcase"),
+                enabled = canMutate,
                 role = Role.Button,
                 onClick = { onMoveToSuitcase(target.item, suitcaseFolderId) },
             )
@@ -1373,7 +1388,10 @@ private fun InventoryActionCommonManagementSection(
         SafeListItem(
             headlineContent = { Text(stringResource(FeatureInventoryR.string.social_info_create_link)) },
             leadingContent = { Icon(LinkpointIcons.Action.LinkSlurl, contentDescription = null) },
-            modifier = Modifier.testTag("inventory_sheet_create_link"),
+            modifier = Modifier
+                .themedEnabledState(canMutate)
+                .testTag("inventory_sheet_create_link"),
+            enabled = canMutate,
             role = Role.Button,
             onClick = { onCreateLink(target.item) },
         )
@@ -1394,7 +1412,10 @@ private fun InventoryActionCommonManagementSection(
         SafeListItem(
             headlineContent = { Text(stringResource(FeatureInventoryR.string.social_info_restore_from_trash)) },
             leadingContent = { Icon(LinkpointIcons.Inventory.RestoreTrash, contentDescription = null) },
-            modifier = Modifier.testTag("inventory_sheet_restore_from_trash"),
+            modifier = Modifier
+                .themedEnabledState(canMutate)
+                .testTag("inventory_sheet_restore_from_trash"),
+            enabled = canMutate,
             role = Role.Button,
             onClick = { onRestoreFromTrash(target) },
         )
@@ -1408,6 +1429,8 @@ private fun InventoryActionCommonManagementSection(
         SafeListItem(
             headlineContent = { Text(stringResource(ViewerResourceBridge.stringResByName("social_info_new_folder"))) },
             leadingContent = { Icon(LinkpointIcons.Inventory.FolderCreate, contentDescription = null) },
+            modifier = Modifier.themedEnabledState(canMutate),
+            enabled = canMutate,
             role = Role.Button,
             onClick = { onCreateSubfolder(parentForNew) },
         )
@@ -1437,7 +1460,10 @@ private fun InventoryActionCommonManagementSection(
                     contentDescription = null,
                 )
             },
-            modifier = Modifier.testTag("inventory_sheet_toggle_protection"),
+            modifier = Modifier
+                .themedEnabledState(canMutate)
+                .testTag("inventory_sheet_toggle_protection"),
+            enabled = canMutate,
             role = Role.Button,
             onClick = {
                 onToggleProtection(target.folder, protectNext)
@@ -1449,6 +1475,8 @@ private fun InventoryActionCommonManagementSection(
         SafeListItem(
             headlineContent = { Text(stringResource(FeatureInventoryR.string.social_info_rename)) },
             leadingContent = { Icon(LinkpointIcons.Action.Edit, contentDescription = null) },
+            modifier = Modifier.themedEnabledState(canMutate),
+            enabled = canMutate,
             role = Role.Button,
             onClick = { onRename(target) },
         )
@@ -1458,6 +1486,8 @@ private fun InventoryActionCommonManagementSection(
         SafeListItem(
             headlineContent = { Text(stringResource(FeatureInventoryR.string.social_info_move_to_folder)) },
             leadingContent = { Icon(LinkpointIcons.Inventory.FolderImport, contentDescription = null) },
+            modifier = Modifier.themedEnabledState(canMutate),
+            enabled = canMutate,
             role = Role.Button,
             onClick = { onMove(target) },
         )
@@ -1469,7 +1499,7 @@ private fun InventoryActionCommonManagementSection(
             leadingContent = { Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null) },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_sheet_ungroup_folder"),
-            enabled = !mutationBusy && uiState.isConnected,
+            enabled = canMutate,
             role = Role.Button,
             onClick = {
                 onUngroupFolder(target.folder)
