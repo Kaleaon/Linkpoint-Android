@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -455,6 +457,7 @@ internal fun SnapshotPreviewFlickrSection(
                                 .testTag("snapshot_preview_flickr_api_key"),
                             enabled = controlsEnabled,
                             label = { Text(stringResource(R.string.snapshot_preview_flickr_api_key_label)) },
+                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                             singleLine = true,
                         )
                         ThemedTextField(
@@ -467,6 +470,10 @@ internal fun SnapshotPreviewFlickrSection(
                             enabled = controlsEnabled,
                             label = { Text(stringResource(R.string.snapshot_preview_flickr_api_secret_label)) },
                             visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                autoCorrectEnabled = false,
+                            ),
                             singleLine = true,
                         )
                     }

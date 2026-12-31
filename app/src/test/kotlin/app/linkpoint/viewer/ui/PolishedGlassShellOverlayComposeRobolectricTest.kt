@@ -2519,23 +2519,23 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // 1.0x font scale: 412dp - 24dp = 388dp inner dock width; after reserving 2x15dp capsule
-        // endcap insets and 5x4dp gaps, each equal slot has 52.33dp text budget so "Inventory"
-        // activates horizontal scrolling rather than clipping inside the 999dp capsule endcaps.
-        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed()
+        // 1.0x font scale: 412dp - 24dp = 388dp inner dock width (< 400dp -> compact short labels);
+        // after reserving 2x15dp capsule endcap insets and 5x4dp gaps, each equal slot has 52.33dp
+        // text budget so the compact Inventory label fits without overflow scrolling.
+        composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
         val initialInvTexts = composeRule
             .onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}")
             .fetchSemanticsNode()
             .config[SemanticsProperties.Text]
             .map { it.text }
         assertTrue(
-            "412dp phone at 1.0x font scale must render unclipped label '$inventoryFullLabel' or '$inventoryShortLabel', got $initialInvTexts",
-            inventoryFullLabel in initialInvTexts || inventoryShortLabel in initialInvTexts,
+            "412dp phone at 1.0x font scale must render compact short label '$inventoryShortLabel', got $initialInvTexts",
+            inventoryShortLabel in initialInvTexts,
         )
 
-        // 1.3x font scale: 388dp inner dock width (< 400dp) and fontScale >= 1.15f ->
-        // activates horizontal scrolling with full unclipped labels.
-        composeRule.runOnUiThread { fontScale = 1.3f }
+        // 1.6x font scale: elevated font scale exceeds the 52.33dp per-slot text budget on
+        // the 388dp inner dock -> activates horizontal scrolling with full unclipped labels.
+        composeRule.runOnUiThread { fontScale = 1.6f }
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed()
@@ -2544,7 +2544,7 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             .fetchSemanticsNode()
         val scrollableInvTexts = scrollableInvNode.config[SemanticsProperties.Text].map { it.text }
         assertTrue(
-            "412dp phone at 1.3x font scale (388dp inner width) must scroll with full label '$inventoryFullLabel', got $scrollableInvTexts",
+            "412dp phone at 1.6x font scale (388dp inner width) must scroll with full label '$inventoryFullLabel', got $scrollableInvTexts",
             inventoryFullLabel in scrollableInvTexts,
         )
         val textLayoutResults = mutableListOf<TextLayoutResult>()

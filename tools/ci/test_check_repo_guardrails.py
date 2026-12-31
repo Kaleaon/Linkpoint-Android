@@ -54,6 +54,7 @@ FIXTURE_FILES = (
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt",
+    "app/src/test/resources/localization/glossary_rules.json",
     "app/src/test/resources/robolectric.properties",
     "compose_stability.conf",
     "core/build.gradle.kts",
@@ -6410,7 +6411,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_fails_when_refresh_steps_omit_lightweight_android_or_wear_tasks(self) -> None:
         tasks = (
             "resolveVerificationDependencies",
-            ":app:verifyDesignTokensParity",
             ":app:checkDebugAarMetadata",
             ":app:checkReleaseAarMetadata",
             ":app:compileDebugUnitTestKotlin",
@@ -6457,7 +6457,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_fails_when_docs_refresh_command_omits_lightweight_android_or_wear_tasks(self) -> None:
         tasks = (
             "resolveVerificationDependencies",
-            ":app:verifyDesignTokensParity",
             ":app:checkDebugAarMetadata",
             ":app:checkReleaseAarMetadata",
             ":app:compileDebugUnitTestKotlin",
@@ -7388,41 +7387,32 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("app-lint-release", result.stderr)
 
     def test_fails_when_gmd_workflow_omits_no_configuration_cache(self) -> None:
-        for wf_name, anchor, flag_needle in (
-            (
-                "pss-soak-baseline-refresh.yml",
-                ":app:pixel6Api34AtdDebugAndroidTest",
-                "              --no-configuration-cache \\\n",
-            ),
-            (
-                "thermal-stability-baseline-refresh.yml",
-                ":app:pixel6Api34AtdDebugAndroidTest",
-                "              --no-configuration-cache \\\n",
-            ),
-            ("macrobenchmark-baseline-refresh.yml", "            --no-configuration-cache \\\n", None),
-            ("baseline-profile-refresh.yml", "            --no-configuration-cache \\\n", None),
-            (
-                "reusable-verify.yml",
-                ":app:pixel6Api34AtdDebugAndroidTest",
-                "            --no-configuration-cache \\\n",
-            ),
-            (
-                "reusable-verify.yml",
-                ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest",
-                "            --no-configuration-cache \\\n",
-            ),
+        no_config_cache_line_re = re.compile(r"(?m)^[ \t]*--no-configuration-cache\b[^\n]*\n?")
+        for wf_name, anchor in (
+            ("pss-soak-baseline-refresh.yml", ":app:pixel6Api34AtdDebugAndroidTest"),
+            ("thermal-stability-baseline-refresh.yml", ":app:pixel6Api34AtdDebugAndroidTest"),
+            ("macrobenchmark-baseline-refresh.yml", ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest"),
+            ("baseline-profile-refresh.yml", ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest"),
+            ("reusable-verify.yml", ":app:pixel6Api34AtdDebugAndroidTest"),
+            ("reusable-verify.yml", ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest"),
         ):
-            with self.subTest(workflow=wf_name, anchor=anchor.strip()):
+            with self.subTest(workflow=wf_name, anchor=anchor):
                 fixture = self._create_repo_fixture(writable_dirs=(".github",))
                 target = fixture / ".github/workflows" / wf_name
                 original = target.read_text(encoding="utf-8")
-                if flag_needle is not None:
-                    anchor_idx = original.index(anchor)
-                    flag_idx = original.index(flag_needle, anchor_idx)
-                    mutated = original[:flag_idx] + original[flag_idx + len(flag_needle):]
-                else:
-                    self.assertIn(anchor, original)
-                    mutated = original.replace(anchor, "", 1)
+                anchor_idx = original.find(anchor)
+                self.assertNotEqual(
+                    anchor_idx,
+                    -1,
+                    msg=f"Expected anchor {anchor!r} in {wf_name}",
+                )
+                match = no_config_cache_line_re.search(original, anchor_idx)
+                self.assertIsNotNone(
+                    match,
+                    msg=f"Expected --no-configuration-cache line after {anchor!r} in {wf_name}",
+                )
+                assert match is not None
+                mutated = original[:match.start()] + original[match.end():]
                 target.write_text(mutated, encoding="utf-8")
 
                 result = self._run_guardrails(fixture)
@@ -8561,7 +8551,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "prune-actions-caches.yml",
                 "prune-superseded-caches",
-                "    if: github.ref == 'refs/heads/main'\n",
+                "    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')\n",
                 "",
             ),
             (
@@ -9193,7 +9183,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             fixture = self._create_repo_fixture(writable_dirs=(".github",))
             workflow = fixture / ".github/workflows/reusable-verify.yml"
             lines = workflow.read_text(encoding="utf-8").splitlines(keepends=True)
-            target_prefix = '          task-signature: ":app:verifyDesignTokensParity '
+            target_prefix = '          task-signature: ":app:testNativeTexcomp '
             match_idx = next(
                 (idx for idx, line in enumerate(lines) if line.startswith(target_prefix)),
                 None,
@@ -9205,7 +9195,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             lines.insert(match_idx + 1, "\n")
             lines.insert(
                 match_idx + 2,
-                '          task-signature: ":app:verifyDesignTokensParity :app:mergeDexBenchmark"\n',
+                '          task-signature: ":app:testNativeTexcomp :app:mergeDexBenchmark"\n',
             )
             workflow.write_text("".join(lines), encoding="utf-8")
 

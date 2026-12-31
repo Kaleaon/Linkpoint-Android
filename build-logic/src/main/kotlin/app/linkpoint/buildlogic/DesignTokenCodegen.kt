@@ -1251,4 +1251,3 @@ abstract class GenerateDesignTokensTask : DefaultTask() {
         wearTokensOut.writeText(rendered.getValue("GeneratedWearDesignTokens.kt"), Charsets.UTF_8)
     }
 }
-

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Region
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -8,15 +9,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -25,6 +30,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -42,6 +48,7 @@ import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -275,7 +282,16 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
     @Test
     fun buildChamferedRectPathReusesPathAndClampsBounds() {
         val path = Path()
-        buildChamferedRectPath(path = path, left = 10f, top = 20f, width = 120f, height = 40f, cutPx = 8f)
+        buildChamferedRectPath(
+            path = path,
+            left = 10f,
+            top = 20f,
+            width = 120f,
+            height = 40f,
+            cutPx = 8f,
+            chamferMode = ChamferMode.SYMMETRIC_FOUR_CORNER,
+            layoutDirection = LayoutDirection.Ltr,
+        )
         assertFalse(path.isEmpty)
         val bounds = path.getBounds()
         assertEquals(10f, bounds.left, 0.5f)
@@ -283,13 +299,164 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
         assertEquals(130f, bounds.right, 0.5f)
         assertEquals(60f, bounds.bottom, 0.5f)
 
-        // Reusing the same Path resets prior geometry to the new rectangle.
-        buildChamferedRectPath(path = path, left = 4f, top = 6f, width = 20f, height = 12f, cutPx = 99f)
+        // Verify actual corner containment on the rendered Path: all 4 corners cut in SYMMETRIC_FOUR_CORNER.
+        val clip = Region(0, 0, 200, 200)
+        val symmetricRegion = Region().apply {
+            assertTrue(setPath(path.asAndroidPath(), clip))
+        }
+        assertFalse("SYMMETRIC_FOUR_CORNER top-left corner must be cut", symmetricRegion.contains(11, 21))
+        assertFalse("SYMMETRIC_FOUR_CORNER top-right corner must be cut", symmetricRegion.contains(129, 21))
+        assertFalse("SYMMETRIC_FOUR_CORNER bottom-left corner must be cut", symmetricRegion.contains(11, 59))
+        assertFalse("SYMMETRIC_FOUR_CORNER bottom-right corner must be cut", symmetricRegion.contains(129, 59))
+        assertTrue("SYMMETRIC_FOUR_CORNER interior must be filled", symmetricRegion.contains(70, 40))
+
+        // Reuse the same Path for ASYMMETRIC_TWO_CORNER in LTR: top-left & bottom-right sharp, top-right & bottom-left cut.
+        buildChamferedRectPath(
+            path = path,
+            left = 10f,
+            top = 20f,
+            width = 120f,
+            height = 40f,
+            cutPx = 8f,
+            chamferMode = ChamferMode.ASYMMETRIC_TWO_CORNER,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+        val asymmetricLtrRegion = Region().apply {
+            assertTrue(setPath(path.asAndroidPath(), clip))
+        }
+        assertTrue("ASYMMETRIC_TWO_CORNER LTR top-left must stay sharp", asymmetricLtrRegion.contains(11, 21))
+        assertFalse("ASYMMETRIC_TWO_CORNER LTR top-right must be cut", asymmetricLtrRegion.contains(129, 21))
+        assertFalse("ASYMMETRIC_TWO_CORNER LTR bottom-left must be cut", asymmetricLtrRegion.contains(11, 59))
+        assertTrue("ASYMMETRIC_TWO_CORNER LTR bottom-right must stay sharp", asymmetricLtrRegion.contains(129, 59))
+
+        // Reuse the same Path for ASYMMETRIC_TWO_CORNER in RTL: mirrored to top-left & bottom-right cut.
+        buildChamferedRectPath(
+            path = path,
+            left = 10f,
+            top = 20f,
+            width = 120f,
+            height = 40f,
+            cutPx = 8f,
+            chamferMode = ChamferMode.ASYMMETRIC_TWO_CORNER,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+        val asymmetricRtlRegion = Region().apply {
+            assertTrue(setPath(path.asAndroidPath(), clip))
+        }
+        assertFalse("ASYMMETRIC_TWO_CORNER RTL top-left must be cut", asymmetricRtlRegion.contains(11, 21))
+        assertTrue("ASYMMETRIC_TWO_CORNER RTL top-right must stay sharp", asymmetricRtlRegion.contains(129, 21))
+        assertTrue("ASYMMETRIC_TWO_CORNER RTL bottom-left must stay sharp", asymmetricRtlRegion.contains(11, 59))
+        assertFalse("ASYMMETRIC_TWO_CORNER RTL bottom-right must be cut", asymmetricRtlRegion.contains(129, 59))
+
+        // Reuse the same Path for NONE: all 4 corners sharp.
+        buildChamferedRectPath(
+            path = path,
+            left = 10f,
+            top = 20f,
+            width = 120f,
+            height = 40f,
+            cutPx = 8f,
+            chamferMode = ChamferMode.NONE,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+        val noneRegion = Region().apply {
+            assertTrue(setPath(path.asAndroidPath(), clip))
+        }
+        assertTrue("NONE top-left must stay sharp", noneRegion.contains(11, 21))
+        assertTrue("NONE top-right must stay sharp", noneRegion.contains(129, 21))
+        assertTrue("NONE bottom-left must stay sharp", noneRegion.contains(11, 59))
+        assertTrue("NONE bottom-right must stay sharp", noneRegion.contains(129, 59))
+
+        // Reusing the same Path resets prior geometry to the new rectangle and clamps cutPx.
+        buildChamferedRectPath(
+            path = path,
+            left = 4f,
+            top = 6f,
+            width = 20f,
+            height = 12f,
+            cutPx = 99f,
+            chamferMode = ChamferMode.ASYMMETRIC_TWO_CORNER,
+            layoutDirection = LayoutDirection.Ltr,
+        )
         val nextBounds = path.getBounds()
         assertEquals(4f, nextBounds.left, 0.5f)
         assertEquals(6f, nextBounds.top, 0.5f)
         assertEquals(24f, nextBounds.right, 0.5f)
         assertEquals(18f, nextBounds.bottom, 0.5f)
+    }
+
+    @Test
+    fun overlayStyleResolversDistinguishCyberpunkAsymmetricAndStargateSymmetricChamferMode() {
+        val palette = Palettes.byKey("vaporwave")
+        val packs = listOf(
+            LayoutPacks.CYBERPUNK to ChamferMode.ASYMMETRIC_TWO_CORNER,
+            LayoutPacks.STARGATE to ChamferMode.SYMMETRIC_FOUR_CORNER,
+            LayoutPacks.METRO to ChamferMode.NONE,
+            LayoutPacks.POLISHED to ChamferMode.NONE,
+        )
+
+        for ((pack, expectedMode) in packs) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+
+            assertEquals("${pack.key} preview chamferMode", expectedMode, resolveHudOverlayLayoutPreviewStyle(pack, look, cs).chamferMode)
+            assertEquals("${pack.key} cluster outline chamferMode", expectedMode, resolveHud2dClusterOutlineStyle(pack, look).chamferMode)
+            assertEquals("${pack.key} safe rect guide chamferMode", expectedMode, resolveSafeRectGuideGeometry(pack).chamferMode)
+            assertEquals("${pack.key} snap grid chamferMode", expectedMode, resolveHud2dSnapGridStyle(pack, look).chamferMode)
+            assertEquals("${pack.key} projected label chamferMode", expectedMode, resolveProjectedWorldLabelFrameStyle(pack, look, cs, extra).chamferMode)
+            assertEquals("${pack.key} look-at crosshair chamferMode", expectedMode, resolveProjectedLookAtFrameStyle(pack, look, cs, extra).chamferMode)
+            assertEquals("${pack.key} hover tooltip chamferMode", expectedMode, resolveViewportHoverTooltipFrameStyle(pack, look, cs, extra).chamferMode)
+            assertEquals("${pack.key} OAR preview border chamferMode", expectedMode, resolveOfflineGridOarPreviewBorderSpec(look, pack, cs).chamferMode)
+        }
+    }
+
+    @Test
+    fun safeRectGuideAndHoverTooltipRenderInCyberpunkAndStargateUnderLtrAndRtl() {
+        val hoverFlow = MutableStateFlow<ViewportHoverTarget?>(
+            ViewportHoverTarget(label = "Mirrored Blade", screenX = 160f, screenY = 220f),
+        )
+        var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var direction by mutableStateOf(LayoutDirection.Rtl)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        World3dHudSafeRectGuide(hudOverlayLayout = HudOverlayLayoutSettings())
+                        ViewportHoverTooltipOverlay(
+                            hoveredTargetFlow = hoverFlow,
+                            visible = true,
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_hud_safe_rect_guide").assertExists()
+        val _ = composeRule.onNodeWithTag("world_mouse_hover_tooltip").assertExists()
+
+        // Verify corner ticks mirror properly for Cyberpunk RTL vs LTR and stay symmetric for Stargate.
+        val cyberRtlTicks = resolveChamferedCornerTickSegments(
+            left = 20f,
+            top = 20f,
+            right = 220f,
+            bottom = 140f,
+            cutPx = 8f,
+            armEnd = 18f,
+            chamferMode = LayoutPacks.CYBERPUNK.chamferMode,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+        assertTrue((Offset(20f, 28f) to Offset(28f, 20f)) in cyberRtlTicks)
+        assertTrue((Offset(220f - 18f, 20f) to Offset(220f, 20f)) in cyberRtlTicks)
+
+        composeRule.runOnUiThread {
+            layoutPack = LayoutPacks.STARGATE
+            direction = LayoutDirection.Ltr
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_hud_safe_rect_guide").assertExists()
+        val _ = composeRule.onNodeWithTag("world_mouse_hover_tooltip").assertExists()
     }
 
     @Test

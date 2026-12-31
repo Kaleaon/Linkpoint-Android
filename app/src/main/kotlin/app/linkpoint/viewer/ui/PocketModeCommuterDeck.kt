@@ -56,10 +56,10 @@ import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.voice.VoiceAudioRouteKind
 import java.util.Locale
@@ -96,10 +96,11 @@ internal fun PocketModeHeaderPill(
             .minimumInteractiveComponentSize()
             .clip(pillShape)
             .linkpointFocusRingIndicator(pillInteractionSource, shape = pillShape)
-            .audioClickable(
+            .themedAudioClickable(
                 interactionSource = pillInteractionSource,
                 indication = LocalIndication.current,
                 role = Role.Button,
+                shape = pillShape,
                 onClickLabel = clickLabel,
                 onClick = onClick,
             )
@@ -699,10 +700,11 @@ internal fun PocketModeCommuterDeckContent(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(buttonShape)
                                 .linkpointFocusRingIndicator(viewRadarInteractionSource, shape = buttonShape)
-                                .audioClickable(
+                                .themedAudioClickable(
                                     interactionSource = viewRadarInteractionSource,
                                     indication = LocalIndication.current,
                                     role = Role.Button,
+                                    shape = buttonShape,
                                     onClickLabel = stringResource(R.string.pocket_mode_view_radar),
                                     onClick = onViewRadar,
                                 )
