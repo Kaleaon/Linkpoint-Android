@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 fun isHypergridPassportEligible(
     grid: Grid,
@@ -72,10 +74,10 @@ fun gridHealthBadgeTone(status: GridHealthStatus?): StatusBadgeTone = when (stat
 
 @Composable
 fun gridHealthStatusLabel(status: GridHealthStatus?): String = when (status) {
-    GridHealthStatus.ONLINE -> viewerStringResource("shell_help_grid_health_online", "Online")
-    GridHealthStatus.DEGRADED -> viewerStringResource("shell_help_grid_health_degraded", "Degraded")
-    GridHealthStatus.UNREACHABLE -> viewerStringResource("shell_help_grid_health_offline", "Offline")
-    GridHealthStatus.LOCAL, null -> viewerStringResource("shell_help_grid_health_unknown", "Checking")
+    GridHealthStatus.ONLINE -> stringResource(FeatureSettingsR.string.shell_help_grid_health_online)
+    GridHealthStatus.DEGRADED -> stringResource(FeatureSettingsR.string.shell_help_grid_health_degraded)
+    GridHealthStatus.UNREACHABLE -> stringResource(FeatureSettingsR.string.shell_help_grid_health_offline)
+    GridHealthStatus.LOCAL, null -> stringResource(FeatureSettingsR.string.shell_help_grid_health_unknown)
 }
 
 fun gridHealthStatusIcon(status: GridHealthStatus?): ImageVector = when (status) {
@@ -119,7 +121,7 @@ fun MultiGridHealthPanel(
     val itemSpacing = LocalLinkpointDensity.current.itemSpacing
 
     ThemedToolPanel(
-        title = viewerStringResource("shell_help_multi_grid_health_title", "Multi-Grid Health"),
+        title = stringResource(FeatureSettingsR.string.shell_help_multi_grid_health_title),
         modifier = modifier.testTag("help_multi_grid_health_panel"),
         headerActions = {
             ThemedButton(
@@ -136,7 +138,7 @@ fun MultiGridHealthPanel(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(itemSpacing))
-                Text(viewerStringResource("shell_help_multi_grid_health_refresh_all", "Refresh All"))
+                Text(stringResource(FeatureSettingsR.string.shell_help_multi_grid_health_refresh_all))
             }
         },
     ) {
@@ -145,11 +147,8 @@ fun MultiGridHealthPanel(
                 kind = StateBlockKind.EMPTY,
                 surface = StateBlockSurface.INLINE,
                 icon = LinkpointIcons.World.PublicGlobe,
-                title = viewerStringResource("shell_help_multi_grid_health_empty_title", "No saved grids"),
-                message = viewerStringResource(
-                    "shell_help_multi_grid_health_empty_message",
-                    "Add an online grid on the login screen to monitor its status here.",
-                ),
+                title = stringResource(FeatureSettingsR.string.shell_help_multi_grid_health_empty_title),
+                message = stringResource(FeatureSettingsR.string.shell_help_multi_grid_health_empty_message),
                 scrollable = false,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -199,11 +198,7 @@ fun MultiGridHealthPanel(
                             val latencyMs = result?.latencyMs
                             if (latencyMs != null) {
                                 Text(
-                                    text = viewerStringResource(
-                                        "shell_help_grid_health_latency_ms",
-                                        "%1\$d ms",
-                                        latencyMs,
-                                    ),
+                                    text = stringResource(FeatureSettingsR.string.shell_help_grid_health_latency_ms, latencyMs),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = contentCs.onSurfaceVariant,
                                     modifier = Modifier.testTag("help_multi_grid_health_latency_${grid.key}"),
@@ -240,11 +235,8 @@ fun HypergridPassportPanel(
     var showResetConfirm by remember { mutableStateOf(false) }
 
     ThemedToolPanel(
-        title = viewerStringResource("shell_help_hypergrid_passport_title", "Hypergrid Passport"),
-        subtitle = viewerStringResource(
-            "shell_help_hypergrid_passport_subtitle",
-            "Cross-grid destinations visited on this account",
-        ),
+        title = stringResource(FeatureSettingsR.string.shell_help_hypergrid_passport_title),
+        subtitle = stringResource(FeatureSettingsR.string.shell_help_hypergrid_passport_subtitle),
         modifier = modifier.testTag("help_hypergrid_passport_panel"),
         headerActions = if (entries.isNotEmpty()) {
             {
@@ -255,7 +247,7 @@ fun HypergridPassportPanel(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("help_hypergrid_passport_reset_btn"),
                 ) {
-                    Text(viewerStringResource("shell_help_hypergrid_passport_reset", "Reset Passport"))
+                    Text(stringResource(FeatureSettingsR.string.shell_help_hypergrid_passport_reset))
                 }
             }
         } else {
@@ -277,11 +269,8 @@ fun HypergridPassportPanel(
                 kind = StateBlockKind.EMPTY,
                 surface = StateBlockSurface.INLINE,
                 icon = LinkpointIcons.World.PublicGlobe,
-                title = viewerStringResource("shell_help_hypergrid_passport_empty_title", "No passport stamps yet"),
-                message = viewerStringResource(
-                    "shell_help_hypergrid_passport_empty_message",
-                    "Complete a Hypergrid hop to another OpenSim grid to record a stamp here.",
-                ),
+                title = stringResource(FeatureSettingsR.string.shell_help_hypergrid_passport_empty_title),
+                message = stringResource(FeatureSettingsR.string.shell_help_hypergrid_passport_empty_message),
                 scrollable = false,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -336,17 +325,9 @@ fun HypergridPassportPanel(
                                     Icon(
                                         imageVector = LinkpointIcons.Action.Pin,
                                         contentDescription = if (entry.pinned) {
-                                            viewerStringResource(
-                                                "shell_help_hypergrid_passport_unpin_cd",
-                                                "Unpin %1\$s",
-                                                targetSummary,
-                                            )
+                                            stringResource(FeatureSettingsR.string.shell_help_hypergrid_passport_unpin_cd, targetSummary)
                                         } else {
-                                            viewerStringResource(
-                                                "shell_help_hypergrid_passport_pin_cd",
-                                                "Pin %1\$s",
-                                                targetSummary,
-                                            )
+                                            stringResource(FeatureSettingsR.string.shell_help_hypergrid_passport_pin_cd, targetSummary)
                                         },
                                         tint = if (entry.pinned) contentCs.primary else contentCs.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp),
@@ -360,11 +341,7 @@ fun HypergridPassportPanel(
                                 ) {
                                     Icon(
                                         imageVector = LinkpointIcons.Action.Trash,
-                                        contentDescription = viewerStringResource(
-                                            "shell_help_hypergrid_passport_remove_cd",
-                                            "Remove %1\$s",
-                                            targetSummary,
-                                        ),
+                                        contentDescription = stringResource(FeatureSettingsR.string.shell_help_hypergrid_passport_remove_cd, targetSummary),
                                         tint = contentCs.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -376,17 +353,13 @@ fun HypergridPassportPanel(
                                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                             ) {
                                 Text(
-                                    text = viewerStringResource(
-                                        "shell_help_hypergrid_passport_visits",
-                                        "Visits: %1\$d",
-                                        entry.visitCount,
-                                    ),
+                                    text = stringResource(FeatureSettingsR.string.shell_help_hypergrid_passport_visits, entry.visitCount),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = contentCs.onSurfaceVariant,
                                 )
                                 if (entry.pinned) {
                                     ThemedStatusBadge(
-                                        label = viewerStringResource("shell_help_hypergrid_passport_pinned_badge", "Pinned"),
+                                        label = stringResource(FeatureSettingsR.string.shell_help_hypergrid_passport_pinned_badge),
                                         tone = StatusBadgeTone.PRIMARY,
                                     )
                                 }
@@ -409,7 +382,7 @@ fun HypergridPassportPanel(
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Spacer(Modifier.width(itemSpacing))
-                                    Text(viewerStringResource("shell_help_hypergrid_passport_hop_back", "Hop Back"))
+                                    Text(stringResource(FeatureSettingsR.string.shell_help_hypergrid_passport_hop_back))
                                 }
                                 ThemedButton(
                                     onClick = { onCopyHopUri(entry) },
@@ -424,7 +397,7 @@ fun HypergridPassportPanel(
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Spacer(Modifier.width(itemSpacing))
-                                    Text(viewerStringResource("shell_help_hypergrid_passport_copy_hop", "Copy hop://"))
+                                    Text(stringResource(FeatureSettingsR.string.shell_help_hypergrid_passport_copy_hop))
                                 }
                             }
                         }
@@ -436,10 +409,7 @@ fun HypergridPassportPanel(
 
     if (showResetConfirm) {
         ThemedDialog(
-            title = viewerStringResource(
-                "shell_help_hypergrid_passport_reset_confirm_title",
-                "Reset Hypergrid Passport?",
-            ),
+            title = stringResource(FeatureSettingsR.string.shell_help_hypergrid_passport_reset_confirm_title),
             onDismissRequest = { showResetConfirm = false },
             modifier = Modifier.testTag("help_hypergrid_passport_reset_dialog"),
             dismissButton = {
@@ -463,15 +433,12 @@ fun HypergridPassportPanel(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("help_hypergrid_passport_reset_confirm_btn"),
                 ) {
-                    Text(viewerStringResource("shell_help_hypergrid_passport_reset_confirm_action", "Reset"))
+                    Text(stringResource(FeatureSettingsR.string.shell_help_hypergrid_passport_reset_confirm_action))
                 }
             },
         ) {
             Text(
-                text = viewerStringResource(
-                    "shell_help_hypergrid_passport_reset_confirm_message",
-                    "Remove all recorded Hypergrid passport stamps for this account?",
-                ),
+                text = stringResource(FeatureSettingsR.string.shell_help_hypergrid_passport_reset_confirm_message),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }

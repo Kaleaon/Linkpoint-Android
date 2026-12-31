@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -68,6 +69,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Shared accessible >= 48.dp master audio mute toggle (`Role.Switch`, `"Mute world audio"`,
@@ -115,7 +117,7 @@ fun MasterAudioMuteButton(
         false
     }
     val shape = look.buttonShape
-    val masterAudioMuteLabel = viewerStringResource("shell_master_audio_mute_label", "Mute world audio")
+    val masterAudioMuteLabel = stringResource(UiComponentsR.string.shell_master_audio_mute_label)
     val masterAudioMutedLabel = viewerStringResource("shell_master_audio_mute_state_muted", "Muted")
     val masterAudioUnmutedLabel = viewerStringResource("shell_master_audio_mute_state_unmuted", "Unmuted")
 

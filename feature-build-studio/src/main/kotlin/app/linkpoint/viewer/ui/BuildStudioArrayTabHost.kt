@@ -27,6 +27,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Live Build Studio host for [BuildStudioTab.ARRAY].
@@ -316,21 +317,21 @@ private fun BuildStudioArrayTabController(
                     } else if (result.cancelled) {
                         partialCreatedLocalIds = result.createdLocalIds.ifEmpty { trackedIds.toList() }
                         onStatus(
-                            resources.getString(ViewerResourceBridge.stringResByName("world_build_array_status_cancelled", "Array generation cancelled.")),
+                            resources.getString(BuildStudioR.string.world_build_array_status_cancelled),
                             true,
                         )
                     } else {
                         partialCreatedLocalIds = result.createdLocalIds.ifEmpty { trackedIds.toList() }
                         onStatus(
                             result.errorMessage
-                                ?: resources.getString(ViewerResourceBridge.stringResByName("world_build_array_status_failed", "Array generation failed.")),
+                                ?: resources.getString(BuildStudioR.string.world_build_array_status_failed),
                             true,
                         )
                     }
                 } catch (ce: CancellationException) {
                     partialCreatedLocalIds = trackedIds.toList()
                     onStatus(
-                        resources.getString(ViewerResourceBridge.stringResByName("world_build_array_status_cancelled", "Array generation cancelled.")),
+                        resources.getString(BuildStudioR.string.world_build_array_status_cancelled),
                         true,
                     )
                     throw ce

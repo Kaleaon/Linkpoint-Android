@@ -17,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.EditableStudioMesh
@@ -39,6 +40,7 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @Composable
 fun OfflineColladaExportDialog(
@@ -127,8 +129,8 @@ fun OfflineColladaExportDialog(
     }
 
     ThemedDialog(
-        title = viewerStringResource("offline_build_collada_dialog_title", "Export COLLADA"),
-        subtitle = viewerStringResource("offline_build_collada_dialog_subtitle", "Save local prims as a .dae file or a 4-LOD + physics .zip bundle"),
+        title = stringResource(BuildStudioR.string.offline_build_collada_dialog_title),
+        subtitle = stringResource(BuildStudioR.string.offline_build_collada_dialog_subtitle),
         onDismissRequest = onDismiss,
         dismissButton = {
             ThemedButton(
@@ -149,7 +151,7 @@ fun OfflineColladaExportDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offline_build_collada_confirm"),
             ) {
-                Text(viewerStringResource("offline_build_collada_confirm_export", "Export"))
+                Text(stringResource(BuildStudioR.string.offline_build_collada_confirm_export))
             }
         },
     ) {
@@ -159,7 +161,7 @@ fun OfflineColladaExportDialog(
                 .testTag("offline_build_collada_dialog"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            ThemedSectionTitle(viewerStringResource("offline_build_collada_scope_title", "Export scope"))
+            ThemedSectionTitle(stringResource(BuildStudioR.string.offline_build_collada_scope_title))
             ThemedFlowActionRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -199,7 +201,7 @@ fun OfflineColladaExportDialog(
                 ThemedChip(
                     selected = exportFormat == OfflineColladaExportFormat.SINGLE_DAE,
                     onClick = { exportFormat = OfflineColladaExportFormat.SINGLE_DAE },
-                    label = { Text(viewerStringResource("offline_build_collada_format_single_dae", "Single .dae")) },
+                    label = { Text(stringResource(BuildStudioR.string.offline_build_collada_format_single_dae)) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("offline_build_collada_format_dae"),
@@ -214,7 +216,7 @@ fun OfflineColladaExportDialog(
                 )
             }
 
-            ThemedSectionTitle(viewerStringResource("offline_build_collada_face_policy_title", "8-face limit policy"))
+            ThemedSectionTitle(stringResource(BuildStudioR.string.offline_build_collada_face_policy_title))
             ThemedFlowActionRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -255,7 +257,7 @@ fun OfflineColladaExportDialog(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
-                        text = viewerStringResource("offline_build_collada_inspecting_faces", "Checking prim face limits…"),
+                        text = stringResource(BuildStudioR.string.offline_build_collada_inspecting_faces),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

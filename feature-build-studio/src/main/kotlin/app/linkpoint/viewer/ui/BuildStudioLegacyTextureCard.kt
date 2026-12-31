@@ -18,7 +18,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.image.LocalTextureRegistry
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -36,6 +35,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @Composable
 fun BuildStudioLegacyTextureCard(
@@ -107,9 +107,9 @@ fun BuildStudioLegacyTextureCard(
                         text =
                         resolvedLegacyName
                             ?: if (texUuidStr.isBlank()) {
-                                viewerStringResource("world_build_studio_no_asset_selected", "None selected")
+                                stringResource(BuildStudioR.string.world_build_studio_no_asset_selected)
                             } else {
-                                viewerStringResource("world_build_studio_custom_uuid", "Custom UUID")
+                                stringResource(BuildStudioR.string.world_build_studio_custom_uuid)
                             },
                         style = MaterialTheme.typography.bodyMedium,
                         color = contentCs.onSurface,
@@ -128,9 +128,9 @@ fun BuildStudioLegacyTextureCard(
                         Text(
                             stringResource(
                                 if (showLegacyManualUuid) {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_hide_uuid", "Hide UUID")
+                                    BuildStudioR.string.world_build_studio_hide_uuid
                                 } else {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_manual_uuid", "Manual UUID")
+                                    BuildStudioR.string.world_build_studio_manual_uuid
                                 },
                             ),
                         )
@@ -151,7 +151,7 @@ fun BuildStudioLegacyTextureCard(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("build_legacy_tex_browse"),
                         ) {
-                            Text(viewerStringResource("world_build_studio_browse", "Browse"))
+                            Text(stringResource(BuildStudioR.string.world_build_studio_browse))
                         }
                     }
                     if (canOpenLocalTexturePicker) {
@@ -163,7 +163,7 @@ fun BuildStudioLegacyTextureCard(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("build_legacy_tex_local"),
                         ) {
-                            Text(viewerStringResource("world_build_studio_local_texture", "Local Texture"))
+                            Text(stringResource(BuildStudioR.string.world_build_studio_local_texture))
                         }
                     }
                 }
@@ -171,7 +171,7 @@ fun BuildStudioLegacyTextureCard(
 
             if (isLocalLegacyTexture && parsedLegacyUuid != null) {
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource("world_build_studio_local_texture_badge", "Local Preview · L\$0"),
+                    message = stringResource(BuildStudioR.string.world_build_studio_local_texture_badge),
                     tone = StatusBadgeTone.WARNING,
                     icon = null,
                     textStyle = MaterialTheme.typography.labelMedium,
@@ -192,7 +192,7 @@ fun BuildStudioLegacyTextureCard(
                                 if (canRevertLocalTexture) {
                                     add(
                                         AdaptiveCardButtonAction(
-                                            label = viewerStringResource("world_build_studio_local_texture_revert", "Revert"),
+                                            label = stringResource(BuildStudioR.string.world_build_studio_local_texture_revert),
                                             onClick = onRevertLocalTexture,
                                             enabled = enabled,
                                             variant = ThemedButtonVariant.OUTLINED,
@@ -223,7 +223,7 @@ fun BuildStudioLegacyTextureCard(
                     enabled = enabled,
                     label = {
                         Text(
-                            viewerStringResource("world_build_studio_texture_uuid", "Texture UUID"),
+                            stringResource(BuildStudioR.string.world_build_studio_texture_uuid),
                         )
                     },
                     isError = legacyTexUuidError != null,

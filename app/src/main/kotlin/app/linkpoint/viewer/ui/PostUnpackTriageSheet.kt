@@ -153,8 +153,9 @@ internal fun PostUnpackTriageSheet(
     val allTrashIds = remember(selectedTrashItemIds, trashSourceBox, plan.sourceBox) {
         buildSet {
             addAll(selectedTrashItemIds)
-            if (trashSourceBox && plan.sourceBox != null) {
-                add(plan.sourceBox.id)
+            val sourceBox = plan.sourceBox
+            if (trashSourceBox && sourceBox != null) {
+                add(sourceBox.id)
             }
         }
     }

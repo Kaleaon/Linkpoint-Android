@@ -75,6 +75,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 /**
  * Categorized settings backup, previewed selective restore, and scoped/global reset panel
@@ -179,12 +180,12 @@ fun BackupRestoreResetSection(
                 writeOutcome.fold(
                     onSuccess = {
                         statusIsError = false
-                        statusBanner = ctx.getString(ViewerResourceBridge.stringResByName("settings_backup_export_success", "Settings backup saved (%1\$s)."), fileName)
+                        statusBanner = ctx.getString(FeatureSettingsR.string.settings_backup_export_success, fileName)
                     },
                     onFailure = { err ->
                         statusIsError = true
                         statusBanner = ctx.getString(
-                            ViewerResourceBridge.stringResByName("settings_backup_export_failed", "Could not save backup: %1\$s"),
+                            FeatureSettingsR.string.settings_backup_export_failed,
                             err.toUserFacingError(
                                 context = ctx,
                                 fallbackResId = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
@@ -231,7 +232,7 @@ fun BackupRestoreResetSection(
                         val maxMb = (readResult.maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
                         statusIsError = true
                         statusBanner = ctx.getString(
-                            ViewerResourceBridge.stringResByName("settings_backup_restore_too_large", "Backup file is too large (maximum %1\$d MB)."),
+                            FeatureSettingsR.string.settings_backup_restore_too_large,
                             maxMb,
                         )
                     }
@@ -239,7 +240,7 @@ fun BackupRestoreResetSection(
                     is SafDocumentReadResult.Unreadable -> {
                         statusIsError = true
                         statusBanner = ctx.getString(
-                            ViewerResourceBridge.stringResByName("settings_backup_restore_read_failed", "Could not read backup file: %1\$s"),
+                            FeatureSettingsR.string.settings_backup_restore_read_failed,
                             readResult.message,
                         )
                     }
@@ -249,7 +250,7 @@ fun BackupRestoreResetSection(
     }
 
     ThemedToolPanel(
-        title = viewerStringResource("settings_backup_panel_title", "Backup, Restore & Reset"),
+        title = stringResource(FeatureSettingsR.string.settings_backup_panel_title),
         subtitle = viewerStringResource("settings_backup_panel_subtitle", "Export, selectively restore, or reset viewer settings without touching saved passwords or device keys"),
         accentColor = accentColor,
         collapsible = collapsible,
@@ -259,14 +260,14 @@ fun BackupRestoreResetSection(
         modifier = Modifier.testTag("settings_backup_restore_reset_panel"),
     ) {
         Text(
-            text = viewerStringResource("settings_backup_security_note", "Saved passwords, MFA device hashes, MCP tokens, device IDs, ToS flags, and security controls (biometrics, spend guardrails, RLVa and Lovense trust, MCP, and bug-upload endpoints) stay device-local and are never exported, overwritten, or reset."),
+            text = stringResource(FeatureSettingsR.string.settings_backup_security_note),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
 
         ThemedSwitchRow(
-            title = viewerStringResource("settings_backup_auto_backup_title", "Automatic Android settings backup"),
-            summary = viewerStringResource("settings_backup_auto_backup_summary", "Include non-secret viewer preferences in encrypted Android Auto Backup and Device Transfer. Turn off to keep settings local while retaining manual export."),
+            title = stringResource(FeatureSettingsR.string.settings_backup_auto_backup_title),
+            summary = stringResource(FeatureSettingsR.string.settings_backup_auto_backup_summary),
             checked = autoBackupSettingsEnabled,
             onCheckedChange = { host.setAutoBackupSettingsEnabled(it) },
             modifier = Modifier.testTag("settings_backup_auto_backup_toggle"),
@@ -355,7 +356,7 @@ fun BackupRestoreResetSection(
         ThemedBottomSheet(
             onDismissRequest = { showExportSheet = false },
             sheetState = sheetState,
-            paneTitleText = viewerStringResource("settings_backup_export_sheet_title", "Export Settings Backup"),
+            paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_export_sheet_title),
             compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("settings_backup_export_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -369,12 +370,12 @@ fun BackupRestoreResetSection(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
-                    text = viewerStringResource("settings_backup_export_sheet_title", "Export Settings Backup"),
+                    text = stringResource(FeatureSettingsR.string.settings_backup_export_sheet_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = viewerStringResource("settings_backup_export_sheet_desc", "Choose which setting categories to include in the JSON backup file."),
+                    text = stringResource(FeatureSettingsR.string.settings_backup_export_sheet_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = frostedCs.onSurfaceVariant,
                 )
@@ -414,7 +415,7 @@ fun BackupRestoreResetSection(
                             .defaultMinSize(minHeight = 48.dp),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Text(viewerStringResource("settings_backup_cancel", "Cancel"))
+                        Text(stringResource(FeatureSettingsR.string.settings_backup_cancel))
                     }
                     ThemedButton(
                         onClick = {
@@ -436,7 +437,7 @@ fun BackupRestoreResetSection(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("settings_backup_export_confirm_button"),
                     ) {
-                        Text(viewerStringResource("settings_backup_export_confirm", "Save Backup JSON"))
+                        Text(stringResource(FeatureSettingsR.string.settings_backup_export_confirm))
                     }
                 }
                 Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
@@ -449,7 +450,7 @@ fun BackupRestoreResetSection(
         ThemedBottomSheet(
             onDismissRequest = { pendingRestoreDoc = null },
             sheetState = sheetState,
-            paneTitleText = viewerStringResource("settings_backup_restore_sheet_title", "Restore Settings Backup"),
+            paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_restore_sheet_title),
             compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("settings_backup_restore_preview_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -463,29 +464,23 @@ fun BackupRestoreResetSection(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
-                    text = viewerStringResource("settings_backup_restore_sheet_title", "Restore Settings Backup"),
+                    text = stringResource(FeatureSettingsR.string.settings_backup_restore_sheet_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = viewerStringResource(
-                        "settings_backup_restore_sheet_meta",
-                        "App v%1\$s · Exported %2\$s · Schema v%3\$d",
-                        doc.appVersion.ifBlank { "—" },
-                        doc.exportedAtUtc.ifBlank { "—" },
-                        doc.schemaVersion,
-                    ),
+                    text = stringResource(FeatureSettingsR.string.settings_backup_restore_sheet_meta, doc.appVersion.ifBlank { "—" }, doc.exportedAtUtc.ifBlank { "—" }, doc.schemaVersion),
                     style = MaterialTheme.typography.labelSmall,
                     color = innerCs.onSurfaceVariant,
                 )
                 Text(
-                    text = viewerStringResource("settings_backup_restore_sheet_desc", "Review detected categories and choose which ones to apply immediately."),
+                    text = stringResource(FeatureSettingsR.string.settings_backup_restore_sheet_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = innerCs.onSurfaceVariant,
                 )
                 if (doc.totalEntryCount == 0) {
                     Text(
-                        text = viewerStringResource("settings_backup_restore_empty", "This backup file does not contain any saved setting entries."),
+                        text = stringResource(FeatureSettingsR.string.settings_backup_restore_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = innerCs.onSurfaceVariant,
                     )
@@ -529,7 +524,7 @@ fun BackupRestoreResetSection(
                             .defaultMinSize(minHeight = 48.dp),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Text(viewerStringResource("settings_backup_cancel", "Cancel"))
+                        Text(stringResource(FeatureSettingsR.string.settings_backup_cancel))
                     }
                     ThemedButton(
                         onClick = {
@@ -556,7 +551,7 @@ fun BackupRestoreResetSection(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("settings_backup_restore_confirm_button"),
                     ) {
-                        Text(viewerStringResource("settings_backup_restore_confirm", "Restore Selected"))
+                        Text(stringResource(FeatureSettingsR.string.settings_backup_restore_confirm))
                     }
                 }
                 Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
@@ -570,7 +565,7 @@ fun BackupRestoreResetSection(
         ThemedBottomSheet(
             onDismissRequest = { showResetSheet = false },
             sheetState = sheetState,
-            paneTitleText = viewerStringResource("settings_backup_reset_sheet_title", "Reset Viewer Settings"),
+            paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_reset_sheet_title),
             compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("settings_backup_reset_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -584,18 +579,18 @@ fun BackupRestoreResetSection(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
-                    text = viewerStringResource("settings_backup_reset_sheet_title", "Reset Viewer Settings"),
+                    text = stringResource(FeatureSettingsR.string.settings_backup_reset_sheet_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = viewerStringResource("settings_backup_reset_sheet_desc", "Choose specific categories or reset all viewer settings to defaults. Disk caches and Keystore passwords are preserved."),
+                    text = stringResource(FeatureSettingsR.string.settings_backup_reset_sheet_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = surfaceCs.onSurfaceVariant,
                 )
                 ThemedCheckboxRow(
-                    title = viewerStringResource("settings_backup_reset_all_option", "All Viewer Settings"),
-                    summary = viewerStringResource("settings_backup_reset_all_summary", "Reset every non-secret preference category to Linkpoint defaults"),
+                    title = stringResource(FeatureSettingsR.string.settings_backup_reset_all_option),
+                    summary = stringResource(FeatureSettingsR.string.settings_backup_reset_all_summary),
                     checked = allSelected,
                     onCheckedChange = { checked ->
                         resetSelectedCategories = if (checked) {
@@ -633,7 +628,7 @@ fun BackupRestoreResetSection(
                             .defaultMinSize(minHeight = 48.dp),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Text(viewerStringResource("settings_backup_cancel", "Cancel"))
+                        Text(stringResource(FeatureSettingsR.string.settings_backup_cancel))
                     }
                     ThemedButton(
                         onClick = {
@@ -646,7 +641,7 @@ fun BackupRestoreResetSection(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("settings_backup_reset_continue_button"),
                     ) {
-                        Text(viewerStringResource("settings_backup_reset_continue", "Review & Reset"))
+                        Text(stringResource(FeatureSettingsR.string.settings_backup_reset_continue))
                     }
                 }
                 Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
@@ -656,9 +651,9 @@ fun BackupRestoreResetSection(
 
     if (confirmResetDialog) {
         ConfirmDestructiveDialog(
-            title = viewerStringResource("settings_backup_reset_confirm_title", "Reset selected settings?"),
-            message = viewerStringResource("settings_backup_reset_confirm_message", "Selected viewer settings will return to Linkpoint defaults immediately. Keystore passwords, MFA hashes, and disk caches will not be touched."),
-            confirmLabel = viewerStringResource("settings_backup_reset_confirm_action", "Reset Now"),
+            title = stringResource(FeatureSettingsR.string.settings_backup_reset_confirm_title),
+            message = stringResource(FeatureSettingsR.string.settings_backup_reset_confirm_message),
+            confirmLabel = stringResource(FeatureSettingsR.string.settings_backup_reset_confirm_action),
             onConfirm = {
                 val targetCategories = resetSelectedCategories
                 confirmResetDialog = false
@@ -699,7 +694,7 @@ private fun SelectAllNoneRow(
                 .defaultMinSize(minHeight = 48.dp),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Text(viewerStringResource("settings_backup_select_all", "Select All"))
+            Text(stringResource(FeatureSettingsR.string.settings_backup_select_all))
         }
         ThemedButton(
             onClick = onSelectNone,
@@ -708,16 +703,16 @@ private fun SelectAllNoneRow(
                 .defaultMinSize(minHeight = 48.dp),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Text(viewerStringResource("settings_backup_select_none", "Select None"))
+            Text(stringResource(FeatureSettingsR.string.settings_backup_select_none))
         }
     }
 }
 
 private fun formatBackupError(ctx: Context, error: SettingsBackupError): String = when (error) {
-    SettingsBackupError.MALFORMED_JSON -> ctx.getString(ViewerResourceBridge.stringResByName("settings_backup_error_malformed", "Invalid backup file: malformed JSON."))
-    SettingsBackupError.UNSUPPORTED_SCHEMA_VERSION -> ctx.getString(ViewerResourceBridge.stringResByName("settings_backup_error_schema", "Unsupported backup schema version. Update Linkpoint to restore this file."))
-    SettingsBackupError.MISSING_CATEGORIES -> ctx.getString(ViewerResourceBridge.stringResByName("settings_backup_error_missing_categories", "Invalid backup file: missing settings categories section."))
-    SettingsBackupError.UNKNOWN_CATEGORY -> ctx.getString(ViewerResourceBridge.stringResByName("settings_backup_error_unknown_category", "Rejected backup: contains an unrecognized settings category."))
-    SettingsBackupError.UNKNOWN_OR_FORBIDDEN_KEY -> ctx.getString(ViewerResourceBridge.stringResByName("settings_backup_error_forbidden_key", "Rejected backup: contains an unknown or restricted preference key."))
-    SettingsBackupError.TYPE_MISMATCH -> ctx.getString(ViewerResourceBridge.stringResByName("settings_backup_error_type_mismatch", "Rejected backup: one or more preference values have an invalid type."))
+    SettingsBackupError.MALFORMED_JSON -> ctx.getString(FeatureSettingsR.string.settings_backup_error_malformed)
+    SettingsBackupError.UNSUPPORTED_SCHEMA_VERSION -> ctx.getString(FeatureSettingsR.string.settings_backup_error_schema)
+    SettingsBackupError.MISSING_CATEGORIES -> ctx.getString(FeatureSettingsR.string.settings_backup_error_missing_categories)
+    SettingsBackupError.UNKNOWN_CATEGORY -> ctx.getString(FeatureSettingsR.string.settings_backup_error_unknown_category)
+    SettingsBackupError.UNKNOWN_OR_FORBIDDEN_KEY -> ctx.getString(FeatureSettingsR.string.settings_backup_error_forbidden_key)
+    SettingsBackupError.TYPE_MISMATCH -> ctx.getString(FeatureSettingsR.string.settings_backup_error_type_mismatch)
 }

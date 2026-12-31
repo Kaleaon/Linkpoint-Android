@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="enum_corner_profile_pilled">胶囊圆角</string>
+    <string name="enum_corner_profile_rounded">圆角</string>
+    <string name="enum_corner_profile_sharp">直角</string>
+    <string name="enum_density_profile_comfortable">舒适</string>
+    <string name="enum_palette_family_all">全部( A)</string>
+    <string name="enum_palette_family_console_amber">控制台与琥珀</string>
+    <string name="enum_shadow_policy_bevel">斜面</string>
+    <string name="enum_shadow_policy_elevated">悬浮阴影</string>
+    <string name="enum_shadow_policy_none">无</string>
+    <string name="theme_studio_contrast_ink2_bg">背景上的次要文本</string>
+    <string name="theme_studio_contrast_ink2_surf2">凸起表面上的次要文本</string>
+    <string name="theme_studio_contrast_ink_bg">背景上的文本</string>
+    <string name="theme_studio_contrast_ink_surf">表面上的文本</string>
+    <string name="theme_studio_contrast_ink_surf2">凸起表面上的文本</string>
+    <string name="theme_studio_contrast_muted_bg">背景上的时间戳文本</string>
+    <string name="theme_studio_contrast_muted_surf">表面上的时间戳文本</string>
+    <string name="theme_studio_contrast_muted_surf2">凸起表面上的时间戳文本</string>
+    <string name="theme_studio_contrast_onerr_err">危险色上的危险文本</string>
+    <string name="theme_studio_contrast_onok_ok">成功色上的成功文本</string>
+    <string name="theme_studio_contrast_pri_bg">背景上的主色</string>
+    <string name="theme_studio_contrast_pri_surf">表面上的主色</string>
+    <string name="theme_studio_contrast_sec2_bg">背景上的强调色</string>
+    <string name="theme_studio_contrast_sec2_surf">表面上的强调色</string>
+    <string name="theme_studio_contrast_sec_bg">背景上的辅助色</string>
+    <string name="theme_studio_contrast_sec_surf">表面上的辅助色</string>
+</resources>

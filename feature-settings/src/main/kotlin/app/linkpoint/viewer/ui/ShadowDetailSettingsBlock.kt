@@ -13,13 +13,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
-import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun ShadowDetailSettingsBlock(
@@ -36,21 +35,15 @@ fun ShadowDetailSettingsBlock(
         SunMoonShadowSummaryKey.AVAILABLE,
         -> backendCap.sunMoonSummary
 
-        SunMoonShadowSummaryKey.BATTERY_SAVER -> viewerStringResource(
-            "settings_graphics_shadow_sun_moon_summary_battery_saver",
-            "Sun/Moon shadows are paused while Battery Saver is active",
-        )
+        SunMoonShadowSummaryKey.BATTERY_SAVER -> stringResource(FeatureSettingsR.string.settings_graphics_shadow_sun_moon_summary_battery_saver)
 
-        SunMoonShadowSummaryKey.THERMAL_THROTTLING -> viewerStringResource(
-            "settings_graphics_shadow_sun_moon_summary_thermal",
-            "Sun/Moon shadows are paused while thermal protection is active",
-        )
+        SunMoonShadowSummaryKey.THERMAL_THROTTLING -> stringResource(FeatureSettingsR.string.settings_graphics_shadow_sun_moon_summary_thermal)
 
         SunMoonShadowSummaryKey.CONSTRAINED_TIER -> stringResource(
             if (controlCap.sunMoonShadowEnabled) {
-                ViewerResourceBridge.stringResByName("settings_graphics_shadow_sun_moon_summary_constrained_filament", "Sun/Moon shadows are limited to 1 cascade on constrained devices to protect framerate")
+                FeatureSettingsR.string.settings_graphics_shadow_sun_moon_summary_constrained_filament
             } else {
-                ViewerResourceBridge.stringResByName("settings_graphics_shadow_sun_moon_summary_constrained", "OpenGL ES Sun/Moon shadows are disabled on constrained devices to protect framerate")
+                FeatureSettingsR.string.settings_graphics_shadow_sun_moon_summary_constrained
             },
         )
     }
@@ -59,25 +52,16 @@ fun ShadowDetailSettingsBlock(
         ProjectorsShadowSummaryKey.AVAILABLE,
         -> backendCap.projectorsSummary
 
-        ProjectorsShadowSummaryKey.BATTERY_SAVER -> viewerStringResource(
-            "settings_graphics_shadow_projectors_summary_battery_saver",
-            "Spot projector shadows are paused while Battery Saver is active",
-        )
+        ProjectorsShadowSummaryKey.BATTERY_SAVER -> stringResource(FeatureSettingsR.string.settings_graphics_shadow_projectors_summary_battery_saver)
 
-        ProjectorsShadowSummaryKey.THERMAL_THROTTLING -> viewerStringResource(
-            "settings_graphics_shadow_projectors_summary_thermal",
-            "Spot projector shadows are paused while thermal protection is active",
-        )
+        ProjectorsShadowSummaryKey.THERMAL_THROTTLING -> stringResource(FeatureSettingsR.string.settings_graphics_shadow_projectors_summary_thermal)
 
-        ProjectorsShadowSummaryKey.CONSTRAINED_TIER -> viewerStringResource(
-            "settings_graphics_shadow_projectors_summary_constrained",
-            "Spot projector shadows are disabled on constrained devices to protect framerate",
-        )
+        ProjectorsShadowSummaryKey.CONSTRAINED_TIER -> stringResource(FeatureSettingsR.string.settings_graphics_shadow_projectors_summary_constrained)
     }
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
         Text(
             text = SettingsThemeStyle.formatTitle(
-                viewerStringResource("settings_graphics_shadows_title", "Shadows"),
+                stringResource(FeatureSettingsR.string.settings_graphics_shadows_title),
                 layout,
             ),
             style = MaterialTheme.typography.labelLarge,
@@ -92,13 +76,13 @@ fun ShadowDetailSettingsBlock(
             val shadowOptions = listOf(
                 Triple(
                     0,
-                    viewerStringResource("settings_graphics_shadow_option_none", "None"),
-                    viewerStringResource("settings_graphics_shadow_option_none_summary", "No shadow maps (fastest)"),
+                    stringResource(FeatureSettingsR.string.settings_graphics_shadow_option_none),
+                    stringResource(FeatureSettingsR.string.settings_graphics_shadow_option_none_summary),
                 ),
-                Triple(1, viewerStringResource("settings_graphics_shadow_option_sun_moon", "Sun / Moon"), sunMoonSummary),
+                Triple(1, stringResource(FeatureSettingsR.string.settings_graphics_shadow_option_sun_moon), sunMoonSummary),
                 Triple(
                     2,
-                    viewerStringResource("settings_graphics_shadow_option_sun_moon_projectors", "Sun / Moon + Projectors"),
+                    stringResource(FeatureSettingsR.string.settings_graphics_shadow_option_sun_moon_projectors),
                     projectorsSummary,
                 ),
             )
@@ -129,7 +113,7 @@ fun ShadowDetailSettingsBlock(
         if (effectiveShadowDetail >= 1 && controlCap.sunMoonShadowEnabled) {
             Spacer(Modifier.height(LocalLinkpointLook.current.densityTokens.microSpacing))
             ThemedLabeledSlider(
-                label = viewerStringResource("settings_graphics_shadow_scale_label", "Shadow Map Resolution Scale"),
+                label = stringResource(FeatureSettingsR.string.settings_graphics_shadow_scale_label),
                 value = shadowScale,
                 onValueChange = onShadowScaleChange,
                 valueRange = 0.5f..1.5f,

@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -17,6 +18,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 /**
  * Non-color visual indicator rendered alongside matched chat messages so keyword alerts
  * remain perceivable without relying on hue alone (WCAG 2.2 SC 1.4.1).
@@ -45,7 +47,7 @@ fun KeywordAlertBadge(
                 modifier = Modifier.size(14.dp),
             )
             Text(
-                text = viewerStringResource("chat_keyword_alert_badge", "Keyword alert"),
+                text = stringResource(UiComponentsR.string.chat_keyword_alert_badge),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = style.badgeContent,

@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.BuildTransformGridSolver
@@ -16,8 +17,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.abs
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @Composable
 internal fun BuildStudioSizeSection(
@@ -105,9 +106,9 @@ internal fun BuildStudioSizeSection(
         }
     }
     TransformSectionHeader(
-        title = viewerStringResource("world_build_studio_size_section", "Size (m)"),
-        copyContentDescription = viewerStringResource("world_build_studio_copy_size_cd", "Copy size"),
-        pasteContentDescription = viewerStringResource("world_build_studio_paste_size_cd", "Paste size"),
+        title = stringResource(BuildStudioR.string.world_build_studio_size_section),
+        copyContentDescription = stringResource(BuildStudioR.string.world_build_studio_copy_size_cd),
+        pasteContentDescription = stringResource(BuildStudioR.string.world_build_studio_paste_size_cd),
         pasteEnabled = !isObjectLocked && copiedSize != null,
         copyTag = "build_copy_size",
         pasteTag = "build_paste_size",
@@ -135,9 +136,9 @@ internal fun BuildStudioSizeSection(
                 enabled = !isObjectLocked,
                 checked = transformFields.lockSizeAspectRatio,
                 stateDescription = if (transformFields.lockSizeAspectRatio) {
-                    viewerStringResource("world_build_studio_size_lock_ratio_state_on", "Locked")
+                    stringResource(BuildStudioR.string.world_build_studio_size_lock_ratio_state_on)
                 } else {
-                    viewerStringResource("world_build_studio_size_lock_ratio_state_off", "Unlocked")
+                    stringResource(BuildStudioR.string.world_build_studio_size_lock_ratio_state_off)
                 },
                 modifier = Modifier.testTag("build_size_lock_ratio"),
             ) {
@@ -148,9 +149,9 @@ internal fun BuildStudioSizeSection(
                         LinkpointIcons.Action.Unlink
                     },
                     contentDescription = if (transformFields.lockSizeAspectRatio) {
-                        viewerStringResource("world_build_studio_size_unlock_ratio_cd", "Unlock size aspect ratio")
+                        stringResource(BuildStudioR.string.world_build_studio_size_unlock_ratio_cd)
                     } else {
-                        viewerStringResource("world_build_studio_size_lock_ratio_cd", "Lock size aspect ratio")
+                        stringResource(BuildStudioR.string.world_build_studio_size_lock_ratio_cd)
                     },
                     modifier = Modifier.size(18.dp),
                 )
@@ -205,13 +206,13 @@ internal fun BuildStudioSizeSection(
     ResponsiveAxisTripleRow(
         firstValue = transformFields.sx,
         onFirstChange = { onSizeAxisChange(ScaleAxis.X, it) },
-        firstLabel = viewerStringResource("world_build_studio_size_x", "Size X"),
+        firstLabel = stringResource(BuildStudioR.string.world_build_studio_size_x),
         secondValue = transformFields.sy,
         onSecondChange = { onSizeAxisChange(ScaleAxis.Y, it) },
-        secondLabel = viewerStringResource("world_build_studio_size_y", "Size Y"),
+        secondLabel = stringResource(BuildStudioR.string.world_build_studio_size_y),
         thirdValue = transformFields.sz,
         onThirdChange = { onSizeAxisChange(ScaleAxis.Z, it) },
-        thirdLabel = viewerStringResource("world_build_studio_size_z", "Size Z"),
+        thirdLabel = stringResource(BuildStudioR.string.world_build_studio_size_z),
         host = host,
         firstTag = "build_size_x",
         secondTag = "build_size_y",
@@ -249,7 +250,7 @@ internal fun BuildStudioSizeSection(
     )
     if (transformFields.lockSizeAspectRatio) {
         Text(
-            text = viewerStringResource("world_build_studio_size_ratio_locked_hint", "Proportional scaling locked"),
+            text = stringResource(BuildStudioR.string.world_build_studio_size_ratio_locked_hint),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("build_size_lock_ratio_hint"),

@@ -36,7 +36,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -69,6 +68,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Resolved semantic color set for [ViewportGizmoOverlay] axes, avatar clearance silhouettes,
@@ -544,7 +544,7 @@ fun ViewportGizmoOverlay(
                 ) {
                     val innerCs = MaterialTheme.colorScheme
                     Text(
-                        text = viewerStringResource("world_build_studio_measure_pin_a_hint", "Point A pinned — tap Point B"),
+                        text = stringResource(BuildStudioR.string.world_build_studio_measure_pin_a_hint),
                         style = MaterialTheme.typography.labelMedium,
                         color = innerCs.onSurface,
                         modifier = Modifier.padding(
@@ -563,12 +563,7 @@ fun ViewportGizmoOverlay(
                         GizmoAxis.Z -> "Z"
                     }
                     val gapFormatted = "${LocaleFormatters.formatDecimal(span.gapMeters, decimals = 2)} m"
-                    val badgeText = viewerStringResource(
-                        "world_build_studio_measure_clearance_badge",
-                        "%1\$s %2\$s",
-                        axisLetter,
-                        gapFormatted,
-                    )
+                    val badgeText = stringResource(BuildStudioR.string.world_build_studio_measure_clearance_badge, axisLetter, gapFormatted)
                     ThemedSurface(
                         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                         modifier = Modifier
@@ -604,12 +599,7 @@ fun ViewportGizmoOverlay(
                     val targetHeightFormatted = LocaleFormatters.formatMeters(silhouette.heightMeters)
                     val avatarBadgeText = if (silhouette.clearanceInsufficient && silhouette.measuredVerticalClearanceMeters != null) {
                         val measuredFormatted = "${LocaleFormatters.formatDecimal(silhouette.measuredVerticalClearanceMeters!!, decimals = 2)} m"
-                        viewerStringResource(
-                            "world_build_studio_measure_avatar_low_clearance",
-                            "Low clearance: %1\$s < %2\$s",
-                            measuredFormatted,
-                            targetHeightFormatted,
-                        )
+                        stringResource(BuildStudioR.string.world_build_studio_measure_avatar_low_clearance, measuredFormatted, targetHeightFormatted)
                     } else {
                         targetHeightFormatted
                     }
@@ -650,28 +640,10 @@ fun ViewportGizmoOverlay(
         if (terrainBrush != null) {
             val radiusFormatted = LocaleFormatters.formatDecimal(terrainBrush.radiusMeters, decimals = 1)
             val badgeText = when {
-                terrainBrush.isBlocked -> viewerStringResource("world_terrain_sculpt_ring_blocked", "Terraforming blocked")
-
-                terrainBrush.isSampleMode -> viewerStringResource(
-                    "world_terrain_sculpt_ring_sample_badge",
-                    "Sample Z · %1\$s m",
-                    LocaleFormatters.formatDecimal(terrainBrush.centerWorld.z, decimals = 1),
-                )
-
-                terrainBrush.lockedHeightMeters != null -> viewerStringResource(
-                    "world_terrain_sculpt_ring_locked_badge",
-                    "%1\$s · %2\$s m · Z %3\$s m",
-                    terrainBrush.actionLabel,
-                    radiusFormatted,
-                    LocaleFormatters.formatDecimal(terrainBrush.lockedHeightMeters!!, decimals = 1),
-                )
-
-                else -> viewerStringResource(
-                    "world_terrain_sculpt_ring_badge",
-                    "%1\$s · %2\$s m",
-                    terrainBrush.actionLabel,
-                    radiusFormatted,
-                )
+                terrainBrush.isBlocked -> stringResource(BuildStudioR.string.world_terrain_sculpt_ring_blocked)
+                terrainBrush.isSampleMode -> stringResource(BuildStudioR.string.world_terrain_sculpt_ring_sample_badge, LocaleFormatters.formatDecimal(terrainBrush.centerWorld.z, decimals = 1))
+                terrainBrush.lockedHeightMeters != null -> stringResource(BuildStudioR.string.world_terrain_sculpt_ring_locked_badge, terrainBrush.actionLabel, radiusFormatted, LocaleFormatters.formatDecimal(terrainBrush.lockedHeightMeters!!, decimals = 1))
+                else -> stringResource(BuildStudioR.string.world_terrain_sculpt_ring_badge, terrainBrush.actionLabel, radiusFormatted)
             }
             val badgeColor = when {
                 terrainBrush.isBlocked -> blockedTerrainRingColor
@@ -745,7 +717,7 @@ fun ViewportGizmoOverlay(
                         modifier = Modifier.testTag("gizmo_mode_rotate"),
                     )
                     ThemedHudChip(
-                        label = viewerStringResource("world_build_studio_size_section", "Size (m)"),
+                        label = stringResource(BuildStudioR.string.world_build_studio_size_section),
                         icon = LinkpointIcons.Action.Straighten,
                         selected = state.mode == GizmoMode.SCALE,
                         role = Role.RadioButton,
@@ -754,7 +726,7 @@ fun ViewportGizmoOverlay(
                         modifier = Modifier.testTag("gizmo_mode_scale"),
                     )
                     ThemedHudChip(
-                        label = viewerStringResource("world_build_studio_measure_mode", "Measure"),
+                        label = stringResource(BuildStudioR.string.world_build_studio_measure_mode),
                         icon = LinkpointIcons.Action.Pin,
                         selected = state.mode == GizmoMode.MEASURE,
                         role = Role.RadioButton,
@@ -765,9 +737,9 @@ fun ViewportGizmoOverlay(
                 }
                 val frameLabel = stringResource(
                     if (state.coordFrame == GizmoCoordFrame.WORLD) {
-                        ViewerResourceBridge.stringResByName("world_build_studio_grid_frame_world", "World")
+                        BuildStudioR.string.world_build_studio_grid_frame_world
                     } else {
-                        ViewerResourceBridge.stringResByName("world_build_studio_grid_frame_local", "Local")
+                        BuildStudioR.string.world_build_studio_grid_frame_local
                     },
                 )
                 ThemedHudChip(
@@ -775,13 +747,13 @@ fun ViewportGizmoOverlay(
                     icon = LinkpointIcons.World.PublicGlobe,
                     active = state.coordFrame == GizmoCoordFrame.LOCAL,
                     role = Role.Button,
-                    contentDescription = viewerStringResource("world_build_studio_grid_frame_cd", "Coordinate frame"),
+                    contentDescription = stringResource(BuildStudioR.string.world_build_studio_grid_frame_cd),
                     stateDescription = frameLabel,
                     onClick = onCoordFrameToggle,
                     modifier = Modifier.testTag("gizmo_frame_toggle"),
                 )
                 ThemedHudChip(
-                    label = viewerStringResource("world_build_studio_grid_snap_off", "Snap"),
+                    label = stringResource(BuildStudioR.string.world_build_studio_grid_snap_off),
                     icon = LinkpointIcons.World.GridNetwork,
                     checked = state.snapEnabled,
                     role = Role.Switch,
@@ -807,7 +779,7 @@ fun ViewportGizmoOverlay(
                             label = heightLabel,
                             icon = LinkpointIcons.Action.UploadToTop,
                             role = Role.Button,
-                            contentDescription = viewerStringResource("world_build_studio_measure_avatar_height_cd", "Standing avatar clearance height"),
+                            contentDescription = stringResource(BuildStudioR.string.world_build_studio_measure_avatar_height_cd),
                             stateDescription = heightLabel,
                             onClick = onMeasureAvatarHeightCycle,
                             modifier = Modifier.testTag("gizmo_measure_avatar_height"),
@@ -816,7 +788,7 @@ fun ViewportGizmoOverlay(
                     val hasBothPins = measure?.ruler?.hasSegment == true
                     val hasAnyPin = measure?.ruler != null
                     ThemedHudChip(
-                        label = viewerStringResource("world_build_studio_measure_swap", "Swap"),
+                        label = stringResource(BuildStudioR.string.world_build_studio_measure_swap),
                         icon = LinkpointIcons.Action.Refresh,
                         enabled = hasBothPins,
                         role = Role.Button,
@@ -824,7 +796,7 @@ fun ViewportGizmoOverlay(
                         modifier = Modifier.testTag("gizmo_measure_swap"),
                     )
                     ThemedHudChip(
-                        label = viewerStringResource("world_build_studio_measure_reset", "Reset"),
+                        label = stringResource(BuildStudioR.string.world_build_studio_measure_reset),
                         icon = LinkpointIcons.Action.ResetUndo,
                         enabled = hasAnyPin,
                         role = Role.Button,

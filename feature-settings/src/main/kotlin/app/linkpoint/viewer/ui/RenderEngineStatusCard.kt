@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -26,11 +25,11 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun RenderEngineStatusCard(
@@ -81,22 +80,12 @@ fun RenderEngineStatusCard(
                 stringResource(renderBackendStatus.requestedBackend.displayNameRes)
             }
             Text(
-                text = viewerStringResource(
-                    "render_engine_status_gpu",
-                    "Detected GPU: %1\$s · Active: %2\$s",
-                    renderBackendStatus.detectedGpuLabel,
-                    activeBackendLabel,
-                ),
+                text = stringResource(FeatureSettingsR.string.render_engine_status_gpu, renderBackendStatus.detectedGpuLabel, activeBackendLabel),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
             )
             Text(
-                text = viewerStringResource(
-                    "render_engine_status_requested_active",
-                    "Requested: %1\$s · Active: %2\$s",
-                    requestedBackendLabel,
-                    activeBackendLabel,
-                ),
+                text = stringResource(FeatureSettingsR.string.render_engine_status_requested_active, requestedBackendLabel, activeBackendLabel),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("settings_render_engine_requested_active"),
             )
@@ -135,9 +124,9 @@ fun RenderEngineStatusCard(
                             isVulkanAutoLatched ||
                             (renderBackendStatus.crashRecoveryReverted && renderBackendStatus.requestedFilamentApi == FilamentGraphicsApi.VULKAN)
                         ) {
-                            ViewerResourceBridge.stringResByName("render_fallback_retry_vulkan", "Retry Vulkan")
+                            FeatureSettingsR.string.render_fallback_retry_vulkan
                         } else {
-                            ViewerResourceBridge.stringResByName("render_fallback_retry_filament", "Retry Filament")
+                            FeatureSettingsR.string.render_fallback_retry_filament
                         }
                         ThemedButton(
                             onClick = onRetryRenderer,
@@ -157,7 +146,7 @@ fun RenderEngineStatusCard(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("settings_render_engine_dismiss_notice_button"),
                         ) {
-                            Text(viewerStringResource("render_fallback_dismiss_action", "Dismiss"))
+                            Text(stringResource(FeatureSettingsR.string.render_fallback_dismiss_action))
                         }
                     }
                 }

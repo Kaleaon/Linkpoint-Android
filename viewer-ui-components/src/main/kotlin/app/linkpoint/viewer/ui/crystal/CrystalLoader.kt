@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -23,8 +24,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.min
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 enum class CrystalLoaderVariant {
     Inline,
@@ -88,7 +89,7 @@ fun CrystalLoader(
     // from string resources so TalkBack speaks it in the app locale. A
     // null (decorative) or caller-supplied custom description passes
     // through unchanged.
-    val localizedDefaultDescription = viewerStringResource("shell_crystal_loader_content_description", "Loading")
+    val localizedDefaultDescription = stringResource(UiComponentsR.string.shell_crystal_loader_content_description)
     val effectiveContentDescription =
         if (contentDescription == CrystalLoaderDefaults.DEFAULT_CONTENT_DESCRIPTION) {
             localizedDefaultDescription

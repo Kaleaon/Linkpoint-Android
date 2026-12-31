@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -18,6 +19,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun SettingsDiagnosticsPanel(
@@ -34,7 +36,7 @@ fun SettingsDiagnosticsPanel(
     onOpenDeveloperSettings: () -> Unit,
 ) {
     ThemedToolPanel(
-        title = viewerStringResource("settings_diagnostics_panel_title", "Developer Settings, Diagnostics & Bug Reporting"),
+        title = stringResource(FeatureSettingsR.string.settings_diagnostics_panel_title),
         subtitle = subtitle,
         accentColor = accentColor,
         collapsible = collapsible,
@@ -58,13 +60,7 @@ fun SettingsDiagnosticsPanel(
             val onLabel = viewerStringResource("world_always_run_state_on", "On")
             val offLabel = viewerStringResource("settings_cellular_data_saver_mode_off", "Off")
             Text(
-                viewerStringResource(
-                    "shell_more_developer_settings_3d_hud_log",
-                    "Developer Settings (3D HUD: %1\$s · Log Export: %2\$s · Perf: %3\$s)",
-                    if (developerMode) onLabel else offLabel,
-                    if (autoSaveDownloads) onLabel else offLabel,
-                    if (performanceMonitor) onLabel else offLabel,
-                ),
+                stringResource(FeatureSettingsR.string.shell_more_developer_settings_3d_hud_log, if (developerMode) onLabel else offLabel, if (autoSaveDownloads) onLabel else offLabel, if (performanceMonitor) onLabel else offLabel),
             )
         }
     }

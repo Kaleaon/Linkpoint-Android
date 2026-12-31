@@ -108,6 +108,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 private enum class PendingPfsOverwriteAction {
     OPEN,
@@ -667,7 +668,7 @@ fun OfflineBuildStudioScreen(
                                     }
                                     statusBanner = BuildStudioStatus(
                                         message = ctx.getString(
-                                            ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queued_offline_status", "Queued \"%1\$s\" in Offline Outbox for sync on reconnect."),
+                                            BuildStudioR.string.world_build_rez_studio_plan_queued_offline_status,
                                             request.projectName,
                                         ),
                                         isError = false,
@@ -696,7 +697,7 @@ fun OfflineBuildStudioScreen(
                                     resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queue_quota_exceeded", "Queued studio build storage limit reached. Sync or discard queued builds to free space."))
 
                                 OfflineOutboxBuildStagingFailureReason.IO_ERROR ->
-                                    resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queue_stage_failed", "Could not stage this studio build for offline sync."))
+                                    resources.getString(BuildStudioR.string.world_build_rez_studio_plan_queue_stage_failed)
                             }
                             statusBanner = BuildStudioStatus(
                                 message = errMsg,
@@ -736,9 +737,9 @@ fun OfflineBuildStudioScreen(
         ThemedDialog(
             title = stringResource(
                 if (isRecover) {
-                    ViewerResourceBridge.stringResByName("offline_grid_pfs_overwrite_recover_title", "Recover saved project?")
+                    BuildStudioR.string.offline_grid_pfs_overwrite_recover_title
                 } else {
-                    ViewerResourceBridge.stringResByName("offline_grid_pfs_overwrite_open_title", "Replace current scene?")
+                    BuildStudioR.string.offline_grid_pfs_overwrite_open_title
                 },
             ),
             onDismissRequest = { pendingPfsOverwriteAction = null },
@@ -770,9 +771,9 @@ fun OfflineBuildStudioScreen(
                     Text(
                         stringResource(
                             if (isRecover) {
-                                ViewerResourceBridge.stringResByName("offline_grid_pfs_overwrite_confirm_recover", "Recover & Replace")
+                                BuildStudioR.string.offline_grid_pfs_overwrite_confirm_recover
                             } else {
-                                ViewerResourceBridge.stringResByName("offline_grid_pfs_overwrite_confirm_open", "Open & Replace")
+                                BuildStudioR.string.offline_grid_pfs_overwrite_confirm_open
                             },
                         ),
                     )
@@ -783,9 +784,9 @@ fun OfflineBuildStudioScreen(
             Text(
                 text = stringResource(
                     if (isRecover) {
-                        ViewerResourceBridge.stringResByName("offline_grid_pfs_overwrite_recover_message", "Recovering from autosave replaces the current scene, clears undo history, and overwrites uncommitted edits.")
+                        BuildStudioR.string.offline_grid_pfs_overwrite_recover_message
                     } else {
-                        ViewerResourceBridge.stringResByName("offline_grid_pfs_overwrite_open_message", "Opening a .pfs project replaces the current scene, clears undo history, and overwrites your autosave.")
+                        BuildStudioR.string.offline_grid_pfs_overwrite_open_message
                     },
                 ),
                 style = MaterialTheme.typography.bodyMedium,
@@ -885,7 +886,7 @@ fun OfflineBuildStudioScreen(
         )
     }
 
-    val viewportContentDescription = viewerStringResource("offline_build_studio_viewport_cd", "Offline Build Studio 3D viewport")
+    val viewportContentDescription = stringResource(BuildStudioR.string.offline_build_studio_viewport_cd)
     val inspectorScrollState = rememberScrollState()
 
     val viewportPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, fillViewportHeight ->
@@ -963,7 +964,7 @@ fun OfflineBuildStudioScreen(
                                 onError = { setStatus(it, true) },
                             )
                             if (copied) {
-                                setStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_copied_selection", "Copied selection onto surface")), false)
+                                setStatus(resources.getString(BuildStudioR.string.world_build_studio_status_copied_selection), false)
                                 if (!state.copySelectionKeepTool) {
                                     state.toggleCopySelection(false)
                                 }
@@ -989,7 +990,7 @@ fun OfflineBuildStudioScreen(
                         runGuardedAction {
                             val applied = state.applyMarqueeSelection(ids)
                             if (applied.isEmpty()) {
-                                setStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_marquee_none_found", "No eligible objects in selection box")), false)
+                                setStatus(resources.getString(BuildStudioR.string.world_build_studio_marquee_none_found), false)
                             }
                         }
                     },
@@ -1007,7 +1008,7 @@ fun OfflineBuildStudioScreen(
                                 onError = { setStatus(it, true) },
                             )
                             if (copied) {
-                                setStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_copied_selection", "Copied selection onto surface")), false)
+                                setStatus(resources.getString(BuildStudioR.string.world_build_studio_status_copied_selection), false)
                                 if (!state.copySelectionKeepTool) {
                                     state.toggleCopySelection(false)
                                 }
@@ -1121,7 +1122,7 @@ fun OfflineBuildStudioScreen(
                 onSelectLightingPreset = { lightingPreset = it },
                 onToggle2DMode = { force2DFallback = !force2DFallback },
                 onInspectInAr = {
-                    val fallbackTitle = ctx.getString(ViewerResourceBridge.stringResByName("offline_build_studio_title", "Offline Build Studio"))
+                    val fallbackTitle = ctx.getString(BuildStudioR.string.offline_build_studio_title)
                     arInspectorSubject = ArSpatialSubjectAdapter.fromOfflineBuild(
                         scene = state.scene,
                         advisoryLandImpact = advisoryEstimate.landImpact,

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="enum_corner_profile_pilled">Pillenform</string>
+    <string name="enum_corner_profile_rounded">Abgerundet</string>
+    <string name="enum_corner_profile_sharp">Scharf</string>
+    <string name="enum_density_profile_comfortable">Komfortabel</string>
+    <string name="enum_palette_family_all">alle</string>
+    <string name="enum_palette_family_console_amber">Konsole &amp; Bernstein</string>
+    <string name="enum_shadow_policy_bevel">Abgeschrägt</string>
+    <string name="enum_shadow_policy_elevated">Erhöht</string>
+    <string name="enum_shadow_policy_none">Keine</string>
+    <string name="theme_studio_contrast_ink2_bg">Gedämpfter Text auf Hintergrund</string>
+    <string name="theme_studio_contrast_ink2_surf2">Gedämpfter Text auf erhöhter Oberfläche</string>
+    <string name="theme_studio_contrast_ink_bg">Text auf Hintergrund</string>
+    <string name="theme_studio_contrast_ink_surf">Text auf Oberfläche</string>
+    <string name="theme_studio_contrast_ink_surf2">Text auf erhöhter Oberfläche</string>
+    <string name="theme_studio_contrast_muted_bg">Zeitstempel-Text auf Hintergrund</string>
+    <string name="theme_studio_contrast_muted_surf">Zeitstempel-Text auf Oberfläche</string>
+    <string name="theme_studio_contrast_muted_surf2">Zeitstempel-Text auf erhöhter Oberfläche</string>
+    <string name="theme_studio_contrast_onerr_err">Gefahrentext auf Gefahr</string>
+    <string name="theme_studio_contrast_onok_ok">Erfolgstext auf Erfolg</string>
+    <string name="theme_studio_contrast_pri_bg">Primärfarbe auf Hintergrund</string>
+    <string name="theme_studio_contrast_pri_surf">Primärfarbe auf Oberfläche</string>
+    <string name="theme_studio_contrast_sec2_bg">Akzentfarbe auf Hintergrund</string>
+    <string name="theme_studio_contrast_sec2_surf">Akzentfarbe auf Oberfläche</string>
+    <string name="theme_studio_contrast_sec_bg">Sekundärfarbe auf Hintergrund</string>
+    <string name="theme_studio_contrast_sec_surf">Sekundärfarbe auf Oberfläche</string>
+</resources>

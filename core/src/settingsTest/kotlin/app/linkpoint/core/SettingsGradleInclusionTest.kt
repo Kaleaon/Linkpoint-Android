@@ -102,6 +102,9 @@ class SettingsGradleInclusionTest {
         assertTrue("Expected :viewer-ui-components to be included:\n${result.output}", result.output.contains("Project ':viewer-ui-components'"))
         assertTrue("Expected :feature-build-studio to be included:\n${result.output}", result.output.contains("Project ':feature-build-studio'"))
         assertTrue("Expected :feature-settings to be included:\n${result.output}", result.output.contains("Project ':feature-settings'"))
+        assertTrue("Expected :feature-inventory to be included:\n${result.output}", result.output.contains("Project ':feature-inventory'"))
+        assertTrue("Expected :feature-social to be included:\n${result.output}", result.output.contains("Project ':feature-social'"))
+        assertTrue("Expected :feature-world-tools to be included:\n${result.output}", result.output.contains("Project ':feature-world-tools'"))
         assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
         assertTrue("Expected :wear to be included:\n${result.output}", result.output.contains("Project ':wear'"))
         assertTrue("Expected :macrobenchmark to be included:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
@@ -434,6 +437,9 @@ class SettingsGradleInclusionTest {
         assertTrue("Expected :viewer-ui-components to be included:\n${result.output}", result.output.contains("Project ':viewer-ui-components'"))
         assertTrue("Expected :feature-build-studio to be included:\n${result.output}", result.output.contains("Project ':feature-build-studio'"))
         assertTrue("Expected :feature-settings to be included:\n${result.output}", result.output.contains("Project ':feature-settings'"))
+        assertTrue("Expected :feature-inventory to be included:\n${result.output}", result.output.contains("Project ':feature-inventory'"))
+        assertTrue("Expected :feature-social to be included:\n${result.output}", result.output.contains("Project ':feature-social'"))
+        assertTrue("Expected :feature-world-tools to be included:\n${result.output}", result.output.contains("Project ':feature-world-tools'"))
         assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
         assertTrue("Expected :wear to be included when viewer-ui-state/src/test disables import mode:\n${result.output}", result.output.contains("Project ':wear'"))
         assertTrue("Expected :macrobenchmark to be included when viewer-ui-state/src/test disables import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
@@ -463,6 +469,9 @@ class SettingsGradleInclusionTest {
         assertTrue("Expected :viewer-ui-components to be included:\n${result.output}", result.output.contains("Project ':viewer-ui-components'"))
         assertTrue("Expected :feature-build-studio to be included:\n${result.output}", result.output.contains("Project ':feature-build-studio'"))
         assertTrue("Expected :feature-settings to be included:\n${result.output}", result.output.contains("Project ':feature-settings'"))
+        assertTrue("Expected :feature-inventory to be included:\n${result.output}", result.output.contains("Project ':feature-inventory'"))
+        assertTrue("Expected :feature-social to be included:\n${result.output}", result.output.contains("Project ':feature-social'"))
+        assertTrue("Expected :feature-world-tools to be included:\n${result.output}", result.output.contains("Project ':feature-world-tools'"))
         assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
         assertFalse("Expected :wear to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':wear'"))
         assertFalse("Expected :macrobenchmark to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
@@ -655,6 +664,9 @@ class SettingsGradleInclusionTest {
                 "viewer-ui-components/src/test",
                 "feature-build-studio/src/test",
                 "feature-settings/src/test",
+                "feature-inventory/src/test",
+                "feature-social/src/test",
+                "feature-world-tools/src/test",
                 "wear-contract/src/test",
                 "core/src/test",
                 "mockgrid",
@@ -680,6 +692,9 @@ class SettingsGradleInclusionTest {
                 "viewer-ui-components/build.gradle.kts",
                 "feature-build-studio/build.gradle.kts",
                 "feature-settings/build.gradle.kts",
+                "feature-inventory/build.gradle.kts",
+                "feature-social/build.gradle.kts",
+                "feature-world-tools/build.gradle.kts",
                 "app/build.gradle.kts",
             )
 
@@ -764,6 +779,9 @@ class SettingsGradleInclusionTest {
             listOf(
                 "feature-build-studio/build.gradle.kts",
                 "feature-settings/build.gradle.kts",
+                "feature-inventory/build.gradle.kts",
+                "feature-social/build.gradle.kts",
+                "feature-world-tools/build.gradle.kts",
                 "media-audio/build.gradle.kts",
                 "viewer-contracts/build.gradle.kts",
                 "viewer-data/build.gradle.kts",
@@ -1038,6 +1056,9 @@ class SettingsGradleInclusionTest {
         }
         if (includeFeatureSettingsDir) {
             createStubModule(projectDir, "feature-settings")
+            createStubModule(projectDir, "feature-inventory")
+            createStubModule(projectDir, "feature-social")
+            createStubModule(projectDir, "feature-world-tools")
         }
         if (includeAppDir) {
             createStubModule(projectDir, "app")

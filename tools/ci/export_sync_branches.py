@@ -79,6 +79,9 @@ REQUIRED_IMPORT_BUILD_FILES: tuple[str, ...] = (
     "viewer-ui-components/build.gradle.kts",
     "feature-build-studio/build.gradle.kts",
     "feature-settings/build.gradle.kts",
+    "feature-inventory/build.gradle.kts",
+    "feature-social/build.gradle.kts",
+    "feature-world-tools/build.gradle.kts",
     "app/build.gradle.kts",
     "app/google-services.json",
     "tools/compile_materials.sh",
@@ -113,6 +116,9 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "viewer-ui-components/src/test/",
     "feature-build-studio/src/test/",
     "feature-settings/src/test/",
+    "feature-inventory/src/test/",
+    "feature-social/src/test/",
+    "feature-world-tools/src/test/",
     "viewer-ui-state/src/testFixtures/",
     "macrobenchmark/",
     "mockgrid/",
@@ -331,7 +337,7 @@ def directory_bucket(rel_path: str) -> str:
     if len(parts) == 1:
         return "<root>"
     if (
-        parts[0] in {"app", "core", "media-audio", "viewer-contracts", "viewer-data", "viewer-host", "viewer-theme", "viewer-ui-state", "viewer-ui-components", "feature-build-studio", "feature-settings", "wear", "wear-contract", "world"}
+        parts[0] in {"app", "core", "media-audio", "viewer-contracts", "viewer-data", "viewer-host", "viewer-theme", "viewer-ui-state", "viewer-ui-components", "feature-build-studio", "feature-settings", "feature-inventory", "feature-social", "feature-world-tools", "wear", "wear-contract", "world"}
         and len(parts) >= 3
         and parts[1] == "src"
     ):

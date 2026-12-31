@@ -273,8 +273,8 @@ class ThemedAccordionSectionAccessibilityRobolectricTest {
             .getOrNull(SemanticsProperties.ContentDescription)
             .orEmpty()
         assertTrue(
-            "Default active badge must merge descriptive localized label '2 active', got $defaultDescriptions",
-            "2 active" in defaultDescriptions,
+            "Default active badge must merge descriptive localized label 'Active (2)', got $defaultDescriptions",
+            "Active (2)" in defaultDescriptions,
         )
         assertTrue(
             "Default count badge must merge descriptive localized label '5 items', got $defaultDescriptions",
@@ -310,7 +310,7 @@ class ThemedAccordionSectionAccessibilityRobolectricTest {
         )
         assertFalse(
             "Default active label must not remain when overridden, got $customDescriptions",
-            "2 active" in customDescriptions,
+            "Active (2)" in customDescriptions,
         )
         assertFalse(
             "Default count label must not remain when overridden, got $customDescriptions",

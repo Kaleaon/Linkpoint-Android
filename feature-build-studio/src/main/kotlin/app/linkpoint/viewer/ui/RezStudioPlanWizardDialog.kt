@@ -105,6 +105,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Interactive foreground modal wizard that streams a local `.pfs` PrimForge Studio plan directly
@@ -482,7 +483,7 @@ fun RezStudioPlanWizardDialog(
                 quoteSummary = null
                 quoteSummaryKey = null
                 quoteError = resources.getString(
-                    ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_quote_error", "Could not quote upload fees: %1\$s"),
+                    BuildStudioR.string.world_build_rez_studio_plan_quote_error,
                     e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard"),
                 )
             } finally {
@@ -559,7 +560,7 @@ fun RezStudioPlanWizardDialog(
                 if (importedFromExternalPicker || (hadPendingFileLoad && effectiveProject == null)) {
                     clearSelectedProjectState()
                     outcome = null
-                    trimmedNotice = resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_memory_trimmed_notice", "Loaded studio plan was cleared to free memory. Select the .pfs file again to continue."))
+                    trimmedNotice = resources.getString(BuildStudioR.string.world_build_rez_studio_plan_memory_trimmed_notice)
                 }
             }
         }
@@ -602,8 +603,8 @@ fun RezStudioPlanWizardDialog(
                     clearSelectedProjectState()
                     val maxMb = (maxReadBytes / (1024L * 1024L)).coerceAtLeast(1L)
                     loadError = resources.getString(
-                        ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_load_error", "Could not read .pfs plan: %1\$s"),
-                        resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_error_too_large", "Studio plan file exceeds the %1\$d MB limit."), maxMb),
+                        BuildStudioR.string.world_build_rez_studio_plan_load_error,
+                        resources.getString(BuildStudioR.string.world_build_rez_studio_plan_error_too_large, maxMb),
                     )
                     return@launch
                 }
@@ -677,7 +678,7 @@ fun RezStudioPlanWizardDialog(
                     null -> {
                         clearSelectedProjectState()
                         loadError = resources.getString(
-                            ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_load_error", "Could not read .pfs plan: %1\$s"),
+                            BuildStudioR.string.world_build_rez_studio_plan_load_error,
                             resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_error_open_file", "Unable to open the selected file.")),
                         )
                     }
@@ -709,27 +710,27 @@ fun RezStudioPlanWizardDialog(
                 val detail = when (val f = e.failure) {
                     is OxpParseFailure.TotalSizeLimitExceeded -> {
                         val maxMb = (f.maxTotalBytes / (1024L * 1024L)).coerceAtLeast(1L)
-                        resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_error_too_large", "Studio plan file exceeds the %1\$d MB limit."), maxMb)
+                        resources.getString(BuildStudioR.string.world_build_rez_studio_plan_error_too_large, maxMb)
                     }
 
                     else -> e.formatLocalized(context)
                 }
                 loadError = resources.getString(
-                    ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_load_error", "Could not read .pfs plan: %1\$s"),
+                    BuildStudioR.string.world_build_rez_studio_plan_load_error,
                     detail,
                 )
             } catch (e: FileNotFoundException) {
                 if (activeFileLoadToken != requestToken) return@launch
                 clearSelectedProjectState()
                 loadError = resources.getString(
-                    ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_load_error", "Could not read .pfs plan: %1\$s"),
+                    BuildStudioR.string.world_build_rez_studio_plan_load_error,
                     resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_error_open_file", "Unable to open the selected file.")),
                 )
             } catch (e: SecurityException) {
                 if (activeFileLoadToken != requestToken) return@launch
                 clearSelectedProjectState()
                 loadError = resources.getString(
-                    ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_load_error", "Could not read .pfs plan: %1\$s"),
+                    BuildStudioR.string.world_build_rez_studio_plan_load_error,
                     resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_error_open_file", "Unable to open the selected file.")),
                 )
             } catch (e: IOException) {
@@ -737,7 +738,7 @@ fun RezStudioPlanWizardDialog(
                 clearSelectedProjectState()
                 val detail = e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard")
                 loadError = resources.getString(
-                    ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_load_error", "Could not read .pfs plan: %1\$s"),
+                    BuildStudioR.string.world_build_rez_studio_plan_load_error,
                     detail,
                 )
             } catch (e: Exception) {
@@ -748,7 +749,7 @@ fun RezStudioPlanWizardDialog(
                     else -> e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard")
                 }
                 loadError = resources.getString(
-                    ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_load_error", "Could not read .pfs plan: %1\$s"),
+                    BuildStudioR.string.world_build_rez_studio_plan_load_error,
                     detail,
                 )
             } finally {
@@ -877,7 +878,7 @@ fun RezStudioPlanWizardDialog(
                                 append(' ')
                                 append(
                                     resources.getString(
-                                        ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_warning_retry_reconcile", "Run reconcile again to retry unfinished updates."),
+                                        BuildStudioR.string.world_build_rez_studio_plan_warning_retry_reconcile,
                                     ),
                                 )
                             }
@@ -932,13 +933,13 @@ fun RezStudioPlanWizardDialog(
                                 resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queue_quota_exceeded", "Queued studio build storage limit reached. Sync or discard queued builds to free space."))
 
                             OfflineOutboxBuildStagingFailureReason.IO_ERROR ->
-                                resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queue_stage_failed", "Could not stage this studio build for offline sync."))
+                                resources.getString(BuildStudioR.string.world_build_rez_studio_plan_queue_stage_failed)
                         }
                         onStatus(errMsg, true)
                         return@launch
                     } catch (_: Exception) {
                         onStatus(
-                            resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queue_stage_failed", "Could not stage this studio build for offline sync.")),
+                            resources.getString(BuildStudioR.string.world_build_rez_studio_plan_queue_stage_failed),
                             true,
                         )
                         return@launch
@@ -947,7 +948,7 @@ fun RezStudioPlanWizardDialog(
                         is OfflineOutboxResult.Ok -> {
                             val label = project.manifest.projectName.ifBlank { project.regionName }
                             onStatus(
-                                resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queued_offline_status", "Queued \"%1\$s\" in Offline Outbox for sync on reconnect."), label),
+                                resources.getString(BuildStudioR.string.world_build_rez_studio_plan_queued_offline_status, label),
                                 false,
                             )
                             onDismiss()
@@ -972,8 +973,8 @@ fun RezStudioPlanWizardDialog(
     }
 
     ThemedDialog(
-        title = viewerStringResource("world_build_rez_studio_plan_title", "Rez Studio Plan Here"),
-        subtitle = viewerStringResource("world_build_rez_studio_plan_subtitle", "Stream a local .pfs plan directly to this parcel"),
+        title = stringResource(BuildStudioR.string.world_build_rez_studio_plan_title),
+        subtitle = stringResource(BuildStudioR.string.world_build_rez_studio_plan_subtitle),
         onDismissRequest = {
             if (!isRunning && !isQueueing) {
                 cancelFileLoad()
@@ -994,7 +995,7 @@ fun RezStudioPlanWizardDialog(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("rez_studio_plan_cancel_button"),
                 ) {
-                    Text(viewerStringResource("world_build_rez_studio_plan_cancel_button", "Cancel"))
+                    Text(stringResource(BuildStudioR.string.world_build_rez_studio_plan_cancel_button))
                 }
             } else {
                 ThemedButton(
@@ -1008,7 +1009,7 @@ fun RezStudioPlanWizardDialog(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("rez_studio_plan_dismiss_button"),
                 ) {
-                    Text(viewerStringResource("world_build_rez_studio_plan_close_button", "Close"))
+                    Text(stringResource(BuildStudioR.string.world_build_rez_studio_plan_close_button))
                 }
             }
         },
@@ -1023,7 +1024,7 @@ fun RezStudioPlanWizardDialog(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("rez_studio_plan_queue_offline_button"),
                     ) {
-                        Text(viewerStringResource("world_build_rez_studio_plan_queue_offline_button", "Queue for Sync"))
+                        Text(stringResource(BuildStudioR.string.world_build_rez_studio_plan_queue_offline_button))
                     }
                 }
             } else {
@@ -1052,7 +1053,7 @@ fun RezStudioPlanWizardDialog(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("rez_studio_plan_rez_button"),
                     ) {
-                        Text(viewerStringResource("world_build_rez_studio_plan_rez_button", "Rez Plan"))
+                        Text(stringResource(BuildStudioR.string.world_build_rez_studio_plan_rez_button))
                     }
                 }
             }
@@ -1148,7 +1149,7 @@ private fun RezStudioPlanPickerSection(
     onPickPlan: () -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_plan", "Selected Plan"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_rez_studio_plan_section_plan))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         val contentCs = MaterialTheme.colorScheme
         Column(
@@ -1157,7 +1158,7 @@ private fun RezStudioPlanPickerSection(
         ) {
             if (project == null) {
                 Text(
-                    text = viewerStringResource("world_build_rez_studio_plan_empty_hint", "Select a saved PrimForge Studio (.pfs) file to inspect parcel eligibility and upload fees before rezzing."),
+                    text = stringResource(BuildStudioR.string.world_build_rez_studio_plan_empty_hint),
                     style = MaterialTheme.typography.bodyMedium,
                     color = contentCs.onSurfaceVariant,
                 )
@@ -1211,9 +1212,9 @@ private fun RezStudioPlanPickerSection(
                 Text(
                     text = stringResource(
                         if (project == null) {
-                            ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_pick_file", "Choose .pfs Plan")
+                            BuildStudioR.string.world_build_rez_studio_plan_pick_file
                         } else {
-                            ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_change_file", "Change Plan")
+                            BuildStudioR.string.world_build_rez_studio_plan_change_file
                         },
                     ),
                     modifier = Modifier.padding(start = density.listSpacing),
@@ -1242,16 +1243,16 @@ private fun RezStudioPlanPreflightSection(
     preflight: StudioPlanPreflightResult,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_preflight", "Parcel Preflight"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_rez_studio_plan_section_preflight))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            val parcelDisplay = preflight.parcelName ?: viewerStringResource("world_build_rez_studio_plan_unknown_value", "—")
+            val parcelDisplay = preflight.parcelName ?: stringResource(BuildStudioR.string.world_build_rez_studio_plan_unknown_value)
             Text(
-                text = viewerStringResource("world_build_rez_studio_plan_parcel_label", "Parcel: %1\$s", parcelDisplay),
+                text = stringResource(BuildStudioR.string.world_build_rez_studio_plan_parcel_label, parcelDisplay),
                 style = MaterialTheme.typography.bodyMedium,
                 color = contentCs.onSurface,
                 modifier = Modifier.testTag("rez_studio_plan_parcel_name"),
@@ -1259,9 +1260,9 @@ private fun RezStudioPlanPreflightSection(
             Text(
                 text = stringResource(
                     if (preflight.canCreateObjects) {
-                        ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_permission_allowed", "Object creation: Allowed")
+                        BuildStudioR.string.world_build_rez_studio_plan_permission_allowed
                     } else {
-                        ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_permission_denied", "Object creation: Denied")
+                        BuildStudioR.string.world_build_rez_studio_plan_permission_denied
                     },
                 ),
                 style = MaterialTheme.typography.bodyMedium,
@@ -1270,61 +1271,37 @@ private fun RezStudioPlanPreflightSection(
             )
             Text(
                 text = if (preflight.remainingPrims != null) {
-                    viewerStringResource(
-                        "world_build_rez_studio_plan_capacity_label",
-                        "Prim capacity: %1\$d required / %2\$d remaining",
-                        preflight.requiredPrims,
-                        preflight.remainingPrims!!,
-                    )
+                    stringResource(BuildStudioR.string.world_build_rez_studio_plan_capacity_label, preflight.requiredPrims, preflight.remainingPrims!!)
                 } else {
-                    viewerStringResource(
-                        "world_build_rez_studio_plan_capacity_unknown",
-                        "Prim capacity: %1\$d required / — remaining",
-                        preflight.requiredPrims,
-                    )
+                    stringResource(BuildStudioR.string.world_build_rez_studio_plan_capacity_unknown, preflight.requiredPrims)
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_capacity_status"),
             )
             Text(
-                text = viewerStringResource(
-                    "world_build_rez_studio_plan_advisory_li_label",
-                    "Advisory est. Land Impact: ~%1\$d LI",
-                    preflight.advisoryLandImpact.landImpact,
-                ),
+                text = stringResource(BuildStudioR.string.world_build_rez_studio_plan_advisory_li_label, preflight.advisoryLandImpact.landImpact),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = if (preflight.hasAdvisoryLandImpactWarning) contentCs.error else contentCs.onSurface,
                 modifier = Modifier.testTag("rez_studio_plan_advisory_li"),
             )
             Text(
-                text = viewerStringResource(
-                    "world_build_rez_studio_plan_advisory_weights_label",
-                    "Advisory weights — Download: %1\$s · Physics: %2\$s · Server: %3\$s",
-                    LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.downloadWeight, decimals = 1),
-                    LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.physicsWeight, decimals = 1),
-                    LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.serverWeight, decimals = 1),
-                ),
+                text = stringResource(BuildStudioR.string.world_build_rez_studio_plan_advisory_weights_label, LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.downloadWeight, decimals = 1), LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.physicsWeight, decimals = 1), LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.serverWeight, decimals = 1)),
                 style = MaterialTheme.typography.bodySmall,
                 color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_advisory_weights"),
             )
             preflight.offlineBudgetEvaluation?.let { budget ->
                 Text(
-                    text = viewerStringResource(
-                        "world_build_rez_studio_plan_budget_label",
-                        "Target budget: %1\$d LI (remaining: %2\$d LI)",
-                        budget.targetBudget,
-                        budget.remainingBudget,
-                    ),
+                    text = stringResource(BuildStudioR.string.world_build_rez_studio_plan_budget_label, budget.targetBudget, budget.remainingBudget),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (budget.isOverBudget) contentCs.error else contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("rez_studio_plan_budget_status"),
                 )
             }
             Text(
-                text = viewerStringResource("world_build_rez_studio_plan_advisory_li_note", "Advisory estimate only; simulator GetObjectCost is authoritative when connected."),
+                text = stringResource(BuildStudioR.string.world_build_rez_studio_plan_advisory_li_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_advisory_li_note"),
@@ -1333,25 +1310,14 @@ private fun RezStudioPlanPreflightSection(
     }
     if (preflight.exceedsConnectedRemainingCapacity) {
         ThemedInlineStatusBanner(
-            message = viewerStringResource(
-                "world_build_rez_studio_plan_connected_li_warning",
-                "Advisory estimate (~%1\$d LI) exceeds remaining parcel capacity (%2\$d). Verify authoritative GetObjectCost after rezzing.",
-                preflight.advisoryLandImpact.landImpact,
-                preflight.remainingPrims!!,
-            ),
+            message = stringResource(BuildStudioR.string.world_build_rez_studio_plan_connected_li_warning, preflight.advisoryLandImpact.landImpact, preflight.remainingPrims!!),
             tone = StatusBadgeTone.WARNING,
             modifier = Modifier.testTag("rez_studio_plan_advisory_li_warning"),
         )
     } else if (preflight.offlineBudgetEvaluation?.isOverBudget == true) {
         val budget = preflight.offlineBudgetEvaluation!!
         ThemedInlineStatusBanner(
-            message = viewerStringResource(
-                "world_build_rez_studio_plan_budget_over_warning",
-                "Advisory estimate (~%1\$d LI) exceeds target budget (%2\$d LI) by %3\$d LI.",
-                budget.estimatedLandImpact,
-                budget.targetBudget,
-                budget.overBudgetBy,
-            ),
+            message = stringResource(BuildStudioR.string.world_build_rez_studio_plan_budget_over_warning, budget.estimatedLandImpact, budget.targetBudget, budget.overBudgetBy),
             tone = StatusBadgeTone.WARNING,
             modifier = Modifier.testTag("rez_studio_plan_advisory_li_warning"),
         )
@@ -1375,41 +1341,31 @@ private fun RezStudioPlanPreflightSection(
 @Composable
 internal fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = when (blocker) {
     StudioPlanPreflightBlocker.NotConnected ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_disconnected", "Reconnect to a region before rezzing a studio plan.")
+        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_disconnected)
 
     StudioPlanPreflightBlocker.RlvaRezRestricted ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_rlva", "Rezzing objects is currently restricted by RLVa.")
+        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_rlva)
 
     StudioPlanPreflightBlocker.RlvaEditRestricted ->
         viewerStringResource("world_drop_err_rlva_edit", "Editing objects is restricted by RLVa.")
 
     StudioPlanPreflightBlocker.AnchorUnavailable ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_no_anchor", "Waiting for your position in the region before rezzing.")
+        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_no_anchor)
 
     StudioPlanPreflightBlocker.EmptyPlan ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_empty", "This studio plan contains no prims to rez.")
+        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_empty)
 
     StudioPlanPreflightBlocker.ParcelUnavailable ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_no_parcel", "Waiting for active parcel details from the simulator.")
+        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_no_parcel)
 
     StudioPlanPreflightBlocker.ParcelCreateDenied ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_create_denied", "This parcel does not allow you to create objects here.")
+        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_create_denied)
 
     is StudioPlanPreflightBlocker.InsufficientPrimCapacity ->
-        viewerStringResource(
-            "world_build_rez_studio_plan_blocker_capacity",
-            "Not enough prim capacity: plan needs %1\$d, parcel has %2\$d remaining.",
-            blocker.required,
-            blocker.available,
-        )
+        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_capacity, blocker.required, blocker.available)
 
     is StudioPlanPreflightBlocker.LinksetLimitExceeded ->
-        viewerStringResource(
-            "world_build_rez_studio_plan_blocker_linkset_limit",
-            "Linkset prim count (%1\$d) exceeds the maximum allowed (%2\$d).",
-            blocker.primCount,
-            blocker.maxPrims,
-        )
+        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_linkset_limit, blocker.primCount, blocker.maxPrims)
 
     is StudioPlanPreflightBlocker.LinksetDistanceExceeded ->
         viewerStringResource(
@@ -1438,11 +1394,7 @@ internal fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): Strin
         )
 
     is StudioPlanPreflightBlocker.UploadFeeApprovalRequired ->
-        viewerStringResource(
-            "world_build_rez_studio_plan_blocker_upload_fee_approval",
-            "Approve the L\$%1\$d upload fee before rezzing.",
-            blocker.quotedUploadFeeLinden,
-        )
+        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_upload_fee_approval, blocker.quotedUploadFeeLinden)
 }
 
 @Composable
@@ -1452,7 +1404,7 @@ private fun RezStudioPlanExternalImportSection(
     onBindToExistingChange: (Boolean) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_external_import", "Imported Project Identity"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_rez_studio_plan_section_external_import))
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -1464,18 +1416,14 @@ private fun RezStudioPlanExternalImportSection(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
-                text = viewerStringResource("world_build_rez_studio_plan_external_import_isolated_notice", "Imported .pfs files default to rezzing a fresh copy so existing live builds are not overwritten."),
+                text = stringResource(BuildStudioR.string.world_build_rez_studio_plan_external_import_isolated_notice),
                 style = MaterialTheme.typography.bodySmall,
                 color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_external_manifest_notice"),
             )
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_rez_studio_plan_bind_external_manifest_toggle", "Reconcile against matching local build"),
-                summary = viewerStringResource(
-                    "world_build_rez_studio_plan_bind_external_manifest_toggle_summary",
-                    "Bind this imported file to existing build \"%1\$s\" on this region instead of rezzing a new copy.",
-                    existingBuildName,
-                ),
+                title = stringResource(BuildStudioR.string.world_build_rez_studio_plan_bind_external_manifest_toggle),
+                summary = stringResource(BuildStudioR.string.world_build_rez_studio_plan_bind_external_manifest_toggle_summary, existingBuildName),
                 checked = bindToExistingEnabled,
                 onCheckedChange = onBindToExistingChange,
                 modifier = Modifier.testTag("rez_studio_plan_bind_external_manifest_toggle"),
@@ -1491,7 +1439,7 @@ private fun RezStudioPlanUpdateInPlaceSection(
     onConfirmedChange: (Boolean) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_update_in_place", "Live Object Updates"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_rez_studio_plan_section_update_in_place))
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -1515,8 +1463,8 @@ private fun RezStudioPlanUpdateInPlaceSection(
                 modifier = Modifier.testTag("rez_studio_plan_update_in_place_count"),
             )
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_rez_studio_plan_confirm_update_in_place_toggle", "Approve live in-place updates"),
-                summary = viewerStringResource("world_build_rez_studio_plan_confirm_update_in_place_toggle_summary", "Confirm modifying the existing live prims on this parcel before starting."),
+                title = stringResource(BuildStudioR.string.world_build_rez_studio_plan_confirm_update_in_place_toggle),
+                summary = stringResource(BuildStudioR.string.world_build_rez_studio_plan_confirm_update_in_place_toggle_summary),
                 checked = confirmed,
                 onCheckedChange = onConfirmedChange,
                 modifier = Modifier.testTag("rez_studio_plan_confirm_in_place_updates_toggle"),
@@ -1532,7 +1480,7 @@ private fun RezStudioPlanRemovedPrimsSection(
     onDeleteRemoteEnabledChange: (Boolean) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_removed_prims", "Removed Prims"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_rez_studio_plan_section_removed_prims))
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -1556,8 +1504,8 @@ private fun RezStudioPlanRemovedPrimsSection(
                 modifier = Modifier.testTag("rez_studio_plan_removed_prims_count"),
             )
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_rez_studio_plan_delete_remote_toggle", "Delete removed prims in-world"),
-                summary = viewerStringResource("world_build_rez_studio_plan_delete_remote_toggle_summary", "Delink and delete removed prims from the region; when off, removed prims are only untracked from the sync manifest."),
+                title = stringResource(BuildStudioR.string.world_build_rez_studio_plan_delete_remote_toggle),
+                summary = stringResource(BuildStudioR.string.world_build_rez_studio_plan_delete_remote_toggle_summary),
                 checked = deleteRemoteEnabled,
                 onCheckedChange = onDeleteRemoteEnabledChange,
                 modifier = Modifier.testTag("rez_studio_plan_delete_remote_toggle"),
@@ -1580,7 +1528,7 @@ private fun RezStudioPlanTexturesSection(
     onRequestQuote: () -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_textures", "Local Textures"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_rez_studio_plan_section_textures))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         val contentCs = MaterialTheme.colorScheme
         Column(
@@ -1599,8 +1547,8 @@ private fun RezStudioPlanTexturesSection(
                 color = contentCs.onSurface,
             )
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_rez_studio_plan_upload_toggle", "Upload referenced local textures"),
-                summary = viewerStringResource("world_build_rez_studio_plan_upload_toggle_summary", "Promote local textures to grid assets before rezzing; otherwise synthetic local UUIDs are stripped."),
+                title = stringResource(BuildStudioR.string.world_build_rez_studio_plan_upload_toggle),
+                summary = stringResource(BuildStudioR.string.world_build_rez_studio_plan_upload_toggle_summary),
                 checked = uploadEnabled,
                 onCheckedChange = onUploadEnabledChange,
                 modifier = Modifier.testTag("rez_studio_plan_upload_textures_toggle"),
@@ -1619,7 +1567,7 @@ private fun RezStudioPlanTexturesSection(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("rez_studio_plan_quote_button"),
                     ) {
-                        Text(viewerStringResource("world_build_rez_studio_plan_quote_button", "Quote Upload Fees"))
+                        Text(stringResource(BuildStudioR.string.world_build_rez_studio_plan_quote_button))
                     }
                     if (isQuoting) {
                         CrystalLoader(
@@ -1627,17 +1575,13 @@ private fun RezStudioPlanTexturesSection(
                             variant = CrystalLoaderVariant.Inline,
                         )
                         Text(
-                            text = viewerStringResource("world_build_rez_studio_plan_quoting", "Quoting texture upload fees…"),
+                            text = stringResource(BuildStudioR.string.world_build_rez_studio_plan_quoting),
                             style = MaterialTheme.typography.bodySmall,
                             color = contentCs.onSurfaceVariant,
                         )
                     } else if (quoteSummary != null) {
                         Text(
-                            text = viewerStringResource(
-                                "world_build_rez_studio_plan_quote_total",
-                                "Estimated upload fee: L\$%1\$d",
-                                quoteSummary.totalUploadPrice,
-                            ),
+                            text = stringResource(BuildStudioR.string.world_build_rez_studio_plan_quote_total, quoteSummary.totalUploadPrice),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = contentCs.primary,
@@ -1653,16 +1597,8 @@ private fun RezStudioPlanTexturesSection(
                     quoteSummary.totalUploadPrice > 0
                 ) {
                     ThemedSwitchRow(
-                        title = viewerStringResource(
-                            "world_build_rez_studio_plan_approve_upload_fee_toggle",
-                            "Approve L\$%1\$d upload fee",
-                            quoteSummary.totalUploadPrice,
-                        ),
-                        summary = viewerStringResource(
-                            "world_build_rez_studio_plan_approve_upload_fee_toggle_summary",
-                            "Confirm spending L\$%1\$d to upload local textures and PBR materials before rezzing.",
-                            quoteSummary.totalUploadPrice,
-                        ),
+                        title = stringResource(BuildStudioR.string.world_build_rez_studio_plan_approve_upload_fee_toggle, quoteSummary.totalUploadPrice),
+                        summary = stringResource(BuildStudioR.string.world_build_rez_studio_plan_approve_upload_fee_toggle_summary, quoteSummary.totalUploadPrice),
                         checked = uploadFeeApproved,
                         onCheckedChange = onUploadFeeApprovedChange,
                         modifier = Modifier.testTag("rez_studio_plan_approve_upload_fee_toggle"),
@@ -1693,50 +1629,22 @@ fun RezStudioPlanProgressSection(
     }
     val phaseText = when (progress.phase) {
         StudioPlanRezPhase.PREFLIGHT ->
-            viewerStringResource("world_build_rez_studio_plan_section_preflight", "Parcel Preflight")
+            stringResource(BuildStudioR.string.world_build_rez_studio_plan_section_preflight)
 
         StudioPlanRezPhase.UPLOADING_TEXTURES ->
-            viewerStringResource(
-                "world_build_rez_studio_plan_phase_uploading",
-                "Uploading texture %1\$d of %2\$d: %3\$s",
-                (progress.uploadedTexturesCount + 1).coerceAtMost(progress.totalTexturesCount.coerceAtLeast(1)),
-                progress.totalTexturesCount.coerceAtLeast(1),
-                progress.activeLabel,
-            )
+            stringResource(BuildStudioR.string.world_build_rez_studio_plan_phase_uploading, (progress.uploadedTexturesCount + 1).coerceAtMost(progress.totalTexturesCount.coerceAtLeast(1)), progress.totalTexturesCount.coerceAtLeast(1), progress.activeLabel)
 
         StudioPlanRezPhase.UPLOADING_MATERIALS ->
-            viewerStringResource(
-                "world_build_rez_studio_plan_phase_uploading_materials",
-                "Uploading PBR material %1\$d of %2\$d: %3\$s",
-                (progress.uploadedMaterialsCount + 1).coerceAtMost(progress.totalMaterialsCount.coerceAtLeast(1)),
-                progress.totalMaterialsCount.coerceAtLeast(1),
-                progress.activeLabel,
-            )
+            stringResource(BuildStudioR.string.world_build_rez_studio_plan_phase_uploading_materials, (progress.uploadedMaterialsCount + 1).coerceAtMost(progress.totalMaterialsCount.coerceAtLeast(1)), progress.totalMaterialsCount.coerceAtLeast(1), progress.activeLabel)
 
         StudioPlanRezPhase.REZZING_PRIMS ->
-            viewerStringResource(
-                "world_build_rez_studio_plan_phase_rezzing",
-                "Rezzing prim %1\$d of %2\$d: %3\$s",
-                (progress.rezzedPrimsCount + 1).coerceAtMost(progress.totalPrimsCount.coerceAtLeast(1)),
-                progress.totalPrimsCount.coerceAtLeast(1),
-                progress.activeLabel,
-            )
+            stringResource(BuildStudioR.string.world_build_rez_studio_plan_phase_rezzing, (progress.rezzedPrimsCount + 1).coerceAtMost(progress.totalPrimsCount.coerceAtLeast(1)), progress.totalPrimsCount.coerceAtLeast(1), progress.activeLabel)
 
         StudioPlanRezPhase.UPDATING_PRIMS ->
-            viewerStringResource(
-                "world_build_rez_studio_plan_phase_updating",
-                "Updating prim %1\$d of %2\$d: %3\$s",
-                (progress.updatedPrimsCount + 1).coerceAtMost(progress.totalPrimsCount.coerceAtLeast(1)),
-                progress.totalPrimsCount.coerceAtLeast(1),
-                progress.activeLabel,
-            )
+            stringResource(BuildStudioR.string.world_build_rez_studio_plan_phase_updating, (progress.updatedPrimsCount + 1).coerceAtMost(progress.totalPrimsCount.coerceAtLeast(1)), progress.totalPrimsCount.coerceAtLeast(1), progress.activeLabel)
 
         StudioPlanRezPhase.LINKING ->
-            viewerStringResource(
-                "world_build_rez_studio_plan_phase_linking",
-                "Linking linkset: %1\$s",
-                progress.activeLabel,
-            )
+            stringResource(BuildStudioR.string.world_build_rez_studio_plan_phase_linking, progress.activeLabel)
     }
 
     ThemedCard(
@@ -1786,12 +1694,7 @@ fun RezStudioPlanProgressSection(
                 )
             }
             Text(
-                text = viewerStringResource(
-                    "world_build_rez_studio_plan_progress_step",
-                    "Step %1\$d of %2\$d",
-                    progress.currentStep.coerceAtLeast(1),
-                    progress.totalSteps.coerceAtLeast(1),
-                ),
+                text = stringResource(BuildStudioR.string.world_build_rez_studio_plan_progress_step, progress.currentStep.coerceAtLeast(1), progress.totalSteps.coerceAtLeast(1)),
                 style = MaterialTheme.typography.bodySmall,
                 color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_progress_step_text"),

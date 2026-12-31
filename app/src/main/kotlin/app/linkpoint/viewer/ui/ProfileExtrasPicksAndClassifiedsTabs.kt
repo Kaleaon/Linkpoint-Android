@@ -19,6 +19,7 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -39,9 +40,10 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @Composable
-internal fun ProfileExtrasDialogState.PicksTabContent(
+fun ProfileExtrasDialogState.PicksTabContent(
     host: ViewerHost,
     id: UUID,
     isOwnProfile: Boolean,
@@ -81,9 +83,9 @@ internal fun ProfileExtrasDialogState.PicksTabContent(
             Text(
                 stringResource(
                     if (showPickForm) {
-                        R.string.social_profile_hide_pick_form
+                        FeatureSocialR.string.social_profile_hide_pick_form
                     } else {
-                        R.string.social_profile_add_pick_here
+                        FeatureSocialR.string.social_profile_add_pick_here
                     },
                 ),
             )
@@ -93,16 +95,16 @@ internal fun ProfileExtrasDialogState.PicksTabContent(
             ThemedSectionTitle(
                 stringResource(
                     if (isEditingPick) {
-                        R.string.social_profile_edit_pick
+                        FeatureSocialR.string.social_profile_edit_pick
                     } else {
-                        R.string.social_profile_new_pick
+                        FeatureSocialR.string.social_profile_new_pick
                     },
                 ),
             )
             ThemedTextField(
                 value = pickTitleInput,
                 onValueChange = { pickTitleInput = it.take(63) },
-                label = { Text(stringResource(R.string.social_profile_extras_pick_title)) },
+                label = { Text(stringResource(FeatureSocialR.string.social_profile_extras_pick_title)) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -112,7 +114,7 @@ internal fun ProfileExtrasDialogState.PicksTabContent(
             ThemedTextField(
                 value = pickDescInput,
                 onValueChange = { pickDescInput = it.take(512) },
-                label = { Text(stringResource(R.string.social_profile_extras_description)) },
+                label = { Text(stringResource(FeatureSocialR.string.social_profile_extras_description)) },
                 minLines = 2,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -121,9 +123,9 @@ internal fun ProfileExtrasDialogState.PicksTabContent(
             )
             if (isEditingPick) {
                 ThemedSwitchRow(
-                    title = stringResource(R.string.social_profile_extras_set_current_location),
+                    title = stringResource(FeatureSocialR.string.social_profile_extras_set_current_location),
                     summary = currentRegion?.name?.let {
-                        stringResource(R.string.social_profile_current_region, it)
+                        stringResource(FeatureSocialR.string.social_profile_current_region, it)
                     },
                     checked = pickUseCurrentLoc,
                     onCheckedChange = { pickUseCurrentLoc = it },
@@ -139,9 +141,9 @@ internal fun ProfileExtrasDialogState.PicksTabContent(
                     AdaptiveCardButtonAction(
                         label = stringResource(
                             if (isEditingPick) {
-                                R.string.social_profile_update_pick
+                                FeatureSocialR.string.social_profile_update_pick
                             } else {
-                                R.string.social_profile_save_pick
+                                FeatureSocialR.string.social_profile_save_pick
                             },
                         ),
                         onClick = {
@@ -165,7 +167,7 @@ internal fun ProfileExtrasDialogState.PicksTabContent(
                             if (result.isSuccess) {
                                 val savedId = result.getOrThrow()
                                 val title = pickTitleInput.trim().ifBlank {
-                                    context.getString(R.string.social_profile_pick_default_name)
+                                    context.getString(FeatureSocialR.string.social_profile_pick_default_name)
                                 }
                                 picks = if (picks.any { it.pickId == savedId }) {
                                     picks.map { if (it.pickId == savedId) AvatarPickSummary(savedId, title) else it }
@@ -183,10 +185,10 @@ internal fun ProfileExtrasDialogState.PicksTabContent(
                                 pickTitleInput = ""
                                 pickDescInput = ""
                                 showPickForm = false
-                                setStatus(context.getString(if (isEditingPick) R.string.social_profile_status_updated_pick else R.string.social_profile_status_saved_pick))
+                                setStatus(context.getString(if (isEditingPick) FeatureSocialR.string.social_profile_status_updated_pick else FeatureSocialR.string.social_profile_status_saved_pick))
                             } else {
                                 setStatus(
-                                    result.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_save_pick),
+                                    result.toProfileUserFacingError(context, fallbackResId = FeatureSocialR.string.social_profile_error_save_pick),
                                     isError = true,
                                 )
                             }
@@ -194,7 +196,7 @@ internal fun ProfileExtrasDialogState.PicksTabContent(
                         testTag = "profile_save_pick_btn",
                     ),
                     AdaptiveCardButtonAction(
-                        label = stringResource(R.string.social_info_cancel),
+                        label = stringResource(ViewerResourceBridge.stringResByName("social_info_cancel", "Cancel")),
                         onClick = {
                             showPickForm = false
                             editingPickId = null
@@ -206,15 +208,15 @@ internal fun ProfileExtrasDialogState.PicksTabContent(
         }
     }
 
-    val untitledPickLabel = stringResource(R.string.social_profile_untitled_pick)
+    val untitledPickLabel = stringResource(ViewerResourceBridge.stringResByName("social_profile_untitled_pick", "Untitled Pick"))
     ProfileSelectableEntryList(
         state = picksState,
-        loadingLabel = stringResource(R.string.social_profile_extras_loading_picks),
-        emptyMessage = stringResource(R.string.social_profile_extras_no_picks_listed),
+        loadingLabel = stringResource(ViewerResourceBridge.stringResByName("social_profile_extras_loading_picks", "Loading picks…")),
+        emptyMessage = stringResource(FeatureSocialR.string.social_profile_extras_no_picks_listed),
         errorMessage = picksLoadFailedMsg,
         testTagPrefix = "profile_picks",
         isOwnProfile = isOwnProfile,
-        deleteContentDescription = stringResource(R.string.social_profile_extras_delete_pick_cd),
+        deleteContentDescription = stringResource(FeatureSocialR.string.social_profile_extras_delete_pick_cd),
         isSelected = { selectedPick?.pickId == it.pickId },
         itemLabel = { it.name.ifBlank { untitledPickLabel } },
         itemTestTag = { "profile_pick_item_${it.pickId}" },
@@ -229,9 +231,9 @@ internal fun ProfileExtrasDialogState.PicksTabContent(
                 if (detail == null) {
                     setStatus(
                         context.getString(
-                            R.string.social_profile_status_load_item_failed,
+                            FeatureSocialR.string.social_profile_status_load_item_failed,
                             pk.name.ifBlank {
-                                context.getString(R.string.social_profile_pick_fallback_name)
+                                context.getString(FeatureSocialR.string.social_profile_pick_fallback_name)
                             },
                         ),
                         isError = true,
@@ -246,7 +248,7 @@ internal fun ProfileExtrasDialogState.PicksTabContent(
     ProfileLocationDetailPanel(
         host = host,
         isLoading = pickDetailLoading,
-        loadingLabel = stringResource(R.string.social_profile_loading_pick_details),
+        loadingLabel = stringResource(FeatureSocialR.string.social_profile_loading_pick_details),
         detail = selectedPick?.let { d ->
             ProfileLocationDetail(
                 snapshotId = d.snapshotId,
@@ -258,12 +260,12 @@ internal fun ProfileExtrasDialogState.PicksTabContent(
                 posGlobalZ = d.posGlobalZ,
             )
         },
-        snapshotDefaultLabel = stringResource(R.string.social_profile_extras_pick_default),
-        fallbackTitle = stringResource(R.string.social_profile_pick_details),
+        snapshotDefaultLabel = stringResource(ViewerResourceBridge.stringResByName("social_profile_extras_pick_default", "Pick")),
+        fallbackTitle = stringResource(FeatureSocialR.string.social_profile_pick_details),
         isOwnProfile = isOwnProfile,
         editTestTag = "profile_pick_edit_btn",
         teleportTestTag = "profile_pick_teleport",
-        teleportLabel = stringResource(R.string.social_profile_extras_teleport_to_pick),
+        teleportLabel = stringResource(ViewerResourceBridge.stringResByName("social_profile_extras_teleport_to_pick", "Teleport to Pick")),
         onEdit = {
             val d = selectedPick ?: return@ProfileLocationDetailPanel
             editingPickId = d.pickId
@@ -284,7 +286,7 @@ internal fun ProfileExtrasDialogState.PicksTabContent(
 }
 
 @Composable
-internal fun ProfileExtrasDialogState.ClassifiedsTabContent(
+fun ProfileExtrasDialogState.ClassifiedsTabContent(
     host: ViewerHost,
     id: UUID,
     isOwnProfile: Boolean,
@@ -330,9 +332,9 @@ internal fun ProfileExtrasDialogState.ClassifiedsTabContent(
             Text(
                 stringResource(
                     if (showAdForm) {
-                        R.string.social_profile_hide_ad_form
+                        FeatureSocialR.string.social_profile_hide_ad_form
                     } else {
-                        R.string.social_profile_create_classified_ad
+                        FeatureSocialR.string.social_profile_create_classified_ad
                     },
                 ),
             )
@@ -342,16 +344,16 @@ internal fun ProfileExtrasDialogState.ClassifiedsTabContent(
             ThemedSectionTitle(
                 stringResource(
                     if (isEditingAd) {
-                        R.string.social_profile_edit_classified_listing
+                        FeatureSocialR.string.social_profile_edit_classified_listing
                     } else {
-                        R.string.social_profile_new_classified_listing
+                        FeatureSocialR.string.social_profile_new_classified_listing
                     },
                 ),
             )
             ThemedTextField(
                 value = adTitleInput,
                 onValueChange = { adTitleInput = it.take(63) },
-                label = { Text(stringResource(R.string.social_profile_extras_listing_title)) },
+                label = { Text(stringResource(FeatureSocialR.string.social_profile_extras_listing_title)) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -361,7 +363,7 @@ internal fun ProfileExtrasDialogState.ClassifiedsTabContent(
             ThemedTextField(
                 value = adDescInput,
                 onValueChange = { adDescInput = it.take(512) },
-                label = { Text(stringResource(R.string.social_profile_extras_description)) },
+                label = { Text(stringResource(FeatureSocialR.string.social_profile_extras_description)) },
                 minLines = 2,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -374,7 +376,7 @@ internal fun ProfileExtrasDialogState.ClassifiedsTabContent(
                     adFeeInput = raw.filter(Char::isDigit).take(6)
                     adFeeError = null
                 },
-                label = { Text(stringResource(R.string.social_profile_extras_weekly_listing_fee_l)) },
+                label = { Text(stringResource(FeatureSocialR.string.social_profile_extras_weekly_listing_fee_l)) },
                 isError = adFeeError != null,
                 supportingText = adFeeError?.let { err -> { Text(err) } },
                 singleLine = true,
@@ -402,22 +404,22 @@ internal fun ProfileExtrasDialogState.ClassifiedsTabContent(
                 }
             }
             ThemedSwitchRow(
-                title = stringResource(R.string.social_profile_extras_auto_renew_weekly),
+                title = stringResource(FeatureSocialR.string.social_profile_extras_auto_renew_weekly),
                 checked = adAutoRenew,
                 onCheckedChange = { adAutoRenew = it },
                 modifier = Modifier.testTag("profile_classified_autorenew_switch"),
             )
             ThemedSwitchRow(
-                title = stringResource(R.string.social_profile_extras_mature_listing),
+                title = stringResource(FeatureSocialR.string.social_profile_extras_mature_listing),
                 checked = adMature,
                 onCheckedChange = { adMature = it },
                 modifier = Modifier.testTag("profile_classified_mature_switch"),
             )
             if (isEditingAd) {
                 ThemedSwitchRow(
-                    title = stringResource(R.string.social_profile_extras_set_current_location),
+                    title = stringResource(FeatureSocialR.string.social_profile_extras_set_current_location),
                     summary = currentRegion?.name?.let {
-                        stringResource(R.string.social_profile_current_region, it)
+                        stringResource(FeatureSocialR.string.social_profile_current_region, it)
                     },
                     checked = adUseCurrentLoc,
                     onCheckedChange = { adUseCurrentLoc = it },
@@ -433,15 +435,15 @@ internal fun ProfileExtrasDialogState.ClassifiedsTabContent(
                     AdaptiveCardButtonAction(
                         label = stringResource(
                             if (isEditingAd) {
-                                R.string.social_profile_update_classified
+                                FeatureSocialR.string.social_profile_update_classified
                             } else {
-                                R.string.social_profile_publish_classified
+                                FeatureSocialR.string.social_profile_publish_classified
                             },
                         ),
                         onClick = {
                             val parsedFee = adFeeInput.toIntOrNull()
                             if (parsedFee == null || parsedFee < 0) {
-                                adFeeError = context.getString(R.string.social_profile_classified_err_invalid_fee)
+                                adFeeError = context.getString(FeatureSocialR.string.social_profile_classified_err_invalid_fee)
                                 return@AdaptiveCardButtonAction
                             }
                             adFeeError = null
@@ -470,7 +472,7 @@ internal fun ProfileExtrasDialogState.ClassifiedsTabContent(
                             if (result.isSuccess) {
                                 val cid = result.getOrThrow()
                                 val title = adTitleInput.trim().ifBlank {
-                                    context.getString(R.string.social_profile_classified_ad_default_title)
+                                    context.getString(FeatureSocialR.string.social_profile_classified_ad_default_title)
                                 }
                                 classifieds = if (classifieds.any { it.classifiedId == cid }) {
                                     classifieds.map { if (it.classifiedId == cid) AvatarClassifiedSummary(cid, title) else it }
@@ -491,10 +493,10 @@ internal fun ProfileExtrasDialogState.ClassifiedsTabContent(
                                 adTitleInput = ""
                                 adDescInput = ""
                                 showAdForm = false
-                                setStatus(context.getString(if (isEditingAd) R.string.social_profile_status_updated_classified else R.string.social_profile_status_published_classified))
+                                setStatus(context.getString(if (isEditingAd) FeatureSocialR.string.social_profile_status_updated_classified else FeatureSocialR.string.social_profile_status_published_classified))
                             } else {
                                 setStatus(
-                                    result.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_publish_classified),
+                                    result.toProfileUserFacingError(context, fallbackResId = FeatureSocialR.string.social_profile_error_publish_classified),
                                     isError = true,
                                 )
                             }
@@ -502,7 +504,7 @@ internal fun ProfileExtrasDialogState.ClassifiedsTabContent(
                         testTag = "profile_save_classified_btn",
                     ),
                     AdaptiveCardButtonAction(
-                        label = stringResource(R.string.social_info_cancel),
+                        label = stringResource(ViewerResourceBridge.stringResByName("social_info_cancel", "Cancel")),
                         onClick = {
                             showAdForm = false
                             editingAdId = null
@@ -514,15 +516,15 @@ internal fun ProfileExtrasDialogState.ClassifiedsTabContent(
         }
     }
 
-    val untitledAdLabel = stringResource(R.string.social_profile_untitled_ad)
+    val untitledAdLabel = stringResource(ViewerResourceBridge.stringResByName("social_profile_untitled_ad", "Untitled Ad"))
     ProfileSelectableEntryList(
         state = classifiedsState,
-        loadingLabel = stringResource(R.string.social_profile_extras_loading_classifieds),
-        emptyMessage = stringResource(R.string.social_profile_extras_no_classifieds_listed),
+        loadingLabel = stringResource(FeatureSocialR.string.social_profile_extras_loading_classifieds),
+        emptyMessage = stringResource(FeatureSocialR.string.social_profile_extras_no_classifieds_listed),
         errorMessage = classifiedsLoadFailedMsg,
         testTagPrefix = "profile_classifieds",
         isOwnProfile = isOwnProfile,
-        deleteContentDescription = stringResource(R.string.social_profile_extras_delete_classified_cd),
+        deleteContentDescription = stringResource(FeatureSocialR.string.social_profile_extras_delete_classified_cd),
         isSelected = { selectedClassified?.classifiedId == it.classifiedId },
         itemLabel = { it.name.ifBlank { untitledAdLabel } },
         itemTestTag = { "profile_classified_item_${it.classifiedId}" },
@@ -539,9 +541,9 @@ internal fun ProfileExtrasDialogState.ClassifiedsTabContent(
                 if (detail == null) {
                     setStatus(
                         context.getString(
-                            R.string.social_profile_status_load_item_failed,
+                            FeatureSocialR.string.social_profile_status_load_item_failed,
                             ad.name.ifBlank {
-                                context.getString(R.string.social_profile_listing_fallback_name)
+                                context.getString(FeatureSocialR.string.social_profile_listing_fallback_name)
                             },
                         ),
                         isError = true,
@@ -556,7 +558,7 @@ internal fun ProfileExtrasDialogState.ClassifiedsTabContent(
     ProfileLocationDetailPanel(
         host = host,
         isLoading = classifiedDetailLoading,
-        loadingLabel = stringResource(R.string.social_profile_loading_listing_details),
+        loadingLabel = stringResource(FeatureSocialR.string.social_profile_loading_listing_details),
         detail = selectedClassified?.let { d ->
             ProfileLocationDetail(
                 snapshotId = d.snapshotId,
@@ -568,12 +570,12 @@ internal fun ProfileExtrasDialogState.ClassifiedsTabContent(
                 posGlobalZ = d.posGlobalZ,
             )
         },
-        snapshotDefaultLabel = stringResource(R.string.social_profile_extras_classified_default),
-        fallbackTitle = stringResource(R.string.social_profile_classified_details),
+        snapshotDefaultLabel = stringResource(FeatureSocialR.string.social_profile_extras_classified_default),
+        fallbackTitle = stringResource(FeatureSocialR.string.social_profile_classified_details),
         isOwnProfile = isOwnProfile,
         editTestTag = "profile_classified_edit_btn",
         teleportTestTag = "profile_classified_teleport",
-        teleportLabel = stringResource(R.string.social_profile_extras_teleport_to_listing),
+        teleportLabel = stringResource(FeatureSocialR.string.social_profile_extras_teleport_to_listing),
         onEdit = {
             val d = selectedClassified ?: return@ProfileLocationDetailPanel
             editingAdId = d.classifiedId
@@ -601,17 +603,17 @@ internal fun ProfileExtrasDialogState.ClassifiedsTabContent(
         extraMetadata = {
             val d = selectedClassified ?: return@ProfileLocationDetailPanel
             val classifiedMetaBase = stringResource(
-                R.string.social_profile_classified_meta_base,
+                ViewerResourceBridge.stringResByName("social_profile_classified_meta_base", "%1\$s · L\$%2\$d"),
                 stringResource(ClassifiedCategory.fromId(d.category).labelRes),
                 d.priceForListing,
             )
             val autoRenewSuffix = if ((d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0) {
-                stringResource(R.string.social_profile_classified_auto_renew_suffix)
+                stringResource(FeatureSocialR.string.social_profile_classified_auto_renew_suffix)
             } else {
                 ""
             }
             val matureSuffix = if ((d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0) {
-                stringResource(R.string.social_profile_classified_mature_suffix)
+                stringResource(FeatureSocialR.string.social_profile_classified_mature_suffix)
             } else {
                 ""
             }
@@ -699,7 +701,7 @@ private fun ProfileLocationDetailPanel(
                 }
             }
         }
-        val editLabel = stringResource(R.string.social_info_edit)
+        val editLabel = stringResource(ViewerResourceBridge.stringResByName("social_info_edit", "Edit"))
         val detailSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
         AdaptiveCardActionBar(
             strategy = AdaptiveCardActionStrategy.STACKED_ROWS,

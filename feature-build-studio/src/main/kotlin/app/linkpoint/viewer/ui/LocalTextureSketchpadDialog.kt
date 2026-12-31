@@ -97,6 +97,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 import android.graphics.Color as AndroidColor
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 private const val SKETCHPAD_MIN_SCALE = 0.75f
 private const val SKETCHPAD_MAX_SCALE = 6f
@@ -271,7 +272,7 @@ fun LocalTextureSketchpadDialog(
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val scope = rememberCoroutineScope()
-    val reloadErrorMessage = viewerStringResource("sketchpad_reload_error", "Could not update the live texture preview. Your strokes are safe — try again.")
+    val reloadErrorMessage = stringResource(BuildStudioR.string.sketchpad_reload_error)
     val maxTierDim = textureStore.maxDimension
     val canvasDim = remember(maxTierDim) { resolveSketchpadCanvasDimension(maxTierDim) }
 
@@ -616,7 +617,7 @@ fun LocalTextureSketchpadDialog(
     val canPromote = activeLocalTextureId != null && !isFlushing && pendingFinish == null
 
     ThemedDialog(
-        title = viewerStringResource("sketchpad_title", "UV Texture Sketchpad"),
+        title = stringResource(BuildStudioR.string.sketchpad_title),
         onDismissRequest = { requestFinish(SketchpadFinishAction.CLOSE) },
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         dismissButton = {
@@ -642,7 +643,7 @@ fun LocalTextureSketchpadDialog(
                 ) {
                     Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(viewerStringResource("sketchpad_promote_action", "Promote"))
+                    Text(stringResource(BuildStudioR.string.sketchpad_promote_action))
                 }
             }
         },
@@ -655,13 +656,7 @@ fun LocalTextureSketchpadDialog(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
-                text = targetSubtitle ?: viewerStringResource(
-                    "sketchpad_resolution_status",
-                    "Canvas: %1\$d×%2\$d px (tier cap %3\$d px) · L\$0 live reload",
-                    canvasDim,
-                    canvasDim,
-                    maxTierDim,
-                ),
+                text = targetSubtitle ?: stringResource(BuildStudioR.string.sketchpad_resolution_status, canvasDim, canvasDim, maxTierDim),
                 style = MaterialTheme.typography.labelSmall,
                 color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("sketchpad_resolution_badge"),
@@ -695,7 +690,7 @@ fun LocalTextureSketchpadDialog(
                 ) {
                     Icon(
                         LinkpointIcons.Action.Undo,
-                        contentDescription = viewerStringResource("sketchpad_undo_cd", "Undo stroke"),
+                        contentDescription = stringResource(BuildStudioR.string.sketchpad_undo_cd),
                     )
                 }
                 ThemedIconButton(
@@ -707,7 +702,7 @@ fun LocalTextureSketchpadDialog(
                 ) {
                     Icon(
                         LinkpointIcons.Action.Redo,
-                        contentDescription = viewerStringResource("sketchpad_redo_cd", "Redo stroke"),
+                        contentDescription = stringResource(BuildStudioR.string.sketchpad_redo_cd),
                     )
                 }
                 ThemedIconButton(
@@ -728,7 +723,7 @@ fun LocalTextureSketchpadDialog(
                     val stateTokens = rememberThemedControlStateTokens()
                     Icon(
                         LinkpointIcons.Action.ClearList,
-                        contentDescription = viewerStringResource("sketchpad_clear_cd", "Clear sketchpad canvas"),
+                        contentDescription = stringResource(BuildStudioR.string.sketchpad_clear_cd),
                         tint = if (canClear) contentCs.error else stateTokens.destructiveDisabledContentColor,
                     )
                 }
@@ -744,7 +739,7 @@ fun LocalTextureSketchpadDialog(
                 ) {
                     Icon(
                         LinkpointIcons.Action.Decrease,
-                        contentDescription = viewerStringResource("sketchpad_zoom_out_cd", "Zoom out canvas"),
+                        contentDescription = stringResource(BuildStudioR.string.sketchpad_zoom_out_cd),
                     )
                 }
                 ThemedIconButton(
@@ -759,7 +754,7 @@ fun LocalTextureSketchpadDialog(
                 ) {
                     Icon(
                         LinkpointIcons.Action.Add,
-                        contentDescription = viewerStringResource("sketchpad_zoom_in_cd", "Zoom in canvas"),
+                        contentDescription = stringResource(BuildStudioR.string.sketchpad_zoom_in_cd),
                     )
                 }
                 ThemedIconButton(
@@ -774,14 +769,14 @@ fun LocalTextureSketchpadDialog(
                 ) {
                     Icon(
                         LinkpointIcons.World.FocusCamera,
-                        contentDescription = viewerStringResource("sketchpad_reset_view_cd", "Reset zoom and pan"),
+                        contentDescription = stringResource(BuildStudioR.string.sketchpad_reset_view_cd),
                     )
                 }
             }
 
             if (showClearUndoBanner && canUndo) {
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource("sketchpad_cleared_undo_banner", "Canvas cleared"),
+                    message = stringResource(BuildStudioR.string.sketchpad_cleared_undo_banner),
                     tone = StatusBadgeTone.NEUTRAL,
                     icon = null,
                     modifier = Modifier.testTag("sketchpad_clear_undo_banner"),
@@ -793,7 +788,7 @@ fun LocalTextureSketchpadDialog(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("sketchpad_clear_undo_btn"),
                         ) {
-                            Text(text = viewerStringResource("sketchpad_clear_undo_action", "Undo"))
+                            Text(text = stringResource(BuildStudioR.string.sketchpad_clear_undo_action))
                         }
                     },
                 )
@@ -824,7 +819,7 @@ fun LocalTextureSketchpadDialog(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("sketchpad_reload_retry_btn"),
                     ) {
-                        Text(viewerStringResource("sketchpad_reload_retry_action", "Retry"))
+                        Text(stringResource(BuildStudioR.string.sketchpad_reload_retry_action))
                     }
                 }
             }
@@ -836,7 +831,7 @@ fun LocalTextureSketchpadDialog(
             ) {
                 for (overlay in SecondLifeUvOverlay.entries) {
                     val labelRes = when (overlay) {
-                        SecondLifeUvOverlay.NONE -> ViewerResourceBridge.stringResByName("sketchpad_uv_none", "No UV")
+                        SecondLifeUvOverlay.NONE -> BuildStudioR.string.sketchpad_uv_none
                         SecondLifeUvOverlay.HEAD -> ViewerResourceBridge.stringResByName("sketchpad_uv_head", "Head UV")
                         SecondLifeUvOverlay.UPPER -> ViewerResourceBridge.stringResByName("sketchpad_uv_upper", "Upper UV")
                         SecondLifeUvOverlay.LOWER -> ViewerResourceBridge.stringResByName("sketchpad_uv_lower", "Lower UV")
@@ -1142,9 +1137,9 @@ fun LocalTextureSketchpadDialog(
 
             // Live status line (stylus palm-rejection mode + live hot-reload counter)
             val statusText = if (stylusModeActive) {
-                viewerStringResource("sketchpad_status_stylus_active", "Stylus active (palm rejected, finger pans/zooms) · Live reloads: %1\$d", hotReloadCount)
+                stringResource(BuildStudioR.string.sketchpad_status_stylus_active, hotReloadCount)
             } else {
-                viewerStringResource("sketchpad_status_finger_fallback", "Touch draws · 2-finger pan/zoom · Live reloads: %1\$d", hotReloadCount)
+                stringResource(BuildStudioR.string.sketchpad_status_finger_fallback, hotReloadCount)
             }
             Text(
                 text = statusText,

@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -67,6 +69,7 @@ import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 private val QUICK_REPLY_COMPACT_STACK_THRESHOLD = 360.dp
 private val SWIPE_DISMISS_THRESHOLD_DP = 96.dp
 private const val SWIPE_DISMISS_VELOCITY_PX_PER_SEC = 800f
@@ -107,8 +110,8 @@ fun quickReplyChannelIcon(kind: QuickReplyToastKind): ImageVector = when (kind) 
 
 @Composable
 private fun quickReplyChannelBadgeLabel(kind: QuickReplyToastKind): String = when (kind) {
-    QuickReplyToastKind.PRIVATE_IM -> viewerStringResource("quick_reply_channel_private_im", "Direct IM")
-    QuickReplyToastKind.GROUP_IM -> viewerStringResource("quick_reply_channel_group_im", "Group")
+    QuickReplyToastKind.PRIVATE_IM -> stringResource(UiComponentsR.string.quick_reply_channel_private_im)
+    QuickReplyToastKind.GROUP_IM -> stringResource(UiComponentsR.string.quick_reply_channel_group_im)
     QuickReplyToastKind.CONFERENCE_IM -> viewerStringResource("quick_reply_channel_conference_im", "Conference")
 }
 
@@ -125,9 +128,9 @@ private fun quickReplyChannelTint(kind: QuickReplyToastKind): Color {
 @Composable
 private fun quickReplyErrorText(failure: QuickReplySendFailure): String = when (failure) {
     QuickReplySendFailure.Offline -> viewerStringResource("quick_reply_error_offline", "Offline — reconnect to send.")
-    QuickReplySendFailure.RlvaRestricted -> viewerStringResource("quick_reply_error_rlva_sendim", "Blocked by RLVa @sendim restriction.")
-    QuickReplySendFailure.MissingTarget -> viewerStringResource("quick_reply_error_missing_target", "Reply target is unavailable.")
-    is QuickReplySendFailure.TransportError -> viewerStringResource("quick_reply_error_transport", "Could not send reply. Try again.")
+    QuickReplySendFailure.RlvaRestricted -> stringResource(UiComponentsR.string.quick_reply_error_rlva_sendim)
+    QuickReplySendFailure.MissingTarget -> stringResource(UiComponentsR.string.quick_reply_error_missing_target)
+    is QuickReplySendFailure.TransportError -> stringResource(UiComponentsR.string.quick_reply_error_transport)
 }
 
 @Composable
@@ -261,7 +264,7 @@ private fun QuickReplyToastCard(
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val moreMessagesLabel = if (item.messageCount > 1) {
-        viewerPluralStringResource("quick_reply_new_messages", "%1\$d new message", "%1\$d new messages", item.messageCount, item.messageCount)
+        pluralStringResource(UiComponentsR.plurals.quick_reply_new_messages, item.messageCount, item.messageCount)
     } else {
         null
     }
@@ -375,7 +378,7 @@ private fun QuickReplyToastCard(
                             interactionSource = openInteractionSource,
                             indication = LocalIndication.current,
                             role = Role.Button,
-                            onClickLabel = viewerStringResource("quick_reply_open", "Open"),
+                            onClickLabel = stringResource(UiComponentsR.string.quick_reply_open),
                             onClick = onOpen,
                         )
                         .testTag("quick_reply_open_${item.conversationKey}"),
@@ -464,7 +467,7 @@ private fun QuickReplyToastCard(
                 ) {
                     Icon(
                         imageVector = if (replyExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Comms.Chat,
-                        contentDescription = viewerStringResource("quick_reply_hint", "Reply…"),
+                        contentDescription = stringResource(UiComponentsR.string.quick_reply_hint),
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -479,7 +482,7 @@ private fun QuickReplyToastCard(
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = viewerStringResource("quick_reply_dismiss", "Dismiss"),
+                        contentDescription = stringResource(UiComponentsR.string.quick_reply_dismiss),
                     )
                 }
             }
@@ -492,8 +495,8 @@ private fun QuickReplyToastCard(
                         ThemedTextField(
                             value = item.draft,
                             onValueChange = onDraftChange,
-                            placeholder = { Text(viewerStringResource("quick_reply_hint", "Reply…")) },
-                            accessibilityLabel = viewerStringResource("quick_reply_hint", "Reply…"),
+                            placeholder = { Text(stringResource(UiComponentsR.string.quick_reply_hint)) },
+                            accessibilityLabel = stringResource(UiComponentsR.string.quick_reply_hint),
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(
@@ -511,7 +514,7 @@ private fun QuickReplyToastCard(
                                 .defaultMinSize(minHeight = densityTokens.minTouchTarget)
                                 .testTag("quick_reply_send_${item.conversationKey}"),
                         ) {
-                            Text(viewerStringResource("quick_reply_send", "Send"))
+                            Text(stringResource(UiComponentsR.string.quick_reply_send))
                         }
                     },
                 ) { measurables, constraints ->

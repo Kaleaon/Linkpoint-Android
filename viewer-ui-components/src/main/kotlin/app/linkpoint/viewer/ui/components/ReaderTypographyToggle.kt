@@ -36,6 +36,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 const val READER_TYPOGRAPHY_TOGGLE_TEST_TAG: String = "reader_typography_toggle"
 const val READER_DYSLEXIA_TOGGLE_TEST_TAG: String = "reader_dyslexia_toggle"
@@ -174,13 +175,13 @@ fun ReaderDyslexiaToggle(
     } else {
         false
     }
-    val labelText = viewerStringResource("shell_reader_dyslexia_label", "Hyperlegible")
-    val toggleContentDescription = viewerStringResource("shell_reader_dyslexia_toggle_cd", "Dyslexia reading mode")
+    val labelText = stringResource(UiComponentsR.string.shell_reader_dyslexia_label)
+    val toggleContentDescription = stringResource(UiComponentsR.string.shell_reader_dyslexia_toggle_cd)
     val toggleStateDescription = stringResource(
         if (dyslexiaEnabled) {
-            ViewerResourceBridge.stringResByName("shell_reader_dyslexia_state_on", "Dyslexia reading mode on")
+            UiComponentsR.string.shell_reader_dyslexia_state_on
         } else {
-            ViewerResourceBridge.stringResByName("shell_reader_dyslexia_state_off", "Dyslexia reading mode off")
+            UiComponentsR.string.shell_reader_dyslexia_state_off
         },
     )
     val containerColor = if (dyslexiaEnabled) look.chipActiveContainer else look.chipInactiveContainer

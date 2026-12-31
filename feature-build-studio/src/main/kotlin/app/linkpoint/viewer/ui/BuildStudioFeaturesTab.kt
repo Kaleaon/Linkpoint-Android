@@ -72,6 +72,7 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Pure JVM logic helpers for the Build Studio Features tab (point light, light projector,
@@ -322,21 +323,21 @@ fun BuildStudioFeaturesTab(
 
     val readOnlyMsg = viewerStringResource("world_build_studio_features_read_only", "You do not have modify permission for this object.")
     val invalidNumberMsg = viewerStringResource("world_build_studio_features_invalid_number", "Enter a valid number before applying.")
-    val invalidUuidMsg = viewerStringResource("world_build_studio_invalid_uuid_error", "Enter a valid 36-character UUID or pick from Inventory.")
-    val lightUpdatedMsg = viewerStringResource("world_build_studio_features_light_updated", "Point light updated")
-    val lightDisabledMsg = viewerStringResource("world_build_studio_features_light_disabled", "Point light disabled")
-    val projectorUpdatedMsg = viewerStringResource("world_build_studio_features_projector_updated", "Light projector updated")
-    val projectorClearedMsg = viewerStringResource("world_build_studio_features_projector_cleared", "Light projector cleared")
-    val projectorPickerTitle = viewerStringResource("world_build_studio_features_projector_picker_title", "Pick Projector Texture")
-    val flexibleUpdatedMsg = viewerStringResource("world_build_studio_features_flexible_updated", "Flexible path updated")
-    val flexibleDisabledMsg = viewerStringResource("world_build_studio_features_flexible_disabled", "Flexible path disabled")
-    val physicsUpdatedMsg = viewerStringResource("world_build_studio_features_physics_updated", "Physics properties updated")
+    val invalidUuidMsg = stringResource(BuildStudioR.string.world_build_studio_invalid_uuid_error)
+    val lightUpdatedMsg = stringResource(BuildStudioR.string.world_build_studio_features_light_updated)
+    val lightDisabledMsg = stringResource(BuildStudioR.string.world_build_studio_features_light_disabled)
+    val projectorUpdatedMsg = stringResource(BuildStudioR.string.world_build_studio_features_projector_updated)
+    val projectorClearedMsg = stringResource(BuildStudioR.string.world_build_studio_features_projector_cleared)
+    val projectorPickerTitle = stringResource(BuildStudioR.string.world_build_studio_features_projector_picker_title)
+    val flexibleUpdatedMsg = stringResource(BuildStudioR.string.world_build_studio_features_flexible_updated)
+    val flexibleDisabledMsg = stringResource(BuildStudioR.string.world_build_studio_features_flexible_disabled)
+    val physicsUpdatedMsg = stringResource(BuildStudioR.string.world_build_studio_features_physics_updated)
     val physicalMaterialUpdatedMsg = viewerStringResource("world_build_studio_features_physics_material_updated", "Physical material updated")
-    val probeUpdatedMsg = viewerStringResource("world_build_studio_features_probe_updated", "Reflection probe updated")
-    val probeDisabledMsg = viewerStringResource("world_build_studio_features_probe_disabled", "Reflection probe disabled")
-    val animeshEnabledMsg = viewerStringResource("world_build_studio_features_animesh_enabled", "Animated Mesh enabled")
-    val animeshDisabledMsg = viewerStringResource("world_build_studio_features_animesh_disabled", "Animated Mesh disabled")
-    val pathfindingUpdatedMsg = viewerStringResource("world_build_studio_features_pathfinding_updated", "Pathfinding linkset type saved (navmesh rebake pending).")
+    val probeUpdatedMsg = stringResource(BuildStudioR.string.world_build_studio_features_probe_updated)
+    val probeDisabledMsg = stringResource(BuildStudioR.string.world_build_studio_features_probe_disabled)
+    val animeshEnabledMsg = stringResource(BuildStudioR.string.world_build_studio_features_animesh_enabled)
+    val animeshDisabledMsg = stringResource(BuildStudioR.string.world_build_studio_features_animesh_disabled)
+    val pathfindingUpdatedMsg = stringResource(BuildStudioR.string.world_build_studio_features_pathfinding_updated)
     val pathfindingContext = LocalContext.current
     val pathfindingScope = rememberCoroutineScope()
 
@@ -822,9 +823,9 @@ fun BuildStudioFeaturesTab(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                ThemedSectionTitle(viewerStringResource("world_build_studio_features_section_animesh", "Animated Mesh"))
+                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_animesh))
                 ThemedSwitchRow(
-                    title = viewerStringResource("world_build_studio_features_animesh_enable", "Enable Animated Mesh"),
+                    title = stringResource(BuildStudioR.string.world_build_studio_features_animesh_enable),
                     checked = animeshEnabled,
                     enabled = canEditAnimesh,
                     onCheckedChange = { next -> commitAnimesh(next) },
@@ -835,7 +836,7 @@ fun BuildStudioFeaturesTab(
                         if (selectedObject.parentId != 0L) {
                             ViewerResourceBridge.stringResByName("world_build_studio_features_animesh_child_disabled", "Animated Mesh can only be toggled on the root object.")
                         } else {
-                            ViewerResourceBridge.stringResByName("world_build_studio_features_animesh_root_hint", "Rigged mesh animation runs on the root object.")
+                            BuildStudioR.string.world_build_studio_features_animesh_root_hint
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -855,9 +856,9 @@ fun BuildStudioFeaturesTab(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                ThemedSectionTitle(viewerStringResource("world_build_studio_features_section_light", "Point Light"))
+                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_light))
                 ThemedSwitchRow(
-                    title = viewerStringResource("world_build_studio_features_light_enable", "Enable Light"),
+                    title = stringResource(BuildStudioR.string.world_build_studio_features_light_enable),
                     checked = lightEnabled,
                     enabled = canEdit,
                     onCheckedChange = { next -> commitLight(next) },
@@ -865,7 +866,7 @@ fun BuildStudioFeaturesTab(
                 )
                 if (lightEnabled) {
                     PbrColorCard(
-                        title = viewerStringResource("world_build_studio_features_light_color", "Light Color"),
+                        title = stringResource(BuildStudioR.string.world_build_studio_features_light_color),
                         r = lightR,
                         g = lightG,
                         b = lightB,
@@ -885,7 +886,7 @@ fun BuildStudioFeaturesTab(
                         },
                     )
                     ThemedLabeledSlider(
-                        label = viewerStringResource("world_build_studio_features_light_intensity", "Intensity"),
+                        label = stringResource(BuildStudioR.string.world_build_studio_features_light_intensity),
                         value = lightIntensity,
                         onValueChange = { lightIntensity = it },
                         valueRange = 0f..1f,
@@ -895,7 +896,7 @@ fun BuildStudioFeaturesTab(
                         modifier = Modifier.testTag("features_light_intensity"),
                     )
                     ThemedLabeledSlider(
-                        label = viewerStringResource("world_build_studio_features_light_radius", "Radius"),
+                        label = stringResource(BuildStudioR.string.world_build_studio_features_light_radius),
                         value = lightRadius,
                         onValueChange = { lightRadius = it },
                         valueRange = LIGHT_MIN_RADIUS..LIGHT_MAX_RADIUS,
@@ -905,7 +906,7 @@ fun BuildStudioFeaturesTab(
                         modifier = Modifier.testTag("features_light_radius"),
                     )
                     ThemedLabeledSlider(
-                        label = viewerStringResource("world_build_studio_features_light_falloff", "Falloff"),
+                        label = stringResource(BuildStudioR.string.world_build_studio_features_light_falloff),
                         value = lightFalloff,
                         onValueChange = { lightFalloff = it },
                         valueRange = LIGHT_MIN_FALLOFF..LIGHT_MAX_FALLOFF,
@@ -915,7 +916,7 @@ fun BuildStudioFeaturesTab(
                         modifier = Modifier.testTag("features_light_falloff"),
                     )
                     ThemedLabeledSlider(
-                        label = viewerStringResource("world_build_studio_features_light_cutoff", "Cutoff"),
+                        label = stringResource(BuildStudioR.string.world_build_studio_features_light_cutoff),
                         value = lightCutoff,
                         onValueChange = { lightCutoff = it },
                         valueRange = LIGHT_MIN_CUTOFF..LIGHT_MAX_CUTOFF,
@@ -939,7 +940,7 @@ fun BuildStudioFeaturesTab(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                ThemedSectionTitle(viewerStringResource("world_build_studio_features_section_projector", "Light Projector"))
+                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_projector))
                 val resolvedProjectorName = remember(assetDisplayNames, projectorUuid) {
                     BuildStudioTextureLogic.resolveAssetDisplayName(
                         assetDisplayNames,
@@ -959,7 +960,7 @@ fun BuildStudioFeaturesTab(
                         projectorUuid = it
                         projectorUuidError = null
                     },
-                    label = { Text(viewerStringResource("world_build_studio_features_projector_texture", "Projector Texture UUID")) },
+                    label = { Text(stringResource(BuildStudioR.string.world_build_studio_features_projector_texture)) },
                     singleLine = true,
                     enabled = canEdit,
                     isError = projectorUuidError != null,
@@ -988,7 +989,7 @@ fun BuildStudioFeaturesTab(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("features_projector_pick"),
                     ) {
-                        Text(viewerStringResource("world_build_studio_features_projector_pick", "Pick Texture"))
+                        Text(stringResource(BuildStudioR.string.world_build_studio_features_projector_pick))
                     }
                     ThemedButton(
                         enabled = canEdit && projectorUuid.isNotBlank(),
@@ -997,7 +998,7 @@ fun BuildStudioFeaturesTab(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("features_projector_apply"),
                     ) {
-                        Text(viewerStringResource("world_build_studio_features_projector_apply", "Apply Projector"))
+                        Text(stringResource(BuildStudioR.string.world_build_studio_features_projector_apply))
                     }
                     ThemedButton(
                         enabled = canEdit && (projectorUuid.isNotBlank() || initialProjector?.isSpotlight == true),
@@ -1016,11 +1017,11 @@ fun BuildStudioFeaturesTab(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("features_projector_clear"),
                     ) {
-                        Text(viewerStringResource("world_build_studio_features_projector_clear", "Clear Projector"))
+                        Text(stringResource(BuildStudioR.string.world_build_studio_features_projector_clear))
                     }
                 }
                 ThemedLabeledSlider(
-                    label = viewerStringResource("world_build_studio_features_projector_fov", "Field of View"),
+                    label = stringResource(BuildStudioR.string.world_build_studio_features_projector_fov),
                     value = projectorFov,
                     onValueChange = { projectorFov = it },
                     valueRange = BuildStudioFeaturesLogic.PROJECTOR_MIN_FOV..BuildStudioFeaturesLogic.PROJECTOR_MAX_FOV,
@@ -1030,7 +1031,7 @@ fun BuildStudioFeaturesTab(
                     modifier = Modifier.testTag("features_projector_fov"),
                 )
                 ThemedLabeledSlider(
-                    label = viewerStringResource("world_build_studio_features_projector_focus", "Focus"),
+                    label = stringResource(BuildStudioR.string.world_build_studio_features_projector_focus),
                     value = projectorFocus,
                     onValueChange = { projectorFocus = it },
                     valueRange = BuildStudioFeaturesLogic.PROJECTOR_MIN_FOCUS..BuildStudioFeaturesLogic.PROJECTOR_MAX_FOCUS,
@@ -1040,7 +1041,7 @@ fun BuildStudioFeaturesTab(
                     modifier = Modifier.testTag("features_projector_focus"),
                 )
                 ThemedLabeledSlider(
-                    label = viewerStringResource("world_build_studio_features_projector_ambiance", "Ambiance"),
+                    label = stringResource(BuildStudioR.string.world_build_studio_features_projector_ambiance),
                     value = projectorAmbiance,
                     onValueChange = { projectorAmbiance = it },
                     valueRange = BuildStudioFeaturesLogic.PROJECTOR_MIN_AMBIANCE..BuildStudioFeaturesLogic.PROJECTOR_MAX_AMBIANCE,
@@ -1062,9 +1063,9 @@ fun BuildStudioFeaturesTab(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                ThemedSectionTitle(viewerStringResource("world_build_studio_features_section_flexible", "Flexible Path"))
+                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_flexible))
                 ThemedSwitchRow(
-                    title = viewerStringResource("world_build_studio_features_flexible_enable", "Enable Flexible Path"),
+                    title = stringResource(BuildStudioR.string.world_build_studio_features_flexible_enable),
                     checked = flexibleEnabled,
                     enabled = canEdit,
                     onCheckedChange = { next -> commitFlexible(next) },
@@ -1072,7 +1073,7 @@ fun BuildStudioFeaturesTab(
                 )
                 if (flexibleEnabled) {
                     ThemedLabeledSlider(
-                        label = viewerStringResource("world_build_studio_features_flexible_softness", "Softness"),
+                        label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_softness),
                         value = flexSoftness.toFloat(),
                         onValueChange = { flexSoftness = it.roundToInt().coerceIn(0, 3) },
                         valueRange = 0f..3f,
@@ -1083,7 +1084,7 @@ fun BuildStudioFeaturesTab(
                         modifier = Modifier.testTag("features_flexible_softness"),
                     )
                     ThemedLabeledSlider(
-                        label = viewerStringResource("world_build_studio_features_flexible_gravity", "Gravity"),
+                        label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_gravity),
                         value = flexGravity,
                         onValueChange = { flexGravity = it },
                         valueRange = BuildStudioFeaturesLogic.FLEX_MIN_GRAVITY..BuildStudioFeaturesLogic.FLEX_MAX_GRAVITY,
@@ -1093,7 +1094,7 @@ fun BuildStudioFeaturesTab(
                         modifier = Modifier.testTag("features_flexible_gravity"),
                     )
                     ThemedLabeledSlider(
-                        label = viewerStringResource("world_build_studio_features_flexible_drag", "Drag"),
+                        label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_drag),
                         value = flexDrag,
                         onValueChange = { flexDrag = it },
                         valueRange = BuildStudioFeaturesLogic.FLEX_MIN_DRAG..BuildStudioFeaturesLogic.FLEX_MAX_DRAG,
@@ -1103,7 +1104,7 @@ fun BuildStudioFeaturesTab(
                         modifier = Modifier.testTag("features_flexible_drag"),
                     )
                     ThemedLabeledSlider(
-                        label = viewerStringResource("world_build_studio_features_flexible_wind", "Wind"),
+                        label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_wind),
                         value = flexWind,
                         onValueChange = { flexWind = it },
                         valueRange = BuildStudioFeaturesLogic.FLEX_MIN_WIND..BuildStudioFeaturesLogic.FLEX_MAX_WIND,
@@ -1113,7 +1114,7 @@ fun BuildStudioFeaturesTab(
                         modifier = Modifier.testTag("features_flexible_wind"),
                     )
                     ThemedLabeledSlider(
-                        label = viewerStringResource("world_build_studio_features_flexible_tension", "Tension"),
+                        label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_tension),
                         value = flexTension,
                         onValueChange = { flexTension = it },
                         valueRange = BuildStudioFeaturesLogic.FLEX_MIN_TENSION..BuildStudioFeaturesLogic.FLEX_MAX_TENSION,
@@ -1130,7 +1131,7 @@ fun BuildStudioFeaturesTab(
                                     flexForceX = it
                                     flexForceError = false
                                 },
-                                label = viewerStringResource("world_build_studio_features_flexible_force_x", "Force X"),
+                                label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_force_x),
                                 testTag = "features_flexible_force_x",
                             ),
                             FeaturesNumericFieldSpec(
@@ -1139,7 +1140,7 @@ fun BuildStudioFeaturesTab(
                                     flexForceY = it
                                     flexForceError = false
                                 },
-                                label = viewerStringResource("world_build_studio_features_flexible_force_y", "Force Y"),
+                                label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_force_y),
                                 testTag = "features_flexible_force_y",
                             ),
                             FeaturesNumericFieldSpec(
@@ -1148,7 +1149,7 @@ fun BuildStudioFeaturesTab(
                                     flexForceZ = it
                                     flexForceError = false
                                 },
-                                label = viewerStringResource("world_build_studio_features_flexible_force_z", "Force Z"),
+                                label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_force_z),
                                 testTag = "features_flexible_force_z",
                             ),
                         ),
@@ -1167,7 +1168,7 @@ fun BuildStudioFeaturesTab(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("features_flexible_apply"),
                     ) {
-                        Text(viewerStringResource("world_build_studio_features_flexible_apply", "Apply Flexible Path"))
+                        Text(stringResource(BuildStudioR.string.world_build_studio_features_flexible_apply))
                     }
                 }
             }
@@ -1184,16 +1185,16 @@ fun BuildStudioFeaturesTab(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                ThemedSectionTitle(viewerStringResource("world_build_studio_features_section_physics", "Physics"))
+                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_physics))
                 BuildStudioPhysicalMaterialSection(
                     selectedMaterial = committedPhysicalMaterial,
                     canEdit = canEdit,
                     onSelectMaterial = { commitPhysicalMaterial(it) },
                 )
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                val primLabel = viewerStringResource("world_build_studio_features_physics_shape_prim", "Prim")
-                val convexLabel = viewerStringResource("world_build_studio_features_physics_shape_convex", "Convex Hull")
-                val noneLabel = viewerStringResource("world_build_studio_features_physics_shape_none", "None")
+                val primLabel = stringResource(BuildStudioR.string.world_build_studio_features_physics_shape_prim)
+                val convexLabel = stringResource(BuildStudioR.string.world_build_studio_features_physics_shape_convex)
+                val noneLabel = stringResource(BuildStudioR.string.world_build_studio_features_physics_shape_none)
                 val currentShapeLabel = when (fetchedPhysics?.physicsShapeType) {
                     ObjectPhysicsData.PHYSICS_SHAPE_PRIM -> primLabel
                     ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL -> convexLabel
@@ -1201,21 +1202,21 @@ fun BuildStudioFeaturesTab(
                     else -> BuildStudioFeaturesLogic.UNKNOWN_VALUE
                 }
                 Text(
-                    text = viewerStringResource("world_build_studio_features_physics_current", "Current shape: %1\$s", currentShapeLabel),
+                    text = stringResource(BuildStudioR.string.world_build_studio_features_physics_current, currentShapeLabel),
                     style = MaterialTheme.typography.bodySmall,
                     color = innerCs.onSurfaceVariant,
                     modifier = Modifier.testTag("features_physics_current_shape"),
                 )
                 if (!hasPhysicsCap) {
                     Text(
-                        text = viewerStringResource("world_build_studio_features_physics_unavailable", "Physics readback unavailable on this region; changes are write-only."),
+                        text = stringResource(BuildStudioR.string.world_build_studio_features_physics_unavailable),
                         style = MaterialTheme.typography.labelSmall,
                         color = innerCs.onSurfaceVariant,
                         modifier = Modifier.testTag("features_physics_unavailable_note"),
                     )
                 }
                 Text(
-                    text = viewerStringResource("world_build_studio_features_physics_shape", "Physics Shape Type"),
+                    text = stringResource(BuildStudioR.string.world_build_studio_features_physics_shape),
                     style = MaterialTheme.typography.labelMedium,
                     color = innerCs.onSurface,
                 )

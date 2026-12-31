@@ -9,9 +9,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Registrar provided by the docked viewport host so active creative studios can register
@@ -54,7 +55,7 @@ fun StudioUnsavedEditsBadge(
     modifier: Modifier = Modifier,
 ) {
     Text(
-        text = viewerStringResource("world_studio_unsaved_edits", "Unsaved edits"),
+        text = stringResource(UiComponentsR.string.world_studio_unsaved_edits),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.tertiary,
         fontWeight = FontWeight.Medium,

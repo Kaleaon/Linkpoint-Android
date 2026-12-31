@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,6 +38,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @Composable
 fun BuildStudioPathfindingLinksetCard(
@@ -62,31 +64,31 @@ fun BuildStudioPathfindingLinksetCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            ThemedSectionTitle(viewerStringResource("world_build_studio_features_section_pathfinding", "Pathfinding Linkset"))
+            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_pathfinding))
             if (!hasPathfindingCaps) {
                 Text(
-                    text = viewerStringResource("world_build_studio_features_pathfinding_unavailable", "Pathfinding is unavailable on this region."),
+                    text = stringResource(BuildStudioR.string.world_build_studio_features_pathfinding_unavailable),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("features_pathfinding_unavailable_note"),
                 )
             } else {
                 Text(
-                    text = viewerStringResource("world_build_studio_features_pathfinding_current", "Current type: %1\$s", currentLabel),
+                    text = stringResource(BuildStudioR.string.world_build_studio_features_pathfinding_current, currentLabel),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("features_pathfinding_current_type"),
                 )
                 if (!isRootObject) {
                     Text(
-                        text = viewerStringResource("world_build_studio_features_pathfinding_child_disabled", "Select the linkset root prim to change Pathfinding type."),
+                        text = stringResource(BuildStudioR.string.world_build_studio_features_pathfinding_child_disabled),
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("features_pathfinding_readonly_note"),
                     )
                 } else if (!isConnected || !canModifyObject || !canModifyNavMesh) {
                     Text(
-                        text = viewerStringResource("world_build_studio_features_pathfinding_readonly", "Read-only: modify permission and navmesh access are required."),
+                        text = stringResource(BuildStudioR.string.world_build_studio_features_pathfinding_readonly),
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("features_pathfinding_readonly_note"),
@@ -133,13 +135,13 @@ fun BuildStudioPhysicalMaterialSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
-    val stoneLabel = viewerStringResource("world_build_studio_features_physics_material_stone", "Stone")
+    val stoneLabel = stringResource(BuildStudioR.string.world_build_studio_features_physics_material_stone)
     val metalLabel = viewerStringResource("world_build_studio_features_physics_material_metal", "Metal")
-    val glassLabel = viewerStringResource("world_build_studio_features_physics_material_glass", "Glass")
+    val glassLabel = stringResource(BuildStudioR.string.world_build_studio_features_physics_material_glass)
     val woodLabel = viewerStringResource("world_build_studio_features_physics_material_wood", "Wood")
-    val fleshLabel = viewerStringResource("world_build_studio_features_physics_material_flesh", "Flesh")
-    val plasticLabel = viewerStringResource("world_build_studio_features_physics_material_plastic", "Plastic")
-    val rubberLabel = viewerStringResource("world_build_studio_features_physics_material_rubber", "Rubber")
+    val fleshLabel = stringResource(BuildStudioR.string.world_build_studio_features_physics_material_flesh)
+    val plasticLabel = stringResource(BuildStudioR.string.world_build_studio_features_physics_material_plastic)
+    val rubberLabel = stringResource(BuildStudioR.string.world_build_studio_features_physics_material_rubber)
     val currentMaterialLabel = when (selectedMaterial) {
         PhysicalMaterial.STONE -> stoneLabel
         PhysicalMaterial.METAL -> metalLabel
@@ -151,12 +153,12 @@ fun BuildStudioPhysicalMaterialSection(
         else -> BuildStudioFeaturesLogic.UNKNOWN_VALUE
     }
     Text(
-        text = viewerStringResource("world_build_studio_features_physics_material", "Physical Material"),
+        text = stringResource(BuildStudioR.string.world_build_studio_features_physics_material),
         style = MaterialTheme.typography.labelMedium,
         color = cs.onSurface,
     )
     Text(
-        text = viewerStringResource("world_build_studio_features_physics_material_current", "Current material: %1\$s", currentMaterialLabel),
+        text = stringResource(BuildStudioR.string.world_build_studio_features_physics_material_current, currentMaterialLabel),
         style = MaterialTheme.typography.bodySmall,
         color = cs.onSurfaceVariant,
         modifier = Modifier.testTag("features_physics_current_material"),
@@ -231,9 +233,9 @@ fun BuildStudioReflectionProbeCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            ThemedSectionTitle(viewerStringResource("world_build_studio_features_section_reflection_probe", "Reflection Probe"))
+            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_reflection_probe))
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_studio_features_probe_enable", "Enable Reflection Probe"),
+                title = stringResource(BuildStudioR.string.world_build_studio_features_probe_enable),
                 checked = probeEnabled,
                 enabled = canEditProbe,
                 onCheckedChange = onToggleEnabled,
@@ -241,7 +243,7 @@ fun BuildStudioReflectionProbeCard(
             )
             if (isMeshObject) {
                 Text(
-                    text = viewerStringResource("world_build_studio_features_probe_mesh_disabled", "Reflection probes are not supported on mesh objects."),
+                    text = stringResource(BuildStudioR.string.world_build_studio_features_probe_mesh_disabled),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("features_reflection_probe_mesh_note"),
@@ -249,7 +251,7 @@ fun BuildStudioReflectionProbeCard(
             }
             if (probeEnabled) {
                 Text(
-                    text = viewerStringResource("world_build_studio_features_probe_volume_type", "Volume Type"),
+                    text = stringResource(BuildStudioR.string.world_build_studio_features_probe_volume_type),
                     style = MaterialTheme.typography.labelMedium,
                     color = contentCs.onSurfaceVariant,
                 )
@@ -257,8 +259,8 @@ fun BuildStudioReflectionProbeCard(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
-                    val sphereLabel = viewerStringResource("world_build_studio_features_probe_volume_sphere", "Sphere")
-                    val boxLabel = viewerStringResource("world_build_studio_features_probe_volume_box", "Box")
+                    val sphereLabel = stringResource(BuildStudioR.string.world_build_studio_features_probe_volume_sphere)
+                    val boxLabel = stringResource(BuildStudioR.string.world_build_studio_features_probe_volume_box)
                     ThemedChip(
                         selected = !probeIsBox,
                         enabled = canEditProbe,
@@ -280,7 +282,7 @@ fun BuildStudioReflectionProbeCard(
                 }
 
                 Text(
-                    text = viewerStringResource("world_build_studio_features_probe_update_type", "Update Type"),
+                    text = stringResource(BuildStudioR.string.world_build_studio_features_probe_update_type),
                     style = MaterialTheme.typography.labelMedium,
                     color = contentCs.onSurfaceVariant,
                 )
@@ -291,22 +293,22 @@ fun BuildStudioReflectionProbeCard(
                     val updateModes = listOf(
                         Triple(
                             BuildStudioFeaturesLogic.ReflectionProbeUpdateMode.STATIC,
-                            viewerStringResource("world_build_studio_features_probe_update_static", "Static"),
+                            stringResource(BuildStudioR.string.world_build_studio_features_probe_update_static),
                             "features_reflection_probe_update_static",
                         ),
                         Triple(
                             BuildStudioFeaturesLogic.ReflectionProbeUpdateMode.DYNAMIC,
-                            viewerStringResource("world_build_studio_features_probe_update_dynamic", "Dynamic"),
+                            stringResource(BuildStudioR.string.world_build_studio_features_probe_update_dynamic),
                             "features_reflection_probe_update_dynamic",
                         ),
                         Triple(
                             BuildStudioFeaturesLogic.ReflectionProbeUpdateMode.MIRROR,
-                            viewerStringResource("world_build_studio_features_probe_update_mirror", "Mirror"),
+                            stringResource(BuildStudioR.string.world_build_studio_features_probe_update_mirror),
                             "features_reflection_probe_update_mirror",
                         ),
                         Triple(
                             BuildStudioFeaturesLogic.ReflectionProbeUpdateMode.DYNAMIC_MIRROR,
-                            viewerStringResource("world_build_studio_features_probe_update_dynamic_mirror", "Dynamic Mirror"),
+                            stringResource(BuildStudioR.string.world_build_studio_features_probe_update_dynamic_mirror),
                             "features_reflection_probe_update_dynamic_mirror",
                         ),
                     )
@@ -324,7 +326,7 @@ fun BuildStudioReflectionProbeCard(
                 }
 
                 ThemedLabeledSlider(
-                    label = viewerStringResource("world_build_studio_features_probe_ambiance", "Ambiance"),
+                    label = stringResource(BuildStudioR.string.world_build_studio_features_probe_ambiance),
                     value = probeAmbiance.coerceIn(
                         BuildStudioFeaturesLogic.REFLECTION_PROBE_UI_MIN_AMBIANCE,
                         BuildStudioFeaturesLogic.REFLECTION_PROBE_UI_MAX_AMBIANCE,
@@ -337,8 +339,8 @@ fun BuildStudioReflectionProbeCard(
                     modifier = Modifier.testTag("features_reflection_probe_ambiance"),
                 )
 
-                val nearClipLabel = viewerStringResource("world_build_studio_features_probe_near_clip", "Near Clip (m)")
-                val applyLabel = viewerStringResource("world_build_studio_features_probe_apply", "Apply")
+                val nearClipLabel = stringResource(BuildStudioR.string.world_build_studio_features_probe_near_clip)
+                val applyLabel = stringResource(BuildStudioR.string.world_build_studio_features_probe_apply)
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val useInlineRow = rememberShouldUseExpandedInlineRow(
                         containerWidth = maxWidth,
@@ -411,13 +413,13 @@ fun BuildStudioPhysicsParamsSection(
             FeaturesNumericFieldSpec(
                 value = densityText,
                 onValueChange = onDensityChange,
-                label = viewerStringResource("world_build_studio_features_physics_density", "Density (kg/m³)"),
+                label = stringResource(BuildStudioR.string.world_build_studio_features_physics_density),
                 testTag = "features_physics_density",
             ),
             FeaturesNumericFieldSpec(
                 value = frictionText,
                 onValueChange = onFrictionChange,
-                label = viewerStringResource("world_build_studio_features_physics_friction", "Friction"),
+                label = stringResource(BuildStudioR.string.world_build_studio_features_physics_friction),
                 testTag = "features_physics_friction",
             ),
         ),
@@ -433,13 +435,13 @@ fun BuildStudioPhysicsParamsSection(
             FeaturesNumericFieldSpec(
                 value = restitutionText,
                 onValueChange = onRestitutionChange,
-                label = viewerStringResource("world_build_studio_features_physics_restitution", "Restitution"),
+                label = stringResource(BuildStudioR.string.world_build_studio_features_physics_restitution),
                 testTag = "features_physics_restitution",
             ),
             FeaturesNumericFieldSpec(
                 value = gravityMultText,
                 onValueChange = onGravityMultChange,
-                label = viewerStringResource("world_build_studio_features_physics_gravity", "Gravity Multiplier"),
+                label = stringResource(BuildStudioR.string.world_build_studio_features_physics_gravity),
                 testTag = "features_physics_gravity",
             ),
         ),
@@ -458,7 +460,7 @@ fun BuildStudioPhysicsParamsSection(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("features_physics_apply"),
     ) {
-        Text(viewerStringResource("world_build_studio_features_physics_apply", "Apply Physics"))
+        Text(stringResource(BuildStudioR.string.world_build_studio_features_physics_apply))
     }
 }
 

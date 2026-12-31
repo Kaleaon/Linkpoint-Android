@@ -28,7 +28,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -46,6 +45,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun SecurityBiometricSettingsPanel(
@@ -73,35 +73,31 @@ fun SecurityBiometricSettingsPanel(
 
     val subtitle =
         if (!capability.isAvailable) {
-            viewerStringResource("settings_security_subtitle_unavailable", "No biometric or screen lock enrolled")
+            stringResource(FeatureSettingsR.string.settings_security_subtitle_unavailable)
         } else {
             val parts = buildList {
                 if (paymentConfirmEnabled) {
                     if (paymentThreshold == 0) {
-                        add(viewerStringResource("settings_security_subtitle_payments_all", "Payments (all L\$)"))
+                        add(stringResource(FeatureSettingsR.string.settings_security_subtitle_payments_all))
                     } else {
                         add(
-                            viewerStringResource(
-                                "settings_security_subtitle_payments_threshold",
-                                "Payments (≥ L\$ %1\$d)",
-                                paymentThreshold,
-                            ),
+                            stringResource(FeatureSettingsR.string.settings_security_subtitle_payments_threshold, paymentThreshold),
                         )
                     }
                 }
                 if (savedAccountUnlockEnabled) {
-                    add(viewerStringResource("settings_security_subtitle_saved_accounts", "Saved accounts"))
+                    add(stringResource(FeatureSettingsR.string.settings_security_subtitle_saved_accounts))
                 }
             }
             if (parts.isEmpty()) {
-                viewerStringResource("settings_security_subtitle_off", "Biometric confirmation off")
+                stringResource(FeatureSettingsR.string.settings_security_subtitle_off)
             } else {
                 parts.joinToString(" · ")
             }
         }
 
     ThemedToolPanel(
-        title = viewerStringResource("settings_security_panel_title", "Security & Biometrics"),
+        title = stringResource(FeatureSettingsR.string.settings_security_panel_title),
         subtitle = subtitle,
         accentColor = accentColor,
         collapsible = collapsible,
@@ -120,17 +116,11 @@ fun SecurityBiometricSettingsPanel(
             )
         }
         ThemedSwitchRow(
-            title = viewerStringResource("settings_security_biometric_payment_title", "Biometric Payment Confirmation"),
+            title = stringResource(FeatureSettingsR.string.settings_security_biometric_payment_title),
             summary = when {
-                !paymentConfirmEnabled -> viewerStringResource("settings_security_biometric_payment_summary_off", "Off — L\$ transfers confirm with the in-app review step only")
-
-                paymentThreshold == 0 -> viewerStringResource("settings_security_biometric_payment_summary_on_all", "Active — every L\$ transfer requires fingerprint, face, or device credential confirmation")
-
-                else -> viewerStringResource(
-                    "settings_security_biometric_payment_summary_on_threshold",
-                    "Active — L\$ transfers of L\$ %1\$d or more require fingerprint, face, or device credential confirmation",
-                    paymentThreshold,
-                )
+                !paymentConfirmEnabled -> stringResource(FeatureSettingsR.string.settings_security_biometric_payment_summary_off)
+                paymentThreshold == 0 -> stringResource(FeatureSettingsR.string.settings_security_biometric_payment_summary_on_all)
+                else -> stringResource(FeatureSettingsR.string.settings_security_biometric_payment_summary_on_threshold, paymentThreshold)
             },
             checked = paymentConfirmEnabled,
             onCheckedChange = { host.setBiometricPaymentConfirmEnabled(it) },
@@ -138,7 +128,7 @@ fun SecurityBiometricSettingsPanel(
         )
         if (paymentConfirmEnabled) {
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            ThemedSectionTitle(viewerStringResource("settings_security_threshold_section_title", "Payment Confirmation Threshold (L\$)"))
+            ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_security_threshold_section_title))
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -154,7 +144,7 @@ fun SecurityBiometricSettingsPanel(
                         label = {
                             Text(
                                 if (preset == 0) {
-                                    viewerStringResource("settings_security_threshold_preset_all", "All (L\$ 0)")
+                                    stringResource(FeatureSettingsR.string.settings_security_threshold_preset_all)
                                 } else {
                                     viewerStringResource("settings_security_threshold_preset_amount", "L\$ %1\$d", preset)
                                 },
@@ -176,7 +166,7 @@ fun SecurityBiometricSettingsPanel(
                     onValueChange = { raw ->
                         customThresholdInput = BiometricGatePolicy.sanitizeThresholdInput(raw)
                     },
-                    label = { Text(viewerStringResource("settings_security_threshold_custom_label", "Custom threshold (L\$, 0 = all)")) },
+                    label = { Text(stringResource(FeatureSettingsR.string.settings_security_threshold_custom_label)) },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -194,18 +184,18 @@ fun SecurityBiometricSettingsPanel(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("settings_biometric_threshold_apply"),
                 ) {
-                    Text(viewerStringResource("settings_security_threshold_apply", "Apply"))
+                    Text(stringResource(FeatureSettingsR.string.settings_security_threshold_apply))
                 }
             }
         }
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(
-            title = viewerStringResource("settings_security_biometric_account_title", "Biometric Saved-Account Unlock"),
+            title = stringResource(FeatureSettingsR.string.settings_security_biometric_account_title),
             summary = stringResource(
                 if (savedAccountUnlockEnabled) {
-                    ViewerResourceBridge.stringResByName("settings_security_biometric_account_summary_on", "Active — fingerprint, face, or device credential confirmation is required before auto-filling or signing into saved accounts")
+                    FeatureSettingsR.string.settings_security_biometric_account_summary_on
                 } else {
-                    ViewerResourceBridge.stringResByName("settings_security_biometric_account_summary_off", "Off — saved accounts auto-fill and switch without biometric confirmation")
+                    FeatureSettingsR.string.settings_security_biometric_account_summary_off
                 },
             ),
             checked = savedAccountUnlockEnabled,
@@ -214,12 +204,12 @@ fun SecurityBiometricSettingsPanel(
         )
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(
-            title = viewerStringResource("settings_privacy_system_search_title", "System search indexing"),
+            title = stringResource(FeatureSettingsR.string.settings_privacy_system_search_title),
             summary = stringResource(
                 if (systemSearchIndexingEnabled) {
-                    ViewerResourceBridge.stringResByName("settings_privacy_system_search_summary_on", "Index saved landmarks, friends, and outfits for Android system search. Chat messages and credentials are never indexed.")
+                    FeatureSettingsR.string.settings_privacy_system_search_summary_on
                 } else {
-                    ViewerResourceBridge.stringResByName("settings_privacy_system_search_summary_off", "Off. All indexed landmarks, friends, and outfits are cleared from Android system search.")
+                    FeatureSettingsR.string.settings_privacy_system_search_summary_off
                 },
             ),
             checked = systemSearchIndexingEnabled,
@@ -235,9 +225,9 @@ fun SecurityBiometricSettingsPanel(
                 .testTag("settings_clear_history_row"),
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
-            ThemedSectionTitle(viewerStringResource("settings_clear_history_title", "Clear History"))
+            ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_clear_history_title))
             Text(
-                text = viewerStringResource("settings_clear_history_summary", "Selectively wipe teleports, search index, chat logs, cookies, or saved passwords without clearing 3D caches."),
+                text = stringResource(FeatureSettingsR.string.settings_clear_history_summary),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )

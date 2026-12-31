@@ -85,6 +85,7 @@ import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.labelRes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 class DiagnosticsSectionsState(
     val host: ViewerHost,
@@ -175,20 +176,20 @@ fun DiagnosticsSessionCard(state: DiagnosticsSectionsState) {
         val activeGrid = remember(host.prefs.gridKey, customGrids) {
             app.linkpoint.core.login.Grid.byKey(host.prefs.gridKey, customGrids)
         }
-        val systemInfoCopiedMsg = viewerStringResource("diagnostics_system_info_copied", "Copied system info to clipboard.")
-        val systemInfoClipLabel = viewerStringResource("shell_bug_report_system_info_clipboard_label", "Linkpoint System Info")
+        val systemInfoCopiedMsg = stringResource(FeatureSettingsR.string.diagnostics_system_info_copied)
+        val systemInfoClipLabel = stringResource(FeatureSettingsR.string.shell_bug_report_system_info_clipboard_label)
         val profileLabel = when (gridProfileFilter?.lowercase()) {
-            "aditi" -> viewerStringResource("shell_bug_report_grid_aditi_label", "Aditi (Beta Grid)")
-            "agni" -> viewerStringResource("shell_bug_report_grid_agni_label", "Agni (Main Grid)")
+            "aditi" -> stringResource(FeatureSettingsR.string.shell_bug_report_grid_aditi_label)
+            "agni" -> stringResource(FeatureSettingsR.string.shell_bug_report_grid_agni_label)
             else -> null
         }
         ThemedToolPanel(
             title = if (profileLabel != null) {
-                viewerStringResource("shell_bug_report_session_diag_profile_title", "Session Diagnostics · %1\$s", profileLabel)
+                stringResource(FeatureSettingsR.string.shell_bug_report_session_diag_profile_title, profileLabel)
             } else {
-                viewerStringResource("shell_bug_report_session_diag_title", "Session Diagnostics")
+                stringResource(FeatureSettingsR.string.shell_bug_report_session_diag_title)
             },
-            subtitle = "${stringResource(connState.labelRes())} · ${region?.name ?: viewerStringResource("shell_bug_report_no_region", "No region")}",
+            subtitle = "${stringResource(connState.labelRes())} · ${region?.name ?: stringResource(FeatureSettingsR.string.shell_bug_report_no_region)}",
             modifier = Modifier.testTag(
                 if (gridProfileFilter != null) {
                     "diagnostics_profile_${gridProfileFilter.lowercase()}"
@@ -213,14 +214,14 @@ fun DiagnosticsSessionCard(state: DiagnosticsSectionsState) {
             }
             Text(viewerStringResource("shell_bug_report_viewer", "Viewer: %1\$s %2\$s (%3\$s)", app.linkpoint.core.ViewerIdentity.CHANNEL, appVersion.versionName, appVersion.versionCode), style = MaterialTheme.typography.bodySmall)
             Text(viewerStringResource("shell_bug_report_circuit", "Circuit: %1\$s", session.currentCircuit?.remote ?: "—"), style = MaterialTheme.typography.bodySmall)
-            Text(viewerStringResource("shell_bug_report_region_handle", "Region: %1\$s (handle %2\$s)", region?.name ?: "—", region?.handle ?: "—"), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(FeatureSettingsR.string.shell_bug_report_region_handle, region?.name ?: "—", region?.handle ?: "—"), style = MaterialTheme.typography.bodySmall)
             val capsSummary = if (caps.isEmpty()) {
-                viewerStringResource("shell_bug_report_none_loaded", "none loaded")
+                stringResource(FeatureSettingsR.string.shell_bug_report_none_loaded)
             } else {
                 caps.keys.sorted().take(10).joinToString()
             }
             Text(
-                viewerStringResource("shell_bug_report_capabilities", "Capabilities (%1\$s): %2\$s", caps.size, capsSummary),
+                stringResource(FeatureSettingsR.string.shell_bug_report_capabilities, caps.size, capsSummary),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
             )
@@ -259,7 +260,7 @@ fun DiagnosticsSessionCard(state: DiagnosticsSectionsState) {
                     contentDescription = null,
                 )
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                Text(viewerStringResource("diagnostics_copy_system_info", "Copy System Info"))
+                Text(stringResource(FeatureSettingsR.string.diagnostics_copy_system_info))
             }
         }
     }
@@ -269,7 +270,7 @@ fun DiagnosticsSessionCard(state: DiagnosticsSectionsState) {
 fun BugReportingSettingsCard(state: DiagnosticsSectionsState) {
     with(state) {
         ThemedToolPanel(
-            title = viewerStringResource("shell_bug_report_auto_reporting_title", "Automatic Bug Reporting"),
+            title = stringResource(FeatureSettingsR.string.shell_bug_report_auto_reporting_title),
             subtitle = viewerPluralStringResource(
                 "shell_bug_report_auto_reporting_subtitle",
                 "%1\$d captured · %2\$d pending · %3\$d sent · %4\$d failed",
@@ -283,24 +284,24 @@ fun BugReportingSettingsCard(state: DiagnosticsSectionsState) {
             accentColor = cs.primary,
         ) {
             ThemedSwitchRow(
-                title = viewerStringResource("shell_bug_report_auto_capture_title", "Automatic Crash, ANR & Error Capture"),
-                summary = viewerStringResource("shell_bug_report_auto_capture_summary", "Captures uncaught exceptions, Android 11+ native/ANR exits, coroutine failures, and shader errors automatically."),
+                title = stringResource(FeatureSettingsR.string.shell_bug_report_auto_capture_title),
+                summary = stringResource(FeatureSettingsR.string.shell_bug_report_auto_capture_summary),
                 checked = autoCapture,
                 onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
                 modifier = Modifier.testTag("bug_auto_capture_switch"),
             )
             ThemedHorizontalDivider()
             ThemedSwitchRow(
-                title = viewerStringResource("shell_bug_report_auto_save_title", "Auto-Save Reports to Downloads"),
-                summary = viewerStringResource("shell_bug_report_auto_save_summary", "Automatically saves sanitized Markdown copies to Downloads/Linkpoint when crashes or errors are captured (Android 10+)."),
+                title = stringResource(FeatureSettingsR.string.shell_bug_report_auto_save_title),
+                summary = stringResource(FeatureSettingsR.string.shell_bug_report_auto_save_summary),
                 checked = autoSaveDownloads,
                 onCheckedChange = { host.bugReporter.setAutoSaveToDownloadsEnabled(it) },
                 modifier = Modifier.testTag("bug_auto_save_downloads_switch"),
             )
             ThemedHorizontalDivider()
             ThemedSwitchRow(
-                title = viewerStringResource("shell_bug_report_auto_upload_title", "Auto-Upload to Logging / Reporting Endpoint"),
-                summary = viewerStringResource("shell_bug_report_auto_upload_summary", "Automatically POSTs sanitized Schema v1 JSON bug reports in the background at launch, after capture, on login, and when connectivity returns."),
+                title = stringResource(FeatureSettingsR.string.shell_bug_report_auto_upload_title),
+                summary = stringResource(FeatureSettingsR.string.shell_bug_report_auto_upload_summary),
                 checked = autoUpload,
                 onCheckedChange = { host.bugReporter.setAutoUploadEnabled(it) },
                 modifier = Modifier.testTag("bug_auto_upload_switch"),
@@ -308,9 +309,9 @@ fun BugReportingSettingsCard(state: DiagnosticsSectionsState) {
             Text(
                 text = stringResource(
                     if (host.bugReporter.hasConfiguredAppKey) {
-                        ViewerResourceBridge.stringResByName("shell_bug_report_ingest_key_configured", "Ingest key: configured via build config.")
+                        FeatureSettingsR.string.shell_bug_report_ingest_key_configured
                     } else {
-                        ViewerResourceBridge.stringResByName("shell_bug_report_ingest_key_not_configured", "Ingest key: not configured in this build — reports stay queued safely on device.")
+                        FeatureSettingsR.string.shell_bug_report_ingest_key_not_configured
                     },
                 ),
                 style = MaterialTheme.typography.labelSmall,
@@ -320,14 +321,14 @@ fun BugReportingSettingsCard(state: DiagnosticsSectionsState) {
                 endpointDraft.isNotBlank() && !AutoBugReporter.isValidEndpoint(endpointDraft)
             val endpointError =
                 if (isInvalidEndpoint) {
-                    viewerStringResource("shell_bug_report_endpoint_must_be_a_valid", "Endpoint must be a valid https:// URL (or http://localhost for local testing).")
+                    stringResource(FeatureSettingsR.string.shell_bug_report_endpoint_must_be_a_valid)
                 } else {
                     null
                 }
             ThemedTextField(
                 value = endpointDraft,
                 onValueChange = { endpointDraft = it },
-                label = { Text(viewerStringResource("shell_bug_report_bug_collector_https_endpoint", "Bug Collector HTTPS Endpoint")) },
+                label = { Text(stringResource(FeatureSettingsR.string.shell_bug_report_bug_collector_https_endpoint)) },
                 placeholder = { Text(AutoBugReporter.DEFAULT_ENDPOINT) },
                 singleLine = true,
                 isError = isInvalidEndpoint,
@@ -352,7 +353,7 @@ fun BugReportingSettingsCard(state: DiagnosticsSectionsState) {
                     onClick = {
                         if (endpointDraft.isBlank() || AutoBugReporter.isValidEndpoint(endpointDraft)) {
                             host.bugReporter.setUploadEndpoint(endpointDraft)
-                            statusNotice = ctx.getString(if (endpointDraft.isBlank()) ViewerResourceBridge.stringResByName("shell_bug_report_endpoint_cleared", "Upload endpoint cleared.") else ViewerResourceBridge.stringResByName("shell_bug_report_endpoint_saved", "Saved bug reporting endpoint."))
+                            statusNotice = ctx.getString(if (endpointDraft.isBlank()) FeatureSettingsR.string.shell_bug_report_endpoint_cleared else FeatureSettingsR.string.shell_bug_report_endpoint_saved)
                         }
                     },
                     modifier = itemModifier
@@ -361,17 +362,17 @@ fun BugReportingSettingsCard(state: DiagnosticsSectionsState) {
                         .testTag("bug_save_endpoint"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Text(viewerStringResource("shell_bug_report_save_endpoint", "Save Endpoint"))
+                    Text(stringResource(FeatureSettingsR.string.shell_bug_report_save_endpoint))
                 }
                 ThemedButton(
                     onClick = {
                         host.bugReporter.captureEvent(
                             severity = BugReportSeverity.NON_FATAL_ERROR,
-                            title = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_diagnostic_test_title", "Diagnostic test bug report")),
-                            message = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_diagnostic_test_message", "Triggered manually from Diagnostics to verify automatic bug capture and sanitization.")),
+                            title = ctx.getString(FeatureSettingsR.string.shell_bug_report_diagnostic_test_title),
+                            message = ctx.getString(FeatureSettingsR.string.shell_bug_report_diagnostic_test_message),
                             details = "test_token=secret12345 user=pilot@example.com host=10.24.0.8",
                         )
-                        statusNotice = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_captured_test", "Captured sanitized test bug report."))
+                        statusNotice = ctx.getString(FeatureSettingsR.string.shell_bug_report_captured_test)
                     },
                     modifier = itemModifier
                         .heightIn(min = 48.dp)
@@ -381,7 +382,7 @@ fun BugReportingSettingsCard(state: DiagnosticsSectionsState) {
                 ) {
                     Icon(LinkpointIcons.System.DebugConsole, contentDescription = null)
                     Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                    Text(viewerStringResource("shell_bug_report_test_capture", "Test Capture"))
+                    Text(stringResource(FeatureSettingsR.string.shell_bug_report_test_capture))
                 }
             }
             if (AutoBugReporter.isValidEndpoint(savedEndpoint)) {
@@ -400,23 +401,23 @@ fun BugReportingSettingsCard(state: DiagnosticsSectionsState) {
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_send_pending_now_cd", "Send pending bug reports to configured logging endpoint now")) }
+                        .semantics { contentDescription = ctx.getString(FeatureSettingsR.string.shell_bug_report_send_pending_now_cd) }
                         .testTag("bug_upload_pending_now"),
                 ) {
                     Icon(LinkpointIcons.System.CloudUpload, contentDescription = null)
                     Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     Text(
                         if (uploadingReports) {
-                            viewerStringResource("shell_bug_report_sending_reports", "Sending Reports…")
+                            stringResource(FeatureSettingsR.string.shell_bug_report_sending_reports)
                         } else {
-                            viewerStringResource("shell_bug_report_send_pending_now", "Send Pending Reports Now (%1\$d)", pendingCount + failedCount)
+                            stringResource(FeatureSettingsR.string.shell_bug_report_send_pending_now, pendingCount + failedCount)
                         },
                     )
                 }
             }
             lastUploadSummary?.let { summaryText ->
                 Text(
-                    text = viewerStringResource("shell_bug_report_reporting", "Reporting: %1\$s", summaryText),
+                    text = stringResource(FeatureSettingsR.string.shell_bug_report_reporting, summaryText),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.linkpointPoliteStatus(),
@@ -461,34 +462,34 @@ fun ManualBugReportCard(state: DiagnosticsSectionsState) {
             }
         }
         ThemedToolPanel(
-            title = viewerStringResource("shell_bug_report_manual_title", "Report a Bug"),
-            subtitle = viewerStringResource("shell_bug_report_manual_subtitle", "Sends sanitized diagnostics (plus optional 3D scene and snapshot) to reporting endpoint, GitHub, or Downloads"),
+            title = stringResource(FeatureSettingsR.string.shell_bug_report_manual_title),
+            subtitle = stringResource(FeatureSettingsR.string.shell_bug_report_manual_subtitle),
         ) {
             ThemedTextField(
                 value = manualTitle,
                 onValueChange = { manualTitle = it.take(120) },
-                label = { Text(viewerStringResource("shell_bug_report_short_summary", "Short summary")) },
+                label = { Text(stringResource(FeatureSettingsR.string.shell_bug_report_short_summary)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("manual_bug_title"),
             )
             ThemedTextField(
                 value = manualNotes,
                 onValueChange = { manualNotes = it.take(1500) },
-                label = { Text(viewerStringResource("shell_bug_report_steps_to_reproduce_what_happened", "Steps to reproduce & what happened")) },
+                label = { Text(stringResource(FeatureSettingsR.string.shell_bug_report_steps_to_reproduce_what_happened)) },
                 minLines = 2,
                 maxLines = 4,
                 modifier = Modifier.fillMaxWidth().testTag("manual_bug_notes"),
             )
             ThemedSwitchRow(
-                title = viewerStringResource("shell_bug_report_attach_scene_title", "Attach Full 3D Scene Report"),
-                summary = viewerStringResource("shell_bug_report_attach_scene_summary", "Includes all region objects, attachments, faces, active render filters, shaders & mesh anomalies."),
+                title = stringResource(FeatureSettingsR.string.shell_bug_report_attach_scene_title),
+                summary = stringResource(FeatureSettingsR.string.shell_bug_report_attach_scene_summary),
                 checked = includeFull3dScene,
                 onCheckedChange = { includeFull3dScene = it },
                 modifier = Modifier.testTag("manual_bug_include_scene_switch"),
             )
             ThemedHorizontalDivider()
             ThemedSwitchRow(
-                title = viewerStringResource("shell_bug_report_attach_snapshot_title", "Attach Viewport / Photo Snapshot"),
+                title = stringResource(FeatureSettingsR.string.shell_bug_report_attach_snapshot_title),
                 summary = if (activeSnapshot != null) {
                     viewerStringResource(
                         "shell_bug_report_snapshot_attached_summary",
@@ -498,7 +499,7 @@ fun ManualBugReportCard(state: DiagnosticsSectionsState) {
                         activeSnapshot.height,
                     )
                 } else {
-                    viewerStringResource("shell_bug_report_snapshot_empty_summary", "Pick an image below or capture from 3D World / Phototools.")
+                    stringResource(FeatureSettingsR.string.shell_bug_report_snapshot_empty_summary)
                 },
                 checked = includeSnapshotAttachment,
                 onCheckedChange = { includeSnapshotAttachment = it },
@@ -508,26 +509,26 @@ fun ManualBugReportCard(state: DiagnosticsSectionsState) {
                 add(
                     AdaptiveCardButtonAction(
                         label = stringResource(
-                            if (pickedSnapshot != null) ViewerResourceBridge.stringResByName("shell_bug_report_replace_snapshot", "Replace Snapshot") else ViewerResourceBridge.stringResByName("shell_bug_report_pick_snapshot", "Pick Snapshot"),
+                            if (pickedSnapshot != null) FeatureSettingsR.string.shell_bug_report_replace_snapshot else FeatureSettingsR.string.shell_bug_report_pick_snapshot,
                         ),
                         onClick = {
                             pickSnapshot()
                         },
                         variant = ThemedButtonVariant.OUTLINED,
                         icon = LinkpointIcons.Media.CameraSnapshot,
-                        modifier = Modifier.semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_pick_snapshot_cd", "Pick snapshot image from device gallery")) },
+                        modifier = Modifier.semantics { contentDescription = ctx.getString(FeatureSettingsR.string.shell_bug_report_pick_snapshot_cd) },
                         testTag = "manual_bug_pick_snapshot",
                     ),
                 )
                 if (pickedSnapshot != null) {
                     add(
                         AdaptiveCardButtonAction(
-                            label = viewerStringResource("shell_bug_report_clear", "Clear"),
+                            label = stringResource(FeatureSettingsR.string.shell_bug_report_clear),
                             onClick = { pickedSnapshot = null },
                             variant = ThemedButtonVariant.OUTLINED,
                             icon = LinkpointIcons.Action.ClearInput,
                             weight = null,
-                            modifier = Modifier.semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_clear_snapshot_cd", "Clear selected snapshot image")) },
+                            modifier = Modifier.semantics { contentDescription = ctx.getString(FeatureSettingsR.string.shell_bug_report_clear_snapshot_cd) },
                             testTag = "manual_bug_clear_snapshot",
                         ),
                     )
@@ -621,7 +622,7 @@ fun ManualBugReportSubmitActions(state: DiagnosticsSectionsState) {
                                 if (includeFull3dScene) {
                                     ctx.resources.getQuantityString(ViewerResourceBridge.pluralResByName("shell_bug_report_manual_scene_title", "Manual Bug Report (%1\$d scene obj)", "Manual Bug Report (%1\$d scene objs)"), bundle.sceneObjectCount, bundle.sceneObjectCount)
                                 } else {
-                                    ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_manual_notes_title", "Manual Bug Report (%1\$s)"), notesSnap.take(48).ifBlank { ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_manual_general", "General")) })
+                                    ctx.getString(FeatureSettingsR.string.shell_bug_report_manual_notes_title, notesSnap.take(48).ifBlank { ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_manual_general", "General")) })
                                 }
                             }
                             val created = captureManualBugReportEvent(
@@ -633,7 +634,7 @@ fun ManualBugReportSubmitActions(state: DiagnosticsSectionsState) {
                             statusNotice = if (created != null) {
                                 host.bugReporter.uploadReportByIdNow(created.id).message
                             } else {
-                                ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_could_not_create", "Could not create bug report."))
+                                ctx.getString(FeatureSettingsR.string.shell_bug_report_could_not_create)
                             }
                             manualTitle = ""
                             manualNotes = ""
@@ -647,14 +648,14 @@ fun ManualBugReportSubmitActions(state: DiagnosticsSectionsState) {
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_send_endpoint_cd", "Send bug report to reporting endpoint")) }
+                    .semantics { contentDescription = ctx.getString(FeatureSettingsR.string.shell_bug_report_send_endpoint_cd) }
                     .testTag("manual_bug_send_endpoint"),
             ) {
                 Icon(LinkpointIcons.System.CloudUpload, contentDescription = null)
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     stringResource(
-                        if (submittingManualReport) ViewerResourceBridge.stringResByName("shell_bug_report_capturing_and_sending", "Capturing & Sending…") else ViewerResourceBridge.stringResByName("shell_bug_report_send_to_endpoint", "Send Diagnostic Report"),
+                        if (submittingManualReport) FeatureSettingsR.string.shell_bug_report_capturing_and_sending else ViewerResourceBridge.stringResByName("shell_bug_report_send_to_endpoint", "Send Diagnostic Report"),
                     ),
                 )
             }
@@ -693,9 +694,9 @@ fun ManualBugReportSubmitActions(state: DiagnosticsSectionsState) {
                         manualNotes = ""
                         pickedSnapshot = null
                         statusNotice = if (payload.isTruncated) {
-                            ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_opened_github_scene_copied", "Opened GitHub issue on %1\$s (full 3D scene copied to clipboard)."), GITHUB_ISSUES_REPO_SLUG)
+                            ctx.getString(FeatureSettingsR.string.shell_bug_report_opened_github_scene_copied, GITHUB_ISSUES_REPO_SLUG)
                         } else {
-                            ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_opened_github_prefilled", "Opened pre-filled GitHub issue on %1\$s."), GITHUB_ISSUES_REPO_SLUG)
+                            ctx.getString(FeatureSettingsR.string.shell_bug_report_opened_github_prefilled, GITHUB_ISSUES_REPO_SLUG)
                         }
                     } finally {
                         submittingManualReport = false
@@ -706,12 +707,12 @@ fun ManualBugReportSubmitActions(state: DiagnosticsSectionsState) {
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_send_github_cd", "Send bug report to GitHub")) }
+                .semantics { contentDescription = ctx.getString(FeatureSettingsR.string.shell_bug_report_send_github_cd) }
                 .testTag("manual_bug_send_github"),
         ) {
             Icon(LinkpointIcons.System.DebugConsole, contentDescription = null)
             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-            Text(viewerStringResource("shell_bug_report_send_bug_report", "Send bug report"))
+            Text(stringResource(FeatureSettingsR.string.shell_bug_report_send_bug_report))
         }
     }
 }
@@ -765,13 +766,13 @@ fun ManualBugReportExportActions(state: DiagnosticsSectionsState) {
                 modifier = itemModifier
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_save_manual_downloads_cd", "Save manual bug report to Downloads folder")) }
+                    .semantics { contentDescription = ctx.getString(FeatureSettingsR.string.shell_bug_report_save_manual_downloads_cd) }
                     .testTag("manual_bug_save_downloads"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.Download, contentDescription = null)
                 Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                Text(viewerStringResource("shell_bug_report_save_to_downloads", "Save to Downloads"))
+                Text(stringResource(FeatureSettingsR.string.shell_bug_report_save_to_downloads))
             }
             ThemedButton(
                 enabled = !submittingManualReport &&
@@ -794,7 +795,7 @@ fun ManualBugReportExportActions(state: DiagnosticsSectionsState) {
                                 if (includeFull3dScene) {
                                     ctx.resources.getQuantityString(ViewerResourceBridge.pluralResByName("shell_bug_report_scene_snapshot_title", "Scene Snapshot (%1\$d obj)", "Scene Snapshot (%1\$d objs)"), bundle.sceneObjectCount, bundle.sceneObjectCount)
                                 } else {
-                                    ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_saved_notes_title", "Bug Report (%1\$s)"), notesSnap.take(40).ifBlank { ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_saved_title_fallback", "Saved")) })
+                                    ctx.getString(FeatureSettingsR.string.shell_bug_report_saved_notes_title, notesSnap.take(40).ifBlank { ctx.getString(FeatureSettingsR.string.shell_bug_report_saved_title_fallback) })
                                 }
                             }
                             val _ = captureManualBugReportEvent(
@@ -807,9 +808,9 @@ fun ManualBugReportExportActions(state: DiagnosticsSectionsState) {
                             manualNotes = ""
                             pickedSnapshot = null
                             statusNotice = if (includeFull3dScene) {
-                                ctx.resources.getQuantityString(ViewerResourceBridge.pluralResByName("shell_bug_report_saved_full_diagnostics", "Bug report saved with full diagnostics (%1\$d scene obj%2\$s).", "Bug report saved with full diagnostics (%1\$d scene objs%2\$s)."), bundle.sceneObjectCount, bundle.sceneObjectCount, if (bundle.snapshot != null) ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_snapshot_suffix", "+ snapshot")) else "")
+                                ctx.resources.getQuantityString(ViewerResourceBridge.pluralResByName("shell_bug_report_saved_full_diagnostics", "Bug report saved with full diagnostics (%1\$d scene obj%2\$s).", "Bug report saved with full diagnostics (%1\$d scene objs%2\$s)."), bundle.sceneObjectCount, bundle.sceneObjectCount, if (bundle.snapshot != null) ctx.getString(FeatureSettingsR.string.shell_bug_report_snapshot_suffix) else "")
                             } else {
-                                ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_saved_locally", "Bug report saved locally%1\$s."), if (bundle.snapshot != null) ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_snapshot_suffix", "+ snapshot")) else "")
+                                ctx.getString(FeatureSettingsR.string.shell_bug_report_saved_locally, if (bundle.snapshot != null) ctx.getString(FeatureSettingsR.string.shell_bug_report_snapshot_suffix) else "")
                             }
                         } finally {
                             submittingManualReport = false
@@ -822,7 +823,7 @@ fun ManualBugReportExportActions(state: DiagnosticsSectionsState) {
                     .testTag("manual_bug_submit"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Text(viewerStringResource("shell_bug_report_save_snapshot", "Save Snapshot"))
+                Text(stringResource(FeatureSettingsR.string.shell_bug_report_save_snapshot))
             }
         }
     }
@@ -833,7 +834,7 @@ fun BugReportsFilterHeader(state: DiagnosticsSectionsState) {
     with(state) {
         AdaptiveContentActionRow(
             modifier = Modifier.fillMaxWidth(),
-            content = { ThemedSectionTitle(viewerStringResource("shell_bug_report_captured_section", "Captured Reports (%1\$d)", filteredReports.size)) },
+            content = { ThemedSectionTitle(stringResource(FeatureSettingsR.string.shell_bug_report_captured_section, filteredReports.size)) },
             actions = {
                 if (reports.isNotEmpty()) {
                     ThemedButton(
@@ -843,20 +844,20 @@ fun BugReportsFilterHeader(state: DiagnosticsSectionsState) {
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_save_all_downloads_cd", "Save all captured bug reports to Downloads folder")) }
+                            .semantics { contentDescription = ctx.getString(FeatureSettingsR.string.shell_bug_report_save_all_downloads_cd) }
                             .testTag("bug_export_all_downloads"),
                         variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(LinkpointIcons.Action.Download, contentDescription = null)
                         Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                        Text(viewerStringResource("shell_bug_report_save_all", "Save All"))
+                        Text(stringResource(FeatureSettingsR.string.shell_bug_report_save_all))
                     }
                     ThemedButton(
                         onClick = {
                             scope.launch {
                                 val handle = host.bugReporter.clearAllForUndoAsync()
                                 if (!handle.stagingSucceeded) {
-                                    statusNotice = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_clear_staging_failed", "Could not safely clear reports. Recoverable diagnostic files were retained."))
+                                    statusNotice = ctx.getString(FeatureSettingsR.string.shell_bug_report_clear_staging_failed)
                                     return@launch
                                 }
                                 val clearedCount = handle.clearedCount
@@ -869,7 +870,7 @@ fun BugReportsFilterHeader(state: DiagnosticsSectionsState) {
                                 val undone = showUndoSnackbar(snack, msg, undoLabel) {}
                                 if (undone) {
                                     if (!host.bugReporter.restoreClearedReportsAsync(handle)) {
-                                        statusNotice = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_restore_staging_failed", "Undo could not restore every file. Existing and staged diagnostic files were retained."))
+                                        statusNotice = ctx.getString(FeatureSettingsR.string.shell_bug_report_restore_staging_failed)
                                     }
                                 } else {
                                     host.bugReporter.discardUndoClear(handle)
@@ -882,7 +883,7 @@ fun BugReportsFilterHeader(state: DiagnosticsSectionsState) {
                             .testTag("bug_clear_all"),
                         variant = ThemedButtonVariant.TEXT,
                     ) {
-                        Text(viewerStringResource("shell_bug_report_clear_all", "Clear All"), color = cs.error)
+                        Text(stringResource(FeatureSettingsR.string.shell_bug_report_clear_all), color = cs.error)
                     }
                 }
             },
@@ -893,7 +894,7 @@ fun BugReportsFilterHeader(state: DiagnosticsSectionsState) {
             horizontalSpacing = 6.dp,
         ) {
             ThemedChip(
-                label = viewerStringResource("shell_bug_report_all_count", "All (%1\$d)", reports.size),
+                label = stringResource(FeatureSettingsR.string.shell_bug_report_all_count, reports.size),
                 selected = severityFilter == null,
                 role = Role.RadioButton,
                 onClick = { severityFilter = null },
@@ -947,8 +948,8 @@ fun DiagnosticsAndBugReportsListHost(
                 applyShellOverlayBottomPadding = true,
             ) {
                 item(key = "live_sim_telemetry") {
-                    val telemetryCopiedMsg = viewerStringResource("diagnostics_telemetry_copied", "Copied telemetry snapshot to clipboard.")
-                    val telemetryClipLabel = viewerStringResource("shell_bug_report_telemetry_clipboard_label", "Linkpoint Telemetry")
+                    val telemetryCopiedMsg = stringResource(FeatureSettingsR.string.diagnostics_telemetry_copied)
+                    val telemetryClipLabel = stringResource(FeatureSettingsR.string.shell_bug_report_telemetry_clipboard_label)
                     LiveSimulatorTelemetryPanel(
                         simTelemetry = simTelemetry,
                         circuitPingRttMs = session.currentCircuit?.lastPingRttMs,
@@ -1011,7 +1012,7 @@ fun DiagnosticsAndBugReportsListHost(
                 if (filteredReports.isEmpty()) {
                     item(key = "reports_empty") {
                         Text(
-                            viewerStringResource("shell_bug_report_no_bug_reports_captured_yet", "No bug reports captured yet. Any crash, ANR, shader error, or network failure will appear here automatically."),
+                            stringResource(FeatureSettingsR.string.shell_bug_report_no_bug_reports_captured_yet),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                         )
@@ -1030,9 +1031,9 @@ fun DiagnosticsAndBugReportsListHost(
                             onSendGitHub = {
                                 val payload = host.bugReporter.sendBugReportToGitHub(ctx, report)
                                 statusNotice = if (payload.isTruncated) {
-                                    ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_opened_github_fingerprint_copied", "Opened GitHub issue for %1\$s (full report copied to clipboard)."), report.fingerprint)
+                                    ctx.getString(FeatureSettingsR.string.shell_bug_report_opened_github_fingerprint_copied, report.fingerprint)
                                 } else {
-                                    ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_opened_github_fingerprint_markdown", "Opened GitHub issue for %1\$s (full Markdown copied)."), report.fingerprint)
+                                    ctx.getString(FeatureSettingsR.string.shell_bug_report_opened_github_fingerprint_markdown, report.fingerprint)
                                 }
                             },
                             onSaveToDownloads = {
@@ -1041,7 +1042,7 @@ fun DiagnosticsAndBugReportsListHost(
                             onShare = { host.bugReporter.shareReport(ctx, report) },
                             onCopy = {
                                 host.bugReporter.copyReportToClipboard(ctx, report)
-                                statusNotice = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_copied_fingerprint", "Copied report %1\$s to clipboard."), report.fingerprint)
+                                statusNotice = ctx.getString(FeatureSettingsR.string.shell_bug_report_copied_fingerprint, report.fingerprint)
                             },
                             onUpload = {
                                 scope.launch {
@@ -1064,9 +1065,9 @@ fun DiagnosticsAndBugReportsListHost(
 
         if (showClearShaderCacheConfirm) {
             ConfirmDestructiveDialog(
-                title = viewerStringResource("shell_bug_report_confirm_clear_shader_cache_title", "Clear Shader Cache?"),
-                message = viewerStringResource("shell_bug_report_confirm_clear_shader_cache_message", "Deletes all compiled mobile .filamat shader cache files. They will be recompiled on the next 3D view load."),
-                confirmLabel = viewerStringResource("shell_bug_report_confirm_clear_shader_cache_action", "Clear Cache"),
+                title = stringResource(FeatureSettingsR.string.shell_bug_report_confirm_clear_shader_cache_title),
+                message = stringResource(FeatureSettingsR.string.shell_bug_report_confirm_clear_shader_cache_message),
+                confirmLabel = stringResource(FeatureSettingsR.string.shell_bug_report_confirm_clear_shader_cache_action),
                 onConfirm = {
                     onShowClearShaderCacheConfirmChange(false)
                     val removed = app.linkpoint.viewer.world.MobileMaterialCompiler.clearCache(ctx)

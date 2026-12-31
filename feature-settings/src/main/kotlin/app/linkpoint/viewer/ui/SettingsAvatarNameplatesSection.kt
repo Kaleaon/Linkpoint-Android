@@ -42,14 +42,14 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
-import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 const val SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY = "settings_avatar_nameplates_panel"
 
 fun settingsAvatarNameplatesPanelDescriptor(): SettingsPanelDescriptor = SettingsPanelDescriptor(
     key = SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY,
-    titleRes = ViewerResourceBridge.stringResByName("settings_avatar_nameplates_panel_title", "Avatar Nameplates"),
-    keywordsRes = ViewerResourceBridge.stringResByName("settings_search_keywords_avatar_nameplates", "nameplates name tags group titles friends contact sets brief fade own avatar"),
+    titleRes = FeatureSettingsR.string.settings_avatar_nameplates_panel_title,
+    keywordsRes = FeatureSettingsR.string.settings_search_keywords_avatar_nameplates,
     keywords = listOf(
         "nameplates",
         "name",
@@ -69,12 +69,12 @@ fun settingsAvatarNameplatesPanelDescriptor(): SettingsPanelDescriptor = Setting
 
 @Composable
 fun settingsAvatarNameplatesSearchText(): String = listOf(
-    viewerStringResource("settings_avatar_nameplates_visibility_label", "Visibility Mode"),
-    viewerStringResource("settings_avatar_nameplates_fade_label", "Fade After"),
-    viewerStringResource("settings_avatar_nameplates_group_titles_label", "Group Titles"),
-    viewerStringResource("settings_avatar_nameplates_show_own_title", "Show My Nameplate"),
-    viewerStringResource("settings_avatar_nameplates_highlight_friends_title", "Highlight Friends"),
-    viewerStringResource("settings_avatar_nameplates_contact_set_colors_title", "Contact Set Colors"),
+    stringResource(FeatureSettingsR.string.settings_avatar_nameplates_visibility_label),
+    stringResource(FeatureSettingsR.string.settings_avatar_nameplates_fade_label),
+    stringResource(FeatureSettingsR.string.settings_avatar_nameplates_group_titles_label),
+    stringResource(FeatureSettingsR.string.settings_avatar_nameplates_show_own_title),
+    stringResource(FeatureSettingsR.string.settings_avatar_nameplates_highlight_friends_title),
+    stringResource(FeatureSettingsR.string.settings_avatar_nameplates_contact_set_colors_title),
 ).joinToString(" ")
 
 @Composable
@@ -103,7 +103,7 @@ fun SettingsAvatarNameplatesPanel(
     )
 
     ThemedToolPanel(
-        title = viewerStringResource("settings_avatar_nameplates_panel_title", "Avatar Nameplates"),
+        title = stringResource(FeatureSettingsR.string.settings_avatar_nameplates_panel_title),
         subtitle = modeLabel,
         accentColor = accentColor,
         collapsible = collapsible,
@@ -113,7 +113,7 @@ fun SettingsAvatarNameplatesPanel(
         modifier = Modifier.testTag(SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY),
     ) {
         Text(
-            text = viewerStringResource("settings_avatar_nameplates_visibility_label", "Visibility Mode"),
+            text = stringResource(FeatureSettingsR.string.settings_avatar_nameplates_visibility_label),
             style = MaterialTheme.typography.labelLarge,
             color = cs.onSurfaceVariant,
         )
@@ -142,7 +142,7 @@ fun SettingsAvatarNameplatesPanel(
 
         val briefEnabled = avatarNameplateMode == AvatarNameplateMode.BRIEFLY
         Text(
-            text = viewerStringResource("settings_avatar_nameplates_fade_label", "Fade After"),
+            text = stringResource(FeatureSettingsR.string.settings_avatar_nameplates_fade_label),
             style = MaterialTheme.typography.labelLarge,
             color = if (briefEnabled) cs.onSurface else cs.onSurfaceVariant,
         )
@@ -177,15 +177,15 @@ fun SettingsAvatarNameplatesPanel(
         val controlsEnabled = avatarNameplateMode.isEnabled
         val stateTokens = rememberThemedControlStateTokens()
         Text(
-            text = viewerStringResource("settings_avatar_nameplates_group_titles_label", "Group Titles"),
+            text = stringResource(FeatureSettingsR.string.settings_avatar_nameplates_group_titles_label),
             style = MaterialTheme.typography.labelLarge,
             color = if (controlsEnabled) cs.onSurfaceVariant else stateTokens.buttonTextDisabledContentColor,
         )
         val groupTitleOptions = remember {
             listOf(
-                AvatarGroupTitleMode.OFF to ViewerResourceBridge.stringResByName("settings_avatar_nameplates_group_titles_off", "Off"),
-                AvatarGroupTitleMode.OWN_ONLY to ViewerResourceBridge.stringResByName("settings_avatar_nameplates_group_titles_own", "Mine Only"),
-                AvatarGroupTitleMode.ALL to ViewerResourceBridge.stringResByName("settings_avatar_nameplates_group_titles_all", "All"),
+                AvatarGroupTitleMode.OFF to FeatureSettingsR.string.settings_avatar_nameplates_group_titles_off,
+                AvatarGroupTitleMode.OWN_ONLY to FeatureSettingsR.string.settings_avatar_nameplates_group_titles_own,
+                AvatarGroupTitleMode.ALL to FeatureSettingsR.string.settings_avatar_nameplates_group_titles_all,
             )
         }
         val groupTitleEntries = groupTitleOptions.map { (mode, labelRes) ->
@@ -208,24 +208,24 @@ fun SettingsAvatarNameplatesPanel(
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
         ThemedSwitchRow(
-            title = viewerStringResource("settings_avatar_nameplates_show_own_title", "Show My Nameplate"),
-            summary = viewerStringResource("settings_avatar_nameplates_show_own_summary", "Display your own name and group title above your avatar"),
+            title = stringResource(FeatureSettingsR.string.settings_avatar_nameplates_show_own_title),
+            summary = stringResource(FeatureSettingsR.string.settings_avatar_nameplates_show_own_summary),
             checked = showOwnNameplate,
             enabled = controlsEnabled,
             onCheckedChange = host::setShowOwnNameplate,
             modifier = Modifier.testTag("settings_avatar_nameplates_show_own"),
         )
         ThemedSwitchRow(
-            title = viewerStringResource("settings_avatar_nameplates_highlight_friends_title", "Highlight Friends"),
-            summary = viewerStringResource("settings_avatar_nameplates_highlight_friends_summary", "Tint friends\\u2019 nameplates with a warm accent color"),
+            title = stringResource(FeatureSettingsR.string.settings_avatar_nameplates_highlight_friends_title),
+            summary = stringResource(FeatureSettingsR.string.settings_avatar_nameplates_highlight_friends_summary),
             checked = highlightFriends,
             enabled = controlsEnabled,
             onCheckedChange = host::setHighlightFriendsNameplates,
             modifier = Modifier.testTag("settings_avatar_nameplates_highlight_friends"),
         )
         ThemedSwitchRow(
-            title = viewerStringResource("settings_avatar_nameplates_contact_set_colors_title", "Contact Set Colors"),
-            summary = viewerStringResource("settings_avatar_nameplates_contact_set_colors_summary", "Apply Contact Set colors to 3D nameplates (blocked residents stay uncolored)"),
+            title = stringResource(FeatureSettingsR.string.settings_avatar_nameplates_contact_set_colors_title),
+            summary = stringResource(FeatureSettingsR.string.settings_avatar_nameplates_contact_set_colors_summary),
             checked = colorizeContactSets,
             enabled = controlsEnabled,
             onCheckedChange = host::setColorizeContactSetNameplates,

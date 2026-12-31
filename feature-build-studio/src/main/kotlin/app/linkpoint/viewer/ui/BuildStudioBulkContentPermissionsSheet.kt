@@ -42,7 +42,6 @@ import app.linkpoint.core.model.BulkContentPermissionsResult
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -69,6 +68,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Payload emitted when the resident taps Apply in [BuildStudioBulkContentPermissionsSheet].
@@ -171,9 +171,9 @@ fun BuildStudioBulkContentPermissionsHost(
                         onStatus(
                             context.getString(
                                 if (outcome.cancelled) {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_bulk_content_perms_summary_cancelled", "Cancelled · Updated %1\$d · Skipped %2\$d · Failed %3\$d")
+                                    BuildStudioR.string.world_build_studio_bulk_content_perms_summary_cancelled
                                 } else {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_bulk_content_perms_summary", "Updated %1\$d · Skipped %2\$d · Failed %3\$d")
+                                    BuildStudioR.string.world_build_studio_bulk_content_perms_summary
                                 },
                                 outcome.updatedItems,
                                 outcome.skippedItems,
@@ -196,7 +196,7 @@ fun BuildStudioBulkContentPermissionsHost(
                     if (!disposed.get()) {
                         onStatus(
                             context.getString(
-                                ViewerResourceBridge.stringResByName("world_build_studio_bulk_content_perms_summary_cancelled", "Cancelled · Updated %1\$d · Skipped %2\$d · Failed %3\$d"),
+                                BuildStudioR.string.world_build_studio_bulk_content_perms_summary_cancelled,
                                 cancelledResult.updatedItems,
                                 cancelledResult.skippedItems,
                                 cancelledResult.failedItems,
@@ -285,7 +285,7 @@ fun BuildStudioBulkContentPermissionsSheet(
 
     ThemedBottomSheet(
         onDismissRequest = { if (!applying) onDismiss() },
-        title = viewerStringResource("world_build_studio_bulk_content_perms_title", "Adjust Content Permissions"),
+        title = stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_title),
         subtitle = headerSubtitle,
         subtitleTestTag = "bulk_content_header_subtitle",
         sheetState = sheetState,
@@ -310,12 +310,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                     if (progress.fetchingInventories || progress.totalMatchingItems <= 0) {
                         ThemedLinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Text(
-                            text = viewerStringResource(
-                                "world_build_studio_bulk_content_perms_fetching",
-                                "Fetching prim inventories (%1\$d of %2\$d)…",
-                                progress.processedPrims,
-                                progress.totalPrims.coerceAtLeast(1),
-                            ),
+                            text = stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_fetching, progress.processedPrims, progress.totalPrims.coerceAtLeast(1)),
                             style = MaterialTheme.typography.bodySmall,
                             color = contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("bulk_content_progress_text"),
@@ -347,9 +342,9 @@ fun BuildStudioBulkContentPermissionsSheet(
             } else if (result != null) {
                 val summaryText = stringResource(
                     if (result.cancelled) {
-                        ViewerResourceBridge.stringResByName("world_build_studio_bulk_content_perms_summary_cancelled", "Cancelled · Updated %1\$d · Skipped %2\$d · Failed %3\$d")
+                        BuildStudioR.string.world_build_studio_bulk_content_perms_summary_cancelled
                     } else {
-                        ViewerResourceBridge.stringResByName("world_build_studio_bulk_content_perms_summary", "Updated %1\$d · Skipped %2\$d · Failed %3\$d")
+                        BuildStudioR.string.world_build_studio_bulk_content_perms_summary
                     },
                     result.updatedItems,
                     result.skippedItems,
@@ -427,7 +422,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("bulk_content_apply"),
                 ) {
-                    Text(viewerStringResource("world_build_studio_bulk_content_perms_apply", "Apply to Matching Items"))
+                    Text(stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_apply))
                 }
             }
         },
@@ -449,7 +444,7 @@ fun BuildStudioBulkContentPermissionsSheet(
             // Scope Selector
             Column(verticalArrangement = Arrangement.spacedBy(lookDensity.listSpacing)) {
                 Text(
-                    text = viewerStringResource("world_build_studio_bulk_content_perms_scope_label", "Scope"),
+                    text = stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_scope_label),
                     style = MaterialTheme.typography.titleMedium,
                     color = frostedCs.onSurface,
                     modifier = Modifier.linkpointHeading(),
@@ -477,7 +472,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                             null
                         },
                         label = {
-                            Text(viewerStringResource("world_build_studio_bulk_content_perms_scope_selected", "Selected Prim"))
+                            Text(stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_scope_selected))
                         },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -501,7 +496,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                             null
                         },
                         label = {
-                            Text(viewerStringResource("world_build_studio_bulk_content_perms_scope_linkset", "Entire Linkset"))
+                            Text(stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_scope_linkset))
                         },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -516,7 +511,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                     trailingSpacing = lookDensity.microSpacing,
                     title = {
                         Text(
-                            text = viewerStringResource("world_build_studio_bulk_content_perms_asset_types", "Asset Types"),
+                            text = stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_asset_types),
                             style = MaterialTheme.typography.titleMedium,
                             color = frostedCs.onSurface,
                             modifier = Modifier.linkpointHeading(),
@@ -539,7 +534,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("bulk_content_asset_all"),
                             ) {
-                                Text(viewerStringResource("world_build_studio_bulk_content_perms_all", "All"))
+                                Text(stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_all))
                             }
                             ThemedButton(
                                 onClick = { selectedAssetTypes = emptySet() },
@@ -549,7 +544,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("bulk_content_asset_clear"),
                             ) {
-                                Text(viewerStringResource("world_build_studio_bulk_content_perms_clear", "Clear"))
+                                Text(stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_clear))
                             }
                         }
                     },
@@ -604,7 +599,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = viewerStringResource("world_build_studio_bulk_content_perms_select_asset_type_error", "Select at least one asset type to apply permissions."),
+                            text = stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_select_asset_type_error),
                             style = MaterialTheme.typography.bodySmall,
                             color = frostedCs.error,
                             modifier = Modifier.weight(1f),
@@ -616,7 +611,7 @@ fun BuildStudioBulkContentPermissionsSheet(
             // Section 2: Permissions
             Column(verticalArrangement = Arrangement.spacedBy(lookDensity.listSpacing)) {
                 Text(
-                    text = viewerStringResource("world_build_studio_bulk_content_perms_permissions", "Permissions"),
+                    text = stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_permissions),
                     style = MaterialTheme.typography.titleMedium,
                     color = frostedCs.onSurface,
                     modifier = Modifier.linkpointHeading(),
@@ -633,14 +628,14 @@ fun BuildStudioBulkContentPermissionsSheet(
                             .padding(vertical = lookDensity.microSpacing),
                     ) {
                         ThemedSwitchRow(
-                            title = viewerStringResource("world_build_studio_perms_share_group", "Share with group"),
+                            title = stringResource(BuildStudioR.string.world_build_studio_perms_share_group),
                             checked = shareWithGroup,
                             enabled = controlsInteractive,
                             onCheckedChange = { shareWithGroup = it },
                             modifier = Modifier.testTag("bulk_content_perm_group_share"),
                         )
                         ThemedSwitchRow(
-                            title = viewerStringResource("world_build_studio_perms_everyone_copy", "Allow anyone to copy"),
+                            title = stringResource(BuildStudioR.string.world_build_studio_perms_everyone_copy),
                             checked = allowEveryoneCopy,
                             enabled = controlsInteractive,
                             onCheckedChange = { allowEveryoneCopy = it },
@@ -658,7 +653,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                                 .semantics { isTraversalGroup = true },
                         ) {
                             Text(
-                                text = viewerStringResource("world_build_studio_perms_next_owner", "Next Owner"),
+                                text = stringResource(BuildStudioR.string.world_build_studio_perms_next_owner),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = frostedCs.onSurfaceVariant,
                                 modifier = Modifier
@@ -705,7 +700,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                     }
                 }
                 Text(
-                    text = viewerStringResource("world_build_studio_bulk_content_perms_hint", "Next Owner cannot exceed your permissions and must keep Copy or Transfer."),
+                    text = stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = frostedCs.onSurfaceVariant,
                 )
@@ -724,15 +719,15 @@ private val DEFAULT_SELECTED_ASSET_TYPES: Set<BulkContentAssetType> = setOf(
 
 @Composable
 private fun assetTypeLabel(assetType: BulkContentAssetType): String = when (assetType) {
-    BulkContentAssetType.SCRIPT -> viewerStringResource("world_build_studio_bulk_content_perms_asset_script", "Script")
-    BulkContentAssetType.NOTECARD -> viewerStringResource("world_build_studio_bulk_content_perms_asset_notecard", "Notecard")
-    BulkContentAssetType.TEXTURE -> viewerStringResource("world_build_studio_bulk_content_perms_asset_texture", "Texture")
-    BulkContentAssetType.OBJECT -> viewerStringResource("world_build_studio_bulk_content_perms_asset_object", "Object")
-    BulkContentAssetType.ANIMATION -> viewerStringResource("world_build_studio_bulk_content_perms_asset_animation", "Animation")
-    BulkContentAssetType.SOUND -> viewerStringResource("world_build_studio_bulk_content_perms_asset_sound", "Sound")
-    BulkContentAssetType.LANDMARK -> viewerStringResource("world_build_studio_bulk_content_perms_asset_landmark", "Landmark")
-    BulkContentAssetType.CLOTHING -> viewerStringResource("world_build_studio_bulk_content_perms_asset_clothing", "Clothing")
-    BulkContentAssetType.BODY_PART -> viewerStringResource("world_build_studio_bulk_content_perms_asset_body_part", "Body Part")
-    BulkContentAssetType.GESTURE -> viewerStringResource("world_build_studio_bulk_content_perms_asset_gesture", "Gesture")
-    BulkContentAssetType.SETTINGS -> viewerStringResource("world_build_studio_bulk_content_perms_asset_settings", "Settings")
+    BulkContentAssetType.SCRIPT -> stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_asset_script)
+    BulkContentAssetType.NOTECARD -> stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_asset_notecard)
+    BulkContentAssetType.TEXTURE -> stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_asset_texture)
+    BulkContentAssetType.OBJECT -> stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_asset_object)
+    BulkContentAssetType.ANIMATION -> stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_asset_animation)
+    BulkContentAssetType.SOUND -> stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_asset_sound)
+    BulkContentAssetType.LANDMARK -> stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_asset_landmark)
+    BulkContentAssetType.CLOTHING -> stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_asset_clothing)
+    BulkContentAssetType.BODY_PART -> stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_asset_body_part)
+    BulkContentAssetType.GESTURE -> stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_asset_gesture)
+    BulkContentAssetType.SETTINGS -> stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_asset_settings)
 }

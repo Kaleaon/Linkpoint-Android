@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.Vec3
@@ -24,6 +25,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 private const val MAX_LINEAR_ARRAY_COPIES = 64
 private const val MAX_LINEAR_ARRAY_NEW_PARTS = 512
@@ -105,8 +107,8 @@ fun OfflineLinearArrayDialog(state: OfflineBuildStudioState, onDismiss: () -> Un
     }
 
     ThemedDialog(
-        title = viewerStringResource("offline_array_title", "Linear array"),
-        subtitle = viewerStringResource("offline_array_hint", "Repeat whole linksets by a world offset per copy."),
+        title = stringResource(BuildStudioR.string.offline_array_title),
+        subtitle = stringResource(BuildStudioR.string.offline_array_hint),
         onDismissRequest = onDismiss,
         dismissButton = {
             ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.OUTLINED) {
@@ -119,7 +121,7 @@ fun OfflineLinearArrayDialog(state: OfflineBuildStudioState, onDismiss: () -> Un
                 enabled = parts > 0,
                 modifier = Modifier.testTag("offline_array_apply"),
             ) {
-                Text(viewerStringResource("offline_array_add", "Add parts (%1\$d)", parts))
+                Text(stringResource(BuildStudioR.string.offline_array_add, parts))
             }
         },
     ) {
@@ -175,7 +177,7 @@ private fun ArrayOffset(
     ThemedTextField(
         value = value,
         onValueChange = change,
-        label = { Text(viewerStringResource("offline_array_step", "%1\$s step (m)", axis)) },
+        label = { Text(stringResource(BuildStudioR.string.offline_array_step, axis)) },
         isError = isError,
         errorMessage = errorMessage,
         singleLine = true,

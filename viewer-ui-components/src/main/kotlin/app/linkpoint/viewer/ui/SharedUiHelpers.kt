@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.NotecardParser
@@ -38,6 +39,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 fun resolveWorldHudSafeDrawingSides(
     shellOverlayInsets: PaddingValues,
@@ -98,7 +100,7 @@ fun RlvaLockedModalPlaceholder(
     val cs = MaterialTheme.colorScheme
     ThemedToolPanel(
         title = title,
-        subtitle = viewerStringResource("social_rlva_restriction_active_subtitle", "RLVa restriction active"),
+        subtitle = stringResource(UiComponentsR.string.social_rlva_restriction_active_subtitle),
         accentColor = cs.tertiary,
         onClose = onClose,
         closeTestTag = closeTestTag,
@@ -123,7 +125,7 @@ fun RlvaLockedModalPlaceholder(
             )
         }
         ThemedChip(
-            label = viewerStringResource("social_rlva_emergency_clear_all", "Emergency Clear All RLVa Restrictions"),
+            label = stringResource(UiComponentsR.string.social_rlva_emergency_clear_all),
             icon = LinkpointIcons.System.Unlocked,
             active = true,
             accent = cs.error,
@@ -133,7 +135,7 @@ fun RlvaLockedModalPlaceholder(
                 .testTag("rlva_locked_emergency_clear"),
         )
         ThemedChip(
-            label = viewerStringResource("social_rlva_disable", "Disable RLVa"),
+            label = stringResource(UiComponentsR.string.social_rlva_disable),
             icon = LinkpointIcons.System.PermissionsShield,
             onClick = onDisableRlva,
             modifier = Modifier

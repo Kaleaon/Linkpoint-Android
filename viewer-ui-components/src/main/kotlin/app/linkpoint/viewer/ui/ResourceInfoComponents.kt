@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,6 +41,7 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * UI load state for optional capability-backed metrics (`GetObjectCost`,
@@ -245,7 +247,7 @@ fun ObjectWeightsBreakdownCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = viewerStringResource("world_object_weights_title", "Object Weights"),
+                    text = stringResource(UiComponentsR.string.world_object_weights_title),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = contentCs.onSurface,
@@ -260,7 +262,7 @@ fun ObjectWeightsBreakdownCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag(refreshTestTag),
                     ) {
-                        Text(viewerStringResource("world_object_weights_refresh", "Refresh"))
+                        Text(stringResource(UiComponentsR.string.world_object_weights_refresh))
                     }
                 }
             }
@@ -270,7 +272,7 @@ fun ObjectWeightsBreakdownCard(
                 ResourceLoadState.Loading,
                 -> {
                     Text(
-                        text = viewerStringResource("world_object_weights_loading", "Loading object weights…"),
+                        text = stringResource(UiComponentsR.string.world_object_weights_loading),
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
                         modifier = Modifier.linkpointPoliteStatus(),
@@ -279,7 +281,7 @@ fun ObjectWeightsBreakdownCard(
 
                 ResourceLoadState.Unavailable -> {
                     Text(
-                        text = viewerStringResource("world_object_weights_unavailable", "Object weights are unavailable on this grid or while disconnected."),
+                        text = stringResource(UiComponentsR.string.world_object_weights_unavailable),
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
                         modifier = Modifier.linkpointPoliteStatus(),
@@ -288,7 +290,7 @@ fun ObjectWeightsBreakdownCard(
 
                 is ResourceLoadState.Error -> {
                     Text(
-                        text = viewerStringResource("world_object_weights_error", "Could not load object weights (%1\$s).", state.message),
+                        text = stringResource(UiComponentsR.string.world_object_weights_error, state.message),
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.error,
                         modifier = Modifier.linkpointPoliteStatus(),
@@ -302,15 +304,15 @@ fun ObjectWeightsBreakdownCard(
                         value = cost.landImpact.toString(),
                     )
                     ObjectWeightMetricRow(
-                        label = viewerStringResource("world_object_weights_download", "Download"),
+                        label = stringResource(UiComponentsR.string.world_object_weights_download),
                         value = LocaleFormatters.formatDecimal(cost.downloadWeight.toFloat(), decimals = 1),
                     )
                     ObjectWeightMetricRow(
-                        label = viewerStringResource("world_object_weights_physics", "Physics"),
+                        label = stringResource(UiComponentsR.string.world_object_weights_physics),
                         value = LocaleFormatters.formatDecimal(cost.physicsWeight.toFloat(), decimals = 1),
                     )
                     ObjectWeightMetricRow(
-                        label = viewerStringResource("world_object_weights_server", "Server"),
+                        label = stringResource(UiComponentsR.string.world_object_weights_server),
                         value = LocaleFormatters.formatDecimal(cost.serverWeight.toFloat(), decimals = 1),
                     )
                 }
@@ -370,7 +372,7 @@ fun ParcelScriptInfoSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = viewerStringResource("settings_parcel_script_info_title", "Parcel Script Info"),
+                    text = stringResource(UiComponentsR.string.settings_parcel_script_info_title),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = contentCs.onSurface,
@@ -384,7 +386,7 @@ fun ParcelScriptInfoSection(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("parcel_script_info_refresh"),
                 ) {
-                    Text(viewerStringResource("settings_parcel_script_info_refresh", "Refresh"))
+                    Text(stringResource(UiComponentsR.string.settings_parcel_script_info_refresh))
                 }
             }
 
@@ -393,7 +395,7 @@ fun ParcelScriptInfoSection(
                 ResourceLoadState.Loading,
                 -> {
                     Text(
-                        text = viewerStringResource("settings_parcel_script_info_loading", "Loading parcel script usage…"),
+                        text = stringResource(UiComponentsR.string.settings_parcel_script_info_loading),
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
                         modifier = Modifier
@@ -404,7 +406,7 @@ fun ParcelScriptInfoSection(
 
                 ResourceLoadState.Unavailable -> {
                     Text(
-                        text = viewerStringResource("settings_parcel_script_info_unavailable", "Parcel script info is unavailable on this grid or while disconnected."),
+                        text = stringResource(UiComponentsR.string.settings_parcel_script_info_unavailable),
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
                         modifier = Modifier
@@ -415,7 +417,7 @@ fun ParcelScriptInfoSection(
 
                 is ResourceLoadState.Error -> {
                     Text(
-                        text = viewerStringResource("settings_parcel_script_info_error", "Could not load parcel script info (%1\$s).", state.message),
+                        text = stringResource(UiComponentsR.string.settings_parcel_script_info_error, state.message),
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.error,
                         modifier = Modifier
@@ -428,20 +430,9 @@ fun ParcelScriptInfoSection(
                     val report = state.data
                     val summaryText =
                         if (report.summary.availableMemoryKb != null) {
-                            viewerStringResource(
-                                "settings_parcel_script_info_summary_with_limit",
-                                "Total: %1\$s / %2\$s KB · URLs: %3\$s",
-                                report.summary.usedMemoryKb.toString(),
-                                report.summary.availableMemoryKb.toString(),
-                                report.summary.usedUrls.toString(),
-                            )
+                            stringResource(UiComponentsR.string.settings_parcel_script_info_summary_with_limit, report.summary.usedMemoryKb.toString(), report.summary.availableMemoryKb.toString(), report.summary.usedUrls.toString())
                         } else {
-                            viewerStringResource(
-                                "settings_parcel_script_info_summary",
-                                "Total: %1\$s KB · URLs: %2\$s",
-                                report.summary.usedMemoryKb.toString(),
-                                report.summary.usedUrls.toString(),
-                            )
+                            stringResource(UiComponentsR.string.settings_parcel_script_info_summary, report.summary.usedMemoryKb.toString(), report.summary.usedUrls.toString())
                         }
                     Text(
                         text = summaryText,
@@ -453,7 +444,7 @@ fun ParcelScriptInfoSection(
 
                     if (report.objects.isEmpty()) {
                         Text(
-                            text = viewerStringResource("settings_parcel_script_info_empty", "No scripted objects reported on this parcel."),
+                            text = stringResource(UiComponentsR.string.settings_parcel_script_info_empty),
                             style = MaterialTheme.typography.bodySmall,
                             color = contentCs.onSurfaceVariant,
                             modifier = Modifier
@@ -484,12 +475,7 @@ fun ParcelScriptInfoSection(
                                         .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                                 )
                                 Text(
-                                    text = viewerStringResource(
-                                        "settings_parcel_script_info_entry_metrics",
-                                        "%1\$s KB · URLs: %2\$s",
-                                        entry.memoryKb.toString(),
-                                        entry.urls.toString(),
-                                    ),
+                                    text = stringResource(UiComponentsR.string.settings_parcel_script_info_entry_metrics, entry.memoryKb.toString(), entry.urls.toString()),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = contentCs.onSurfaceVariant,
                                 )

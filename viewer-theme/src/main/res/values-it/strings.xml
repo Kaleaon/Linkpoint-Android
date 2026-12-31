@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="enum_corner_profile_pilled">A pillola</string>
+    <string name="enum_corner_profile_rounded">Arrotondato</string>
+    <string name="enum_corner_profile_sharp">Netto</string>
+    <string name="enum_density_profile_comfortable">Comodo</string>
+    <string name="enum_palette_family_all">Tutto</string>
+    <string name="enum_palette_family_console_amber">Console e ambra</string>
+    <string name="enum_shadow_policy_bevel">Smussato</string>
+    <string name="enum_shadow_policy_elevated">Elevato</string>
+    <string name="enum_shadow_policy_none">Nessuno</string>
+    <string name="theme_studio_contrast_ink2_bg">Testo attenuato su sfondo</string>
+    <string name="theme_studio_contrast_ink2_surf2">Testo attenuato su superficie rialzata</string>
+    <string name="theme_studio_contrast_ink_bg">Testo su sfondo</string>
+    <string name="theme_studio_contrast_ink_surf">Testo su superficie</string>
+    <string name="theme_studio_contrast_ink_surf2">Testo su superficie rialzata</string>
+    <string name="theme_studio_contrast_muted_bg">Testo orario su sfondo</string>
+    <string name="theme_studio_contrast_muted_surf">Testo orario su superficie</string>
+    <string name="theme_studio_contrast_muted_surf2">Testo orario su superficie rialzata</string>
+    <string name="theme_studio_contrast_onerr_err">Testo su pericolo su sfondo pericolo</string>
+    <string name="theme_studio_contrast_onok_ok">Testo su successo su sfondo successo</string>
+    <string name="theme_studio_contrast_pri_bg">Primario su sfondo</string>
+    <string name="theme_studio_contrast_pri_surf">Primario su superficie</string>
+    <string name="theme_studio_contrast_sec2_bg">Accento su sfondo</string>
+    <string name="theme_studio_contrast_sec2_surf">Accento su superficie</string>
+    <string name="theme_studio_contrast_sec_bg">Secondario su sfondo</string>
+    <string name="theme_studio_contrast_sec_surf">Secondario su superficie</string>
+</resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="enum_corner_profile_pilled">Pílula</string>
+    <string name="enum_corner_profile_rounded">Arredondado</string>
+    <string name="enum_corner_profile_sharp">Nítido</string>
+    <string name="enum_density_profile_comfortable">Confortável</string>
+    <string name="enum_palette_family_all">Todos.</string>
+    <string name="enum_palette_family_console_amber">Console e âmbar</string>
+    <string name="enum_shadow_policy_bevel">Chanfrado</string>
+    <string name="enum_shadow_policy_elevated">Elevado</string>
+    <string name="enum_shadow_policy_none">Nenhum.</string>
+    <string name="theme_studio_contrast_ink2_bg">Texto suave sobre fundo</string>
+    <string name="theme_studio_contrast_ink2_surf2">Texto suave sobre superfície elevada</string>
+    <string name="theme_studio_contrast_ink_bg">Texto sobre fundo</string>
+    <string name="theme_studio_contrast_ink_surf">Texto sobre superfície</string>
+    <string name="theme_studio_contrast_ink_surf2">Texto sobre superfície elevada</string>
+    <string name="theme_studio_contrast_muted_bg">Texto de carimbo de hora sobre fundo</string>
+    <string name="theme_studio_contrast_muted_surf">Texto de carimbo de hora sobre superfície</string>
+    <string name="theme_studio_contrast_muted_surf2">Texto de carimbo de hora sobre superfície elevada</string>
+    <string name="theme_studio_contrast_onerr_err">Texto de perigo sobre perigo</string>
+    <string name="theme_studio_contrast_onok_ok">Texto de sucesso sobre sucesso</string>
+    <string name="theme_studio_contrast_pri_bg">Primária sobre fundo</string>
+    <string name="theme_studio_contrast_pri_surf">Primária sobre superfície</string>
+    <string name="theme_studio_contrast_sec2_bg">Destaque sobre fundo</string>
+    <string name="theme_studio_contrast_sec2_surf">Destaque sobre superfície</string>
+    <string name="theme_studio_contrast_sec_bg">Secundária sobre fundo</string>
+    <string name="theme_studio_contrast_sec_surf">Secundária sobre superfície</string>
+</resources>

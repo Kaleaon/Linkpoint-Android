@@ -8,18 +8,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @Composable
 fun BuildStudioPermissionsTab(
@@ -65,7 +66,7 @@ fun BuildStudioPermissionsTab(
             if ((effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L) add(permTransferLabel)
         }.ifEmpty { listOf(permNoneLabel) }.joinToString(" · ")
 
-    ThemedSectionTitle(viewerStringResource("world_build_studio_perms_owner_summary", "Your Permissions"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_perms_owner_summary))
     Text(ownerSummary, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
 
     ThemedHorizontalDivider()
@@ -79,7 +80,7 @@ fun BuildStudioPermissionsTab(
         onOpenDeedConfirm = onOpenDeedConfirm,
     )
     PermissionSwitchRow(
-        label = viewerStringResource("world_build_studio_perms_share_group", "Share with group"),
+        label = stringResource(BuildStudioR.string.world_build_studio_perms_share_group),
         checked = shareWithGroup,
         enabled = isConnected,
         testTag = "build_perm_group_share",
@@ -93,14 +94,14 @@ fun BuildStudioPermissionsTab(
                 onError = { onStatus(it, true) },
             )
         ) {
-            onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_group_perms", "Updated Group permissions")), false)
+            onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_group_perms), false)
         }
     }
 
     ThemedHorizontalDivider()
-    ThemedSectionTitle(viewerStringResource("world_build_studio_perms_everyone", "Everyone"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_perms_everyone))
     PermissionSwitchRow(
-        label = viewerStringResource("world_build_studio_perms_everyone_copy", "Allow anyone to copy"),
+        label = stringResource(BuildStudioR.string.world_build_studio_perms_everyone_copy),
         checked = everyoneCopy,
         enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
         testTag = "build_perm_everyone_copy",
@@ -119,11 +120,11 @@ fun BuildStudioPermissionsTab(
                 onError = { onStatus(it, true) },
             )
         ) {
-            onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_everyone_perms", "Updated Everyone permissions")), false)
+            onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_everyone_perms), false)
         }
     }
     PermissionSwitchRow(
-        label = viewerStringResource("world_build_studio_perms_everyone_move", "Allow anyone to move"),
+        label = stringResource(BuildStudioR.string.world_build_studio_perms_everyone_move),
         checked = everyoneMove,
         enabled = isConnected,
         testTag = "build_perm_everyone_move",
@@ -142,12 +143,12 @@ fun BuildStudioPermissionsTab(
                 onError = { onStatus(it, true) },
             )
         ) {
-            onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_everyone_perms", "Updated Everyone permissions")), false)
+            onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_everyone_perms), false)
         }
     }
 
     ThemedHorizontalDivider()
-    ThemedSectionTitle(viewerStringResource("world_build_studio_perms_next_owner", "Next Owner"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_perms_next_owner))
     val updateNextOwner: (Long, Boolean) -> Unit = { bit, checked ->
         val desired = if (checked) (nextOwnerMask or bit) else (nextOwnerMask and bit.inv())
         val sanitized =
@@ -164,7 +165,7 @@ fun BuildStudioPermissionsTab(
                 onError = { onStatus(it, true) },
             )
         ) {
-            onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_next_owner_perms", "Updated Next Owner permissions")), false)
+            onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_next_owner_perms), false)
         }
     }
     PermissionSwitchRow(
@@ -186,7 +187,7 @@ fun BuildStudioPermissionsTab(
         testTag = "build_perm_next_transfer",
     ) { updateNextOwner(ObjectPermissionsLogic.PERM_TRANSFER, it) }
     Text(
-        text = viewerStringResource("world_build_studio_perms_rule_hint", "Next Owner cannot exceed your permissions and must keep Copy or Transfer."),
+        text = stringResource(BuildStudioR.string.world_build_studio_perms_rule_hint),
         style = MaterialTheme.typography.bodySmall,
         color = cs.onSurfaceVariant,
     )
@@ -200,7 +201,7 @@ fun BuildStudioPermissionsTab(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("build_perm_adjust_content_permissions"),
         ) {
-            Text(viewerStringResource("world_build_studio_bulk_content_perms_title", "Adjust Content Permissions"))
+            Text(stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_title))
         }
     }
 }

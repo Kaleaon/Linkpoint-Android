@@ -33,6 +33,8 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,6 +57,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.adaptiveViewportMaxHeight
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 fun resolveTeleportHistoryTriggerBorder(
     look: ResolvedLook,
@@ -97,10 +100,10 @@ fun formatRecentTeleportAge(
     val hours = mins / 60L
     val days = hours / 24L
     return when {
-        mins < 1L -> context?.getString(ViewerResourceBridge.stringResByName("social_recent_time_just_now", "Just now")) ?: "Just now"
-        mins < 60L -> context?.getString(ViewerResourceBridge.stringResByName("social_recent_time_minutes_ago", "%1\$dm ago"), mins) ?: "${mins}m ago"
-        hours < 24L -> context?.getString(ViewerResourceBridge.stringResByName("social_recent_time_hours_ago", "%1\$dh ago"), hours) ?: "${hours}h ago"
-        else -> context?.getString(ViewerResourceBridge.stringResByName("social_recent_time_days_ago", "%1\$dd ago"), days) ?: "${days}d ago"
+        mins < 1L -> context?.getString(UiComponentsR.string.social_recent_time_just_now) ?: "Just now"
+        mins < 60L -> context?.getString(UiComponentsR.string.social_recent_time_minutes_ago, mins) ?: "${mins}m ago"
+        hours < 24L -> context?.getString(UiComponentsR.string.social_recent_time_hours_ago, hours) ?: "${hours}h ago"
+        else -> context?.getString(UiComponentsR.string.social_recent_time_days_ago, days) ?: "${days}d ago"
     }
 }
 
@@ -171,12 +174,10 @@ fun SearchableTeleportHistoryDropdown(
                 ),
                 modifier = run {
                     val triggerCd = if (isExpanded) {
-                        viewerStringResource("world_teleport_history_collapse_cd", "Collapse recent teleport locations dropdown")
+                        stringResource(UiComponentsR.string.world_teleport_history_collapse_cd)
                     } else {
-                        viewerPluralStringResource(
-                            "world_teleport_history_open_cd",
-                            "Open recent teleport locations dropdown (%1\$d saved)",
-                            "Open recent teleport locations dropdown (%1\$d saved)",
+                        pluralStringResource(
+                            UiComponentsR.plurals.world_teleport_history_open_cd,
                             entries.size,
                             entries.size,
                         )
@@ -207,19 +208,17 @@ fun SearchableTeleportHistoryDropdown(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = viewerStringResource("shell_teleport_history_dropd_recent_teleports", "Recent Teleports"),
+                            text = stringResource(UiComponentsR.string.shell_teleport_history_dropd_recent_teleports),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = if (entries.isEmpty()) {
-                                viewerStringResource("world_teleport_history_empty", "No locations visited yet")
+                                stringResource(UiComponentsR.string.world_teleport_history_empty)
                             } else {
-                                viewerPluralStringResource(
-                                    "world_teleport_history_recent_summary",
-                                    "%1\$d recent · %2\$s",
-                                    "%1\$d recent · %2\$s",
+                                pluralStringResource(
+                                    UiComponentsR.plurals.world_teleport_history_recent_summary,
                                     entries.size,
                                     entries.size,
                                     entries.first().displayLabel,
@@ -321,7 +320,7 @@ fun SearchableTeleportHistoryDropdown(
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Action.ClearList,
-                                    contentDescription = viewerStringResource("world_tp_history_clear_recent_cd", "Clear recent teleport history"),
+                                    contentDescription = stringResource(UiComponentsR.string.world_tp_history_clear_recent_cd),
                                     tint = frostedCs.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -337,7 +336,7 @@ fun SearchableTeleportHistoryDropdown(
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Action.Close,
-                                    contentDescription = viewerStringResource("world_tp_history_close_recent_cd", "Close recent teleport history"),
+                                    contentDescription = stringResource(UiComponentsR.string.world_tp_history_close_recent_cd),
                                     tint = frostedCs.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -361,12 +360,12 @@ fun SearchableTeleportHistoryDropdown(
                                     modifier = Modifier.size(22.dp),
                                 )
                                 Text(
-                                    text = viewerStringResource("shell_teleport_history_dropd_no_recent_teleport_locations_yet", "No recent teleport locations yet"),
+                                    text = stringResource(UiComponentsR.string.shell_teleport_history_dropd_no_recent_teleport_locations_yet),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = frostedCs.onSurface,
                                 )
                                 Text(
-                                    text = viewerStringResource("shell_teleport_history_dropd_regions_you_teleport_from_or", "Regions you teleport from or arrive in appear here."),
+                                    text = stringResource(UiComponentsR.string.shell_teleport_history_dropd_regions_you_teleport_from_or),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = frostedCs.onSurfaceVariant,
                                 )
@@ -388,7 +387,7 @@ fun SearchableTeleportHistoryDropdown(
                                     modifier = Modifier.size(20.dp),
                                 )
                                 Text(
-                                    text = viewerStringResource("shell_teleport_history_dropd_no_locations_match", "No locations match \"%1\$s\"", searchQuery),
+                                    text = stringResource(UiComponentsR.string.shell_teleport_history_dropd_no_locations_match, searchQuery),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = frostedCs.onSurfaceVariant,
                                     maxLines = 1,
@@ -399,7 +398,7 @@ fun SearchableTeleportHistoryDropdown(
                                     variant = ThemedButtonVariant.TEXT,
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                 ) {
-                                    Text(viewerStringResource("shell_teleport_history_dropd_show_all", "Show all (%1\$s)", entries.size))
+                                    Text(stringResource(UiComponentsR.string.shell_teleport_history_dropd_show_all, entries.size))
                                 }
                             }
                         }
@@ -477,7 +476,7 @@ fun SearchableTeleportHistoryDropdown(
                                         )
                                         Icon(
                                             imageVector = LinkpointIcons.World.TxOutgoing,
-                                            contentDescription = viewerStringResource("world_tp_history_teleport_to_cd", "Teleport to %1\$s", entry.displayLabel),
+                                            contentDescription = stringResource(UiComponentsR.string.world_tp_history_teleport_to_cd, entry.displayLabel),
                                             tint = frostedCs.primary,
                                             modifier = Modifier.size(16.dp),
                                         )

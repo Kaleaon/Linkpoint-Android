@@ -96,6 +96,7 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 const val SETTINGS_BRAND_HEADER_KEY = "settings_brand_header"
 const val SETTINGS_APPEARANCE_PANEL_KEY = "settings_appearance_panel"
@@ -200,14 +201,10 @@ fun SettingsScreen(
     val graphicsBaseLabel = if (matchingGraphicsPreset != null) {
         stringResource(graphicsPresetLabelResId(matchingGraphicsPreset))
     } else {
-        viewerStringResource(
-            "settings_graphics_subtitle_custom",
-            "Custom (~%1\$s)",
-            stringResource(graphicsPresetLabelResId(nearestGraphicsPreset)),
-        )
+        stringResource(FeatureSettingsR.string.settings_graphics_subtitle_custom, stringResource(graphicsPresetLabelResId(nearestGraphicsPreset)))
     }
     val graphicsLabel = if (batterySaver) {
-        viewerStringResource("settings_graphics_subtitle_eco", "%1\$s · 30 FPS Eco", graphicsBaseLabel)
+        stringResource(FeatureSettingsR.string.settings_graphics_subtitle_eco, graphicsBaseLabel)
     } else {
         graphicsBaseLabel
     }
@@ -265,9 +262,9 @@ fun SettingsScreen(
         descriptor.key to if (descriptor.keywordsRes != 0) stringResource(descriptor.keywordsRes) else ""
     }
     val lovenseSubtitle = when {
-        !lovenseConfig.enabled -> viewerStringResource("settings_lovense_subtitle_disabled", "Disabled (opt-in)")
+        !lovenseConfig.enabled -> stringResource(FeatureSettingsR.string.settings_lovense_subtitle_disabled)
 
-        lovenseStatus.panicStopped -> viewerStringResource("settings_lovense_subtitle_paused", "Paused · Panic stop active")
+        lovenseStatus.panicStopped -> stringResource(FeatureSettingsR.string.settings_lovense_subtitle_paused)
 
         lovenseStatus.toys.isNotEmpty() -> viewerPluralStringResource(
             "settings_lovense_subtitle_toys",
@@ -278,12 +275,7 @@ fun SettingsScreen(
             lovenseConfig.intensityCap,
         )
 
-        else -> viewerStringResource(
-            "settings_lovense_subtitle_enabled",
-            "Enabled · %1\$s · Cap %2\$d/20",
-            lovenseConfig.host,
-            lovenseConfig.intensityCap,
-        )
+        else -> stringResource(FeatureSettingsR.string.settings_lovense_subtitle_enabled, lovenseConfig.host, lovenseConfig.intensityCap)
     }
     val advancedSubtitle = settingsAdvancedSubtitle(rlvaEnabled, rlvaRestrictions.size)
     val diagnosticsSubtitle = settingsDiagnosticsSubtitle(autoCapture, reportCount.size)
@@ -465,7 +457,7 @@ fun SettingsScreen(
 
                                 SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY -> item(key = SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY) {
                                     ThemedToolPanel(
-                                        title = viewerStringResource("settings_display_accessibility_panel_title", "Display & Accessibility"),
+                                        title = stringResource(FeatureSettingsR.string.settings_display_accessibility_panel_title),
                                         subtitle = settingsDisplayAccessibilitySubtitle(
                                             compactDensityEnabled = compactDensityEnabled,
                                             largeTypeEnabled = largeTypeEnabled,
@@ -482,13 +474,13 @@ fun SettingsScreen(
                                         modifier = Modifier.testTag(SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY),
                                     ) {
                                         ThemedSwitchRow(
-                                            title = viewerStringResource("settings_compact_density_title", "Compact density mode"),
+                                            title = stringResource(FeatureSettingsR.string.settings_compact_density_title),
                                             summary =
                                             stringResource(
                                                 if (compactDensityEnabled) {
-                                                    ViewerResourceBridge.stringResByName("settings_compact_density_summary_on", "Enabled — tighter margins and list spacing across all layouts while keeping 48dp touch targets")
+                                                    FeatureSettingsR.string.settings_compact_density_summary_on
                                                 } else {
-                                                    ViewerResourceBridge.stringResByName("settings_compact_density_summary_off", "Layout default spacing — turn on for tighter margins and list spacing across all layouts")
+                                                    FeatureSettingsR.string.settings_compact_density_summary_off
                                                 },
                                             ),
                                             checked = compactDensityEnabled,
@@ -496,13 +488,13 @@ fun SettingsScreen(
                                             modifier = Modifier.testTag("settings_compact_density_toggle"),
                                         )
                                         ThemedSwitchRow(
-                                            title = viewerStringResource("settings_large_type_title", "Large type"),
+                                            title = stringResource(FeatureSettingsR.string.settings_large_type_title),
                                             summary =
                                             stringResource(
                                                 if (largeTypeEnabled) {
-                                                    ViewerResourceBridge.stringResByName("settings_large_type_summary_on", "Enabled — scales body text to 18sp and raises small labels to 14sp across all layout packs")
+                                                    FeatureSettingsR.string.settings_large_type_summary_on
                                                 } else {
-                                                    ViewerResourceBridge.stringResByName("settings_large_type_summary_off", "Default type scale — turn on for larger 18sp body text and 14sp small labels across all layout packs")
+                                                    FeatureSettingsR.string.settings_large_type_summary_off
                                                 },
                                             ),
                                             checked = largeTypeEnabled,
@@ -510,13 +502,13 @@ fun SettingsScreen(
                                             modifier = Modifier.testTag("settings_large_type_toggle"),
                                         )
                                         ThemedSwitchRow(
-                                            title = viewerStringResource("settings_desktop_floaters_title", "Desktop floaters"),
+                                            title = stringResource(FeatureSettingsR.string.settings_desktop_floaters_title),
                                             summary =
                                             stringResource(
                                                 if (desktopFloatersEnabled) {
-                                                    ViewerResourceBridge.stringResByName("settings_desktop_floaters_summary_on", "Show overlapping floating tool windows over the 3D world on 1440dp and wider screens")
+                                                    FeatureSettingsR.string.settings_desktop_floaters_summary_on
                                                 } else {
-                                                    ViewerResourceBridge.stringResByName("settings_desktop_floaters_summary_off", "Use the two-pane split cockpit on 1440dp and wider screens")
+                                                    FeatureSettingsR.string.settings_desktop_floaters_summary_off
                                                 },
                                             ),
                                             checked = desktopFloatersEnabled,
@@ -528,9 +520,9 @@ fun SettingsScreen(
                                             summary =
                                             stringResource(
                                                 if (reduceMotionEnabled) {
-                                                    ViewerResourceBridge.stringResByName("settings_reduce_motion_enabled_summary", "Enabled — decorative branding and recovery animations snap to static frames immediately")
+                                                    FeatureSettingsR.string.settings_reduce_motion_enabled_summary
                                                 } else {
-                                                    ViewerResourceBridge.stringResByName("settings_reduce_motion_disabled_summary", "Follows Android Remove Animations setting; turn on to disable non-essential motion in Linkpoint")
+                                                    FeatureSettingsR.string.settings_reduce_motion_disabled_summary
                                                 },
                                             ),
                                             checked = reduceMotionEnabled,
@@ -559,16 +551,12 @@ fun SettingsScreen(
                                         AppLocaleController.resolveSystemLocale(context)
                                     }
                                     val activeLanguageSummary = if (appLanguageTag.isBlank()) {
-                                        viewerStringResource(
-                                            "settings_language_system_default_summary",
-                                            "System default (%1\$s)",
-                                            AppLanguages.systemDefaultNativeName(systemLocale),
-                                        )
+                                        stringResource(FeatureSettingsR.string.settings_language_system_default_summary, AppLanguages.systemDefaultNativeName(systemLocale))
                                     } else {
                                         AppLanguages.resolveActive(appLanguageTag, systemLocale).nativeName
                                     }
                                     ThemedToolPanel(
-                                        title = viewerStringResource("settings_language_title", "Language"),
+                                        title = stringResource(FeatureSettingsR.string.settings_language_title),
                                         subtitle = activeLanguageSummary,
                                         accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
                                         collapsible = descriptor.collapsible,
@@ -591,12 +579,12 @@ fun SettingsScreen(
                                                 modifier = Modifier.size(18.dp),
                                             )
                                             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                                            Text(viewerStringResource("settings_language_change_action", "Change language"))
+                                            Text(stringResource(FeatureSettingsR.string.settings_language_change_action))
                                         }
                                         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                         ThemedSwitchRow(
-                                            title = viewerStringResource("settings_language_share_with_objects_title", "Share language with scripted objects"),
-                                            summary = viewerStringResource("settings_language_share_with_objects_summary", "In-world HUDs and scripted objects can read your active language."),
+                                            title = stringResource(FeatureSettingsR.string.settings_language_share_with_objects_title),
+                                            summary = stringResource(FeatureSettingsR.string.settings_language_share_with_objects_summary),
                                             checked = shareLanguageWithObjects,
                                             onCheckedChange = { host.setShareLanguageWithObjects(it) },
                                             modifier = Modifier.testTag("settings_language_share_with_objects_toggle"),
@@ -613,20 +601,20 @@ fun SettingsScreen(
                                         stringResource(
                                             when (displayNameFormat) {
                                                 DisplayNameFormat.DISPLAY_NAME_ONLY -> {
-                                                    ViewerResourceBridge.stringResByName("social_display_name_format_display_only", "Display Name only")
+                                                    FeatureSettingsR.string.social_display_name_format_display_only
                                                 }
 
                                                 DisplayNameFormat.DISPLAY_NAME_WITH_USERNAME -> {
-                                                    ViewerResourceBridge.stringResByName("social_display_name_format_display_and_username", "Display Name (username)")
+                                                    FeatureSettingsR.string.social_display_name_format_display_and_username
                                                 }
 
                                                 DisplayNameFormat.LEGACY_ONLY -> {
-                                                    ViewerResourceBridge.stringResByName("social_display_name_format_legacy_only", "Legacy username only")
+                                                    FeatureSettingsR.string.social_display_name_format_legacy_only
                                                 }
                                             },
                                         )
                                     ThemedToolPanel(
-                                        title = viewerStringResource("social_display_name_format_title", "Display Name Format"),
+                                        title = stringResource(FeatureSettingsR.string.social_display_name_format_title),
                                         subtitle = currentFormatLabel,
                                         accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
                                         collapsible = descriptor.collapsible,
@@ -638,9 +626,9 @@ fun SettingsScreen(
                                         val options =
                                             listOf(
                                                 DisplayNameFormat.DISPLAY_NAME_WITH_USERNAME to
-                                                    ViewerResourceBridge.stringResByName("social_display_name_format_display_and_username", "Display Name (username)"),
-                                                DisplayNameFormat.DISPLAY_NAME_ONLY to ViewerResourceBridge.stringResByName("social_display_name_format_display_only", "Display Name only"),
-                                                DisplayNameFormat.LEGACY_ONLY to ViewerResourceBridge.stringResByName("social_display_name_format_legacy_only", "Legacy username only"),
+                                                    FeatureSettingsR.string.social_display_name_format_display_and_username,
+                                                DisplayNameFormat.DISPLAY_NAME_ONLY to FeatureSettingsR.string.social_display_name_format_display_only,
+                                                DisplayNameFormat.LEGACY_ONLY to FeatureSettingsR.string.social_display_name_format_legacy_only,
                                             )
                                         for ((fmt, labelRes) in options) {
                                             ThemedRadioRow(
@@ -763,19 +751,19 @@ fun SettingsScreen(
                                 SETTINGS_CONTROLS_PANEL_KEY -> item(key = "settings_controls_panel") {
                                     val inputCfg by host.worldInput.config.collectAsStateWithLifecycle()
                                     val connectedPads by host.worldInput.connectedGamepads.collectAsStateWithLifecycle()
-                                    val presetName = stringResource(remember(inputCfg) { inputCfg.matchingGamepadPreset()?.labelRes } ?: ViewerResourceBridge.stringResByName("settings_graphics_game_mode_custom", "Custom"))
+                                    val presetName = stringResource(remember(inputCfg) { inputCfg.matchingGamepadPreset()?.labelRes } ?: FeatureSettingsR.string.settings_graphics_game_mode_custom)
                                     val jumpPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.JUMP_FLY_UP] ?: 0)
                                     val flyPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.TOGGLE_FLY] ?: 0)
 
                                     ThemedToolPanel(
-                                        title = viewerStringResource("settings_controls_panel_title", "Controls & Input"),
+                                        title = stringResource(FeatureSettingsR.string.settings_controls_panel_title),
                                         subtitle =
                                         if (connectedPads.isNotEmpty()) {
-                                            viewerStringResource("settings_controls_subtitle_gamepad", "%1\$s · %2\$s Gamepad", connectedPads.first(), presetName)
+                                            stringResource(FeatureSettingsR.string.settings_controls_subtitle_gamepad, connectedPads.first(), presetName)
                                         } else if (hapticsEnabled) {
-                                            viewerStringResource("settings_controls_subtitle_haptics_active", "Tactile haptics active · %1\$s SL Controls", presetName)
+                                            stringResource(FeatureSettingsR.string.settings_controls_subtitle_haptics_active, presetName)
                                         } else {
-                                            viewerStringResource("settings_controls_subtitle_haptics_off", "Tactile haptics off · %1\$s SL Controls", presetName)
+                                            stringResource(FeatureSettingsR.string.settings_controls_subtitle_haptics_off, presetName)
                                         },
                                         accentColor =
                                         SettingsThemeStyle.sectionAccent(
@@ -791,12 +779,12 @@ fun SettingsScreen(
                                         modifier = Modifier.testTag("settings_controls_panel"),
                                     ) {
                                         ThemedSwitchRow(
-                                            title = viewerStringResource("settings_tactile_haptic_feedback", "Tactile Haptic Feedback"),
+                                            title = stringResource(FeatureSettingsR.string.settings_tactile_haptic_feedback),
                                             summary = stringResource(
                                                 if (hapticsEnabled) {
-                                                    ViewerResourceBridge.stringResByName("settings_tactile_haptics_enabled_summary", "Enabled — crisp touch feedback for 3D object picks, HUD taps, movement controls, and settings toggles (follows system haptic settings)")
+                                                    FeatureSettingsR.string.settings_tactile_haptics_enabled_summary
                                                 } else {
-                                                    ViewerResourceBridge.stringResByName("settings_tactile_haptics_disabled_summary", "Disabled — no vibration feedback for 3D viewport or settings controls")
+                                                    FeatureSettingsR.string.settings_tactile_haptics_disabled_summary
                                                 },
                                             ),
                                             checked = hapticsEnabled,
@@ -810,13 +798,13 @@ fun SettingsScreen(
                                             modifier = Modifier.testTag("settings_haptics_toggle"),
                                         )
                                         ThemedSwitchRow(
-                                            title = viewerStringResource("settings_world_haptics_title", "World Event Haptics"),
+                                            title = stringResource(FeatureSettingsR.string.settings_world_haptics_title),
                                             summary =
                                             stringResource(
                                                 if (worldHapticsEnabled) {
-                                                    ViewerResourceBridge.stringResByName("settings_world_haptics_summary_on", "Enabled — textured vibrations for collisions, teleports, L\$ payments, sitting, and landings")
+                                                    FeatureSettingsR.string.settings_world_haptics_summary_on
                                                 } else {
-                                                    ViewerResourceBridge.stringResByName("settings_world_haptics_summary_off", "Disabled — in-world events will not trigger phone or controller vibrations")
+                                                    FeatureSettingsR.string.settings_world_haptics_summary_off
                                                 },
                                             ),
                                             checked = worldHapticsEnabled,
@@ -837,7 +825,7 @@ fun SettingsScreen(
                                         ) {
                                             val contentCs = MaterialTheme.colorScheme
                                             Text(
-                                                text = viewerStringResource("shell_more_controller_l_stick_move_r", "Controller: L-Stick Move · R-Stick Camera · Jump %1\$s · Fly %2\$s", jumpPad, flyPad),
+                                                text = stringResource(FeatureSettingsR.string.shell_more_controller_l_stick_move_r, jumpPad, flyPad),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = contentCs.onSurfaceVariant,
                                             )
@@ -854,7 +842,7 @@ fun SettingsScreen(
                                         ) {
                                             Icon(LinkpointIcons.System.Gamepad, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                                            Text(viewerStringResource("shell_more_visual_game_controller_key_mapping", "Visual Game Controller & Key Mapping (SL Defaults)"))
+                                            Text(stringResource(FeatureSettingsR.string.shell_more_visual_game_controller_key_mapping))
                                         }
                                     }
                                 }
@@ -917,7 +905,7 @@ fun SettingsScreen(
 
                                 SETTINGS_LOVENSE_PANEL_KEY -> item(key = "settings_lovense_panel") {
                                     ThemedToolPanel(
-                                        title = viewerStringResource("settings_lovense_panel_title", "Lovense Haptics (Standard API)"),
+                                        title = stringResource(FeatureSettingsR.string.settings_lovense_panel_title),
                                         subtitle = lovenseSubtitle,
                                         accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
                                         collapsible = descriptor.collapsible,
@@ -927,12 +915,12 @@ fun SettingsScreen(
                                         modifier = Modifier.testTag("settings_lovense_panel"),
                                     ) {
                                         ThemedSwitchRow(
-                                            title = viewerStringResource("settings_lovense_enable_title", "Enable Lovense Standard API"),
+                                            title = stringResource(FeatureSettingsR.string.settings_lovense_enable_title),
                                             summary =
                                             if (lovenseConfig.enabled) {
-                                                viewerStringResource("settings_lovense_enable_summary_on", "Relays consented OwnerSay haptic commands to Lovense Remote / Connect on your phone or LAN")
+                                                stringResource(FeatureSettingsR.string.settings_lovense_enable_summary_on)
                                             } else {
-                                                viewerStringResource("settings_lovense_enable_summary_off", "Off by default — no local network traffic and no Bluetooth permissions required")
+                                                stringResource(FeatureSettingsR.string.settings_lovense_enable_summary_off)
                                             },
                                             checked = lovenseConfig.enabled,
                                             onCheckedChange = { host.setLovenseEnabled(it) },
@@ -942,7 +930,7 @@ fun SettingsScreen(
                                             ThemedTextField(
                                                 value = lovenseHostText,
                                                 onValueChange = { lovenseHostText = it },
-                                                label = { Text(viewerStringResource("settings_lovense_host_label", "Companion Host (127.0.0.1 or LAN IP)")) },
+                                                label = { Text(stringResource(FeatureSettingsR.string.settings_lovense_host_label)) },
                                                 singleLine = true,
                                                 modifier =
                                                 Modifier
@@ -956,7 +944,7 @@ fun SettingsScreen(
                                                 ThemedTextField(
                                                     value = lovenseHttpPortText,
                                                     onValueChange = { lovenseHttpPortText = it.filter { ch -> ch.isDigit() }.take(5) },
-                                                    label = { Text(viewerStringResource("settings_lovense_http_port_label", "HTTP Port")) },
+                                                    label = { Text(stringResource(FeatureSettingsR.string.settings_lovense_http_port_label)) },
                                                     singleLine = true,
                                                     modifier =
                                                     Modifier
@@ -966,7 +954,7 @@ fun SettingsScreen(
                                                 ThemedTextField(
                                                     value = lovenseHttpsPortText,
                                                     onValueChange = { lovenseHttpsPortText = it.filter { ch -> ch.isDigit() }.take(5) },
-                                                    label = { Text(viewerStringResource("settings_lovense_https_port_label", "HTTPS Port")) },
+                                                    label = { Text(stringResource(FeatureSettingsR.string.settings_lovense_https_port_label)) },
                                                     singleLine = true,
                                                     modifier =
                                                     Modifier
@@ -975,8 +963,8 @@ fun SettingsScreen(
                                                 )
                                             }
                                             ThemedSwitchRow(
-                                                title = viewerStringResource("settings_lovense_https_title", "Use local .lovense.club HTTPS"),
-                                                summary = viewerStringResource("settings_lovense_https_summary", "Uses scoped TLS only for loopback and private LAN *.lovense.club endpoints"),
+                                                title = stringResource(FeatureSettingsR.string.settings_lovense_https_title),
+                                                summary = stringResource(FeatureSettingsR.string.settings_lovense_https_summary),
                                                 checked = lovenseConfig.useHttps,
                                                 onCheckedChange = { useHttps ->
                                                     host.updateLovenseEndpoint(
@@ -993,7 +981,7 @@ fun SettingsScreen(
                                                     val candidateHost = lovenseHostText.trim().ifBlank { LovenseConfig.DEFAULT_HOST }
                                                     if (!LovenseLocalTlsPolicy.isAllowedLocalEndpointHost(candidateHost)) {
                                                         lovenseFeedback =
-                                                            ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_endpoint_host_invalid", "Host must be 127.0.0.1, localhost, or a private LAN IP / .lovense.club host."))
+                                                            ctx.getString(FeatureSettingsR.string.settings_lovense_endpoint_host_invalid)
                                                     } else {
                                                         host.updateLovenseEndpoint(
                                                             host = candidateHost,
@@ -1003,7 +991,7 @@ fun SettingsScreen(
                                                         )
                                                         lovenseFeedback =
                                                             ctx.getString(
-                                                                ViewerResourceBridge.stringResByName("settings_lovense_endpoint_saved", "Saved endpoint: %1\$s"),
+                                                                FeatureSettingsR.string.settings_lovense_endpoint_saved,
                                                                 LovenseLocalTlsPolicy.buildCommandUrl(
                                                                     host.lovenseConfig.value,
                                                                 ),
@@ -1018,10 +1006,10 @@ fun SettingsScreen(
                                                     .defaultMinSize(minHeight = 48.dp)
                                                     .testTag("settings_lovense_save_endpoint_button"),
                                             ) {
-                                                Text(viewerStringResource("settings_lovense_save_endpoint", "Save Endpoint"))
+                                                Text(stringResource(FeatureSettingsR.string.settings_lovense_save_endpoint))
                                             }
                                             ThemedLabeledSlider(
-                                                label = viewerStringResource("settings_lovense_intensity_cap_label", "Intensity Cap"),
+                                                label = stringResource(FeatureSettingsR.string.settings_lovense_intensity_cap_label),
                                                 value = lovenseConfig.intensityCap.toFloat(),
                                                 onValueChange = { host.setLovenseIntensityCap(it.roundToInt()) },
                                                 sliderModifier = Modifier.testTag("settings_lovense_intensity_slider"),
@@ -1030,7 +1018,7 @@ fun SettingsScreen(
                                                 steps = LovenseConfig.MAX_INTENSITY_CAP - LovenseConfig.MIN_INTENSITY_CAP - 1,
                                                 unit = SliderValueUnit.INTEGER,
                                                 valueFormatter = { v -> "${v.roundToInt()} / 20 (${v.roundToInt() * 5}%)" },
-                                                summary = viewerStringResource("settings_lovense_intensity_cap_summary", "Clamps all scripted Function and Pattern motor levels to this ceiling"),
+                                                summary = stringResource(FeatureSettingsR.string.settings_lovense_intensity_cap_summary),
                                             )
                                             AdaptiveActionButtonGroup(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -1040,13 +1028,13 @@ fun SettingsScreen(
                                                     enabled = !lovenseBusy,
                                                     onClick = {
                                                         lovenseBusy = true
-                                                        lovenseFeedback = ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_discovering", "Discovering toys…"))
+                                                        lovenseFeedback = ctx.getString(FeatureSettingsR.string.settings_lovense_discovering)
                                                         lovenseScope.launch {
                                                             try {
                                                                 val res = host.discoverLovenseToys()
                                                                 lovenseFeedback = if (res.ok) {
                                                                     if (res.toys.isEmpty()) {
-                                                                        ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_connected_no_toys", "Connected — no paired toys reported"))
+                                                                        ctx.getString(FeatureSettingsR.string.settings_lovense_connected_no_toys)
                                                                     } else {
                                                                         ctx.resources.getQuantityString(
                                                                             ViewerResourceBridge.pluralResByName("settings_lovense_found_toys", "Found %1\$d toy: %2\$s", "Found %1\$d toys: %2\$s"),
@@ -1058,12 +1046,12 @@ fun SettingsScreen(
                                                                 } else {
                                                                     val reason = (res.error ?: LovenseError.CompanionUnreachable())
                                                                         .formatLocalized(ctx)
-                                                                    ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_discovery_failed", "Discovery failed: %1\$s"), reason)
+                                                                    ctx.getString(FeatureSettingsR.string.settings_lovense_discovery_failed, reason)
                                                                 }
                                                             } catch (e: CancellationException) {
                                                                 throw e
                                                             } catch (e: Exception) {
-                                                                lovenseFeedback = formatLovenseError(ctx, ViewerResourceBridge.stringResByName("settings_lovense_discovery_error", "Discovery error: %1\$s"), e)
+                                                                lovenseFeedback = formatLovenseError(ctx, FeatureSettingsR.string.settings_lovense_discovery_error, e)
                                                             } finally {
                                                                 lovenseBusy = false
                                                             }
@@ -1076,13 +1064,13 @@ fun SettingsScreen(
                                                         .defaultMinSize(minHeight = 48.dp)
                                                         .testTag("settings_lovense_discover_button"),
                                                 ) {
-                                                    Text(viewerStringResource("settings_lovense_discover_toys", "Discover Toys"))
+                                                    Text(stringResource(FeatureSettingsR.string.settings_lovense_discover_toys))
                                                 }
                                                 ThemedButton(
                                                     enabled = !lovenseBusy,
                                                     onClick = {
                                                         lovenseBusy = true
-                                                        lovenseFeedback = ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_sending_pulse", "Sending test pulse…"))
+                                                        lovenseFeedback = ctx.getString(FeatureSettingsR.string.settings_lovense_sending_pulse)
                                                         lovenseScope.launch {
                                                             try {
                                                                 val res = host.sendLovenseTestPulse()
@@ -1090,7 +1078,7 @@ fun SettingsScreen(
                                                             } catch (e: CancellationException) {
                                                                 throw e
                                                             } catch (e: Exception) {
-                                                                lovenseFeedback = formatLovenseError(ctx, ViewerResourceBridge.stringResByName("settings_lovense_pulse_error", "Test pulse error: %1\$s"), e)
+                                                                lovenseFeedback = formatLovenseError(ctx, FeatureSettingsR.string.settings_lovense_pulse_error, e)
                                                             } finally {
                                                                 lovenseBusy = false
                                                             }
@@ -1103,7 +1091,7 @@ fun SettingsScreen(
                                                         .defaultMinSize(minHeight = 48.dp)
                                                         .testTag("settings_lovense_test_pulse_button"),
                                                 ) {
-                                                    Text(viewerStringResource("settings_lovense_test_pulse", "Test Pulse"))
+                                                    Text(stringResource(FeatureSettingsR.string.settings_lovense_test_pulse))
                                                 }
                                             }
                                             val statusLine = lovenseFeedback ?: lovenseStatus.lastErrorReason?.let { err ->
@@ -1119,11 +1107,7 @@ fun SettingsScreen(
                                             }
                                             if (lovenseStatus.toys.isNotEmpty()) {
                                                 ThemedSectionTitle(
-                                                    viewerStringResource(
-                                                        "settings_lovense_discovered_toys_header",
-                                                        "Discovered Toys (%1\$d)",
-                                                        lovenseStatus.toys.size,
-                                                    ),
+                                                    stringResource(FeatureSettingsR.string.settings_lovense_discovered_toys_header, lovenseStatus.toys.size),
                                                 )
                                                 for (toy in lovenseStatus.toys) {
                                                     val bat = if (toy.battery >= 0) "${toy.battery}%" else "—"
@@ -1135,13 +1119,7 @@ fun SettingsScreen(
                                                         }
                                                     Text(
                                                         text =
-                                                        viewerStringResource(
-                                                            "settings_lovense_toy_item",
-                                                            "• %1\$s (%2\$s, Battery: %3\$s)",
-                                                            toy.displayName,
-                                                            stateLabel,
-                                                            bat,
-                                                        ),
+                                                        stringResource(FeatureSettingsR.string.settings_lovense_toy_item, toy.displayName, stateLabel, bat),
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = cs.onSurface,
                                                     )
@@ -1149,11 +1127,7 @@ fun SettingsScreen(
                                             }
                                             if (lovenseConfig.trustedOwners.isNotEmpty()) {
                                                 ThemedSectionTitle(
-                                                    viewerStringResource(
-                                                        "settings_lovense_trusted_owners_header",
-                                                        "Trusted Owners (%1\$d)",
-                                                        lovenseConfig.trustedOwners.size,
-                                                    ),
+                                                    stringResource(FeatureSettingsR.string.settings_lovense_trusted_owners_header, lovenseConfig.trustedOwners.size),
                                                 )
                                                 for (ownerId in lovenseConfig.trustedOwners) {
                                                     val label = host.session.knownName(ownerId) ?: ownerId.toString().take(13)
@@ -1189,9 +1163,9 @@ fun SettingsScreen(
                                             ) {
                                                 Text(
                                                     if (showLovenseControl) {
-                                                        viewerStringResource("settings_lovense_hide_control_sheet", "Hide Control & Panic Stop")
+                                                        stringResource(FeatureSettingsR.string.settings_lovense_hide_control_sheet)
                                                     } else {
-                                                        viewerStringResource("settings_lovense_open_control_sheet", "Open Control & Panic Stop Sheet")
+                                                        stringResource(FeatureSettingsR.string.settings_lovense_open_control_sheet)
                                                     },
                                                 )
                                             }
@@ -1204,7 +1178,7 @@ fun SettingsScreen(
 
                                 SETTINGS_ADVANCED_PANEL_KEY -> item(key = "settings_advanced_panel") {
                                     ThemedToolPanel(
-                                        title = viewerStringResource("settings_advanced_rlva_panel_title", "Advanced & RLVa"),
+                                        title = stringResource(FeatureSettingsR.string.settings_advanced_rlva_panel_title),
                                         subtitle = advancedSubtitle,
                                         accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
                                         collapsible = descriptor.collapsible,
@@ -1214,11 +1188,11 @@ fun SettingsScreen(
                                         modifier = Modifier.testTag("settings_advanced_panel"),
                                     ) {
                                         ThemedSwitchRow(
-                                            title = viewerStringResource("settings_enable_rlva_title", "Enable RLVa (RestrainedLove API)"),
+                                            title = stringResource(FeatureSettingsR.string.settings_enable_rlva_title),
                                             summary = if (rlvaEnabled) {
                                                 viewerPluralStringResource("settings_rlva_enabled_summary", "Active (%1\$d restriction) — objects you wear can issue @commands", "Active (%1\$d restrictions) — objects you wear can issue @commands", rlvaRestrictions.size, rlvaRestrictions.size)
                                             } else {
-                                                viewerStringResource("settings_rlva_disabled_summary", "Off by default — all scripted viewer restrictions are ignored")
+                                                stringResource(FeatureSettingsR.string.settings_rlva_disabled_summary)
                                             },
                                             checked = rlvaEnabled,
                                             onCheckedChange = { host.setRlvaEnabled(it) },
@@ -1226,7 +1200,7 @@ fun SettingsScreen(
                                         )
                                         if (rlvaEnabled) {
                                             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                                            ThemedSectionTitle(viewerStringResource("settings_rlva_owner_verification_title", "Command Owner Verification"))
+                                            ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_rlva_owner_verification_title))
                                             FlowRow(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1267,13 +1241,13 @@ fun SettingsScreen(
                                             Text(
                                                 text = when (rlvaOwnerVerificationMode) {
                                                     RlvaOwnerVerificationMode.OWNER_ONLY ->
-                                                        viewerStringResource("settings_rlva_mode_owner_only_desc", "Only objects owned by your avatar can execute RLVa @commands.")
+                                                        stringResource(FeatureSettingsR.string.settings_rlva_mode_owner_only_desc)
 
                                                     RlvaOwnerVerificationMode.TRUSTED_OWNERS ->
-                                                        viewerStringResource("settings_rlva_mode_trusted_owners_desc", "Allows RLVa @commands from your own objects and from trusted owner UUIDs listed below.")
+                                                        stringResource(FeatureSettingsR.string.settings_rlva_mode_trusted_owners_desc)
 
                                                     RlvaOwnerVerificationMode.ALLOW_ALL ->
-                                                        viewerStringResource("settings_rlva_mode_allow_all_desc", "Warning: owner check disabled — any object in range can issue RLVa @commands.")
+                                                        stringResource(FeatureSettingsR.string.settings_rlva_mode_allow_all_desc)
                                                 },
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color =
@@ -1286,11 +1260,7 @@ fun SettingsScreen(
                                             if (rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.TRUSTED_OWNERS) {
                                                 Text(
                                                     text =
-                                                    viewerStringResource(
-                                                        "settings_rlva_trusted_owners_header",
-                                                        "Trusted Owner UUIDs (%1\$d)",
-                                                        rlvaTrustedOwners.size,
-                                                    ),
+                                                    stringResource(FeatureSettingsR.string.settings_rlva_trusted_owners_header, rlvaTrustedOwners.size),
                                                     style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = cs.onSurface,
@@ -1306,12 +1276,12 @@ fun SettingsScreen(
                                                             rlvaTrustedOwnerInput = it
                                                             rlvaTrustedOwnerInvalid = false
                                                         },
-                                                        label = { Text(viewerStringResource("settings_rlva_trusted_owner_uuid_label", "Trusted Owner UUID")) },
+                                                        label = { Text(stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_uuid_label)) },
                                                         singleLine = true,
                                                         isError = rlvaTrustedOwnerInvalid,
                                                         errorMessage =
                                                         if (rlvaTrustedOwnerInvalid) {
-                                                            viewerStringResource("settings_rlva_trusted_owner_invalid", "Enter a valid non-zero UUID (e.g. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).")
+                                                            stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_invalid)
                                                         } else {
                                                             null
                                                         },
@@ -1346,7 +1316,7 @@ fun SettingsScreen(
                                                 }
                                                 if (rlvaTrustedOwners.isEmpty()) {
                                                     Text(
-                                                        text = viewerStringResource("settings_rlva_trusted_owner_empty", "No trusted owners added yet. Paste an avatar UUID above to allow their objects."),
+                                                        text = stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_empty),
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = cs.onSurfaceVariant,
                                                     )
@@ -1383,11 +1353,7 @@ fun SettingsScreen(
                                                                     Icon(
                                                                         imageVector = LinkpointIcons.Action.Trash,
                                                                         contentDescription =
-                                                                        viewerStringResource(
-                                                                            "settings_rlva_remove_trusted_owner_cd",
-                                                                            "Remove trusted owner %1\$s",
-                                                                            ownerId.toString(),
-                                                                        ),
+                                                                        stringResource(FeatureSettingsR.string.settings_rlva_remove_trusted_owner_cd, ownerId.toString()),
                                                                     )
                                                                 }
                                                             }
@@ -1417,7 +1383,7 @@ fun SettingsScreen(
                                             ) {
                                                 Text(
                                                     if (showRlvaAudit) {
-                                                        viewerStringResource("settings_rlva_hide_safety_hub", "Hide RLVa Safety Hub")
+                                                        stringResource(FeatureSettingsR.string.settings_rlva_hide_safety_hub)
                                                     } else {
                                                         viewerPluralStringResource(
                                                             "settings_rlva_open_safety_hub",
@@ -1434,7 +1400,7 @@ fun SettingsScreen(
                                             FeatureSettingsHostBridge.host.RlvaAuditSheet(host = host, onClose = { showRlvaAudit = false })
                                         }
                                         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                                        ThemedSectionTitle(viewerStringResource("lsl_bridge_section_title", "LSL Client Bridge (Firestorm-Compatible)"))
+                                        ThemedSectionTitle(stringResource(FeatureSettingsR.string.lsl_bridge_section_title))
                                         FeatureSettingsHostBridge.host.LslBridgeControlsContent(
                                             config = lslBridgeConfig,
                                             status = lslBridgeStatus,
@@ -1540,15 +1506,15 @@ private fun formatLovenseError(
     ctx: android.content.Context,
     @androidx.annotation.StringRes errorRes: Int,
     err: Exception,
-): String = ctx.getString(errorRes, err.message ?: ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_unreachable", "unreachable")))
+): String = ctx.getString(errorRes, err.message ?: ctx.getString(FeatureSettingsR.string.settings_lovense_unreachable))
 
 private fun formatLovensePulseFeedback(
     ctx: android.content.Context,
     ok: Boolean,
     error: LovenseError?,
 ): String = if (ok) {
-    ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_test_pulse_sent", "Test pulse sent!"))
+    ctx.getString(FeatureSettingsR.string.settings_lovense_test_pulse_sent)
 } else {
     val reason = (error ?: LovenseError.TestPulseFailed()).formatLocalized(ctx)
-    ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_test_pulse_failed", "Test pulse failed: %1\$s"), reason)
+    ctx.getString(FeatureSettingsR.string.settings_lovense_test_pulse_failed, reason)
 }

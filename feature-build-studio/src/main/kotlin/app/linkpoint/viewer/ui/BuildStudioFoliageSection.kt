@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.FoliageCanopyStyle
 import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.PCode
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -41,7 +40,7 @@ import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Session-scoped selection state for the inline Linden Foliage rezzer in [BuildStudioCreateTab].
@@ -83,11 +82,11 @@ class FoliageRezzerSelectionState(
 
 @StringRes
 fun FoliageCanopyStyle.labelRes(): Int = when (this) {
-    FoliageCanopyStyle.CONIFER -> ViewerResourceBridge.stringResByName("world_build_studio_shape_foliage_canopy_conifer", "Conifer")
-    FoliageCanopyStyle.DECIDUOUS -> ViewerResourceBridge.stringResByName("world_build_studio_shape_foliage_canopy_deciduous", "Deciduous")
-    FoliageCanopyStyle.PALM -> ViewerResourceBridge.stringResByName("world_build_studio_shape_foliage_canopy_palm", "Palm")
-    FoliageCanopyStyle.BUSH -> ViewerResourceBridge.stringResByName("world_build_studio_shape_foliage_canopy_bush", "Bush")
-    FoliageCanopyStyle.AQUATIC -> ViewerResourceBridge.stringResByName("world_build_studio_shape_foliage_canopy_aquatic", "Aquatic")
+    FoliageCanopyStyle.CONIFER -> BuildStudioR.string.world_build_studio_shape_foliage_canopy_conifer
+    FoliageCanopyStyle.DECIDUOUS -> BuildStudioR.string.world_build_studio_shape_foliage_canopy_deciduous
+    FoliageCanopyStyle.PALM -> BuildStudioR.string.world_build_studio_shape_foliage_canopy_palm
+    FoliageCanopyStyle.BUSH -> BuildStudioR.string.world_build_studio_shape_foliage_canopy_bush
+    FoliageCanopyStyle.AQUATIC -> BuildStudioR.string.world_build_studio_shape_foliage_canopy_aquatic
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,7 +103,7 @@ fun BuildStudioFoliageSection(
 
     val isGrass = selection.isGrassMode
     val activeSpeciesId = selection.activeSpeciesId
-    val randomLabel = viewerStringResource("world_build_foliage_species_random", "Random")
+    val randomLabel = stringResource(BuildStudioR.string.world_build_foliage_species_random)
     val selectedSpeciesLabel = when {
         activeSpeciesId == null -> randomLabel
         isGrass -> FoliageMeshGenerator.grassSpecies(activeSpeciesId).name
@@ -119,17 +118,17 @@ fun BuildStudioFoliageSection(
 
     fun emitFoliageStatus(isGrassTarget: Boolean, speciesId: Int?) {
         val message = when {
-            speciesId == null && isGrassTarget -> resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_rezzed_random_grass", "Rezzed random grass"))
+            speciesId == null && isGrassTarget -> resources.getString(BuildStudioR.string.world_build_studio_status_rezzed_random_grass)
 
-            speciesId == null -> resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_rezzed_random_tree", "Rezzed random tree"))
+            speciesId == null -> resources.getString(BuildStudioR.string.world_build_studio_status_rezzed_random_tree)
 
             isGrassTarget -> resources.getString(
-                ViewerResourceBridge.stringResByName("world_build_studio_status_rezzed_foliage", "Rezzed %1\$s"),
+                BuildStudioR.string.world_build_studio_status_rezzed_foliage,
                 FoliageMeshGenerator.grassSpecies(speciesId).name,
             )
 
             else -> resources.getString(
-                ViewerResourceBridge.stringResByName("world_build_studio_status_rezzed_foliage", "Rezzed %1\$s"),
+                BuildStudioR.string.world_build_studio_status_rezzed_foliage,
                 FoliageMeshGenerator.treeSpecies(speciesId).name,
             )
         }
@@ -146,7 +145,7 @@ fun BuildStudioFoliageSection(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            ThemedSectionTitle(viewerStringResource("world_build_section_linden_foliage", "Linden Foliage (2m Ahead)"))
+            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_section_linden_foliage))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
@@ -157,7 +156,7 @@ fun BuildStudioFoliageSection(
                         selection.isGrassMode = false
                         speciesMenuExpanded = false
                     },
-                    label = { Text(viewerStringResource("world_build_foliage_tree", "Tree")) },
+                    label = { Text(stringResource(BuildStudioR.string.world_build_foliage_tree)) },
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -169,7 +168,7 @@ fun BuildStudioFoliageSection(
                         selection.isGrassMode = true
                         speciesMenuExpanded = false
                     },
-                    label = { Text(viewerStringResource("world_build_foliage_grass", "Grass")) },
+                    label = { Text(stringResource(BuildStudioR.string.world_build_foliage_grass)) },
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -191,8 +190,8 @@ fun BuildStudioFoliageSection(
                         onValueChange = {},
                         readOnly = true,
                         singleLine = true,
-                        label = { Text(viewerStringResource("world_build_foliage_species_label", "Species")) },
-                        accessibilityLabel = viewerStringResource("world_build_foliage_species_label", "Species"),
+                        label = { Text(stringResource(BuildStudioR.string.world_build_foliage_species_label)) },
+                        accessibilityLabel = stringResource(BuildStudioR.string.world_build_foliage_species_label),
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = speciesMenuExpanded) },
                         modifier = Modifier
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -246,9 +245,9 @@ fun BuildStudioFoliageSection(
                 Text(
                     text = stringResource(
                         if (isGrass) {
-                            ViewerResourceBridge.stringResByName("world_build_foliage_grass_catalog_hint", "6 grass species or Random")
+                            BuildStudioR.string.world_build_foliage_grass_catalog_hint
                         } else {
-                            ViewerResourceBridge.stringResByName("world_build_foliage_tree_catalog_hint", "21 tree species or Random")
+                            BuildStudioR.string.world_build_foliage_tree_catalog_hint
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -290,9 +289,9 @@ fun BuildStudioFoliageSection(
                     Text(
                         text = stringResource(
                             if (isGrass) {
-                                ViewerResourceBridge.stringResByName("world_build_foliage_rez_grass", "Rez Grass (%1\$s)")
+                                BuildStudioR.string.world_build_foliage_rez_grass
                             } else {
-                                ViewerResourceBridge.stringResByName("world_build_foliage_rez_tree", "Rez Tree (%1\$s)")
+                                BuildStudioR.string.world_build_foliage_rez_tree
                             },
                             selectedSpeciesLabel,
                         ),

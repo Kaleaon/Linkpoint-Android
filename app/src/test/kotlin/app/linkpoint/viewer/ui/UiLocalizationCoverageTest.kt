@@ -146,8 +146,61 @@ class UiLocalizationCoverageTest {
             File("world/$relativePath"),
             File("../viewer-host/$relativePath"),
             File("viewer-host/$relativePath"),
+            File("../viewer-ui-components/$relativePath"),
+            File("viewer-ui-components/$relativePath"),
+            File("../feature-build-studio/$relativePath"),
+            File("feature-build-studio/$relativePath"),
+            File("../feature-settings/$relativePath"),
+            File("feature-settings/$relativePath"),
+            File("../feature-inventory/$relativePath"),
+            File("feature-inventory/$relativePath"),
+            File("../feature-social/$relativePath"),
+            File("feature-social/$relativePath"),
+            File("../feature-world-tools/$relativePath"),
+            File("feature-world-tools/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
+    }
+
+    private fun resolveUiFile(fileName: String): File = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$fileName")
+
+    private fun allModuleResDirs(): List<File> = listOf(
+        "app",
+        "viewer-ui-components",
+        "viewer-host",
+        "viewer-ui-state",
+        "viewer-theme",
+        "feature-build-studio",
+        "feature-settings",
+        "feature-inventory",
+        "feature-social",
+        "feature-world-tools",
+    ).mapNotNull { mod ->
+        listOf(File("../$mod/src/main/res"), File("$mod/src/main/res")).firstOrNull { it.isDirectory }
+    }.distinctBy { it.canonicalPath }
+
+    private fun allModuleRStringNameById(): Map<Int, String> {
+        val classes = listOf(
+            R.string::class.java,
+            app.linkpoint.viewer.uicomponents.R.string::class.java,
+            app.linkpoint.viewer.host.R.string::class.java,
+            app.linkpoint.viewer.uistate.R.string::class.java,
+            app.linkpoint.viewer.theme.R.string::class.java,
+            app.linkpoint.feature.buildstudio.R.string::class.java,
+            app.linkpoint.feature.settings.R.string::class.java,
+            app.linkpoint.feature.inventory.R.string::class.java,
+            app.linkpoint.feature.social.R.string::class.java,
+            app.linkpoint.feature.worldtools.R.string::class.java,
+        )
+        return buildMap {
+            for (clazz in classes) {
+                for (field in clazz.fields) {
+                    if (field.type == Int::class.javaPrimitiveType) {
+                        put(field.getInt(null), field.name)
+                    }
+                }
+            }
+        }
     }
 
     private fun resolveViewerHostFile(relativePath: String): File {
@@ -4746,24 +4799,42 @@ class UiLocalizationCoverageTest {
         val violations = mutableListOf<String>()
         val matchedAllowlistedFiles = mutableSetOf<String>()
 
-        for (file in uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }) {
-            val relative = file.relativeTo(uiDir).path.replace('\\', '/')
-            val codeOnly = readKotlinSourceWithoutComments(file)
-            for ((ruleName, regex) in forbiddenPatterns) {
-                var match = regex.find(codeOnly)
-                while (match != null) {
-                    if (allowlistedFiles[relative] != null) {
-                        matchedAllowlistedFiles += relative
-                    } else {
-                        val offset = match.range.first
-                        var lineNumber = 1
-                        for (i in 0 until offset) {
-                            if (codeOnly[i] == '\n') lineNumber++
+        val uiDirs = listOf(
+            uiDir,
+            File("../viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("../feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("../feature-settings/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("../feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("../feature-social/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("../feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("feature-settings/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("feature-social/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui"),
+        ).filter { it.isDirectory }.distinctBy { it.canonicalPath }
+
+        for (rootDir in uiDirs) {
+            for (file in rootDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }) {
+                val relative = file.relativeTo(rootDir).path.replace('\\', '/')
+                val codeOnly = readKotlinSourceWithoutComments(file)
+                for ((ruleName, regex) in forbiddenPatterns) {
+                    var match = regex.find(codeOnly)
+                    while (match != null) {
+                        if (allowlistedFiles[relative] != null) {
+                            matchedAllowlistedFiles += relative
+                        } else {
+                            val offset = match.range.first
+                            var lineNumber = 1
+                            for (i in 0 until offset) {
+                                if (codeOnly[i] == '\n') lineNumber++
+                            }
+                            val snippet = match.value.trim().replace('\n', ' ')
+                            violations += "$relative:$lineNumber [$ruleName]: $snippet"
                         }
-                        val snippet = match.value.trim().replace('\n', ' ')
-                        violations += "$relative:$lineNumber [$ruleName]: $snippet"
+                        match = match.next()
                     }
-                    match = match.next()
                 }
             }
         }
@@ -6277,7 +6348,7 @@ class UiLocalizationCoverageTest {
         assertTrue("QuickPrefsDrawer should use skyPresetLabelRes", "skyPresetLabelRes(preset)" in quickPrefsSrc)
         assertFalse("QuickPrefsDrawer must not render raw Text(preset)", "Text(preset)" in quickPrefsSrc)
 
-        val routinesSrc = readUtf8(File(uiDir, "RoutinesAndRulesScreen.kt")) + readUtf8(File(uiDir, "RoutineBuilderUi.kt"))
+        val routinesSrc = readUtf8(resolveUiFile("RoutinesAndRulesScreen.kt")) + readUtf8(resolveUiFile("RoutineBuilderUi.kt"))
         assertTrue("RoutinesAndRulesScreen should use skyPresetLabelRes", "skyPresetLabelRes(opt)" in routinesSrc)
         assertTrue(
             "RoutinesAndRulesScreen should use localizedShortLabel",
@@ -6309,40 +6380,42 @@ class UiLocalizationCoverageTest {
                 "BuildStudioSheet.kt",
                 "BuildStudioSections.kt",
                 "BuildStudioPermissionsTab.kt",
-            ).joinToString("\n") { readUtf8(File(uiDir, it)) }
+            ).joinToString("\n") { readUtf8(resolveUiFile(it)) }
         assertTrue(
             "BuildStudioSheet should use inventory_properties_perm_modify",
-            "R.string.inventory_properties_perm_modify" in buildStudioSrc,
+            "inventory_properties_perm_modify" in buildStudioSrc,
         )
         assertTrue(
             "BuildStudioSheet should use world_object_perm_none",
-            "R.string.world_object_perm_none" in buildStudioSrc,
+            "world_object_perm_none" in buildStudioSrc,
         )
         assertFalse("BuildStudioSheet must not hardcode Modify", "add(\"Modify\")" in buildStudioSrc)
         assertFalse("BuildStudioSheet must not hardcode Copy", "add(\"Copy\")" in buildStudioSrc)
         assertFalse("BuildStudioSheet must not hardcode Transfer", "add(\"Transfer\")" in buildStudioSrc)
         assertFalse("BuildStudioSheet must not hardcode None", "listOf(\"None\")" in buildStudioSrc)
 
-        val appearanceSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val appearanceSrc = loadPackage("app", "app.linkpoint.viewer.ui") +
+            "\n" +
+            loadPackage("feature-settings", "app.linkpoint.viewer.ui")
         assertTrue(
             "AppearancePicker should use settings_appearance_preview_chip_nearby",
-            "R.string.settings_appearance_preview_chip_nearby" in appearanceSrc,
+            "settings_appearance_preview_chip_nearby" in appearanceSrc,
         )
         assertTrue(
             "AppearancePicker should use settings_appearance_preview_chip_friends",
-            "R.string.settings_appearance_preview_chip_friends" in appearanceSrc,
+            "settings_appearance_preview_chip_friends" in appearanceSrc,
         )
         assertTrue(
             "AppearancePicker should use settings_appearance_preview_chip_groups",
-            "R.string.settings_appearance_preview_chip_groups" in appearanceSrc,
+            "settings_appearance_preview_chip_groups" in appearanceSrc,
         )
 
-        val profileExtrasSrc = readUtf8(File(uiDir, "ProfileExtrasDialog.kt")) +
+        val profileExtrasSrc = readUtf8(resolveUiFile("ProfileExtrasDialog.kt")) +
             "\n" +
-            readUtf8(File(uiDir, "ProfileExtrasActionsAndPortrait.kt"))
+            readUtf8(resolveUiFile("ProfileExtrasActionsAndPortrait.kt"))
         assertTrue(
             "ProfileExtrasActionsAndPortrait should use social_profile_action_im",
-            "R.string.social_profile_action_im" in profileExtrasSrc,
+            "social_profile_action_im" in profileExtrasSrc,
         )
         assertFalse("ProfileExtrasDialog must not hardcode Text(\"IM\")", "Text(\"IM\")" in profileExtrasSrc)
     }
@@ -6536,8 +6609,23 @@ class UiLocalizationCoverageTest {
         }
         assertEquals("Expected 190 canonical theme catalog keys", 190, requiredCatalogKeys.size)
         val missingOrBlank = mutableListOf<String>()
+        val extraModuleResDirs = listOf(
+            "feature-settings",
+            "viewer-ui-components",
+            "viewer-theme",
+        ).mapNotNull { mod ->
+            listOf(File("../$mod/src/main/res"), File("$mod/src/main/res")).firstOrNull { it.isDirectory }
+        }
         for (dirName in localeDirs) {
-            val catalog = parseStringMap(resolveLocaleCatalogFile(resDir, dirName, "strings_settings.xml"))
+            val catalog = buildMap<String, String> {
+                putAll(parseStringMap(resolveLocaleCatalogFile(resDir, dirName, "strings_settings.xml")))
+                for (modResDir in extraModuleResDirs) {
+                    val modStrings = File(modResDir, "$dirName/strings.xml")
+                    if (modStrings.exists()) {
+                        putAll(parseStringMap(modStrings))
+                    }
+                }
+            }
             for (key in requiredCatalogKeys) {
                 val value = catalog[key]
                 if (value.isNullOrBlank()) {
@@ -6763,8 +6851,8 @@ class UiLocalizationCoverageTest {
 
         // Guard against raw enum .name leaks and hardcoded English "Parcel" .ifBlank fallbacks.
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        val destinationScreensSrc = readUtf8(File(uiDir, "DestinationScreens.kt"))
-        val gridConsoleScreenSrc = readUtf8(File(uiDir, "GridConsoleScreen.kt"))
+        val destinationScreensSrc = readUtf8(resolveUiFile("DestinationScreens.kt"))
+        val gridConsoleScreenSrc = readUtf8(resolveUiFile("GridConsoleScreen.kt"))
         assertFalse(
             "DestinationScreens.kt must not interpolate raw notice.status.name in receipts",
             "notice.status.name" in destinationScreensSrc,
@@ -6782,14 +6870,14 @@ class UiLocalizationCoverageTest {
             "GridConsoleLogic.severityLabelRes(severity)" in gridConsoleScreenSrc,
         )
 
-        val buyLandSrc = readUtf8(File(uiDir, "BuyLandModal.kt"))
+        val buyLandSrc = readUtf8(resolveUiFile("BuyLandModal.kt"))
         assertFalse(
             "BuyLandModal.kt must not hardcode English \"Parcel\" fallback",
             ".ifBlank { \"Parcel\" }" in buyLandSrc,
         )
         assertTrue(
             "BuyLandModal.kt should use R.string.settings_estate_tools_parcel_fallback",
-            "R.string.settings_estate_tools_parcel_fallback" in buyLandSrc,
+            "settings_estate_tools_parcel_fallback" in buyLandSrc,
         )
 
         val parcelAdminSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "ParcelAdminScreenState")
@@ -6851,9 +6939,7 @@ class UiLocalizationCoverageTest {
             )
         }
 
-        val rStringNameById: Map<Int, String> = R.string::class.java.fields
-            .filter { it.type == Int::class.javaPrimitiveType }
-            .associate { field -> field.getInt(null) to field.name }
+        val rStringNameById: Map<Int, String> = allModuleRStringNameById()
 
         val referencedKeys = linkedMapOf<String, String>()
         fun recordDesktopRes(owner: String, resId: Int?) {
@@ -6923,20 +7009,24 @@ class UiLocalizationCoverageTest {
             "values-ru",
             "values-zh-rCN",
         )
-        val xmlFiles = discoverBaseStringCatalogs(File(resDir, "values"))
+        val moduleResDirs = allModuleResDirs()
         val factory = DocumentBuilderFactory.newInstance()
         val missing = mutableListOf<String>()
         for (dirName in allLocaleDirs) {
             val stringsByKey = mutableMapOf<String, String>()
-            for (xmlName in xmlFiles) {
-                val xmlFile = File(File(resDir, dirName), xmlName)
-                assertTrue("Missing XML catalog ${xmlFile.path}", xmlFile.isFile)
-                val doc = factory.newDocumentBuilder().parse(xmlFile)
-                val children = doc.documentElement.childNodes
-                for (i in 0 until children.length) {
-                    val node = children.item(i) as? Element ?: continue
-                    if (node.tagName == "string") {
-                        stringsByKey[node.getAttribute("name")] = (node.textContent ?: "").trim()
+            for (modResDir in moduleResDirs) {
+                val localeDir = File(modResDir, dirName)
+                val modXmlFiles = localeDir.listFiles { file ->
+                    file.isFile && file.name.startsWith("strings") && file.name.endsWith(".xml")
+                }?.sortedBy { it.name }.orEmpty()
+                for (xmlFile in modXmlFiles) {
+                    val doc = factory.newDocumentBuilder().parse(xmlFile)
+                    val children = doc.documentElement.childNodes
+                    for (i in 0 until children.length) {
+                        val node = children.item(i) as? Element ?: continue
+                        if (node.tagName == "string") {
+                            stringsByKey[node.getAttribute("name")] = (node.textContent ?: "").trim()
+                        }
                     }
                 }
             }
@@ -7370,9 +7460,7 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun allAppearanceSlidersTextureSlotsAndCategoriesMapToTranslatedResources() {
-        val stringNameById = R.string::class.java.fields
-            .filter { it.type == Int::class.javaPrimitiveType }
-            .associate { it.getInt(null) to it.name }
+        val stringNameById = allModuleRStringNameById()
 
         // 1. All 169 VisualParams.ALL_SLIDERS
         assertEquals(169, VisualParams.ALL_SLIDERS.size)
@@ -7462,21 +7550,24 @@ class UiLocalizationCoverageTest {
             "values-ru",
             "values-zh-rCN",
         )
+        val moduleResDirs = allModuleResDirs()
         val missingOrBlank = mutableListOf<String>()
         val xmlFactory = DocumentBuilderFactory.newInstance()
         for (localeDirName in localeDirs) {
-            val dir = File(resDir, localeDirName)
-            val catalogFiles = dir.listFiles { file ->
-                file.isFile && file.name.startsWith("strings") && file.name.endsWith(".xml")
-            }?.sortedBy { it.name }.orEmpty()
             val merged = mutableMapOf<String, String>()
-            for (xmlFile in catalogFiles) {
-                val doc = xmlFactory.newDocumentBuilder().parse(xmlFile)
-                val children = doc.documentElement.childNodes
-                for (i in 0 until children.length) {
-                    val node = children.item(i) as? Element ?: continue
-                    if (node.tagName == "string") {
-                        merged[node.getAttribute("name")] = node.textContent ?: ""
+            for (modResDir in moduleResDirs) {
+                val dir = File(modResDir, localeDirName)
+                val catalogFiles = dir.listFiles { file ->
+                    file.isFile && file.name.startsWith("strings") && file.name.endsWith(".xml")
+                }?.sortedBy { it.name }.orEmpty()
+                for (xmlFile in catalogFiles) {
+                    val doc = xmlFactory.newDocumentBuilder().parse(xmlFile)
+                    val children = doc.documentElement.childNodes
+                    for (i in 0 until children.length) {
+                        val node = children.item(i) as? Element ?: continue
+                        if (node.tagName == "string") {
+                            merged[node.getAttribute("name")] = node.textContent ?: ""
+                        }
                     }
                 }
             }

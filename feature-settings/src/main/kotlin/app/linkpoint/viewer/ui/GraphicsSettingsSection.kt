@@ -93,11 +93,12 @@ import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import app.linkpoint.viewer.xr.XrRuntimeKind
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 private enum class GraphicsSettingsTab(val label: String, @param:StringRes val labelRes: Int) {
     GENERAL("General", labelRes = ViewerResourceBridge.stringResByName("enum_graphics_settings_tab_general", "General")),
-    MESH_AVATARS("Mesh & Avatars", labelRes = ViewerResourceBridge.stringResByName("enum_graphics_settings_tab_mesh_avatars", "Mesh & Avatars")),
-    LIGHTING("Lighting & Shadows", labelRes = ViewerResourceBridge.stringResByName("enum_graphics_settings_tab_lighting", "Lighting & Shadows")),
+    MESH_AVATARS("Mesh & Avatars", labelRes = FeatureSettingsR.string.enum_graphics_settings_tab_mesh_avatars),
+    LIGHTING("Lighting & Shadows", labelRes = FeatureSettingsR.string.enum_graphics_settings_tab_lighting),
     HARDWARE("Hardware & XR", labelRes = ViewerResourceBridge.stringResByName("enum_graphics_settings_tab_hardware", "Hardware & XR")),
 }
 
@@ -249,7 +250,7 @@ fun GraphicsSettingsPanel(
         savedPresets.firstOrNull { it.snapshot.approxEquals(snapshot) }
     }
     val statusLabel = when {
-        activeSavedPreset != null -> viewerStringResource("settings_graphics_status_preset", "Preset: %1\$s", activeSavedPreset.name)
+        activeSavedPreset != null -> stringResource(FeatureSettingsR.string.settings_graphics_status_preset, activeSavedPreset.name)
         exactPreset != null -> stringResource(exactPreset.labelRes)
         else -> viewerStringResource("settings_graphics_status_custom", "Custom (~%1\$s)", stringResource(GraphicsPreset.byLevel(sliderLevel).labelRes))
     }
@@ -257,7 +258,7 @@ fun GraphicsSettingsPanel(
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.GRAPHICS, presetGroup, cs, lp)
     val performHaptic = app.linkpoint.viewer.ui.components.rememberHapticPerformer()
 
-    val batterySuffix = if (effectiveBatterySaver) viewerStringResource("settings_graphics_battery_saver_suffix", " · Battery Saver (30 FPS)") else ""
+    val batterySuffix = if (effectiveBatterySaver) stringResource(FeatureSettingsR.string.settings_graphics_battery_saver_suffix) else ""
 
     ThemedToolPanel(
         title = viewerStringResource("settings_graphics_panel_title", "Graphics & Quality"),
@@ -287,11 +288,7 @@ fun GraphicsSettingsPanel(
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.Restart,
-                    contentDescription = viewerStringResource(
-                        "settings_graphics_settings_reset_graphics_to_recommended_cd",
-                        "Reset graphics quality to recommended %1\$s preset",
-                        stringResource(recommendedPreset.labelRes),
-                    ),
+                    contentDescription = stringResource(FeatureSettingsR.string.settings_graphics_settings_reset_graphics_to_recommended_cd, stringResource(recommendedPreset.labelRes)),
                 )
             }
         },
@@ -300,9 +297,9 @@ fun GraphicsSettingsPanel(
         ThemedSwitchRow(
             title = viewerStringResource("settings_graphics_badge_battery_saver", "Battery Saver"),
             summary = if (batterySaver) {
-                viewerStringResource("settings_graphics_battery_saver_summary_active", "Active — 3D resolution reduced (50%–72% scale) and framerate capped at 30 FPS to extend mobile battery life")
+                stringResource(FeatureSettingsR.string.settings_graphics_battery_saver_summary_active)
             } else {
-                viewerStringResource("settings_graphics_battery_saver_summary_off", "Off — reduces 3D render resolution and caps framerate to 30 FPS for mobile power efficiency")
+                stringResource(FeatureSettingsR.string.settings_graphics_battery_saver_summary_off)
             },
             checked = batterySaver,
             onCheckedChange = { host.setBatterySaverEnabled(it) },
@@ -310,7 +307,7 @@ fun GraphicsSettingsPanel(
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-            ThemedSectionTitle(viewerStringResource("settings_graphics_section_vsync", "V-Sync & Frame Pacing"))
+            ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_graphics_section_vsync))
             ThemedSegmentedSelector(
                 options = VSyncMode.entries.map { mode ->
                     ThemedSegmentedOption(
@@ -330,9 +327,9 @@ fun GraphicsSettingsPanel(
             )
             val gameModeLabelRes = when (displayTelemetry.powerState.gameMode) {
                 AndroidGameMode.STANDARD -> ViewerResourceBridge.stringResByName("settings_graphics_game_mode_standard", "Standard")
-                AndroidGameMode.PERFORMANCE -> ViewerResourceBridge.stringResByName("settings_graphics_game_mode_performance", "Performance")
+                AndroidGameMode.PERFORMANCE -> FeatureSettingsR.string.settings_graphics_game_mode_performance
                 AndroidGameMode.BATTERY -> ViewerResourceBridge.stringResByName("settings_graphics_game_mode_battery", "Battery")
-                AndroidGameMode.CUSTOM -> ViewerResourceBridge.stringResByName("settings_graphics_game_mode_custom", "Custom")
+                AndroidGameMode.CUSTOM -> FeatureSettingsR.string.settings_graphics_game_mode_custom
                 AndroidGameMode.UNSUPPORTED -> null
             }
             if (gameModeLabelRes != null) {
@@ -365,7 +362,7 @@ fun GraphicsSettingsPanel(
             }
             val vsyncBadgeLabel = formatVSyncBadgeLabel(previewVSyncDecision)
             Text(
-                text = viewerStringResource("settings_graphics_settings_live_target", "%1\$s. Live target: %2\$s (%3\$s).", stringResource(vsyncMode.summaryRes), vsyncBadgeLabel, powerLabel),
+                text = stringResource(FeatureSettingsR.string.settings_graphics_settings_live_target, stringResource(vsyncMode.summaryRes), vsyncBadgeLabel, powerLabel),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("settings_vsync_live_summary"),
@@ -388,7 +385,7 @@ fun GraphicsSettingsPanel(
                 compact = true,
             )
             Text(
-                text = viewerStringResource("frame_rate_cap_summary", "Caps viewport FPS independently of Battery Saver without reducing render resolution or visual effects. Lower power limits still take priority."),
+                text = stringResource(FeatureSettingsR.string.frame_rate_cap_summary),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("settings_frame_rate_cap_summary"),
@@ -421,14 +418,9 @@ fun GraphicsSettingsPanel(
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
         // ---- 1. Second Life 7-step Quality & Speed Master Slider ----
-        ThemedSectionTitle(viewerStringResource("settings_graphics_section_quality_speed", "Quality and Speed (Low to Ultra)"))
+        ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_graphics_section_quality_speed))
         Text(
-            text = viewerStringResource(
-                "settings_graphics_settings_detected_tier",
-                "Detected device tier: %1\$s · Recommended: %2\$s",
-                detectedTierLabel,
-                stringResource(recommendedPreset.labelRes),
-            ),
+            text = stringResource(FeatureSettingsR.string.settings_graphics_settings_detected_tier, detectedTierLabel, stringResource(recommendedPreset.labelRes)),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("settings_graphics_detected_tier"),
@@ -463,11 +455,7 @@ fun GraphicsSettingsPanel(
 
         if (worldPreset != null && exactPreset == null) {
             Text(
-                text = viewerStringResource(
-                    "settings_graphics_avatar_differs_from_tier",
-                    "Avatar settings differ from %1\$s tier.",
-                    stringResource(worldPreset.labelRes),
-                ),
+                text = stringResource(FeatureSettingsR.string.settings_graphics_avatar_differs_from_tier, stringResource(worldPreset.labelRes)),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("settings_graphics_avatar_differs_notice"),
@@ -475,12 +463,12 @@ fun GraphicsSettingsPanel(
         }
 
         ThemedSwitchRow(
-            title = viewerStringResource("settings_graphics_preserve_avatar_title", "Keep custom avatar settings"),
+            title = stringResource(FeatureSettingsR.string.settings_graphics_preserve_avatar_title),
             summary = stringResource(
                 if (preserveAvatarSettings) {
-                    ViewerResourceBridge.stringResByName("settings_graphics_preserve_avatar_summary_on", "Preset slider and chips update world quality only, keeping avatar complexity, impostor limit, physics, and GPU skinning.")
+                    FeatureSettingsR.string.settings_graphics_preserve_avatar_summary_on
                 } else {
-                    ViewerResourceBridge.stringResByName("settings_graphics_preserve_avatar_summary_off", "Preset slider and chips apply all world and avatar settings together.")
+                    FeatureSettingsR.string.settings_graphics_preserve_avatar_summary_off
                 },
             ),
             checked = preserveAvatarSettings,
@@ -496,16 +484,11 @@ fun GraphicsSettingsPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             ThemedSectionTitle(
-                title = viewerStringResource(
-                    "settings_graphics_section_saved_presets",
-                    "Saved Graphics Presets (%1\$d/%2\$d)",
-                    savedPresets.size,
-                    SavedGraphicsPresetCodec.MAX_SAVED_PRESETS,
-                ),
+                title = stringResource(FeatureSettingsR.string.settings_graphics_section_saved_presets, savedPresets.size, SavedGraphicsPresetCodec.MAX_SAVED_PRESETS),
                 modifier = Modifier.weight(1f),
             )
             ThemedChip(
-                label = viewerStringResource("settings_graphics_settings_save", "Save"),
+                label = stringResource(FeatureSettingsR.string.settings_graphics_settings_save),
                 icon = LinkpointIcons.World.BookmarkAdd,
                 accent = cs.secondary,
                 onClick = {
@@ -518,7 +501,7 @@ fun GraphicsSettingsPanel(
 
         if (savedPresets.isEmpty()) {
             Text(
-                text = viewerStringResource("settings_graphics_settings_save_custom_graphics_profiles_e", "Save custom graphics profiles (e.g. Clubbing, Sailing, Photography) to switch in one tap."),
+                text = stringResource(FeatureSettingsR.string.settings_graphics_settings_save_custom_graphics_profiles_e),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
             )
@@ -559,7 +542,7 @@ fun GraphicsSettingsPanel(
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Action.Close,
-                                    contentDescription = viewerStringResource("settings_graphics_delete_preset_cd", "Delete saved preset %1\$s", preset.name),
+                                    contentDescription = stringResource(FeatureSettingsR.string.settings_graphics_delete_preset_cd, preset.name),
                                     tint = contentCs.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -572,7 +555,7 @@ fun GraphicsSettingsPanel(
 
         // ---- 3. Categorized Custom Graphics Tuning Tabs ----
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        ThemedSectionTitle(viewerStringResource("settings_graphics_section_custom", "Custom Graphics Settings"))
+        ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_graphics_section_custom))
 
         ThemedSegmentedSelector(
             options = GraphicsSettingsTab.entries.map { tab ->
@@ -601,9 +584,9 @@ fun GraphicsSettingsPanel(
                     onSelectVerbosity = host::setTelemetryVerbosity,
                 )
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                ThemedSectionTitle(viewerStringResource("settings_graphics_section_render_engine", "3D Render Engine"))
+                ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_graphics_section_render_engine))
                 Text(
-                    text = viewerStringResource("settings_graphics_settings_switch_between_filament_pbr_and", "Switch between Filament PBR and Linkpoint's Lumiya-inspired OpenGL ES 3.0 engine (with automatic ES 2.0 fallback)."),
+                    text = stringResource(FeatureSettingsR.string.settings_graphics_settings_switch_between_filament_pbr_and),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -625,7 +608,7 @@ fun GraphicsSettingsPanel(
                 }
                 if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
                     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-                        ThemedSectionTitle(viewerStringResource("filament_api_section_title", "Filament Graphics API"))
+                        ThemedSectionTitle(stringResource(FeatureSettingsR.string.filament_api_section_title))
                         ThemedSegmentedSelector(
                             options = FilamentGraphicsApi.entries.map { api ->
                                 ThemedSegmentedOption(
@@ -654,7 +637,7 @@ fun GraphicsSettingsPanel(
                 )
                 val pbrBadgeLabel = controlCap.pbrMaterialsBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
-                    title = viewerStringResource("settings_graphics_pbr_materials_title", "PBR Materials & Terrain"),
+                    title = stringResource(FeatureSettingsR.string.settings_graphics_pbr_materials_title),
                     summary = pbrMaterialsSummaryText(
                         summaryKey = controlCap.pbrMaterialsSummaryKey(pbrMaterialsEnabled),
                         vulkanVersionLabel = renderBackendStatus.vulkanCapability.versionLabel,
@@ -686,7 +669,7 @@ fun GraphicsSettingsPanel(
                 }
                 ThemedLabeledSlider(
                     label = viewerStringResource("settings_graphics_draw_distance_label", "Draw Distance"),
-                    summary = viewerStringResource("settings_graphics_draw_distance_summary", "Visibility horizon for prims, meshes, and residents (32m–512m, SL standard)"),
+                    summary = stringResource(FeatureSettingsR.string.settings_graphics_draw_distance_summary),
                     value = drawDistanceMeters,
                     onValueChange = { host.setDrawDistanceMeters(it) },
                     valueRange = WorldRenderOptimization.MIN_DRAW_DISTANCE_METERS..WorldRenderOptimization.MAX_DRAW_DISTANCE_METERS,
@@ -703,33 +686,17 @@ fun GraphicsSettingsPanel(
                     sliderModifier = Modifier.testTag("settings_draw_distance_slider"),
                 )
                 ThemedSwitchRow(
-                    title = viewerStringResource(
-                        "settings_graphics_progressive_draw_distance_title",
-                        "Progressive Draw Distance",
-                    ),
-                    summary = viewerStringResource(
-                        "settings_graphics_progressive_draw_distance_summary",
-                        "Start at 32m on login or teleport and double toward target draw distance",
-                    ),
+                    title = stringResource(FeatureSettingsR.string.settings_graphics_progressive_draw_distance_title),
+                    summary = stringResource(FeatureSettingsR.string.settings_graphics_progressive_draw_distance_summary),
                     checked = progressiveDrawDistanceEnabled,
                     onCheckedChange = { host.setProgressiveDrawDistanceEnabled(it) },
                     modifier = Modifier.testTag("settings_progressive_draw_distance_toggle"),
                 )
                 if (progressiveDrawDistanceEnabled) {
-                    val stepIntervalFormattedValue = viewerStringResource(
-                        "settings_graphics_progressive_draw_distance_interval_value",
-                        "%1\$ds",
-                        progressiveDrawDistanceIntervalSeconds,
-                    )
+                    val stepIntervalFormattedValue = stringResource(FeatureSettingsR.string.settings_graphics_progressive_draw_distance_interval_value, progressiveDrawDistanceIntervalSeconds)
                     ThemedLabeledSlider(
-                        label = viewerStringResource(
-                            "settings_graphics_progressive_draw_distance_interval_label",
-                            "Step Interval",
-                        ),
-                        summary = viewerStringResource(
-                            "settings_graphics_progressive_draw_distance_interval_summary",
-                            "Time between each draw distance doubling step (5s–30s)",
-                        ),
+                        label = stringResource(FeatureSettingsR.string.settings_graphics_progressive_draw_distance_interval_label),
+                        summary = stringResource(FeatureSettingsR.string.settings_graphics_progressive_draw_distance_interval_summary),
                         value = progressiveDrawDistanceIntervalSeconds.toFloat(),
                         onValueChange = { host.setProgressiveDrawDistanceIntervalSeconds(it.roundToInt()) },
                         valueRange = RenderSettingBounds.MIN_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS.toFloat()..RenderSettingBounds.MAX_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS.toFloat(),
@@ -758,8 +725,8 @@ fun GraphicsSettingsPanel(
                     null
                 }
                 ThemedLabeledSlider(
-                    label = viewerStringResource("settings_graphics_max_objects_label", "Max Rendered Objects"),
-                    summary = viewerStringResource("settings_graphics_max_objects_summary", "Caps simultaneous visible objects closest to the camera to prevent CPU/GPU stalls"),
+                    label = stringResource(FeatureSettingsR.string.settings_graphics_max_objects_label),
+                    summary = stringResource(FeatureSettingsR.string.settings_graphics_max_objects_summary),
                     value = maxDrawnObjects.toFloat(),
                     onValueChange = { host.setMaxDrawnObjects(it.roundToInt()) },
                     valueRange = WorldRenderOptimization.MIN_DRAWN_OBJECTS.toFloat()..WorldRenderOptimization.MAX_DRAWN_OBJECTS.toFloat(),
@@ -778,7 +745,7 @@ fun GraphicsSettingsPanel(
                 val dynamicResBadgeLabel = backendCap.dynamicResolutionBadge
                     ?: controlCap.dynamicResolutionBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
-                    title = viewerStringResource("settings_graphics_dynamic_res_scaling", "Dynamic resolution scaling"),
+                    title = stringResource(FeatureSettingsR.string.settings_graphics_dynamic_res_scaling),
                     summary = dynamicResolutionSummaryText(
                         summaryKey = controlCap.dynamicResolutionSummaryKey(dynamicResolution),
                         backendCap = backendCap,
@@ -793,7 +760,7 @@ fun GraphicsSettingsPanel(
                     modifier = Modifier.testTag("settings_dynamic_res_toggle"),
                 )
                 ThemedSwitchRow(
-                    title = viewerStringResource("settings_graphics_predictive_preload", "Predictive Texture Preloading"),
+                    title = stringResource(FeatureSettingsR.string.settings_graphics_predictive_preload),
                     summary = predictivePreloadSummaryText(
                         summaryKey = controlCap.predictivePreloadSummaryKey(predictivePreloading),
                         totalMipsDecoded = predictiveTelemetry.totalMipsDecoded,
@@ -808,11 +775,11 @@ fun GraphicsSettingsPanel(
                     modifier = Modifier.testTag("settings_predictive_preload_toggle"),
                 )
                 ThemedSwitchRow(
-                    title = viewerStringResource("settings_graphics_keep_world_bg", "Keep 3D World Ready in Background"),
+                    title = stringResource(FeatureSettingsR.string.settings_graphics_keep_world_bg),
                     summary = if (keepWorldInBackground) {
-                        viewerStringResource("settings_graphics_keep_world_bg_summary_active", "Active — pauses GPU drawing when swapping to IMs, Chat, Map, or More without rebuilding the 3D scene")
+                        stringResource(FeatureSettingsR.string.settings_graphics_keep_world_bg_summary_active)
                     } else {
-                        viewerStringResource("settings_graphics_keep_world_bg_summary_off", "Off — destroys and rebuilds the 3D view every time you leave the World tab (saves RAM on low-memory devices)")
+                        stringResource(FeatureSettingsR.string.settings_graphics_keep_world_bg_summary_off)
                     },
                     checked = keepWorldInBackground,
                     onCheckedChange = { host.setKeepWorldSceneInBackground(it) },
@@ -842,8 +809,8 @@ fun GraphicsSettingsPanel(
                     null
                 }
                 ThemedLabeledSlider(
-                    label = viewerStringResource("settings_graphics_lod_factor_label", "Object & Mesh Detail (LOD Factor)"),
-                    summary = viewerStringResource("settings_graphics_lod_factor_summary", "Matches RenderVolumeLODFactor (0.5x–4.0x). Higher keeps distant mesh detail; lower boosts FPS"),
+                    label = stringResource(FeatureSettingsR.string.settings_graphics_lod_factor_label),
+                    summary = stringResource(FeatureSettingsR.string.settings_graphics_lod_factor_summary),
                     value = lodFactor,
                     onValueChange = { host.setLodFactor(it) },
                     valueRange = WorldRenderOptimization.MIN_LOD_FACTOR..WorldRenderOptimization.MAX_LOD_FACTOR,
@@ -883,8 +850,8 @@ fun GraphicsSettingsPanel(
                     null
                 }
                 ThemedLabeledSlider(
-                    label = viewerStringResource("settings_graphics_max_arc_label", "Max Avatar Complexity (ARC)"),
-                    summary = viewerStringResource("settings_graphics_max_arc_summary", "Residents exceeding this score render as tinted JellyDoll silhouettes to protect framerate"),
+                    label = stringResource(FeatureSettingsR.string.settings_graphics_max_arc_label),
+                    summary = stringResource(FeatureSettingsR.string.settings_graphics_max_arc_summary),
                     value = maxAvatarComplexityToSliderValue(clampedMaxArc),
                     onValueChange = { host.setMaxAvatarComplexity(sliderValueToMaxAvatarComplexity(it)) },
                     valueRange = MAX_AVATAR_COMPLEXITY_SLIDER_MIN..MAX_AVATAR_COMPLEXITY_SLIDER_MAX,
@@ -951,14 +918,14 @@ fun GraphicsSettingsPanel(
                     pbrMaterialsBadgeKey = controlCap.pbrMaterialsBadgeKey,
                 )
                 ThemedLabeledSlider(
-                    label = viewerStringResource("settings_graphics_avatar_physics_label", "Avatar Physics"),
+                    label = stringResource(FeatureSettingsR.string.settings_graphics_avatar_physics_label),
                     summary = when {
-                        avatarPhysicsDetail <= 0f -> viewerStringResource("settings_graphics_avatar_physics_summary_off", "Disabled (0%) — static collision volumes.")
+                        avatarPhysicsDetail <= 0f -> stringResource(FeatureSettingsR.string.settings_graphics_avatar_physics_summary_off)
 
                         thermalProtectionActive || effectiveBatterySaver ->
-                            viewerStringResource("settings_graphics_avatar_physics_summary_scaled", "Active — automatically scaled down under battery saver or thermal limits.")
+                            stringResource(FeatureSettingsR.string.settings_graphics_avatar_physics_summary_scaled)
 
-                        else -> viewerStringResource("settings_graphics_avatar_physics_summary", "Real-time bounce and sway simulation for avatar physics wearables (breast, belly, butt).")
+                        else -> stringResource(FeatureSettingsR.string.settings_graphics_avatar_physics_summary)
                     },
                     value = avatarPhysicsDetail,
                     onValueChange = { host.setAvatarPhysicsDetail(it) },
@@ -1011,19 +978,19 @@ fun GraphicsSettingsPanel(
                     )
                 }
                 ThemedSwitchRow(
-                    title = viewerStringResource("settings_graphics_hw_bone_skinning", "Hardware Bone Skinning (GPU)"),
+                    title = stringResource(FeatureSettingsR.string.settings_graphics_hw_bone_skinning),
                     summary = if (gpuSkinning) {
-                        viewerStringResource("settings_graphics_hw_bone_skinning_summary_active", "Rigged avatars & Animesh skin on GPU via Filament's core prim materials")
+                        stringResource(FeatureSettingsR.string.settings_graphics_hw_bone_skinning_summary_active)
                     } else {
-                        viewerStringResource("settings_graphics_hw_bone_skinning_summary_off", "Off — CPU vertex skinning fallback for all rigged meshes")
+                        stringResource(FeatureSettingsR.string.settings_graphics_hw_bone_skinning_summary_off)
                     },
                     checked = gpuSkinning,
                     onCheckedChange = { host.setGpuSkinningEnabled(it) },
                     modifier = Modifier.testTag("settings_gpu_skinning_toggle"),
                 )
                 ThemedSwitchRow(
-                    title = viewerStringResource("settings_graphics_progressive_avatar_title", "Progressive Avatar Load-In"),
-                    summary = viewerStringResource("settings_graphics_progressive_avatar_summary", "Streams your avatar, nearby residents, and worn attachments ahead of world scenery"),
+                    title = stringResource(FeatureSettingsR.string.settings_graphics_progressive_avatar_title),
+                    summary = stringResource(FeatureSettingsR.string.settings_graphics_progressive_avatar_summary),
                     checked = auroraSettings.progressiveAvatarStreaming,
                     onCheckedChange = host::setAuroraProgressiveAvatarStreaming,
                     modifier = Modifier.testTag("settings_progressive_avatar_toggle"),
@@ -1046,7 +1013,7 @@ fun GraphicsSettingsPanel(
                     )
                 }
                 ThemedSwitchRow(
-                    title = viewerStringResource("settings_graphics_atmospheric_sky", "Atmospheric / Dynamic Sky Lighting"),
+                    title = stringResource(FeatureSettingsR.string.settings_graphics_atmospheric_sky),
                     summary = when {
                         !backendCap.dynamicSkyIblEnabled -> backendCap.dynamicSkyIblUnsupportedSummary
                         skyIbl -> viewerStringResource("settings_graphics_atmospheric_sky_summary_active", "Sky, reflections and IBL lighting follow the region's EEP day cycle")
@@ -1118,7 +1085,7 @@ fun GraphicsSettingsPanel(
                 }
                 val adaptiveExposureBadgeLabel = controlCap.adaptiveExposureBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
-                    title = viewerStringResource("settings_graphics_adaptive_exposure_title", "Adaptive Exposure"),
+                    title = stringResource(FeatureSettingsR.string.settings_graphics_adaptive_exposure_title),
                     summary = stringResource(
                         adaptiveExposureSummaryRes(controlCap.adaptiveExposureSummaryKey(adaptiveExposure)),
                     ),
@@ -1169,7 +1136,7 @@ fun GraphicsSettingsPanel(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
-                        ThemedSectionTitle(viewerStringResource("settings_graphics_ssao_title", "Ambient Occlusion (SSAO)"))
+                        ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_graphics_ssao_title))
                         controlCap.ssaoBadgeKey?.let { badgeKey ->
                             BackendCapabilityBadge(badgeKey.localizedLabel())
                         }
@@ -1197,7 +1164,7 @@ fun GraphicsSettingsPanel(
                 }
                 val ssrBadgeLabel = controlCap.ssrBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
-                    title = viewerStringResource("settings_graphics_ssr_title", "Screen-Space Reflections (SSR)"),
+                    title = stringResource(FeatureSettingsR.string.settings_graphics_ssr_title),
                     summary = stringResource(ssrSummaryRes(controlCap.ssrSummaryKey(ssrEnabled, skyIbl))),
                     checked = controlCap.effectiveSsrChecked(ssrEnabled, skyIbl),
                     enabled = controlCap.isSsrEnabled(skyIbl),
@@ -1208,11 +1175,11 @@ fun GraphicsSettingsPanel(
                     modifier = Modifier.testTag("settings_ssr_toggle"),
                 )
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                ThemedSectionTitle(viewerStringResource("settings_graphics_section_aurora_shaders", "Aurora Atmosphere & Shaders"))
+                ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_graphics_section_aurora_shaders))
                 val godRaysChecked = controlCap.effectiveGodRaysChecked(auroraSettings.godRaysEnabled)
                 val godRaysBadgeLabel = controlCap.godRaysBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
-                    title = viewerStringResource("settings_graphics_god_rays", "Sun & Moon God Rays"),
+                    title = stringResource(FeatureSettingsR.string.settings_graphics_god_rays),
                     summary = stringResource(godRaysSummaryRes(controlCap.godRaysSummaryKey)),
                     checked = godRaysChecked,
                     enabled = controlCap.godRaysEnabled,
@@ -1224,7 +1191,7 @@ fun GraphicsSettingsPanel(
                 )
                 if (godRaysChecked) {
                     ThemedLabeledSlider(
-                        label = viewerStringResource("settings_graphics_god_rays_intensity_label", "God-Ray Intensity"),
+                        label = stringResource(FeatureSettingsR.string.settings_graphics_god_rays_intensity_label),
                         value = auroraSettings.godRaysIntensity,
                         onValueChange = host::setAuroraGodRaysIntensity,
                         valueRange = 0f..1f,
@@ -1235,7 +1202,7 @@ fun GraphicsSettingsPanel(
                 val skyAuroraChecked = controlCap.effectiveSkyAuroraChecked(auroraSettings.skyAuroraEnabled)
                 val skyAuroraBadgeLabel = controlCap.skyAuroraBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
-                    title = viewerStringResource("settings_graphics_sky_aurora", "Night & Twilight Sky Aurora"),
+                    title = stringResource(FeatureSettingsR.string.settings_graphics_sky_aurora),
                     summary = stringResource(skyAuroraSummaryRes(controlCap.skyAuroraSummaryKey)),
                     checked = skyAuroraChecked,
                     enabled = controlCap.skyAuroraEnabled,
@@ -1247,7 +1214,7 @@ fun GraphicsSettingsPanel(
                 )
                 if (skyAuroraChecked) {
                     ThemedLabeledSlider(
-                        label = viewerStringResource("settings_graphics_sky_aurora_intensity_label", "Sky Aurora Intensity"),
+                        label = stringResource(FeatureSettingsR.string.settings_graphics_sky_aurora_intensity_label),
                         value = auroraSettings.skyAuroraIntensity,
                         onValueChange = host.auroraWeather::setAuroraSkyIntensity,
                         valueRange = 0f..1f,
@@ -1256,8 +1223,8 @@ fun GraphicsSettingsPanel(
                     )
                 }
                 ThemedLabeledSlider(
-                    label = viewerStringResource("settings_graphics_fog_density_label", "Atmospheric Fog Density"),
-                    summary = viewerStringResource("settings_graphics_fog_density_summary", "Scales height-aware atmospheric haze and directional sun inscatter"),
+                    label = stringResource(FeatureSettingsR.string.settings_graphics_fog_density_label),
+                    summary = stringResource(FeatureSettingsR.string.settings_graphics_fog_density_summary),
                     value = auroraSettings.fogDensityMultiplier,
                     onValueChange = host::setAuroraFogDensityMultiplier,
                     valueRange = 0f..2f,
@@ -1266,7 +1233,7 @@ fun GraphicsSettingsPanel(
                 )
                 val bloomStrengthBadgeLabel = controlCap.bloomStrengthBadgeKey?.localizedLabel()
                 ThemedLabeledSlider(
-                    label = viewerStringResource("settings_graphics_bloom_strength_label", "Bloom Glow Strength"),
+                    label = stringResource(FeatureSettingsR.string.settings_graphics_bloom_strength_label),
                     summary = stringResource(bloomStrengthSummaryRes(controlCap.bloomStrengthSummaryKey(glowOn))),
                     value = auroraSettings.bloomStrength,
                     onValueChange = host::setAuroraBloomStrength,
@@ -1282,8 +1249,8 @@ fun GraphicsSettingsPanel(
 
             GraphicsSettingsTab.HARDWARE -> {
                 ThemedLabeledSlider(
-                    label = viewerStringResource("settings_graphics_vram_budget_label", "GPU Texture Memory (VRAM Budget)"),
-                    summary = viewerStringResource("settings_graphics_vram_budget_summary", "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance"),
+                    label = stringResource(FeatureSettingsR.string.settings_graphics_vram_budget_label),
+                    summary = stringResource(FeatureSettingsR.string.settings_graphics_vram_budget_summary),
                     value = vramBudgetMb.toFloat(),
                     onValueChange = { host.setVramBudgetMb(it.toInt()) },
                     valueRange = 64f..1024f,
@@ -1299,7 +1266,7 @@ fun GraphicsSettingsPanel(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         ThemedSectionTitle(
-                            title = viewerStringResource("settings_graphics_max_texture_res_title", "Maximum Texture Resolution"),
+                            title = stringResource(FeatureSettingsR.string.settings_graphics_max_texture_res_title),
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         textureBadgeLabel?.let { badgeLabel ->
@@ -1348,7 +1315,7 @@ fun GraphicsSettingsPanel(
                 val effectiveStereoPreview = controlCap.effectiveStereoPreviewChecked(stereoPreview)
                 val stereoBadgeLabel = controlCap.stereoPreviewBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
-                    title = viewerStringResource("settings_graphics_openxr_stereo", "OpenXR / Stereo Dual-Eye Mode"),
+                    title = stringResource(FeatureSettingsR.string.settings_graphics_openxr_stereo),
                     summary = stereoPreviewSummaryText(
                         summaryKey = controlCap.stereoPreviewSummaryKey(stereoPreview),
                         xrRuntimeLabel = xrRuntimeLabel,
@@ -1364,7 +1331,7 @@ fun GraphicsSettingsPanel(
                 )
                 if (effectiveStereoPreview) {
                     ThemedLabeledSlider(
-                        label = viewerStringResource("settings_graphics_ipd_label", "Interpupillary Distance (IPD)"),
+                        label = stringResource(FeatureSettingsR.string.settings_graphics_ipd_label),
                         value = xrIpdMm,
                         onValueChange = { host.setXrIpdMm(it) },
                         valueRange = 55f..74f,
@@ -1372,11 +1339,11 @@ fun GraphicsSettingsPanel(
                         sliderModifier = Modifier.testTag("settings_xr_ipd_slider"),
                     )
                     ThemedSwitchRow(
-                        title = viewerStringResource("settings_graphics_imu_head_tracking", "Hardware IMU Head Tracking"),
+                        title = stringResource(FeatureSettingsR.string.settings_graphics_imu_head_tracking),
                         summary = if (xrStatus.hasRotationSensor) {
-                            viewerStringResource("settings_graphics_imu_head_tracking_summary_available", "Uses device rotation sensor to steer stereo view")
+                            stringResource(FeatureSettingsR.string.settings_graphics_imu_head_tracking_summary_available)
                         } else {
-                            viewerStringResource("settings_graphics_imu_head_tracking_summary_unavailable", "No rotation-vector sensor detected on this device")
+                            stringResource(FeatureSettingsR.string.settings_graphics_imu_head_tracking_summary_unavailable)
                         },
                         checked = xrHeadTracking,
                         onCheckedChange = { host.setXrHeadTrackingEnabled(it) },
@@ -1396,14 +1363,14 @@ fun GraphicsSettingsPanel(
                 .testTag("settings_graphics_reset_button"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Text(viewerStringResource("settings_graphics_settings_reset_graphics_to_recommended", "Reset Graphics to Recommended (%1\$s)", stringResource(recommendedPreset.labelRes)))
+            Text(stringResource(FeatureSettingsR.string.settings_graphics_settings_reset_graphics_to_recommended, stringResource(recommendedPreset.labelRes)))
         }
     }
 
     if (showSavePresetDialog) {
         val sanitized = SavedGraphicsPresetCodec.sanitizeName(newPresetName)
         ThemedDialog(
-            title = viewerStringResource("settings_graphics_settings_save_graphics_preset", "Save Graphics Preset"),
+            title = stringResource(FeatureSettingsR.string.settings_graphics_settings_save_graphics_preset),
             onDismissRequest = { showSavePresetDialog = false },
             confirmButton = {
                 ThemedButton(
@@ -1416,7 +1383,7 @@ fun GraphicsSettingsPanel(
                     shape = SettingsThemeStyle.buttonShape(layout),
                     modifier = Modifier.testTag("settings_save_preset_confirm"),
                 ) {
-                    Text(viewerStringResource("settings_graphics_settings_save", "Save"))
+                    Text(stringResource(FeatureSettingsR.string.settings_graphics_settings_save))
                 }
             },
             dismissButton = {
@@ -1431,14 +1398,14 @@ fun GraphicsSettingsPanel(
         ) {
             val frostedCs = MaterialTheme.colorScheme
             Text(
-                text = viewerStringResource("settings_graphics_settings_store_your_current_draw_distance", "Store your current Draw Distance, LOD, Shadows, Glow, Sky, VRAM, and ARC as a reusable preset."),
+                text = stringResource(FeatureSettingsR.string.settings_graphics_settings_store_your_current_draw_distance),
                 style = MaterialTheme.typography.bodySmall,
                 color = frostedCs.onSurfaceVariant,
             )
             ThemedTextField(
                 value = newPresetName,
                 onValueChange = { newPresetName = it.take(SavedGraphicsPresetCodec.MAX_PRESET_NAME_LENGTH) },
-                label = { Text(viewerStringResource("settings_graphics_settings_preset_name_e_g_clubbing", "Preset name (e.g. Clubbing, Photo)")) },
+                label = { Text(stringResource(FeatureSettingsR.string.settings_graphics_settings_preset_name_e_g_clubbing)) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1454,18 +1421,18 @@ private fun predictivePreloadSummaryText(
     totalMipsDecoded: Long,
     totalMipsUpgraded: Long,
 ): String = when (summaryKey) {
-    PredictivePreloadSummaryKey.BATTERY_SAVER -> viewerStringResource("settings_graphics_predictive_preload_summary_battery_saver", "Paused while Battery Saver is active to reduce background texture uploads")
+    PredictivePreloadSummaryKey.BATTERY_SAVER -> stringResource(FeatureSettingsR.string.settings_graphics_predictive_preload_summary_battery_saver)
 
-    PredictivePreloadSummaryKey.THERMAL_THROTTLING -> viewerStringResource("settings_graphics_predictive_preload_summary_thermal", "Paused while thermal protection is active to reduce background texture uploads")
+    PredictivePreloadSummaryKey.THERMAL_THROTTLING -> stringResource(FeatureSettingsR.string.settings_graphics_predictive_preload_summary_thermal)
 
-    PredictivePreloadSummaryKey.CONSTRAINED_TIER -> viewerStringResource("settings_graphics_predictive_preload_summary_constrained", "Disabled on constrained devices to keep background texture uploads within budget")
+    PredictivePreloadSummaryKey.CONSTRAINED_TIER -> stringResource(FeatureSettingsR.string.settings_graphics_predictive_preload_summary_constrained)
 
     PredictivePreloadSummaryKey.ENABLED -> {
         val statsSuffix = predictivePreloadStatsSuffix(totalMipsDecoded, totalMipsUpgraded)
-        viewerStringResource("settings_graphics_predictive_preload_summary_active", "Active — preloads low-res mipmaps (32–128px) in the expanded frustum before objects enter view%1\$s", statsSuffix)
+        stringResource(FeatureSettingsR.string.settings_graphics_predictive_preload_summary_active, statsSuffix)
     }
 
-    PredictivePreloadSummaryKey.DISABLED -> viewerStringResource("settings_graphics_predictive_preload_summary_off", "Off — textures load only after objects enter the active viewport")
+    PredictivePreloadSummaryKey.DISABLED -> stringResource(FeatureSettingsR.string.settings_graphics_predictive_preload_summary_off)
 }
 
 @Composable
@@ -1474,24 +1441,11 @@ private fun stereoPreviewSummaryText(
     xrRuntimeLabel: String,
     xrIpdMm: Float,
 ): String = when (summaryKey) {
-    StereoPreviewSummaryKey.BATTERY_SAVER -> viewerStringResource("settings_graphics_openxr_stereo_summary_battery_saver", "Paused while Battery Saver is active to avoid dual-eye GPU load")
-
-    StereoPreviewSummaryKey.THERMAL_THROTTLING -> viewerStringResource("settings_graphics_openxr_stereo_summary_thermal", "Paused while thermal protection is active to reduce GPU heat")
-
-    StereoPreviewSummaryKey.CONSTRAINED_TIER -> viewerStringResource("settings_graphics_openxr_stereo_summary_constrained", "Disabled on constrained devices to avoid dual-eye GPU load")
-
-    StereoPreviewSummaryKey.ENABLED -> viewerStringResource(
-        "settings_graphics_openxr_stereo_summary_active",
-        "Runtime: %1\$s · Active (%2\$s mm IPD)",
-        xrRuntimeLabel,
-        LocaleFormatters.formatDecimal(xrIpdMm, decimals = 0),
-    )
-
-    StereoPreviewSummaryKey.DISABLED -> viewerStringResource(
-        "settings_graphics_openxr_stereo_summary_off",
-        "Runtime: %1\$s · Off",
-        xrRuntimeLabel,
-    )
+    StereoPreviewSummaryKey.BATTERY_SAVER -> stringResource(FeatureSettingsR.string.settings_graphics_openxr_stereo_summary_battery_saver)
+    StereoPreviewSummaryKey.THERMAL_THROTTLING -> stringResource(FeatureSettingsR.string.settings_graphics_openxr_stereo_summary_thermal)
+    StereoPreviewSummaryKey.CONSTRAINED_TIER -> stringResource(FeatureSettingsR.string.settings_graphics_openxr_stereo_summary_constrained)
+    StereoPreviewSummaryKey.ENABLED -> stringResource(FeatureSettingsR.string.settings_graphics_openxr_stereo_summary_active, xrRuntimeLabel, LocaleFormatters.formatDecimal(xrIpdMm, decimals = 0))
+    StereoPreviewSummaryKey.DISABLED -> stringResource(FeatureSettingsR.string.settings_graphics_openxr_stereo_summary_off, xrRuntimeLabel)
 }
 
 @Composable
@@ -1503,7 +1457,7 @@ private fun AvatarLoadingSilhouetteSection(
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
         Text(
             text = SettingsThemeStyle.formatTitle(
-                viewerStringResource("settings_graphics_avatar_silhouette_title", "Avatar Loading Silhouette"),
+                stringResource(FeatureSettingsR.string.settings_graphics_avatar_silhouette_title),
                 layout,
             ),
             style = MaterialTheme.typography.labelLarge,
@@ -1516,8 +1470,8 @@ private fun AvatarLoadingSilhouetteSection(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             ThemedRadioRow(
-                title = viewerStringResource("settings_graphics_avatar_silhouette_fresnel_title", "Fresnel Reveal"),
-                summary = viewerStringResource("settings_graphics_avatar_silhouette_fresnel_summary", "Glowing 3D rim outline with a smooth feet-up reveal sweep once loaded"),
+                title = stringResource(FeatureSettingsR.string.settings_graphics_avatar_silhouette_fresnel_title),
+                summary = stringResource(FeatureSettingsR.string.settings_graphics_avatar_silhouette_fresnel_summary),
                 selected = selectedMode == app.linkpoint.core.env.AvatarLoadingSilhouetteMode.FRESNEL_REVEAL,
                 onClick = { onSelectMode(app.linkpoint.core.env.AvatarLoadingSilhouetteMode.FRESNEL_REVEAL) },
                 modifier = Modifier.testTag(
@@ -1525,8 +1479,8 @@ private fun AvatarLoadingSilhouetteSection(
                 ),
             )
             ThemedRadioRow(
-                title = viewerStringResource("settings_graphics_avatar_silhouette_simple_title", "Simple Silhouette"),
-                summary = viewerStringResource("settings_graphics_avatar_silhouette_simple_summary", "Lightweight flat translucent silhouette without Fresnel or reveal sweep"),
+                title = stringResource(FeatureSettingsR.string.settings_graphics_avatar_silhouette_simple_title),
+                summary = stringResource(FeatureSettingsR.string.settings_graphics_avatar_silhouette_simple_summary),
                 selected = selectedMode == app.linkpoint.core.env.AvatarLoadingSilhouetteMode.SIMPLE_SILHOUETTE,
                 onClick = { onSelectMode(app.linkpoint.core.env.AvatarLoadingSilhouetteMode.SIMPLE_SILHOUETTE) },
                 modifier = Modifier.testTag(
@@ -1534,8 +1488,8 @@ private fun AvatarLoadingSilhouetteSection(
                 ),
             )
             ThemedRadioRow(
-                title = viewerStringResource("settings_graphics_avatar_silhouette_off_title", "Off"),
-                summary = viewerStringResource("settings_graphics_avatar_silhouette_off_summary", "Show avatar parts and attachments directly as they arrive"),
+                title = stringResource(FeatureSettingsR.string.settings_graphics_avatar_silhouette_off_title),
+                summary = stringResource(FeatureSettingsR.string.settings_graphics_avatar_silhouette_off_summary),
                 selected = selectedMode == app.linkpoint.core.env.AvatarLoadingSilhouetteMode.OFF,
                 onClick = { onSelectMode(app.linkpoint.core.env.AvatarLoadingSilhouetteMode.OFF) },
                 modifier = Modifier.testTag(

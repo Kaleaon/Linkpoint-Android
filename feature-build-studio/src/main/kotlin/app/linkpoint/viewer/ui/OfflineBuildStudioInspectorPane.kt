@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @Composable
 fun OfflineBuildStudioInspectorPane(
@@ -170,7 +171,7 @@ fun OfflineBuildStudioInspectorPane(
                         )
                         Column {
                             Text(
-                                text = viewerStringResource("offline_build_studio_title", "Offline Build Studio"),
+                                text = stringResource(BuildStudioR.string.offline_build_studio_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = contentCs.onSurface,
@@ -178,7 +179,7 @@ fun OfflineBuildStudioInspectorPane(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = viewerStringResource("offline_build_studio_subtitle", "Local prim workspace · No account or network required"),
+                                text = stringResource(BuildStudioR.string.offline_build_studio_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = contentCs.onSurfaceVariant,
                                 maxLines = 2,
@@ -241,12 +242,7 @@ fun OfflineBuildStudioInspectorPane(
 
                 // Advisory Land Impact readout and budget/breakdown toggles
                 val advisorySummaryText = if (budgetEvaluation != null) {
-                    viewerStringResource(
-                        "offline_build_advisory_li_summary_with_budget",
-                        "Advisory est. Land Impact: ~%1\$d / %2\$d LI",
-                        advisoryEstimate.landImpact,
-                        budgetEvaluation.targetBudget,
-                    )
+                    stringResource(BuildStudioR.string.offline_build_advisory_li_summary_with_budget, advisoryEstimate.landImpact, budgetEvaluation.targetBudget)
                 } else {
                     viewerStringResource(
                         "offline_build_advisory_li_summary",
@@ -286,9 +282,9 @@ fun OfflineBuildStudioInspectorPane(
                             Text(
                                 stringResource(
                                     if (showWeightBreakdown) {
-                                        ViewerResourceBridge.stringResByName("offline_build_li_breakdown_hide", "Hide weights")
+                                        BuildStudioR.string.offline_build_li_breakdown_hide
                                     } else {
-                                        ViewerResourceBridge.stringResByName("offline_build_li_breakdown_show", "Weights")
+                                        BuildStudioR.string.offline_build_li_breakdown_show
                                     },
                                 ),
                             )
@@ -314,7 +310,7 @@ fun OfflineBuildStudioInspectorPane(
                                         state.targetParcelBudget!!,
                                     )
                                 } else {
-                                    viewerStringResource("offline_build_budget_button", "Parcel budget")
+                                    stringResource(BuildStudioR.string.offline_build_budget_button)
                                 },
                             )
                         },
@@ -326,13 +322,7 @@ fun OfflineBuildStudioInspectorPane(
 
                 if (budgetEvaluation?.isOverBudget == true) {
                     ThemedInlineStatusBanner(
-                        message = viewerStringResource(
-                            "offline_build_budget_over_warning",
-                            "Advisory estimate (~%1\$d LI) exceeds target budget (%2\$d LI) by %3\$d LI.",
-                            budgetEvaluation.estimatedLandImpact,
-                            budgetEvaluation.targetBudget,
-                            budgetEvaluation.overBudgetBy,
-                        ),
+                        message = stringResource(BuildStudioR.string.offline_build_budget_over_warning, budgetEvaluation.estimatedLandImpact, budgetEvaluation.targetBudget, budgetEvaluation.overBudgetBy),
                         tone = StatusBadgeTone.WARNING,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -399,7 +389,7 @@ fun OfflineBuildStudioInspectorPane(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
-                            text = viewerStringResource("offline_build_budget_title", "Target parcel budget (advisory)"),
+                            text = stringResource(BuildStudioR.string.offline_build_budget_title),
                             style = MaterialTheme.typography.labelMedium,
                             color = contentCs.onSurfaceVariant,
                         )
@@ -445,7 +435,7 @@ fun OfflineBuildStudioInspectorPane(
                                     onValueChange = { input ->
                                         onCustomBudgetInputChange(input.filter { it.isDigit() })
                                     },
-                                    label = { Text(viewerStringResource("offline_build_budget_custom_label", "Custom LI budget")) },
+                                    label = { Text(stringResource(BuildStudioR.string.offline_build_budget_custom_label)) },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier
@@ -468,7 +458,7 @@ fun OfflineBuildStudioInspectorPane(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("offline_build_budget_apply_button"),
                                 ) {
-                                    Text(viewerStringResource("offline_build_budget_apply", "Apply"))
+                                    Text(stringResource(BuildStudioR.string.offline_build_budget_apply))
                                 }
                                 ThemedButton(
                                     onClick = {
@@ -481,7 +471,7 @@ fun OfflineBuildStudioInspectorPane(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("offline_build_budget_clear_button"),
                                 ) {
-                                    Text(viewerStringResource("offline_build_budget_clear", "Clear"))
+                                    Text(stringResource(BuildStudioR.string.offline_build_budget_clear))
                                 }
                             },
                         )
@@ -533,7 +523,7 @@ fun OfflineBuildStudioInspectorPane(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(viewerStringResource("offline_build_studio_create_prim", "Create Prim"))
+                        Text(stringResource(BuildStudioR.string.offline_build_studio_create_prim))
                     }
 
                     ThemedButton(
@@ -550,7 +540,7 @@ fun OfflineBuildStudioInspectorPane(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(viewerStringResource("offline_build_studio_select_all", "Select All"))
+                        Text(stringResource(BuildStudioR.string.offline_build_studio_select_all))
                     }
 
                     ThemedButton(
@@ -561,7 +551,7 @@ fun OfflineBuildStudioInspectorPane(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("offline_build_array_button"),
                     ) {
-                        Text(viewerStringResource("offline_array_title", "Linear array"))
+                        Text(stringResource(BuildStudioR.string.offline_array_title))
                     }
 
                     ThemedButton(
@@ -578,7 +568,7 @@ fun OfflineBuildStudioInspectorPane(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(viewerStringResource("offline_build_collada_export_button", "Export DAE"))
+                        Text(stringResource(BuildStudioR.string.offline_build_collada_export_button))
                     }
                 }
 
@@ -606,9 +596,9 @@ fun OfflineBuildStudioInspectorPane(
                         Text(
                             text = stringResource(
                                 if (isExportingCollada) {
-                                    ViewerResourceBridge.stringResByName("offline_build_collada_exporting_status", "Exporting COLLADA…")
+                                    BuildStudioR.string.offline_build_collada_exporting_status
                                 } else {
-                                    ViewerResourceBridge.stringResByName("offline_grid_pfs_working_status", "Working on .pfs project…")
+                                    BuildStudioR.string.offline_grid_pfs_working_status
                                 },
                             ),
                             style = MaterialTheme.typography.labelSmall,
@@ -650,7 +640,7 @@ fun OfflineBuildStudioInspectorPane(
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text(viewerStringResource("world_build_rez_studio_plan_queue_offline_button", "Queue for Sync"))
+                            Text(stringResource(BuildStudioR.string.world_build_rez_studio_plan_queue_offline_button))
                         }
                     }
 
@@ -788,7 +778,7 @@ fun OfflineBuildStudioInspectorPane(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(viewerStringResource("offline_build_studio_delete", "Delete"))
+                        Text(stringResource(BuildStudioR.string.offline_build_studio_delete))
                     }
                 }
             }
@@ -813,7 +803,7 @@ fun OfflineBuildStudioInspectorPane(
             ) {
                 val frostedCs = MaterialTheme.colorScheme
                 Text(
-                    text = viewerStringResource("offline_build_studio_empty_scene", "No prims in local scene yet. Tap Create Prim to start prototyping."),
+                    text = stringResource(BuildStudioR.string.offline_build_studio_empty_scene),
                     style = MaterialTheme.typography.bodyMedium,
                     color = frostedCs.onSurfaceVariant,
                 )
@@ -851,7 +841,7 @@ fun OfflineBuildStudioInspectorPane(
                         ) {
                             onStatusBannerChange(
                                 BuildStudioStatus(
-                                    message = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_delink_requested", "Delink requested")),
+                                    message = resources.getString(BuildStudioR.string.world_build_studio_status_delink_requested),
                                     isError = false,
                                 ),
                             )
@@ -877,15 +867,15 @@ fun OfflineBuildStudioInspectorPane(
         ) {
             for (tab in BuildStudioTab.entries) {
                 val tabLabel = when (tab) {
-                    BuildStudioTab.CREATE -> viewerStringResource("world_build_studio_tab_create", "Create")
-                    BuildStudioTab.OBJECT -> viewerStringResource("world_build_studio_tab_object", "Object")
-                    BuildStudioTab.PERMISSIONS -> viewerStringResource("world_build_studio_tab_perms", "Perms")
-                    BuildStudioTab.SHAPE -> viewerStringResource("world_build_studio_tab_shape", "Shape")
+                    BuildStudioTab.CREATE -> stringResource(BuildStudioR.string.world_build_studio_tab_create)
+                    BuildStudioTab.OBJECT -> stringResource(BuildStudioR.string.world_build_studio_tab_object)
+                    BuildStudioTab.PERMISSIONS -> stringResource(BuildStudioR.string.world_build_studio_tab_perms)
+                    BuildStudioTab.SHAPE -> stringResource(BuildStudioR.string.world_build_studio_tab_shape)
                     BuildStudioTab.TEXTURE -> viewerStringResource("world_build_studio_tab_texture", "Texture")
                     BuildStudioTab.CONTENTS -> viewerStringResource("world_build_studio_tab_contents", "Contents")
-                    BuildStudioTab.FEATURES -> viewerStringResource("world_build_studio_tab_features", "Features")
-                    BuildStudioTab.ALIGN -> viewerStringResource("world_build_studio_tab_align", "Align")
-                    BuildStudioTab.ARRAY -> viewerStringResource("world_build_studio_tab_array", "Array")
+                    BuildStudioTab.FEATURES -> stringResource(BuildStudioR.string.world_build_studio_tab_features)
+                    BuildStudioTab.ALIGN -> stringResource(BuildStudioR.string.world_build_studio_tab_align)
+                    BuildStudioTab.ARRAY -> stringResource(BuildStudioR.string.world_build_studio_tab_array)
                 }
                 ThemedChip(
                     label = tabLabel,
@@ -1048,21 +1038,21 @@ fun OfflineBuildStudioInspectorPane(
                             is ConvertEditableMeshResult.AlreadyEditable,
                             -> {
                                 setStatus(
-                                    resources.getString(ViewerResourceBridge.stringResByName("offline_build_sub_object_banner_converted", "Converted to editable mesh. Parametric shape sliders are now disabled for this prim.")),
+                                    resources.getString(BuildStudioR.string.offline_build_sub_object_banner_converted),
                                     false,
                                 )
                             }
 
                             ConvertEditableMeshResult.Locked -> {
                                 setStatus(
-                                    resources.getString(ViewerResourceBridge.stringResByName("offline_build_sub_object_banner_locked", "Unlock this prim before converting or editing sub-object mesh geometry.")),
+                                    resources.getString(BuildStudioR.string.offline_build_sub_object_banner_locked),
                                     true,
                                 )
                             }
 
                             ConvertEditableMeshResult.RiggedUnsupported -> {
                                 setStatus(
-                                    resources.getString(ViewerResourceBridge.stringResByName("offline_build_sub_object_banner_rigged", "Rigged meshes with skin weights or joints cannot be edited in sub-object mode.")),
+                                    resources.getString(BuildStudioR.string.offline_build_sub_object_banner_rigged),
                                     true,
                                 )
                             }
@@ -1078,7 +1068,7 @@ fun OfflineBuildStudioInspectorPane(
 
                 if (showParametricConvertDialog) {
                     ThemedDialog(
-                        title = viewerStringResource("offline_build_sub_object_convert_dialog_title", "Convert to Editable Mesh?"),
+                        title = stringResource(BuildStudioR.string.offline_build_sub_object_convert_dialog_title),
                         onDismissRequest = { showParametricConvertDialog = false },
                         dismissButton = {
                             ThemedButton(
@@ -1101,12 +1091,12 @@ fun OfflineBuildStudioInspectorPane(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("offline_build_sub_object_convert_confirm_btn"),
                             ) {
-                                Text(viewerStringResource("offline_build_sub_object_convert_confirm", "Convert"))
+                                Text(stringResource(BuildStudioR.string.offline_build_sub_object_convert_confirm))
                             }
                         },
                     ) {
                         Text(
-                            text = viewerStringResource("offline_build_sub_object_convert_dialog_body", "Converting this parametric prim to an editable mesh bakes its current shape into vertices, edges, and triangles. Parametric shape sliders will no longer apply, though you can undo the conversion."),
+                            text = stringResource(BuildStudioR.string.offline_build_sub_object_convert_dialog_body),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -1122,14 +1112,14 @@ fun OfflineBuildStudioInspectorPane(
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Text(
-                            text = viewerStringResource("offline_build_sub_object_section_title", "Sub-Object Mesh Editor"),
+                            text = stringResource(BuildStudioR.string.offline_build_sub_object_section_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
                         when {
                             isPrimLocked -> {
                                 ThemedInlineStatusBanner(
-                                    message = viewerStringResource("offline_build_sub_object_banner_locked", "Unlock this prim before converting or editing sub-object mesh geometry."),
+                                    message = stringResource(BuildStudioR.string.offline_build_sub_object_banner_locked),
                                     tone = StatusBadgeTone.WARNING,
                                     modifier = Modifier.testTag("offline_build_sub_object_locked_banner"),
                                 )
@@ -1137,7 +1127,7 @@ fun OfflineBuildStudioInspectorPane(
 
                             isRiggedBlocked -> {
                                 ThemedInlineStatusBanner(
-                                    message = viewerStringResource("offline_build_sub_object_banner_rigged", "Rigged meshes with skin weights or joints cannot be edited in sub-object mode."),
+                                    message = stringResource(BuildStudioR.string.offline_build_sub_object_banner_rigged),
                                     tone = StatusBadgeTone.WARNING,
                                     modifier = Modifier.testTag("offline_build_sub_object_rigged_banner"),
                                 )
@@ -1158,13 +1148,13 @@ fun OfflineBuildStudioInspectorPane(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("offline_build_sub_object_convert_btn"),
                                 ) {
-                                    Text(viewerStringResource("offline_build_sub_object_convert_action", "Convert to Editable Mesh"))
+                                    Text(stringResource(BuildStudioR.string.offline_build_sub_object_convert_action))
                                 }
                             }
 
                             else -> {
                                 ThemedInlineStatusBanner(
-                                    message = viewerStringResource("offline_build_sub_object_banner_converted", "Converted to editable mesh. Parametric shape sliders are now disabled for this prim."),
+                                    message = stringResource(BuildStudioR.string.offline_build_sub_object_banner_converted),
                                     tone = StatusBadgeTone.PRIMARY,
                                     modifier = Modifier.testTag("offline_build_sub_object_converted_banner"),
                                 )
@@ -1190,9 +1180,9 @@ fun OfflineBuildStudioInspectorPane(
                                     Text(
                                         stringResource(
                                             if (isEditingThisPrim) {
-                                                ViewerResourceBridge.stringResByName("offline_build_sub_object_edit_exit", "Exit Sub-Object Mode")
+                                                BuildStudioR.string.offline_build_sub_object_edit_exit
                                             } else {
-                                                ViewerResourceBridge.stringResByName("offline_build_sub_object_edit_enter", "Edit Sub-Objects")
+                                                BuildStudioR.string.offline_build_sub_object_edit_enter
                                             },
                                         ),
                                     )
@@ -1246,7 +1236,7 @@ fun OfflineBuildStudioInspectorPane(
                                         modifier = Modifier.testTag("offline_build_sub_object_selection_summary"),
                                     )
                                     Text(
-                                        text = viewerStringResource("offline_build_sub_object_selection_hint", "Tap a vertex, edge, or triangle in the viewport, then drag the gizmo to translate."),
+                                        text = stringResource(BuildStudioR.string.offline_build_sub_object_selection_hint),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = innerCs.onSurfaceVariant,
                                     )
@@ -1357,7 +1347,7 @@ fun OfflineBuildStudioInspectorPane(
                             }
                         ) {
                             setStatus(
-                                resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_removed_item", "Removed %1\$s"), item.name),
+                                resources.getString(BuildStudioR.string.world_build_studio_status_removed_item, item.name),
                                 false,
                             )
                         }

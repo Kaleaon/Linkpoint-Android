@@ -33,7 +33,6 @@ import app.linkpoint.core.scene.ProceduralArrayPreflightResult
 import app.linkpoint.core.scene.ProceduralArraySolution
 import app.linkpoint.core.scene.ProceduralArraySourceMode
 import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -52,6 +51,7 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Single reversible batch-creation record for live Build Studio undo.
@@ -128,7 +128,7 @@ fun BuildStudioArrayTab(
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         // 1. Mode chips (Linear, Grid, Radial, Spiral, Arch)
-        ThemedSectionTitle(viewerStringResource("world_build_array_mode_section", "Array Mode"))
+        ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_array_mode_section))
         ThemedFlowActionRow(
             modifier = Modifier
                 .fillMaxWidth()
@@ -150,7 +150,7 @@ fun BuildStudioArrayTab(
         }
 
         // 2. Source selector (Selected Prim vs Preset)
-        ThemedSectionTitle(viewerStringResource("world_build_array_source_section", "Source"))
+        ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_array_source_section))
         ThemedFlowActionRow(
             modifier = Modifier
                 .fillMaxWidth()
@@ -158,7 +158,7 @@ fun BuildStudioArrayTab(
                 .testTag("build_array_source_row"),
         ) {
             ThemedChip(
-                label = viewerStringResource("world_build_array_source_selected", "From Selected Prim"),
+                label = stringResource(BuildStudioR.string.world_build_array_source_selected),
                 selected = sourceMode == ProceduralArraySourceMode.SELECTED_PRIM && hasSelectedPrim,
                 enabled = hasSelectedPrim && !isGenerating,
                 role = Role.Tab,
@@ -168,7 +168,7 @@ fun BuildStudioArrayTab(
                     .testTag("build_array_source_selected"),
             )
             ThemedChip(
-                label = viewerStringResource("world_build_array_source_preset", "From Preset"),
+                label = stringResource(BuildStudioR.string.world_build_array_source_preset),
                 selected = sourceMode == ProceduralArraySourceMode.PRESET || !hasSelectedPrim,
                 enabled = !isGenerating,
                 role = Role.Tab,
@@ -215,7 +215,7 @@ fun BuildStudioArrayTab(
                 when (config.mode) {
                     ProceduralArrayMode.LINEAR -> {
                         ArrayIntStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_count", "Count"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_count),
                             value = config.count,
                             range = 1..LinksetRules.MAX_LINKSET_PRIMS,
                             enabled = !isGenerating,
@@ -223,11 +223,11 @@ fun BuildStudioArrayTab(
                             onValueChange = { onConfigChange(config.copy(count = it)) },
                         )
                         ArrayFloatStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_offset_x", "Offset X"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_offset_x),
                             value = config.linearStep.x,
                             range = -20f..20f,
                             step = 0.25f,
-                            unitSuffix = viewerStringResource("world_build_array_unit_meters", "m"),
+                            unitSuffix = stringResource(BuildStudioR.string.world_build_array_unit_meters),
                             enabled = !isGenerating,
                             tagPrefix = "build_array_offset_x",
                             onValueChange = {
@@ -235,11 +235,11 @@ fun BuildStudioArrayTab(
                             },
                         )
                         ArrayFloatStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_offset_y", "Offset Y"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_offset_y),
                             value = config.linearStep.y,
                             range = -20f..20f,
                             step = 0.25f,
-                            unitSuffix = viewerStringResource("world_build_array_unit_meters", "m"),
+                            unitSuffix = stringResource(BuildStudioR.string.world_build_array_unit_meters),
                             enabled = !isGenerating,
                             tagPrefix = "build_array_offset_y",
                             onValueChange = {
@@ -247,11 +247,11 @@ fun BuildStudioArrayTab(
                             },
                         )
                         ArrayFloatStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_offset_z", "Offset Z"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_offset_z),
                             value = config.linearStep.z,
                             range = -20f..20f,
                             step = 0.25f,
-                            unitSuffix = viewerStringResource("world_build_array_unit_meters", "m"),
+                            unitSuffix = stringResource(BuildStudioR.string.world_build_array_unit_meters),
                             enabled = !isGenerating,
                             tagPrefix = "build_array_offset_z",
                             onValueChange = {
@@ -259,12 +259,12 @@ fun BuildStudioArrayTab(
                             },
                         )
                         ArrayFloatStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_rot_step_z", "Rotation Step Z"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_rot_step_z),
                             value = config.linearRotationStepDeg.z,
                             range = -180f..180f,
                             step = 5f,
                             decimals = 0,
-                            unitSuffix = viewerStringResource("world_build_array_unit_degrees", "°"),
+                            unitSuffix = stringResource(BuildStudioR.string.world_build_array_unit_degrees),
                             enabled = !isGenerating,
                             tagPrefix = "build_array_rot_z",
                             onValueChange = {
@@ -279,7 +279,7 @@ fun BuildStudioArrayTab(
 
                     ProceduralArrayMode.GRID -> {
                         ArrayIntStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_grid_x", "Columns (X)"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_grid_x),
                             value = config.gridColumns,
                             range = 1..32,
                             enabled = !isGenerating,
@@ -287,7 +287,7 @@ fun BuildStudioArrayTab(
                             onValueChange = { onConfigChange(config.copy(gridColumns = it)) },
                         )
                         ArrayIntStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_grid_y", "Rows (Y)"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_grid_y),
                             value = config.gridRows,
                             range = 1..32,
                             enabled = !isGenerating,
@@ -295,21 +295,21 @@ fun BuildStudioArrayTab(
                             onValueChange = { onConfigChange(config.copy(gridRows = it)) },
                         )
                         ArrayFloatStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_spacing_x", "Spacing X"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_spacing_x),
                             value = config.gridSpacingX,
                             range = 0.1f..20f,
                             step = 0.25f,
-                            unitSuffix = viewerStringResource("world_build_array_unit_meters", "m"),
+                            unitSuffix = stringResource(BuildStudioR.string.world_build_array_unit_meters),
                             enabled = !isGenerating,
                             tagPrefix = "build_array_spacing_x",
                             onValueChange = { onConfigChange(config.copy(gridSpacingX = it)) },
                         )
                         ArrayFloatStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_spacing_y", "Spacing Y"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_spacing_y),
                             value = config.gridSpacingY,
                             range = 0.1f..20f,
                             step = 0.25f,
-                            unitSuffix = viewerStringResource("world_build_array_unit_meters", "m"),
+                            unitSuffix = stringResource(BuildStudioR.string.world_build_array_unit_meters),
                             enabled = !isGenerating,
                             tagPrefix = "build_array_spacing_y",
                             onValueChange = { onConfigChange(config.copy(gridSpacingY = it)) },
@@ -318,7 +318,7 @@ fun BuildStudioArrayTab(
 
                     ProceduralArrayMode.RADIAL -> {
                         ArrayIntStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_count", "Count"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_count),
                             value = config.count,
                             range = 1..LinksetRules.MAX_LINKSET_PRIMS,
                             enabled = !isGenerating,
@@ -326,22 +326,22 @@ fun BuildStudioArrayTab(
                             onValueChange = { onConfigChange(config.copy(count = it)) },
                         )
                         ArrayFloatStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_radius", "Radius"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_radius),
                             value = config.radius,
                             range = 0.2f..27f,
                             step = 0.25f,
-                            unitSuffix = viewerStringResource("world_build_array_unit_meters", "m"),
+                            unitSuffix = stringResource(BuildStudioR.string.world_build_array_unit_meters),
                             enabled = !isGenerating,
                             tagPrefix = "build_array_radius",
                             onValueChange = { onConfigChange(config.copy(radius = it)) },
                         )
                         ArrayFloatStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_arc_angle", "Arc Angle"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_arc_angle),
                             value = config.arcAngleDeg,
                             range = 15f..360f,
                             step = 15f,
                             decimals = 0,
-                            unitSuffix = viewerStringResource("world_build_array_unit_degrees", "°"),
+                            unitSuffix = stringResource(BuildStudioR.string.world_build_array_unit_degrees),
                             enabled = !isGenerating,
                             tagPrefix = "build_array_arc_angle",
                             onValueChange = { onConfigChange(config.copy(arcAngleDeg = it)) },
@@ -353,7 +353,7 @@ fun BuildStudioArrayTab(
                             onSelectAngle = { onConfigChange(config.copy(arcAngleDeg = it)) },
                         )
                         ThemedSwitchRow(
-                            title = viewerStringResource("world_build_array_align_tangent", "Align to Tangent"),
+                            title = stringResource(BuildStudioR.string.world_build_array_align_tangent),
                             checked = config.faceCenter,
                             onCheckedChange = { onConfigChange(config.copy(faceCenter = it)) },
                             enabled = !isGenerating,
@@ -363,7 +363,7 @@ fun BuildStudioArrayTab(
 
                     ProceduralArrayMode.SPIRAL_STAIRCASE -> {
                         ArrayIntStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_steps", "Steps"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_steps),
                             value = config.count,
                             range = 1..LinksetRules.MAX_LINKSET_PRIMS,
                             enabled = !isGenerating,
@@ -371,39 +371,39 @@ fun BuildStudioArrayTab(
                             onValueChange = { onConfigChange(config.copy(count = it)) },
                         )
                         ArrayFloatStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_radius", "Radius"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_radius),
                             value = config.radius,
                             range = 0.2f..27f,
                             step = 0.25f,
-                            unitSuffix = viewerStringResource("world_build_array_unit_meters", "m"),
+                            unitSuffix = stringResource(BuildStudioR.string.world_build_array_unit_meters),
                             enabled = !isGenerating,
                             tagPrefix = "build_array_radius",
                             onValueChange = { onConfigChange(config.copy(radius = it)) },
                         )
                         ArrayFloatStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_rise_per_step", "Rise per Step"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_rise_per_step),
                             value = config.spiralStepRise,
                             range = -5f..5f,
                             step = 0.05f,
                             decimals = 2,
-                            unitSuffix = viewerStringResource("world_build_array_unit_meters", "m"),
+                            unitSuffix = stringResource(BuildStudioR.string.world_build_array_unit_meters),
                             enabled = !isGenerating,
                             tagPrefix = "build_array_spiral_rise",
                             onValueChange = { onConfigChange(config.copy(spiralStepRise = it)) },
                         )
                         ArrayFloatStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_total_sweep", "Total Sweep"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_total_sweep),
                             value = config.spiralStepAngleDeg,
                             range = -90f..90f,
                             step = 5f,
                             decimals = 1,
-                            unitSuffix = viewerStringResource("world_build_array_unit_degrees", "°"),
+                            unitSuffix = stringResource(BuildStudioR.string.world_build_array_unit_degrees),
                             enabled = !isGenerating,
                             tagPrefix = "build_array_spiral_sweep",
                             onValueChange = { onConfigChange(config.copy(spiralStepAngleDeg = it)) },
                         )
                         ThemedSwitchRow(
-                            title = viewerStringResource("world_build_array_align_tangent", "Align to Tangent"),
+                            title = stringResource(BuildStudioR.string.world_build_array_align_tangent),
                             checked = config.faceCenter,
                             onCheckedChange = { onConfigChange(config.copy(faceCenter = it)) },
                             enabled = !isGenerating,
@@ -413,7 +413,7 @@ fun BuildStudioArrayTab(
 
                     ProceduralArrayMode.ARCH -> {
                         ArrayIntStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_voussoirs", "Segments"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_voussoirs),
                             value = config.count,
                             range = 1..LinksetRules.MAX_LINKSET_PRIMS,
                             enabled = !isGenerating,
@@ -421,22 +421,22 @@ fun BuildStudioArrayTab(
                             onValueChange = { onConfigChange(config.copy(count = it)) },
                         )
                         ArrayFloatStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_radius", "Radius"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_radius),
                             value = config.radius,
                             range = 0.2f..27f,
                             step = 0.25f,
-                            unitSuffix = viewerStringResource("world_build_array_unit_meters", "m"),
+                            unitSuffix = stringResource(BuildStudioR.string.world_build_array_unit_meters),
                             enabled = !isGenerating,
                             tagPrefix = "build_array_radius",
                             onValueChange = { onConfigChange(config.copy(radius = it)) },
                         )
                         ArrayFloatStepperSliderRow(
-                            label = viewerStringResource("world_build_array_param_span_angle", "Span Angle"),
+                            label = stringResource(BuildStudioR.string.world_build_array_param_span_angle),
                             value = config.arcAngleDeg,
                             range = 30f..270f,
                             step = 15f,
                             decimals = 0,
-                            unitSuffix = viewerStringResource("world_build_array_unit_degrees", "°"),
+                            unitSuffix = stringResource(BuildStudioR.string.world_build_array_unit_degrees),
                             enabled = !isGenerating,
                             tagPrefix = "build_array_arch_span",
                             onValueChange = { onConfigChange(config.copy(arcAngleDeg = it)) },
@@ -448,7 +448,7 @@ fun BuildStudioArrayTab(
                             onSelectAngle = { onConfigChange(config.copy(arcAngleDeg = it)) },
                         )
                         ThemedSwitchRow(
-                            title = viewerStringResource("world_build_array_align_curve", "Align to Curve"),
+                            title = stringResource(BuildStudioR.string.world_build_array_align_curve),
                             checked = config.faceCenter,
                             onCheckedChange = { onConfigChange(config.copy(faceCenter = it)) },
                             enabled = !isGenerating,
@@ -462,9 +462,9 @@ fun BuildStudioArrayTab(
         // 4. Auto-link & Preflight summary card
         val spanFormatted = formatArrayDecimal(solution.maxSpanMeters, decimals = 1)
         val preflightStateText = when {
-            !preflight.canGenerate -> viewerStringResource("world_build_array_preflight_blocked", "Blocked")
-            preflight.exceedsLinkDistance -> viewerStringResource("world_build_array_preflight_unlinked", "Unlinked")
-            else -> viewerStringResource("world_build_array_preflight_ready", "Ready")
+            !preflight.canGenerate -> stringResource(BuildStudioR.string.world_build_array_preflight_blocked)
+            preflight.exceedsLinkDistance -> stringResource(BuildStudioR.string.world_build_array_preflight_unlinked)
+            else -> stringResource(BuildStudioR.string.world_build_array_preflight_ready)
         }
         val preflightSummary = viewerPluralStringResource(
             "world_build_array_preflight_summary",
@@ -490,7 +490,7 @@ fun BuildStudioArrayTab(
                 verticalArrangement = Arrangement.spacedBy(spacing),
             ) {
                 ThemedSwitchRow(
-                    title = viewerStringResource("world_build_array_auto_link_title", "Auto-link generated prims"),
+                    title = stringResource(BuildStudioR.string.world_build_array_auto_link_title),
                     summary = preflightSummary,
                     checked = autoLink && !preflight.exceedsLinkDistance,
                     onCheckedChange = onAutoLinkChange,
@@ -518,12 +518,7 @@ fun BuildStudioArrayTab(
         // 5. Preflight warning / blocker banners
         if (preflight.exceedsLinkDistance && preflight.canGenerate) {
             ThemedInlineStatusBanner(
-                message = viewerStringResource(
-                    "world_build_array_warning_span_unlinked",
-                    "Span (%1\$s m) exceeds %2\$s m link limit — prims will be generated unlinked.",
-                    spanFormatted,
-                    formatArrayDecimal(LinksetRules.MAX_LINK_DISTANCE_METERS, decimals = 0),
-                ),
+                message = stringResource(BuildStudioR.string.world_build_array_warning_span_unlinked, spanFormatted, formatArrayDecimal(LinksetRules.MAX_LINK_DISTANCE_METERS, decimals = 0)),
                 tone = StatusBadgeTone.WARNING,
                 modifier = Modifier.testTag("build_array_span_warning_banner"),
             )
@@ -574,14 +569,8 @@ fun BuildStudioArrayTab(
         // 7. Primary Generate / Cancel CTA
         if (isGenerating) {
             val progressText = when (progress?.phase) {
-                ProceduralArrayCreatePhase.LINKING -> viewerStringResource("world_build_array_progress_linking", "Linking generated prims…")
-
-                else -> viewerStringResource(
-                    "world_build_array_progress_creating",
-                    "Generating %1\$d / %2\$d…",
-                    progress?.createdCount ?: 0,
-                    progress?.totalCount ?: solution.primCount,
-                )
+                ProceduralArrayCreatePhase.LINKING -> stringResource(BuildStudioR.string.world_build_array_progress_linking)
+                else -> stringResource(BuildStudioR.string.world_build_array_progress_creating, progress?.createdCount ?: 0, progress?.totalCount ?: solution.primCount)
             }
             ThemedInlineStatusBanner(
                 message = progressText,
@@ -596,7 +585,7 @@ fun BuildStudioArrayTab(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("build_array_cancel_btn"),
             ) {
-                Text(viewerStringResource("world_build_array_cancel_action", "Cancel"))
+                Text(stringResource(BuildStudioR.string.world_build_array_cancel_action))
             }
         } else {
             ThemedButton(
@@ -629,7 +618,7 @@ private fun ArrayAnglePresetRow(
     enabled: Boolean,
     onSelectAngle: (Float) -> Unit,
 ) {
-    val unitDeg = viewerStringResource("world_build_array_unit_degrees", "°")
+    val unitDeg = stringResource(BuildStudioR.string.world_build_array_unit_degrees)
     ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
         for (angle in presets) {
             val label = "${formatArrayDecimal(angle, decimals = 0)}$unitDeg"
@@ -723,8 +712,8 @@ private fun ArrayIntStepperSliderRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
-    val decreaseCd = viewerStringResource("world_build_array_stepper_decrease_cd", "Decrease %1\$s", label)
-    val increaseCd = viewerStringResource("world_build_array_stepper_increase_cd", "Increase %1\$s", label)
+    val decreaseCd = stringResource(BuildStudioR.string.world_build_array_stepper_decrease_cd, label)
+    val increaseCd = stringResource(BuildStudioR.string.world_build_array_stepper_increase_cd, label)
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -795,8 +784,8 @@ private fun ArrayFloatStepperSliderRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
-    val decreaseCd = viewerStringResource("world_build_array_stepper_decrease_cd", "Decrease %1\$s", label)
-    val increaseCd = viewerStringResource("world_build_array_stepper_increase_cd", "Increase %1\$s", label)
+    val decreaseCd = stringResource(BuildStudioR.string.world_build_array_stepper_decrease_cd, label)
+    val increaseCd = stringResource(BuildStudioR.string.world_build_array_stepper_increase_cd, label)
     val formatted = "${formatArrayDecimal(value, decimals = decimals)}$unitSuffix"
 
     Column(
@@ -864,11 +853,11 @@ private fun ArrayFloatStepperSliderRow(
 }
 
 private fun ProceduralArrayMode.labelRes(): Int = when (this) {
-    ProceduralArrayMode.LINEAR -> ViewerResourceBridge.stringResByName("world_build_array_mode_linear", "Linear")
-    ProceduralArrayMode.GRID -> ViewerResourceBridge.stringResByName("world_build_array_mode_grid", "Grid")
-    ProceduralArrayMode.RADIAL -> ViewerResourceBridge.stringResByName("world_build_array_mode_radial", "Radial")
-    ProceduralArrayMode.SPIRAL_STAIRCASE -> ViewerResourceBridge.stringResByName("world_build_array_mode_spiral", "Spiral")
-    ProceduralArrayMode.ARCH -> ViewerResourceBridge.stringResByName("world_build_array_mode_arch", "Arch")
+    ProceduralArrayMode.LINEAR -> BuildStudioR.string.world_build_array_mode_linear
+    ProceduralArrayMode.GRID -> BuildStudioR.string.world_build_array_mode_grid
+    ProceduralArrayMode.RADIAL -> BuildStudioR.string.world_build_array_mode_radial
+    ProceduralArrayMode.SPIRAL_STAIRCASE -> BuildStudioR.string.world_build_array_mode_spiral
+    ProceduralArrayMode.ARCH -> BuildStudioR.string.world_build_array_mode_arch
 }
 
 @Composable
@@ -883,7 +872,7 @@ private fun ProceduralArrayPreflightBlocker.toLocalizedMessage(): String = when 
         viewerStringResource("world_build_studio_features_read_only", "You do not have modify permission for this object.")
 
     ProceduralArrayPreflightBlocker.EmptyArray ->
-        viewerStringResource("world_build_array_blocker_invalid_count", "Array must contain at least 1 prim.")
+        stringResource(BuildStudioR.string.world_build_array_blocker_invalid_count)
 
     is ProceduralArrayPreflightBlocker.LinksetPrimLimitExceeded ->
         viewerPluralStringResource("world_build_array_blocker_too_many_prims", "Requested %1\$d prim exceeds the %2\$d prim limit.", "Requested %1\$d prims exceeds the %2\$d prim limit.", primCount, primCount, maxPrims)
@@ -892,7 +881,7 @@ private fun ProceduralArrayPreflightBlocker.toLocalizedMessage(): String = when 
         viewerPluralStringResource("world_build_array_blocker_parcel_capacity", "Requested %1\$d prim exceeds the %2\$d remaining parcel prims.", "Requested %1\$d prims exceeds the %2\$d remaining parcel prims.", required, required, available)
 
     ProceduralArrayPreflightBlocker.ParcelCreateDenied ->
-        viewerStringResource("world_build_array_blocker_parcel_forbids", "This parcel does not allow creating objects.")
+        stringResource(BuildStudioR.string.world_build_array_blocker_parcel_forbids)
 }
 
 private fun ProceduralArrayPreflightBlocker.tagSuffix(): String = when (this) {

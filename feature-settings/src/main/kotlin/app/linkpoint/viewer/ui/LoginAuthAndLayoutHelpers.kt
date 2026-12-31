@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,7 +46,6 @@ import app.linkpoint.viewer.data.hasSavedPassword
 import app.linkpoint.viewer.data.loadCachedFavoriteLandmarks
 import app.linkpoint.viewer.data.savedPassword
 import app.linkpoint.viewer.data.tosAccepted
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
@@ -81,6 +81,7 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 fun countAffectedSavedAccountsForCustomGrid(
     grid: Grid,
@@ -174,31 +175,31 @@ fun formatBiometricUnlockErrorMessage(
     BiometricUnlockOutcome.UNLOCKED -> null
 
     BiometricUnlockOutcome.NOT_FOUND ->
-        context.getString(ViewerResourceBridge.stringResByName("shell_login_biometric_not_found", "No saved password was found for this account. Enter your password manually."))
+        context.getString(FeatureSettingsR.string.shell_login_biometric_not_found)
 
     BiometricUnlockOutcome.CANCELLED ->
-        context.getString(ViewerResourceBridge.stringResByName("shell_login_biometric_cancelled", "Biometric unlock cancelled. Enter your password manually or try again."))
+        context.getString(FeatureSettingsR.string.shell_login_biometric_cancelled)
 
     BiometricUnlockOutcome.UNAVAILABLE ->
-        context.getString(ViewerResourceBridge.stringResByName("shell_login_biometric_unavailable", "Biometric unlock is unavailable. Enter your password manually."))
+        context.getString(FeatureSettingsR.string.shell_login_biometric_unavailable)
 
     // Vendor errString is unlocalized system text; show the localized
     // reason category for the error code instead (c726 audit item 4).
     BiometricUnlockOutcome.FAILED -> context.getString(
-        ViewerResourceBridge.stringResByName("shell_login_biometric_failed", "Biometric unlock failed: %1\$s"),
+        FeatureSettingsR.string.shell_login_biometric_failed,
         context.getString(
             when (BiometricGatePolicy.failureReasonFor(errorCode)) {
                 BiometricUnlockFailureReason.LOCKOUT ->
-                    ViewerResourceBridge.stringResByName("shell_login_biometric_failed_lockout", "too many attempts. Wait a moment, or enter your password manually.")
+                    FeatureSettingsR.string.shell_login_biometric_failed_lockout
 
                 BiometricUnlockFailureReason.TIMEOUT ->
-                    ViewerResourceBridge.stringResByName("shell_login_biometric_failed_timeout", "the prompt timed out. Try again, or enter your password manually.")
+                    FeatureSettingsR.string.shell_login_biometric_failed_timeout
 
                 BiometricUnlockFailureReason.HARDWARE_UNAVAILABLE ->
-                    ViewerResourceBridge.stringResByName("shell_login_biometric_failed_hardware", "the biometric hardware is unavailable. Enter your password manually.")
+                    FeatureSettingsR.string.shell_login_biometric_failed_hardware
 
                 BiometricUnlockFailureReason.GENERIC ->
-                    ViewerResourceBridge.stringResByName("shell_login_biometric_failed_generic", "authentication could not be completed. Enter your password manually or try again.")
+                    FeatureSettingsR.string.shell_login_biometric_failed_generic
             },
         ),
     )
@@ -235,8 +236,8 @@ fun launchSavedAccountUnlock(
         GateDecision.RequirePrompt -> {
             BiometricGate.authenticate(
                 context = context,
-                title = context.getString(ViewerResourceBridge.stringResByName("shell_login_biometric_title", "Unlock Saved Account")),
-                subtitle = context.getString(ViewerResourceBridge.stringResByName("shell_login_biometric_subtitle", "Verify your identity to fill the saved password for %1\$s"), targetName),
+                title = context.getString(FeatureSettingsR.string.shell_login_biometric_title),
+                subtitle = context.getString(FeatureSettingsR.string.shell_login_biometric_subtitle, targetName),
             ) { authResult ->
                 val stored = prefs.savedPassword(targetGridKey, targetName)
                 val outcome = BiometricUnlockFeedbackPolicy.outcomeFor(
@@ -417,7 +418,7 @@ fun LoginResponsiveLayout(
 
             val savedCrashButton: @Composable (Dp) -> Unit = { buttonMaxWidth ->
                 if (savedCrashCount > 0) {
-                    val bugReportCd = viewerStringResource("shell_login_send_bug_report_cd", "Send bug report to GitHub or view saved crash reports")
+                    val bugReportCd = stringResource(FeatureSettingsR.string.shell_login_send_bug_report_cd)
                     Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
                     ThemedButton(
                         onClick = onOpenCrashDiagnostics,
@@ -564,7 +565,7 @@ fun LoginResponsiveLayout(
                                         modifier = Modifier.testTag("login_pane_signin"),
                                     )
                                     ThemedChip(
-                                        label = viewerStringResource("shell_login_tab_splash_destinations", "Splash & Destinations"),
+                                        label = stringResource(FeatureSettingsR.string.shell_login_tab_splash_destinations),
                                         labelMaxLines = 2,
                                         icon = splashIcon,
                                         selected = compactPane == CompactLoginPane.SPLASH,
@@ -588,7 +589,7 @@ fun LoginResponsiveLayout(
                                         modifier = Modifier.weight(0.68f).testTag("login_pane_signin"),
                                     )
                                     ThemedChip(
-                                        label = viewerStringResource("shell_login_tab_splash_destinations", "Splash & Destinations"),
+                                        label = stringResource(FeatureSettingsR.string.shell_login_tab_splash_destinations),
                                         labelMaxLines = 2,
                                         icon = splashIcon,
                                         selected = compactPane == CompactLoginPane.SPLASH,

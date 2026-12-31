@@ -988,10 +988,12 @@ internal fun ShellHeaderRow(
     }
     val effectiveTrailingActions: @Composable () -> Unit = {
         subscreenHeader?.extraActions?.invoke()
-        if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
+        val returnToTabLabel = subscreenHeader?.returnToTabLabel
+        val onReturnToTab = subscreenHeader?.onReturnToTab
+        if (returnToTabLabel != null && onReturnToTab != null) {
             ThemedChip(
-                onClick = subscreenHeader.onReturnToTab,
-                label = { Text(subscreenHeader.returnToTabLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                onClick = onReturnToTab,
+                label = { Text(returnToTabLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 respectLookChips = true,
                 modifier = Modifier
                     .widthIn(max = 176.dp)

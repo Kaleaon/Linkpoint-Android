@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="enum_corner_profile_pilled">Pilule</string>
+    <string name="enum_corner_profile_rounded">Arrondi</string>
+    <string name="enum_corner_profile_sharp">Net</string>
+    <string name="enum_density_profile_comfortable">Confortable</string>
+    <string name="enum_palette_family_all">Tous</string>
+    <string name="enum_palette_family_console_amber">Console et ambre</string>
+    <string name="enum_shadow_policy_bevel">Biseauté</string>
+    <string name="enum_shadow_policy_elevated">Élevé</string>
+    <string name="enum_shadow_policy_none">Aucune</string>
+    <string name="theme_studio_contrast_ink2_bg">Texte atténué sur arrière-plan</string>
+    <string name="theme_studio_contrast_ink2_surf2">Texte atténué sur surface surélevée</string>
+    <string name="theme_studio_contrast_ink_bg">Texte sur arrière-plan</string>
+    <string name="theme_studio_contrast_ink_surf">Texte sur surface</string>
+    <string name="theme_studio_contrast_ink_surf2">Texte sur surface surélevée</string>
+    <string name="theme_studio_contrast_muted_bg">Texte d\'horodatage sur arrière-plan</string>
+    <string name="theme_studio_contrast_muted_surf">Texte d\'horodatage sur surface</string>
+    <string name="theme_studio_contrast_muted_surf2">Texte d\'horodatage sur surface surélevée</string>
+    <string name="theme_studio_contrast_onerr_err">Texte d\'erreur sur erreur critique</string>
+    <string name="theme_studio_contrast_onok_ok">Texte de succès sur succès</string>
+    <string name="theme_studio_contrast_pri_bg">Principale sur arrière-plan</string>
+    <string name="theme_studio_contrast_pri_surf">Principale sur surface</string>
+    <string name="theme_studio_contrast_sec2_bg">Accentuation sur arrière-plan</string>
+    <string name="theme_studio_contrast_sec2_surf">Accentuation sur surface</string>
+    <string name="theme_studio_contrast_sec_bg">Secondaire sur arrière-plan</string>
+    <string name="theme_studio_contrast_sec_surf">Secondaire sur surface</string>
+</resources>

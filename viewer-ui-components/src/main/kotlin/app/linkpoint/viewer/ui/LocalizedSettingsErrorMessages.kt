@@ -4,17 +4,17 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import app.linkpoint.core.model.AccountMaturityError
 import app.linkpoint.core.tools.LovenseError
-import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 private fun AccountMaturityError.toSpec(): LocalizedStringSpec = when (this) {
     AccountMaturityError.Disconnected ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_maturity_error_disconnected", "Connect to a grid before changing account maturity."))
+        LocalizedStringSpec(UiComponentsR.string.settings_maturity_error_disconnected)
 
     AccountMaturityError.MissingGridLimit ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_maturity_error_missing_grid_limit", "This grid does not report an account maturity limit."))
+        LocalizedStringSpec(UiComponentsR.string.settings_maturity_error_missing_grid_limit)
 
     is AccountMaturityError.ExceedsEligibility ->
         LocalizedStringSpec(
-            ViewerResourceBridge.stringResByName("settings_maturity_error_exceeds_eligibility", "Requested rating (%1\$s) exceeds account eligibility (%2\$s)."),
+            UiComponentsR.string.settings_maturity_error_exceeds_eligibility,
             listOf(
                 LocalizedStringSpec(requested.labelRes()),
                 LocalizedStringSpec(maxAllowed.labelRes()),
@@ -22,17 +22,17 @@ private fun AccountMaturityError.toSpec(): LocalizedStringSpec = when (this) {
         )
 
     AccountMaturityError.UnsupportedCapabilities ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_maturity_error_unsupported_capabilities", "This grid does not advertise maturity preference updates."))
+        LocalizedStringSpec(UiComponentsR.string.settings_maturity_error_unsupported_capabilities)
 
     is AccountMaturityError.HttpRejected ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_maturity_error_http_rejected", "Maturity update rejected (HTTP %1\$d)."), listOf(statusCode))
+        LocalizedStringSpec(UiComponentsR.string.settings_maturity_error_http_rejected, listOf(statusCode))
 
     is AccountMaturityError.UpdateFailed -> {
         val cleanDetail = detail?.trim()?.takeIf { it.isNotEmpty() }
         if (cleanDetail != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_maturity_error_update_failed_detail", "Failed to update account maturity: %1\$s"), listOf(cleanDetail))
+            LocalizedStringSpec(UiComponentsR.string.settings_maturity_error_update_failed_detail, listOf(cleanDetail))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_maturity_error_update_failed", "Failed to update account maturity."))
+            LocalizedStringSpec(UiComponentsR.string.settings_maturity_error_update_failed)
         }
     }
 }
@@ -44,44 +44,44 @@ fun AccountMaturityError.formatLocalized(): String = toSpec().resolveComposable(
 
 private fun LovenseError.toSpec(): LocalizedStringSpec = when (this) {
     LovenseError.Disabled ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_lovense_error_disabled", "Lovense integration is disabled."))
+        LocalizedStringSpec(UiComponentsR.string.settings_lovense_error_disabled)
 
     is LovenseError.CompanionUnreachable -> {
         val cleanDetail = detail?.trim()?.takeIf { it.isNotEmpty() }
         if (cleanDetail != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_lovense_error_companion_unreachable_detail", "Unable to reach the Lovense companion app: %1\$s"), listOf(cleanDetail))
+            LocalizedStringSpec(UiComponentsR.string.settings_lovense_error_companion_unreachable_detail, listOf(cleanDetail))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_lovense_error_companion_unreachable", "Unable to reach the Lovense companion app."))
+            LocalizedStringSpec(UiComponentsR.string.settings_lovense_error_companion_unreachable)
         }
     }
 
     is LovenseError.HttpStatus ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_lovense_error_http_status", "Lovense companion returned HTTP %1\$d."), listOf(statusCode))
+        LocalizedStringSpec(UiComponentsR.string.settings_lovense_error_http_status, listOf(statusCode))
 
     is LovenseError.ApiError -> {
         val cleanDetail = detail?.trim()?.takeIf { it.isNotEmpty() }
         if (cleanDetail != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_lovense_error_api_code_detail", "Lovense API error (%1\$d): %2\$s"), listOf(code, cleanDetail))
+            LocalizedStringSpec(UiComponentsR.string.settings_lovense_error_api_code_detail, listOf(code, cleanDetail))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_lovense_error_api_code", "Lovense API error (%1\$d)."), listOf(code))
+            LocalizedStringSpec(UiComponentsR.string.settings_lovense_error_api_code, listOf(code))
         }
     }
 
     is LovenseError.TestPulseFailed -> {
         val cleanDetail = detail?.trim()?.takeIf { it.isNotEmpty() }
         if (cleanDetail != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_lovense_error_test_pulse_failed_detail", "Test pulse failed: %1\$s"), listOf(cleanDetail))
+            LocalizedStringSpec(UiComponentsR.string.settings_lovense_error_test_pulse_failed_detail, listOf(cleanDetail))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_lovense_error_test_pulse_failed", "Test pulse failed."))
+            LocalizedStringSpec(UiComponentsR.string.settings_lovense_error_test_pulse_failed)
         }
     }
 
     is LovenseError.CommandFailed -> {
         val cleanDetail = detail?.trim()?.takeIf { it.isNotEmpty() }
         if (cleanDetail != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_lovense_error_command_failed_detail", "Lovense command failed: %1\$s"), listOf(cleanDetail))
+            LocalizedStringSpec(UiComponentsR.string.settings_lovense_error_command_failed_detail, listOf(cleanDetail))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_lovense_error_command_failed", "Lovense command failed."))
+            LocalizedStringSpec(UiComponentsR.string.settings_lovense_error_command_failed)
         }
     }
 }

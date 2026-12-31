@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 fun loginHeaderDotShape(
     headerStyle: LoginHeaderStyle,
@@ -163,7 +164,7 @@ fun ColumnScope.LoginBrandHeader(
 
         LoginHeaderStyle.TERMINAL_BANNER -> {
             ThemedTerminalBanner(
-                label = viewerStringResource("shell_login_grid_authentication_terminal", "// GRID AUTHENTICATION TERMINAL"),
+                label = stringResource(FeatureSettingsR.string.shell_login_grid_authentication_terminal),
                 modifier = Modifier.testTag("login_header_terminal"),
             )
         }
@@ -269,7 +270,7 @@ fun ColumnScope.LoginBrandHeader(
                 modifier = Modifier.testTag("login_header_liquid_glass"),
             ) {
                 Text(
-                    text = viewerStringResource("shell_login_liquid_glass_grid_access", "Liquid Glass · Grid Access"),
+                    text = stringResource(FeatureSettingsR.string.shell_login_liquid_glass_grid_access),
                     style = MaterialTheme.typography.labelSmall,
                     color = pillColors.content,
                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
@@ -285,7 +286,7 @@ fun ColumnScope.LoginBrandHeader(
                 modifier = Modifier.testTag("login_header_m3_expressive"),
             ) {
                 Text(
-                    text = viewerStringResource("shell_login_expressive_viewer", "EXPRESSIVE VIEWER"),
+                    text = stringResource(FeatureSettingsR.string.shell_login_expressive_viewer),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onPrimaryContainer,
                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
@@ -360,7 +361,7 @@ fun ColumnScope.LoginBrandHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = viewerStringResource("shell_login_linkpoint_95_grid_sign_in", "Linkpoint 95 — Grid Sign-In"),
+                    text = stringResource(FeatureSettingsR.string.shell_login_linkpoint_95_grid_sign_in),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = cs.onPrimary,
@@ -419,7 +420,7 @@ fun ColumnScope.LoginBrandHeader(
                         .background(cs.primary),
                 )
                 Text(
-                    text = viewerStringResource("shell_login_xmb_cross_media_grid_access", "XMB™ Cross Media · Grid Access"),
+                    text = stringResource(FeatureSettingsR.string.shell_login_xmb_cross_media_grid_access),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -445,7 +446,7 @@ fun ColumnScope.LoginBrandHeader(
             ) {
                 MacAquaTrafficLights()
                 Text(
-                    text = viewerStringResource("shell_login_linkpoint_aqua_sign_in", "Linkpoint Aqua — Sign In"),
+                    text = stringResource(FeatureSettingsR.string.shell_login_linkpoint_aqua_sign_in),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = pinstripeTitleColor,
@@ -467,7 +468,7 @@ fun ColumnScope.LoginBrandHeader(
                         .background(cs.primary),
                 )
                 Text(
-                    text = viewerStringResource("shell_login_swiss_grid_access", "01 · GRID ACCESS"),
+                    text = stringResource(FeatureSettingsR.string.shell_login_swiss_grid_access),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = cs.onSurface,
@@ -510,7 +511,7 @@ fun ColumnScope.LoginBrandHeader(
                     .testTag("login_header_skeuomorph"),
             ) {
                 Text(
-                    text = viewerStringResource("shell_login_skeuomorph_grid_access", "Linkpoint · Grid Sign-In"),
+                    text = stringResource(FeatureSettingsR.string.shell_login_skeuomorph_grid_access),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = look.headerForeground,
@@ -530,7 +531,7 @@ fun ColumnScope.LoginBrandHeader(
                     .testTag("login_header_cyberpunk"),
             ) {
                 Text(
-                    text = viewerStringResource("shell_login_cyberpunk_grid_access", "NETLINK // GRID AUTH"),
+                    text = stringResource(FeatureSettingsR.string.shell_login_cyberpunk_grid_access),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = look.headerForeground,
@@ -677,22 +678,22 @@ fun ColumnScope.LoginStatusBanners(
         ?: when (val textShare = pendingInboundTextShare) {
             null -> when (val shortcut = pendingShortcutAction) {
                 PendingShortcutAction.TeleportHome ->
-                    viewerStringResource("inbound_share_login_ready_home", "Will teleport Home right after sign-in.")
+                    stringResource(FeatureSettingsR.string.inbound_share_login_ready_home)
 
                 is PendingShortcutAction.TeleportLandmark ->
-                    viewerStringResource("inbound_share_login_ready_landmark", "Will teleport to %1\$s right after sign-in.", shortcut.landmarkName)
+                    stringResource(FeatureSettingsR.string.inbound_share_login_ready_landmark, shortcut.landmarkName)
 
                 is PendingShortcutAction.TeleportLocation ->
-                    viewerStringResource("inbound_share_login_ready_landmark", "Will teleport to %1\$s right after sign-in.", shortcut.landmarkName)
+                    stringResource(FeatureSettingsR.string.inbound_share_login_ready_landmark, shortcut.landmarkName)
 
                 is PendingShortcutAction.EquipOutfit ->
-                    viewerStringResource("inbound_share_login_ready_outfit", "Will equip outfit %1\$s right after sign-in.", shortcut.outfitName)
+                    stringResource(FeatureSettingsR.string.inbound_share_login_ready_outfit, shortcut.outfitName)
 
                 is PendingShortcutAction.OpenFriendIm ->
-                    viewerStringResource("inbound_share_login_ready_friend_im", "Will open IM with %1\$s right after sign-in.", shortcut.friendName)
+                    stringResource(FeatureSettingsR.string.inbound_share_login_ready_friend_im, shortcut.friendName)
 
                 is PendingShortcutAction.OpenFriendProfile ->
-                    viewerStringResource("inbound_share_login_ready_friend_profile", "Will open profile for %1\$s right after sign-in.", shortcut.friendName)
+                    stringResource(FeatureSettingsR.string.inbound_share_login_ready_friend_profile, shortcut.friendName)
 
                 PendingShortcutAction.ToggleVoiceMute ->
                     viewerStringResource("shortcut_mute_voice_long", "Mute Voice")
@@ -707,9 +708,9 @@ fun ColumnScope.LoginStatusBanners(
             }
 
             else -> if (textShare.directShareTarget != null) {
-                viewerStringResource("inbound_share_login_ready_direct_chat", "Shared message ready for chat after sign-in.")
+                stringResource(FeatureSettingsR.string.inbound_share_login_ready_direct_chat)
             } else {
-                viewerStringResource("inbound_share_login_ready_text_choose", "Shared text ready to route after sign-in.")
+                stringResource(FeatureSettingsR.string.inbound_share_login_ready_text_choose)
             }
         }
     if (queuedActionLabel != null) {
@@ -733,7 +734,7 @@ fun ColumnScope.LoginStatusBanners(
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = viewerStringResource("inbound_share_login_dismiss_cd", "Dismiss queued action"),
+                        contentDescription = stringResource(FeatureSettingsR.string.inbound_share_login_dismiss_cd),
                         tint = cs.onSurfaceVariant,
                     )
                 }
@@ -752,7 +753,7 @@ fun ColumnScope.LoginStatusBanners(
             is AutoReconnectState.Attempting ->
                 viewerStringResource("error_recovery_reconnecting_attempt", "Reconnecting (attempt %1\$d of %2\$d)…", st.attempt, st.maxAttempts)
 
-            else -> viewerStringResource("login_auto_reconnecting_title", "Reconnecting automatically…")
+            else -> stringResource(FeatureSettingsR.string.login_auto_reconnecting_title)
         }
         val reconnectColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
         ThemedSurface(
@@ -770,7 +771,7 @@ fun ColumnScope.LoginStatusBanners(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
-                    text = viewerStringResource("login_auto_reconnecting_title", "Reconnecting automatically…"),
+                    text = stringResource(FeatureSettingsR.string.login_auto_reconnecting_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.linkpointHeading(),
@@ -790,7 +791,7 @@ fun ColumnScope.LoginStatusBanners(
                                 .testTag("login_auto_reconnect_cancel"),
                             variant = ThemedButtonVariant.TEXT,
                         ) {
-                            Text(viewerStringResource("login_auto_reconnecting_cancel", "Stop reconnecting"))
+                            Text(stringResource(FeatureSettingsR.string.login_auto_reconnecting_cancel))
                         }
                     },
                 )
@@ -805,9 +806,9 @@ fun ColumnScope.LoginStatusBanners(
                 (password.isNotEmpty() || passwordOptional) && effectiveTosAccepted
         val noticeRegion = notice.regionName
         val reconnectLabel = if (!noticeRegion.isNullOrBlank()) {
-            viewerStringResource("login_reconnect_region", "Reconnect to %1\$s", noticeRegion)
+            stringResource(FeatureSettingsR.string.login_reconnect_region, noticeRegion)
         } else {
-            viewerStringResource("login_reconnect_generic", "Reconnect")
+            stringResource(FeatureSettingsR.string.login_reconnect_generic)
         }
         val disconnectColors = cs.opaqueContainerColors(ContainerTone.ERROR)
         ThemedSurface(
@@ -848,9 +849,9 @@ fun ColumnScope.LoginStatusBanners(
                             Text(
                                 text = stringResource(
                                     if (notice.kicked) {
-                                        ViewerResourceBridge.stringResByName("login_disconnect_kicked_title", "You were disconnected")
+                                        FeatureSettingsR.string.login_disconnect_kicked_title
                                     } else {
-                                        ViewerResourceBridge.stringResByName("login_disconnect_title", "Session disconnected")
+                                        FeatureSettingsR.string.login_disconnect_title
                                     },
                                 ),
                                 style = MaterialTheme.typography.titleSmall,

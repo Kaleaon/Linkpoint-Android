@@ -624,7 +624,7 @@ private fun LocalChatComposerSection(
             !outgoingPreview.isExcluded &&
             !outgoingPreview.translatedText.isNullOrBlank()
         ) {
-            outgoingPreview.translatedText
+            outgoingPreview.translatedText ?: outgoingText
         } else {
             outgoingText
         }

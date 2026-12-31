@@ -92,6 +92,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import android.util.Size as AndroidSize
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /** Maximum square power-of-two edge used for interactive PBR slider preview synthesis. */
 const val PBR_INTERACTIVE_PREVIEW_MAX_DIMENSION: Int = 256
@@ -235,7 +236,7 @@ private fun defaultCameraSessionBinder(
                                     rotationDegrees = rotation,
                                     maxDimension = clampedCap,
                                     decodeFailureMessage =
-                                    ctx.getString(ViewerResourceBridge.stringResByName("upload_camera_decode_failed", "Failed to decode captured frame")),
+                                    ctx.getString(BuildStudioR.string.upload_camera_decode_failed),
                                 )
                             },
                             onSuccess = onSuccess,
@@ -531,7 +532,7 @@ fun CameraTextureCaptureDialog(
                                                                 maxDimension = clampedCap,
                                                                 decodeFailureMessage =
                                                                 ctx.getString(
-                                                                    ViewerResourceBridge.stringResByName("upload_camera_decode_failed", "Failed to decode captured frame"),
+                                                                    BuildStudioR.string.upload_camera_decode_failed,
                                                                 ),
                                                             )
                                                         },
@@ -584,7 +585,7 @@ fun CameraTextureCaptureDialog(
     ThemedDialog(
         title = stringResource(
             if (mode == CameraCaptureMode.PBR_MATERIAL) {
-                ViewerResourceBridge.stringResByName("upload_pbr_dialog_title", "Scan PBR Material")
+                BuildStudioR.string.upload_pbr_dialog_title
             } else {
                 ViewerResourceBridge.stringResByName("upload_camera_dialog_title", "Capture Texture Photo")
             },
@@ -702,9 +703,9 @@ fun CameraTextureCaptureDialog(
                         Text(
                             stringResource(
                                 if (isPbrBusy) {
-                                    ViewerResourceBridge.stringResByName("upload_pbr_synthesizing", "Synthesizing PBR maps…")
+                                    BuildStudioR.string.upload_pbr_synthesizing
                                 } else {
-                                    ViewerResourceBridge.stringResByName("upload_camera_encoding", "Preparing…")
+                                    BuildStudioR.string.upload_camera_encoding
                                 },
                             ),
                         )
@@ -714,9 +715,9 @@ fun CameraTextureCaptureDialog(
                         Text(
                             stringResource(
                                 if (mode == CameraCaptureMode.PBR_MATERIAL) {
-                                    ViewerResourceBridge.stringResByName("upload_pbr_use_material", "Use PBR Material")
+                                    BuildStudioR.string.upload_pbr_use_material
                                 } else {
-                                    ViewerResourceBridge.stringResByName("upload_camera_use_photo", "Use Photo")
+                                    BuildStudioR.string.upload_camera_use_photo
                                 },
                             ),
                         )
@@ -758,11 +759,11 @@ fun CameraTextureCaptureDialog(
                             modifier = Modifier.testTag("camera_capture_snap_busy"),
                         )
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(viewerStringResource("upload_camera_capturing", "Capturing…"))
+                        Text(stringResource(BuildStudioR.string.upload_camera_capturing))
                     } else {
                         Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(viewerStringResource("upload_camera_snap", "Snap"))
+                        Text(stringResource(BuildStudioR.string.upload_camera_snap))
                     }
                 }
             }
@@ -865,7 +866,7 @@ fun CameraTextureCaptureDialog(
                     ThemedChip(
                         selected = tilePreviewEnabled,
                         onClick = { tilePreviewEnabled = !tilePreviewEnabled },
-                        label = { Text(viewerStringResource("upload_camera_tile_preview", "2×2 Tile Preview")) },
+                        label = { Text(stringResource(BuildStudioR.string.upload_camera_tile_preview)) },
                         leadingIcon = { Icon(LinkpointIcons.Nav.TilesGrid, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_tile_toggle"),
                     )
@@ -885,12 +886,12 @@ fun CameraTextureCaptureDialog(
                     ) {
                         Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                        Text(viewerStringResource("upload_camera_retake", "Retake"))
+                        Text(stringResource(BuildStudioR.string.upload_camera_retake))
                     }
                 }
             } else {
                 Text(
-                    text = viewerStringResource("upload_camera_frame_hint", "Align surface inside the 1:1 square frame"),
+                    text = stringResource(BuildStudioR.string.upload_camera_frame_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentCs.onSurfaceVariant,
                 )
@@ -999,7 +1000,7 @@ private fun PbrScannerSliderControls(
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         PbrParamSliderRow(
-            label = viewerStringResource("upload_pbr_seam_blend", "Seam Blend"),
+            label = stringResource(BuildStudioR.string.upload_pbr_seam_blend),
             valueText = readouts.seamBlendText,
             value = params.seamBlendWidth,
             valueRange = 0f..0.5f,
@@ -1008,7 +1009,7 @@ private fun PbrScannerSliderControls(
             onValueChange = { onParamsChange(params.copy(seamBlendWidth = it)) },
         )
         PbrParamSliderRow(
-            label = viewerStringResource("upload_pbr_normal_strength", "Normal Strength"),
+            label = stringResource(BuildStudioR.string.upload_pbr_normal_strength),
             valueText = readouts.normalStrengthText,
             value = params.normalStrength,
             valueRange = 0f..6f,
@@ -1017,7 +1018,7 @@ private fun PbrScannerSliderControls(
             onValueChange = { onParamsChange(params.copy(normalStrength = it)) },
         )
         PbrParamSliderRow(
-            label = viewerStringResource("upload_pbr_roughness_bias", "Roughness"),
+            label = stringResource(BuildStudioR.string.upload_pbr_roughness_bias),
             valueText = readouts.roughnessBiasText,
             value = params.roughnessBias,
             valueRange = 0f..1f,
@@ -1026,7 +1027,7 @@ private fun PbrScannerSliderControls(
             onValueChange = { onParamsChange(params.copy(roughnessBias = it)) },
         )
         PbrParamSliderRow(
-            label = viewerStringResource("upload_pbr_metallic", "Metallic"),
+            label = stringResource(BuildStudioR.string.upload_pbr_metallic),
             valueText = readouts.metallicFactorText,
             value = params.metallicFactor,
             valueRange = 0f..1f,
@@ -1039,7 +1040,7 @@ private fun PbrScannerSliderControls(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val invertNormalYLabel = viewerStringResource("upload_pbr_invert_normal_y", "Invert Normal Y")
+            val invertNormalYLabel = stringResource(BuildStudioR.string.upload_pbr_invert_normal_y)
             Text(
                 text = invertNormalYLabel,
                 style = MaterialTheme.typography.bodySmall,

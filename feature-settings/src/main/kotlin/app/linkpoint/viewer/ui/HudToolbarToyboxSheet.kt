@@ -38,7 +38,6 @@ import app.linkpoint.viewer.addHudToolbarButton
 import app.linkpoint.viewer.data.HudToolbarDisplayMode
 import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.data.HudToolbarLayoutSettings
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.moveHudToolbarButtonDown
 import app.linkpoint.viewer.moveHudToolbarButtonUp
 import app.linkpoint.viewer.removeHudToolbarButton
@@ -64,6 +63,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 /**
  * Compact button embedded in [HudOverlayLayoutControls] to launch the Toolbar Buttons Toybox sheet.
@@ -86,7 +86,7 @@ fun HudToolbarCustomizeButton(
             modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
-        Text(viewerStringResource("hud_toolbar_customize_button", "Customize Toolbar Buttons"))
+        Text(stringResource(FeatureSettingsR.string.hud_toolbar_customize_button))
     }
 }
 
@@ -112,11 +112,11 @@ fun HudToolbarToyboxSheet(
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        title = viewerStringResource("hud_toolbar_buttons_title", "Toolbar Buttons"),
+        title = stringResource(FeatureSettingsR.string.hud_toolbar_buttons_title),
         sheetState = sheetState,
         onClose = onDismiss,
         closeTestTag = "hud_toolbar_toybox_close",
-        closeContentDescription = viewerStringResource("hud_toolbar_close_cd", "Close toolbar buttons customizer"),
+        closeContentDescription = stringResource(FeatureSettingsR.string.hud_toolbar_close_cd),
         headerActions = {
             ThemedButton(
                 onClick = {
@@ -133,7 +133,7 @@ fun HudToolbarToyboxSheet(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("hud_toolbar_toybox_reset"),
             ) {
-                Text(viewerStringResource("hud_toolbar_reset_button", "Reset"))
+                Text(stringResource(FeatureSettingsR.string.hud_toolbar_reset_button))
             }
         },
         scrollableBody = true,
@@ -187,7 +187,7 @@ fun HudToolbarToyboxSheetBody(
         )
     }
     val dockLabel = stringResource(hudToolbarDockLabelRes(selectedEdge))
-    val dockSelectorCd = viewerStringResource("hud_toolbar_dock_selector_cd", "Toolbar dock edge")
+    val dockSelectorCd = stringResource(FeatureSettingsR.string.hud_toolbar_dock_selector_cd)
 
     Column(
         modifier = Modifier
@@ -283,24 +283,14 @@ fun HudToolbarToyboxSheetBody(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedSectionTitle(
-                    title = viewerStringResource(
-                        "hud_toolbar_active_section_header",
-                        "ACTIVE ON %1\$s DOCK (%2\$d)",
-                        dockLabel.uppercase(),
-                        activeSpecs.size,
-                    ),
+                    title = stringResource(FeatureSettingsR.string.hud_toolbar_active_section_header, dockLabel.uppercase(), activeSpecs.size),
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .testTag("hud_toolbar_active_heading"),
                 )
                 if (isFull) {
                     Text(
-                        text = viewerStringResource(
-                            "hud_toolbar_dock_capacity_full",
-                            "Full (%1\$d/%2\$d)",
-                            activeSpecs.size,
-                            maxCapacity,
-                        ),
+                        text = stringResource(FeatureSettingsR.string.hud_toolbar_dock_capacity_full, activeSpecs.size, maxCapacity),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.primary,
                         modifier = Modifier.testTag("hud_toolbar_capacity_full"),
@@ -310,7 +300,7 @@ fun HudToolbarToyboxSheetBody(
 
             if (activeSpecs.isEmpty()) {
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource("hud_toolbar_empty_dock", "No buttons on this dock yet. Tap an action below to add one."),
+                    message = stringResource(FeatureSettingsR.string.hud_toolbar_empty_dock),
                     tone = StatusBadgeTone.NEUTRAL,
                     icon = null,
                     textStyle = MaterialTheme.typography.bodyMedium,
@@ -345,10 +335,10 @@ fun HudToolbarToyboxSheetBody(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
                 singleLine = true,
-                accessibilityLabel = viewerStringResource("hud_toolbar_search_placeholder", "Search actions…"),
+                accessibilityLabel = stringResource(FeatureSettingsR.string.hud_toolbar_search_placeholder),
                 placeholder = {
                     Text(
-                        text = viewerStringResource("hud_toolbar_search_placeholder", "Search actions…"),
+                        text = stringResource(FeatureSettingsR.string.hud_toolbar_search_placeholder),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -368,7 +358,7 @@ fun HudToolbarToyboxSheetBody(
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = viewerStringResource("hud_toolbar_search_clear_cd", "Clear search"),
+                                contentDescription = stringResource(FeatureSettingsR.string.hud_toolbar_search_clear_cd),
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -383,7 +373,7 @@ fun HudToolbarToyboxSheetBody(
 
             if (availableSpecs.isEmpty()) {
                 Text(
-                    text = viewerStringResource("hud_toolbar_no_matching_actions", "No matching actions"),
+                    text = stringResource(FeatureSettingsR.string.hud_toolbar_no_matching_actions),
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.testTag("hud_toolbar_no_matches"),
@@ -469,7 +459,7 @@ private fun HudToolbarActiveActionRow(
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Nav.ChevronUp,
-                        contentDescription = viewerStringResource("hud_toolbar_move_up_cd", "Move %1\$s up", label),
+                        contentDescription = stringResource(FeatureSettingsR.string.hud_toolbar_move_up_cd, label),
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -482,7 +472,7 @@ private fun HudToolbarActiveActionRow(
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Nav.ChevronDown,
-                        contentDescription = viewerStringResource("hud_toolbar_move_down_cd", "Move %1\$s down", label),
+                        contentDescription = stringResource(FeatureSettingsR.string.hud_toolbar_move_down_cd, label),
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -494,7 +484,7 @@ private fun HudToolbarActiveActionRow(
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = viewerStringResource("hud_toolbar_remove_action_cd", "Remove %1\$s from dock", label),
+                        contentDescription = stringResource(FeatureSettingsR.string.hud_toolbar_remove_action_cd, label),
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -513,7 +503,7 @@ private fun HudToolbarAvailableActionTile(
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val label = stringResource(spec.labelRes)
-    val addCd = viewerStringResource("hud_toolbar_add_action_cd", "Add %1\$s to dock", label)
+    val addCd = stringResource(FeatureSettingsR.string.hud_toolbar_add_action_cd, label)
 
     ThemedButton(
         onClick = onAdd,
@@ -559,7 +549,7 @@ private fun HudToolbarAvailableActionTile(
 }
 
 fun hudToolbarDockLabelRes(edge: HudToolbarDockEdge): Int = when (edge) {
-    HudToolbarDockEdge.BOTTOM -> ViewerResourceBridge.stringResByName("hud_toolbar_dock_bottom", "Bottom")
-    HudToolbarDockEdge.LEFT -> ViewerResourceBridge.stringResByName("hud_toolbar_dock_left", "Left")
-    HudToolbarDockEdge.RIGHT -> ViewerResourceBridge.stringResByName("hud_toolbar_dock_right", "Right")
+    HudToolbarDockEdge.BOTTOM -> FeatureSettingsR.string.hud_toolbar_dock_bottom
+    HudToolbarDockEdge.LEFT -> FeatureSettingsR.string.hud_toolbar_dock_left
+    HudToolbarDockEdge.RIGHT -> FeatureSettingsR.string.hud_toolbar_dock_right
 }

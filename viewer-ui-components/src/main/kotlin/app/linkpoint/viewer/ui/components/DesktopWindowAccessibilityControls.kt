@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +39,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 /** Default single-pointer and TalkBack custom-action step size in dp for desktop floaters. */
 const val DESKTOP_FLOATER_ACCESSIBLE_STEP_DP: Int = 24
 
@@ -257,9 +259,9 @@ fun DesktopWindowGeometryPopover(
     val offsetYPx = with(density) { 48.dp.roundToPx() }
     val popoverFocusRequester = remember(panelId) { FocusRequester() }
 
-    val popoverTitle = viewerStringResource("desktop_floater_geometry_popover_title", "%1\$s window controls", windowTitle)
-    val moveSectionLabel = viewerStringResource("desktop_floater_geometry_section_move", "Move")
-    val resizeSectionLabel = viewerStringResource("desktop_floater_geometry_section_resize", "Resize")
+    val popoverTitle = stringResource(UiComponentsR.string.desktop_floater_geometry_popover_title, windowTitle)
+    val moveSectionLabel = stringResource(UiComponentsR.string.desktop_floater_geometry_section_move)
+    val resizeSectionLabel = stringResource(UiComponentsR.string.desktop_floater_geometry_section_resize)
     val moveLeftLabel = viewerStringResource("desktop_floater_move_left_cd", "Move left")
     val moveRightLabel = viewerStringResource("desktop_floater_move_right_cd", "Move right")
     val moveUpLabel = viewerStringResource("desktop_floater_move_up_cd", "Move up")
@@ -268,8 +270,8 @@ fun DesktopWindowGeometryPopover(
     val narrowerLabel = viewerStringResource("desktop_floater_resize_narrower_cd", "Narrower")
     val tallerLabel = viewerStringResource("desktop_floater_resize_taller_cd", "Taller")
     val shorterLabel = viewerStringResource("desktop_floater_resize_shorter_cd", "Shorter")
-    val resetLabel = viewerStringResource("desktop_floater_geometry_reset", "Reset")
-    val doneLabel = viewerStringResource("desktop_floater_geometry_done", "Done")
+    val resetLabel = stringResource(UiComponentsR.string.desktop_floater_geometry_reset)
+    val doneLabel = stringResource(UiComponentsR.string.desktop_floater_geometry_done)
 
     fun applyStep(
         deltaXDp: Int = 0,

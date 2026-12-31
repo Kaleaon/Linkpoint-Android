@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -50,6 +51,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @Composable
 fun PermissionSwitchRow(
@@ -97,7 +99,7 @@ fun ResponsiveAxisTripleRow(
     val performHaptic = rememberHapticPerformer()
     var selectedStepIndex by remember(stepOptions) { mutableIntStateOf(0) }
     val activeStep = overrideStepOption ?: stepOptions.getOrElse(selectedStepIndex) { stepOptions.first() }
-    val stepGroupLabel = viewerStringResource("world_build_axis_step_group_cd", "Step size")
+    val stepGroupLabel = stringResource(BuildStudioR.string.world_build_axis_step_group_cd)
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -338,8 +340,8 @@ private fun AxisNudgeRowChrome(
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
-    val decCd = viewerStringResource("world_build_axis_decrease_cd", "Decrease %1\$s by %2\$s", label, stepOption.label)
-    val incCd = viewerStringResource("world_build_axis_increase_cd", "Increase %1\$s by %2\$s", label, stepOption.label)
+    val decCd = stringResource(BuildStudioR.string.world_build_axis_decrease_cd, label, stepOption.label)
+    val incCd = stringResource(BuildStudioR.string.world_build_axis_increase_cd, label, stepOption.label)
     val decTagModifier = if (nudgeTagPrefix != null) Modifier.testTag("${nudgeTagPrefix}_dec") else Modifier
     val incTagModifier = if (nudgeTagPrefix != null) Modifier.testTag("${nudgeTagPrefix}_inc") else Modifier
 
@@ -419,8 +421,8 @@ private fun AxisNudgeStackedChrome(
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
-    val decCd = viewerStringResource("world_build_axis_decrease_cd", "Decrease %1\$s by %2\$s", label, stepOption.label)
-    val incCd = viewerStringResource("world_build_axis_increase_cd", "Increase %1\$s by %2\$s", label, stepOption.label)
+    val decCd = stringResource(BuildStudioR.string.world_build_axis_decrease_cd, label, stepOption.label)
+    val incCd = stringResource(BuildStudioR.string.world_build_axis_increase_cd, label, stepOption.label)
     val decTagModifier = if (nudgeTagPrefix != null) Modifier.testTag("${nudgeTagPrefix}_dec") else Modifier
     val incTagModifier = if (nudgeTagPrefix != null) Modifier.testTag("${nudgeTagPrefix}_inc") else Modifier
 
@@ -545,12 +547,12 @@ fun TextureModeToggle(
         options = listOf(
             ThemedSegmentedOption(
                 value = TextureEditMode.LEGACY,
-                label = viewerStringResource("world_build_studio_mode_legacy", "Legacy"),
+                label = stringResource(BuildStudioR.string.world_build_studio_mode_legacy),
                 testTag = "build_texture_mode_legacy",
             ),
             ThemedSegmentedOption(
                 value = TextureEditMode.PBR,
-                label = viewerStringResource("world_build_studio_mode_pbr", "PBR Material"),
+                label = stringResource(BuildStudioR.string.world_build_studio_mode_pbr),
                 testTag = "build_texture_mode_pbr",
             ),
             ThemedSegmentedOption(

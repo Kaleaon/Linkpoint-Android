@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 /**
  * Top-level Keyword Alerts panel in Settings for configuring custom chat keywords, avatar name
@@ -90,7 +91,7 @@ fun KeywordAlertsSettingsPanel(
     val channel = BackgroundNotificationChannel.KEYWORD_ALERTS
     val storedTone = toneUris[channel]
     val isSilent = Prefs.isSilentNotificationTone(storedTone)
-    val defaultToneLabel = viewerStringResource("sound_notif_tone_default", "System Default")
+    val defaultToneLabel = stringResource(FeatureSettingsR.string.sound_notif_tone_default)
     val silentToneLabel = viewerStringResource("sound_notif_tone_silent", "Silent")
     val resolvedToneTitle = rememberResolvedNotificationToneTitle(
         context = ctx,
@@ -119,9 +120,9 @@ fun KeywordAlertsSettingsPanel(
         ioDispatcher = ioDispatcher,
     )
 
-    val keywordAlertsTitle = viewerStringResource("settings_keyword_alerts_title", "Keyword Alerts")
-    val pickerTitle = viewerStringResource("sound_notif_picker_title", "Choose tone for %1\$s", keywordAlertsTitle)
-    val previewCd = viewerStringResource("sound_notif_preview_cd", "Preview %1\$s", keywordAlertsTitle)
+    val keywordAlertsTitle = stringResource(FeatureSettingsR.string.settings_keyword_alerts_title)
+    val pickerTitle = stringResource(FeatureSettingsR.string.sound_notif_picker_title, keywordAlertsTitle)
+    val previewCd = stringResource(FeatureSettingsR.string.sound_notif_preview_cd, keywordAlertsTitle)
 
     fun previewTone() {
         val _ = host.previewNotificationTone(channel)
@@ -161,7 +162,7 @@ fun KeywordAlertsSettingsPanel(
 
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, presetGroup, cs, lp)
     val highlightStyle = resolveKeywordAlertStyle(config.highlightStyle)
-    val previewKeywordsFallback = viewerStringResource("settings_keyword_alerts_input_placeholder", "Kalea, music, event, teleport")
+    val previewKeywordsFallback = stringResource(FeatureSettingsR.string.settings_keyword_alerts_input_placeholder)
     val previewMatcher = remember(config, host.session.selfName, previewKeywordsFallback) {
         val previewConfig = if (config.rawKeywords.isBlank() && !config.includeAvatarName) {
             config.copy(rawKeywords = previewKeywordsFallback)
@@ -172,7 +173,7 @@ fun KeywordAlertsSettingsPanel(
         }
         KeywordAlertMatcher.compile(previewConfig, host.session.selfName)
     }
-    val previewBody = viewerStringResource("settings_keyword_alerts_preview_body", "Hey Kalea, the live music event starts at the plaza in five minutes!")
+    val previewBody = stringResource(FeatureSettingsR.string.settings_keyword_alerts_preview_body)
     val isPreviewMatch = remember(previewMatcher, previewBody) {
         previewMatcher.findMatchesForPreview(previewBody).isNotEmpty()
     }
@@ -180,7 +181,7 @@ fun KeywordAlertsSettingsPanel(
 
     ThemedToolPanel(
         title = keywordAlertsTitle,
-        subtitle = viewerStringResource("settings_keyword_alerts_subtitle", "Highlight mentions and bypass muted channels"),
+        subtitle = stringResource(FeatureSettingsR.string.settings_keyword_alerts_subtitle),
         accentColor = panelAccent,
         collapsible = collapsible,
         expanded = expanded,
@@ -189,8 +190,8 @@ fun KeywordAlertsSettingsPanel(
         modifier = modifier.testTag(SETTINGS_KEYWORD_ALERTS_PANEL_KEY),
     ) {
         ThemedSwitchRow(
-            title = viewerStringResource("settings_keyword_alerts_enable_title", "Enable keyword alerts"),
-            summary = viewerStringResource("settings_keyword_alerts_enable_summary", "Alert when custom words appear in chat"),
+            title = stringResource(FeatureSettingsR.string.settings_keyword_alerts_enable_title),
+            summary = stringResource(FeatureSettingsR.string.settings_keyword_alerts_enable_summary),
             checked = config.enabled,
             onCheckedChange = host::setKeywordAlertsEnabled,
             modifier = Modifier.testTag("settings_keyword_alerts_enabled_toggle"),
@@ -198,9 +199,9 @@ fun KeywordAlertsSettingsPanel(
         ThemedTextField(
             value = config.rawKeywords,
             onValueChange = host::setKeywordAlertsList,
-            label = { Text(viewerStringResource("settings_keyword_alerts_input_label", "Keywords")) },
+            label = { Text(stringResource(FeatureSettingsR.string.settings_keyword_alerts_input_label)) },
             placeholder = { Text(previewKeywordsFallback) },
-            supportingText = { Text(viewerStringResource("settings_keyword_alerts_input_hint", "Separate keywords with commas or new lines")) },
+            supportingText = { Text(stringResource(FeatureSettingsR.string.settings_keyword_alerts_input_hint)) },
             minLines = 2,
             maxLines = 4,
             modifier = Modifier
@@ -210,9 +211,9 @@ fun KeywordAlertsSettingsPanel(
         ThemedTextField(
             value = config.rawNegativeKeywords,
             onValueChange = host::setKeywordAlertsNegativeList,
-            label = { Text(viewerStringResource("settings_keyword_alerts_negative_label", "Muted spam keywords (global)")) },
-            placeholder = { Text(viewerStringResource("settings_keyword_alerts_negative_placeholder", "giveaway, raffle, subscribe")) },
-            supportingText = { Text(viewerStringResource("settings_keyword_alerts_negative_hint", "Suppresses group chimes, spoken readout, and push alerts when matched")) },
+            label = { Text(stringResource(FeatureSettingsR.string.settings_keyword_alerts_negative_label)) },
+            placeholder = { Text(stringResource(FeatureSettingsR.string.settings_keyword_alerts_negative_placeholder)) },
+            supportingText = { Text(stringResource(FeatureSettingsR.string.settings_keyword_alerts_negative_hint)) },
             minLines = 2,
             maxLines = 4,
             modifier = Modifier
@@ -220,13 +221,13 @@ fun KeywordAlertsSettingsPanel(
                 .testTag("settings_keyword_alerts_negative_input"),
         )
         ThemedSwitchRow(
-            title = viewerStringResource("settings_keyword_alerts_include_avatar_title", "Include my avatar name"),
+            title = stringResource(FeatureSettingsR.string.settings_keyword_alerts_include_avatar_title),
             checked = config.includeAvatarName,
             onCheckedChange = host::setKeywordAlertsIncludeAvatarName,
             modifier = Modifier.testTag("settings_keyword_alerts_avatar_name_toggle"),
         )
         ThemedSwitchRow(
-            title = viewerStringResource("settings_keyword_alerts_whole_words_title", "Match whole words only"),
+            title = stringResource(FeatureSettingsR.string.settings_keyword_alerts_whole_words_title),
             checked = config.wholeWordsOnly,
             onCheckedChange = host::setKeywordAlertsWholeWords,
             modifier = Modifier.testTag("settings_keyword_alerts_whole_words_toggle"),
@@ -236,7 +237,7 @@ fun KeywordAlertsSettingsPanel(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
-                text = viewerStringResource("settings_keyword_alerts_watch_channels_label", "Watch channels"),
+                text = stringResource(FeatureSettingsR.string.settings_keyword_alerts_watch_channels_label),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
             )
@@ -245,7 +246,7 @@ fun KeywordAlertsSettingsPanel(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedChip(
-                    label = viewerStringResource("sound_notif_channel_local_chat_title", "Local Chat"),
+                    label = stringResource(FeatureSettingsR.string.sound_notif_channel_local_chat_title),
                     checked = config.watchLocalChat,
                     onClick = { host.setKeywordAlertsWatchLocal(!config.watchLocalChat) },
                     modifier = Modifier.testTag("settings_keyword_scope_local"),
@@ -269,7 +270,7 @@ fun KeywordAlertsSettingsPanel(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
-                text = viewerStringResource("settings_keyword_alerts_highlight_style_label", "Highlight accent"),
+                text = stringResource(FeatureSettingsR.string.settings_keyword_alerts_highlight_style_label),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
             )
@@ -278,10 +279,10 @@ fun KeywordAlertsSettingsPanel(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val styleOptions = listOf(
-                    KeywordHighlightStyle.AMBER to ViewerResourceBridge.stringResByName("settings_keyword_highlight_amber", "Amber"),
+                    KeywordHighlightStyle.AMBER to FeatureSettingsR.string.settings_keyword_highlight_amber,
                     KeywordHighlightStyle.PRIMARY to ViewerResourceBridge.stringResByName("settings_keyword_highlight_primary", "Primary"),
-                    KeywordHighlightStyle.TERTIARY to ViewerResourceBridge.stringResByName("settings_keyword_highlight_tertiary", "Tertiary"),
-                    KeywordHighlightStyle.ERROR to ViewerResourceBridge.stringResByName("settings_keyword_highlight_alert", "Alert"),
+                    KeywordHighlightStyle.TERTIARY to FeatureSettingsR.string.settings_keyword_highlight_tertiary,
+                    KeywordHighlightStyle.ERROR to FeatureSettingsR.string.settings_keyword_highlight_alert,
                 )
                 for ((style, labelRes) in styleOptions) {
                     ThemedChip(
@@ -327,7 +328,7 @@ fun KeywordAlertsSettingsPanel(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     Text(
-                        text = "· ${viewerStringResource("settings_keyword_alerts_preview_time", "7:14 PM")}",
+                        text = "· ${stringResource(FeatureSettingsR.string.settings_keyword_alerts_preview_time)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = contentCs.onSurfaceVariant,
                         maxLines = 1,

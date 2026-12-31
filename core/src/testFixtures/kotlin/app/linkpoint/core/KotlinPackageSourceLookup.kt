@@ -192,6 +192,9 @@ object KotlinPackageSourceLookup {
                 File(repoRoot, "app/src/main/kotlin/$relativePath"),
                 File(repoRoot, "viewer-ui-components/$relativePath"),
                 File(repoRoot, "feature-settings/$relativePath"),
+                File(repoRoot, "feature-inventory/$relativePath"),
+                File(repoRoot, "feature-social/$relativePath"),
+                File(repoRoot, "feature-world-tools/$relativePath"),
                 File(repoRoot, "feature-build-studio/$relativePath"),
                 File(repoRoot, "viewer-ui-components/src/main/kotlin/$relativePath"),
             )

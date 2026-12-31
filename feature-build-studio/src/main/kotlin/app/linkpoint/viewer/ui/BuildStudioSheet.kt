@@ -74,6 +74,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Full Second Life / OpenSim Build Studio panel:
@@ -351,7 +352,7 @@ fun BuildStudioSheet(
     }
     var notecardLoading by remember(selectedObjectId, objId) { mutableStateOf(false) }
     var notecardError by remember(selectedObjectId, objId) { mutableStateOf<String?>(null) }
-    val notecardLoadFailedMsg = viewerStringResource("world_build_studio_notecard_load_failed", "Could not load notecard.")
+    val notecardLoadFailedMsg = stringResource(BuildStudioR.string.world_build_studio_notecard_load_failed)
     var notecardReloadNonce by remember(selectedObjectId, objId) { mutableIntStateOf(0) }
     var showAddItemDialog by remember { mutableStateOf(false) }
     var pendingNoCopyAddItem by remember { mutableStateOf<InventoryItem?>(null) }
@@ -360,7 +361,7 @@ fun BuildStudioSheet(
         val card = readingNotecard ?: return@LaunchedEffect
         val taskId = objId ?: run {
             notecardLoading = false
-            notecardError = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_notecard_object_id_unavailable", "Object ID is unavailable."))
+            notecardError = resources.getString(BuildStudioR.string.world_build_studio_notecard_object_id_unavailable)
             return@LaunchedEffect
         }
         notecardLoading = true
@@ -832,15 +833,15 @@ fun BuildStudioSheet(
                     availableTabs.mapIndexed { idx, tab ->
                         val tabLabel =
                             when (tab) {
-                                BuildStudioTab.CREATE -> viewerStringResource("world_build_studio_tab_create", "Create")
-                                BuildStudioTab.OBJECT -> viewerStringResource("world_build_studio_tab_object", "Object")
-                                BuildStudioTab.PERMISSIONS -> viewerStringResource("world_build_studio_tab_perms", "Perms")
-                                BuildStudioTab.SHAPE -> viewerStringResource("world_build_studio_tab_shape", "Shape")
+                                BuildStudioTab.CREATE -> stringResource(BuildStudioR.string.world_build_studio_tab_create)
+                                BuildStudioTab.OBJECT -> stringResource(BuildStudioR.string.world_build_studio_tab_object)
+                                BuildStudioTab.PERMISSIONS -> stringResource(BuildStudioR.string.world_build_studio_tab_perms)
+                                BuildStudioTab.SHAPE -> stringResource(BuildStudioR.string.world_build_studio_tab_shape)
                                 BuildStudioTab.TEXTURE -> viewerStringResource("world_build_studio_tab_texture", "Texture")
                                 BuildStudioTab.CONTENTS -> viewerStringResource("world_build_studio_tab_contents", "Contents")
-                                BuildStudioTab.FEATURES -> viewerStringResource("world_build_studio_tab_features", "Features")
-                                BuildStudioTab.ALIGN -> viewerStringResource("world_build_studio_tab_align", "Align")
-                                BuildStudioTab.ARRAY -> viewerStringResource("world_build_studio_tab_array", "Array")
+                                BuildStudioTab.FEATURES -> stringResource(BuildStudioR.string.world_build_studio_tab_features)
+                                BuildStudioTab.ALIGN -> stringResource(BuildStudioR.string.world_build_studio_tab_align)
+                                BuildStudioTab.ARRAY -> stringResource(BuildStudioR.string.world_build_studio_tab_array)
                             }
                         app.linkpoint.viewer.SubViewEntry(
                             id = tab.name.lowercase(),
@@ -898,16 +899,12 @@ fun BuildStudioSheet(
                             rootLocalId,
                         )
                     } else {
-                        viewerStringResource("world_build_studio_multi_select", "Multi-select")
+                        stringResource(BuildStudioR.string.world_build_studio_multi_select)
                     }
                 val loadedCost =
                     (objectCostController.state as? ResourceLoadState.Loaded)?.data
                         ?: liveSelectedObject?.costData
-                val landImpactLabel = viewerStringResource(
-                    "world_object_weights_land_impact_short",
-                    "Land Impact: %1\$s",
-                    loadedCost?.landImpact?.toString() ?: "—",
-                )
+                val landImpactLabel = stringResource(BuildStudioR.string.world_object_weights_land_impact_short, loadedCost?.landImpact?.toString() ?: "—")
                 ThemedSelectionActionBar(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = cs.surfaceContainerLow,
@@ -972,7 +969,7 @@ fun BuildStudioSheet(
                                 variant = ThemedButtonVariant.TONAL,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_align"),
                             ) {
-                                Text(viewerStringResource("world_build_studio_tab_align", "Align"))
+                                Text(stringResource(BuildStudioR.string.world_build_studio_tab_align))
                             }
                         }
                         ThemedButton(
@@ -992,7 +989,7 @@ fun BuildStudioSheet(
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_link"),
                         ) {
-                            Text(viewerStringResource("world_build_studio_link", "Link"))
+                            Text(stringResource(BuildStudioR.string.world_build_studio_link))
                         }
                         ThemedButton(
                             enabled = isConnected && selectedObject != null && rlvaAllowsEdit,
@@ -1007,14 +1004,14 @@ fun BuildStudioSheet(
                                     }
                                 if (ids.isNotEmpty()) {
                                     if (backend.delinkObjects(ids) { setStatus(it, isError = true) }) {
-                                        setStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_delink_requested", "Delink requested")))
+                                        setStatus(resources.getString(BuildStudioR.string.world_build_studio_status_delink_requested))
                                     }
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_delink"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Text(viewerStringResource("world_build_studio_delink", "Delink"))
+                            Text(stringResource(BuildStudioR.string.world_build_studio_delink))
                         }
                         if (selectedObject != null) {
                             ThemedButton(
@@ -1335,34 +1332,22 @@ fun BuildStudioSheet(
             if (selectedObject ==
                 null
             ) {
-                viewerStringResource("world_build_studio_title", "Build Studio")
+                stringResource(BuildStudioR.string.world_build_studio_title)
             } else {
                 inspectInfo?.name?.ifBlank { null }
                     ?: viewerStringResource("world_build_studio_prim_number", "Prim #%1\$d", selectedObject.localId)
             },
             subtitle =
             if (liveSelectedObject == null) {
-                viewerStringResource("world_build_studio_create_rez_subtitle", "Create & Rez Primitives")
+                stringResource(BuildStudioR.string.world_build_studio_create_rez_subtitle)
             } else {
                 val formattedX = LocaleFormatters.formatDecimal(liveSelectedObject.position.x, decimals = 1)
                 val formattedY = LocaleFormatters.formatDecimal(liveSelectedObject.position.y, decimals = 1)
                 val formattedZ = LocaleFormatters.formatDecimal(liveSelectedObject.position.z, decimals = 1)
                 if (isChildPrim) {
-                    viewerStringResource(
-                        "world_build_studio_local_offset_subtitle",
-                        "Local Offset %1\$s, %2\$s, %3\$s",
-                        formattedX,
-                        formattedY,
-                        formattedZ,
-                    )
+                    stringResource(BuildStudioR.string.world_build_studio_local_offset_subtitle, formattedX, formattedY, formattedZ)
                 } else {
-                    viewerStringResource(
-                        "world_build_studio_region_pos_subtitle",
-                        "Region Pos %1\$s, %2\$s, %3\$s",
-                        formattedX,
-                        formattedY,
-                        formattedZ,
-                    )
+                    stringResource(BuildStudioR.string.world_build_studio_region_pos_subtitle, formattedX, formattedY, formattedZ)
                 }
             },
             accentColor = cs.primary,
@@ -1378,9 +1363,9 @@ fun BuildStudioSheet(
                     label = {
                         Text(
                             text = if (showSelectionBeam) {
-                                viewerStringResource("world_build_studio_beam_on", "Beam On")
+                                stringResource(BuildStudioR.string.world_build_studio_beam_on)
                             } else {
-                                viewerStringResource("world_build_studio_beam_off", "Beam Off")
+                                stringResource(BuildStudioR.string.world_build_studio_beam_off)
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1429,14 +1414,14 @@ fun BuildStudioSheet(
         ConfirmDestructiveDialog(
             title = stringResource(
                 if (isObjectLocked) {
-                    ViewerResourceBridge.stringResByName("world_confirm_delete_locked_object_title", "Delete Locked Object?")
+                    BuildStudioR.string.world_confirm_delete_locked_object_title
                 } else {
                     ViewerResourceBridge.stringResByName("world_confirm_delete_object_title", "Delete In-World Object?")
                 },
             ),
             message = stringResource(
                 if (isObjectLocked) {
-                    ViewerResourceBridge.stringResByName("world_confirm_delete_locked_object_message", "\"%1\$s\" is locked to prevent accidental changes. Are you sure you want to delete it from the region?")
+                    BuildStudioR.string.world_confirm_delete_locked_object_message
                 } else {
                     ViewerResourceBridge.stringResByName("world_confirm_delete_object_message", "Deletes \"%1\$s\" from the region and sends it to Trash if you have permission. This action runs on the simulator.")
                 },
@@ -1457,7 +1442,7 @@ fun BuildStudioSheet(
     if (showDiscardConfirm) {
         ConfirmDestructiveDialog(
             title = viewerStringResource("world_studio_discard_edits_title", "Discard unsaved edits?"),
-            message = viewerStringResource("world_build_studio_discard_body", "You have unsaved object changes. Discard them and close the studio?"),
+            message = stringResource(BuildStudioR.string.world_build_studio_discard_body),
             confirmLabel = viewerStringResource("world_lsl_script_editor_discard_confirm", "Discard"),
             dismissLabel = viewerStringResource("world_lsl_script_editor_discard_keep", "Keep editing"),
             onConfirm = {
@@ -1548,7 +1533,7 @@ fun BuildStudioSheet(
     val deleteTarget = pendingDeleteItem
     if (deleteTarget != null && selectedObject != null && objId != null) {
         ThemedDialog(
-            title = viewerStringResource("world_build_studio_remove_from_object_title", "Remove from object?"),
+            title = stringResource(BuildStudioR.string.world_build_studio_remove_from_object_title),
             onDismissRequest = { pendingDeleteItem = null },
             dismissButton = {
                 ThemedButton(
@@ -1570,7 +1555,7 @@ fun BuildStudioSheet(
                                     setStatus(it, isError = true)
                                 }
                             ) {
-                                setStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_removed_item", "Removed %1\$s"), deleteTarget.name))
+                                setStatus(resources.getString(BuildStudioR.string.world_build_studio_status_removed_item, deleteTarget.name))
                             }
                         }
                         pendingDeleteItem = null
@@ -1581,7 +1566,7 @@ fun BuildStudioSheet(
                 }
             },
         ) {
-            Text(viewerStringResource("world_build_studio_remove_from_object_body", "Permanently remove \"%1\$s\" from this object's contents?", deleteTarget.name))
+            Text(stringResource(BuildStudioR.string.world_build_studio_remove_from_object_body, deleteTarget.name))
         }
     }
 
@@ -1656,7 +1641,7 @@ fun BuildStudioSheet(
     val noCopyTarget = pendingNoCopyAddItem
     if (noCopyTarget != null && selectedObject != null) {
         ThemedDialog(
-            title = viewerStringResource("world_build_studio_move_no_copy_title", "Move no-copy item?"),
+            title = stringResource(BuildStudioR.string.world_build_studio_move_no_copy_title),
             onDismissRequest = { pendingNoCopyAddItem = null },
             dismissButton = {
                 ThemedButton(
@@ -1678,18 +1663,18 @@ fun BuildStudioSheet(
                                     setStatus(it, isError = true)
                                 }
                             ) {
-                                setStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_moved_item", "Moved %1\$s"), noCopyTarget.name))
+                                setStatus(resources.getString(BuildStudioR.string.world_build_studio_status_moved_item, noCopyTarget.name))
                             }
                         }
                         pendingNoCopyAddItem = null
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_move_no_copy_confirm"),
                 ) {
-                    Text(viewerStringResource("world_build_studio_move_no_copy_confirm", "Move to Object"))
+                    Text(stringResource(BuildStudioR.string.world_build_studio_move_no_copy_confirm))
                 }
             },
         ) {
-            Text(viewerStringResource("world_build_studio_move_no_copy_body", "\"%1\$s\" is no-copy. Moving it into this object will remove it from your Inventory.", noCopyTarget.name))
+            Text(stringResource(BuildStudioR.string.world_build_studio_move_no_copy_body, noCopyTarget.name))
         }
     }
     if (showBulkContentPermissions && selectedObject != null) {

@@ -65,6 +65,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 val PRESET_GROUP_ORDER = listOf(
     PaletteFamily.TERMINAL_NEON,
@@ -80,9 +81,9 @@ private enum class ThemeStudioTab(
     val icon: ImageVector,
     val tag: String,
 ) {
-    CUSTOMIZE(ViewerResourceBridge.stringResByName("theme_studio_tab_customize", "Customize"), LinkpointIcons.System.Sliders, "appearance_tab_customize"),
-    PALETTES(ViewerResourceBridge.stringResByName("theme_studio_tab_palettes", "Palettes"), LinkpointIcons.System.ThemeStudio, "appearance_tab_palettes"),
-    LAYOUTS(ViewerResourceBridge.stringResByName("theme_studio_tab_layouts", "Layouts"), LinkpointIcons.Nav.TilesGrid, "appearance_tab_layouts"),
+    CUSTOMIZE(FeatureSettingsR.string.theme_studio_tab_customize, LinkpointIcons.System.Sliders, "appearance_tab_customize"),
+    PALETTES(FeatureSettingsR.string.theme_studio_tab_palettes, LinkpointIcons.System.ThemeStudio, "appearance_tab_palettes"),
+    LAYOUTS(FeatureSettingsR.string.theme_studio_tab_layouts, LinkpointIcons.Nav.TilesGrid, "appearance_tab_layouts"),
 }
 
 fun isCustomThemeDraftDirty(
@@ -268,8 +269,8 @@ fun AppearanceBottomSheet(
             scope.launch {
                 val _ = showUndoSnackbar(
                     hostState = snackbarHostState,
-                    message = context.getString(ViewerResourceBridge.stringResByName("theme_studio_palette_switched_snackbar", "Switched to %1\$s"), nextPaletteName),
-                    undoLabel = context.getString(ViewerResourceBridge.stringResByName("theme_studio_action_undo", "Undo")),
+                    message = context.getString(FeatureSettingsR.string.theme_studio_palette_switched_snackbar, nextPaletteName),
+                    undoLabel = context.getString(FeatureSettingsR.string.theme_studio_action_undo),
                 ) {
                     if (nextLayoutKey != null) {
                         host.setLayout(prevLayoutKey)
@@ -328,13 +329,13 @@ fun AppearanceBottomSheet(
                     onSuccess = {
                         errorMessage = null
                         validationErrors = emptyList()
-                        statusMessage = context.getString(ViewerResourceBridge.stringResByName("theme_studio_status_exported", "Exported theme JSON"))
+                        statusMessage = context.getString(FeatureSettingsR.string.theme_studio_status_exported)
                     },
                     onFailure = { err ->
                         statusMessage = null
                         validationErrors = emptyList()
                         errorMessage = context.getString(
-                            ViewerResourceBridge.stringResByName("theme_studio_error_export_failed", "Export failed: %1\$s"),
+                            FeatureSettingsR.string.theme_studio_error_export_failed,
                             err.toUserFacingError(
                                 context = context,
                                 fallbackResId = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
@@ -364,7 +365,7 @@ fun AppearanceBottomSheet(
                             persistedRevision++
                             errorMessage = null
                             validationErrors = emptyList()
-                            statusMessage = context.getString(ViewerResourceBridge.stringResByName("theme_studio_status_imported", "Imported \"%1\$s\""), importedTheme.name)
+                            statusMessage = context.getString(FeatureSettingsR.string.theme_studio_status_imported, importedTheme.name)
                         } else {
                             statusMessage = null
                             errorMessage = null
@@ -375,10 +376,10 @@ fun AppearanceBottomSheet(
                         statusMessage = null
                         validationErrors = emptyList()
                         errorMessage = context.getString(
-                            ViewerResourceBridge.stringResByName("theme_studio_error_file_import", "File import error: %1\$s"),
+                            FeatureSettingsR.string.theme_studio_error_file_import,
                             err.toUserFacingError(
                                 context = context,
-                                fallbackResId = ViewerResourceBridge.stringResByName("theme_studio_error_unable_read_file", "Unable to read file."),
+                                fallbackResId = FeatureSettingsR.string.theme_studio_error_unable_read_file,
                                 logTag = "ThemeStudio",
                             ),
                         )
@@ -389,7 +390,7 @@ fun AppearanceBottomSheet(
     }
 
     val subtitlePaletteName = savedCustomTheme?.name ?: activePalette.name
-    val sheetTitleRaw = viewerStringResource("theme_studio_sheet_title", "Theme Studio")
+    val sheetTitleRaw = stringResource(FeatureSettingsR.string.theme_studio_sheet_title)
     val sheetTitle = SettingsThemeStyle.formatTitle(sheetTitleRaw, activeLayout)
     val resolvedErrorMessage = errorMessage ?: validationErrors
         .takeIf { it.isNotEmpty() }
@@ -402,7 +403,7 @@ fun AppearanceBottomSheet(
         subtitle = "${activeLayout.name} · $subtitlePaletteName",
         onClose = requestDismiss,
         closeTestTag = "appearance_sheet_close",
-        closeContentDescription = viewerStringResource("theme_studio_close_sheet_cd", "Close appearance sheet"),
+        closeContentDescription = stringResource(FeatureSettingsR.string.theme_studio_close_sheet_cd),
         playHeaderCloseSound = false,
         leadingHeaderContent = {
             LinkpointCrystal(
@@ -535,14 +536,14 @@ fun AppearanceBottomSheet(
                                 persistedRevision++
                                 errorMessage = null
                                 validationErrors = emptyList()
-                                statusMessage = context.getString(ViewerResourceBridge.stringResByName("theme_studio_status_saved", "Saved to device"))
+                                statusMessage = context.getString(FeatureSettingsR.string.theme_studio_status_saved)
                             },
                             onShareLink = {
                                 val link = CustomThemeCodec.encodeShareLink(draftTheme.copy(version = CustomThemeCodec.SCHEMA_VERSION, active = true))
-                                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(context.getString(ViewerResourceBridge.stringResByName("theme_studio_clipboard_label", "Linkpoint Theme")), link))
+                                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(context.getString(FeatureSettingsR.string.theme_studio_clipboard_label), link))
                                 errorMessage = null
                                 validationErrors = emptyList()
-                                statusMessage = context.getString(ViewerResourceBridge.stringResByName("theme_studio_status_share_copied", "Share link copied"))
+                                statusMessage = context.getString(FeatureSettingsR.string.theme_studio_status_share_copied)
                             },
                             onExportJson = {
                                 val toExport = draftTheme.copy(version = CustomThemeCodec.SCHEMA_VERSION, active = true)
@@ -576,7 +577,7 @@ fun AppearanceBottomSheet(
                                     )
                                     errorMessage = null
                                     validationErrors = emptyList()
-                                    statusMessage = context.getString(ViewerResourceBridge.stringResByName("theme_studio_status_reset", "Reset to %1\$s"), activePalette.name)
+                                    statusMessage = context.getString(FeatureSettingsR.string.theme_studio_status_reset, activePalette.name)
                                 }
                             },
                         )
@@ -699,7 +700,7 @@ fun AppearanceBottomSheet(
 
     if (showUnsavedChangesDialog) {
         ThemedDialog(
-            title = viewerStringResource("theme_studio_unsaved_title", "Unsaved theme changes"),
+            title = stringResource(FeatureSettingsR.string.theme_studio_unsaved_title),
             onDismissRequest = { showUnsavedChangesDialog = false },
             dismissButton = {
                 ThemedButton(
@@ -754,7 +755,7 @@ fun AppearanceBottomSheet(
             },
         ) {
             Text(
-                text = viewerStringResource("theme_studio_unsaved_message", "Save your custom theme changes before closing, or discard them to restore the last saved theme."),
+                text = stringResource(FeatureSettingsR.string.theme_studio_unsaved_message),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -762,17 +763,17 @@ fun AppearanceBottomSheet(
 
     if (showResetConfirmDialog) {
         ConfirmDestructiveDialog(
-            title = viewerStringResource("theme_studio_reset_confirm_title", "Reset custom theme?"),
-            message = viewerStringResource("theme_studio_reset_confirm_message", "This clears your custom theme and restores the %1\$s palette. You can undo right after.", activePalette.name),
-            confirmLabel = viewerStringResource("theme_studio_action_reset", "Reset"),
-            dismissLabel = viewerStringResource("theme_studio_color_picker_cancel", "Cancel"),
+            title = stringResource(FeatureSettingsR.string.theme_studio_reset_confirm_title),
+            message = stringResource(FeatureSettingsR.string.theme_studio_reset_confirm_message, activePalette.name),
+            confirmLabel = stringResource(FeatureSettingsR.string.theme_studio_action_reset),
+            dismissLabel = stringResource(FeatureSettingsR.string.theme_studio_color_picker_cancel),
             confirmTestTag = "theme_studio_reset_confirm",
             dismissTestTag = "theme_studio_reset_cancel",
             onConfirm = {
                 val prevSavedTheme = CustomThemeCodec.parsePersistedOrNull(host.prefs.customThemeJson)
                 val prevLiveTheme = host.customTheme.value
                 val prevDraftTheme = draftTheme
-                val resetStatus = context.getString(ViewerResourceBridge.stringResByName("theme_studio_status_reset", "Reset to %1\$s"), activePalette.name)
+                val resetStatus = context.getString(FeatureSettingsR.string.theme_studio_status_reset, activePalette.name)
                 showResetConfirmDialog = false
                 host.resetCustomTheme()
                 persistedRevision++
@@ -787,7 +788,7 @@ fun AppearanceBottomSheet(
                     val _ = showUndoSnackbar(
                         hostState = snackbarHostState,
                         message = resetStatus,
-                        undoLabel = context.getString(ViewerResourceBridge.stringResByName("theme_studio_action_undo", "Undo")),
+                        undoLabel = context.getString(FeatureSettingsR.string.theme_studio_action_undo),
                     ) {
                         if (prevSavedTheme != null) {
                             host.saveCustomTheme(prevSavedTheme)
@@ -978,12 +979,12 @@ private fun writeThemeTextToUri(context: Context, uri: Uri, text: String): Resul
     context = context,
     uri = uri,
     content = text,
-    openErrorMessage = context.getString(ViewerResourceBridge.stringResByName("theme_studio_error_unable_open_dest", "Unable to open destination file.")),
+    openErrorMessage = context.getString(FeatureSettingsR.string.theme_studio_error_unable_open_dest),
 )
 
 private fun readThemeTextFromUri(context: Context, uri: Uri, maxBytes: Int): Result<String> = runCatching {
     val input = context.contentResolver.openInputStream(uri)
-        ?: error(context.getString(ViewerResourceBridge.stringResByName("theme_studio_error_unable_open_selected", "Unable to open selected file.")))
+        ?: error(context.getString(FeatureSettingsR.string.theme_studio_error_unable_open_selected))
     input.use { stream ->
         val buffer = ByteArray(8192)
         val out = ByteArrayOutputStream()
@@ -1030,9 +1031,9 @@ fun AppearanceStudioLauncherCard(
     val isEffectiveLight = if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light
     val modeLabel = stringResource(
         if (isEffectiveLight) {
-            ViewerResourceBridge.stringResByName("settings_appearance_mode_light", "Light")
+            FeatureSettingsR.string.settings_appearance_mode_light
         } else {
-            ViewerResourceBridge.stringResByName("settings_appearance_mode_dark", "Dark")
+            FeatureSettingsR.string.settings_appearance_mode_dark
         },
     )
     val crtLabel = if (isPipBoy) {
@@ -1053,7 +1054,7 @@ fun AppearanceStudioLauncherCard(
     }
 
     ThemedToolPanel(
-        title = viewerStringResource("settings_appearance_panel_title", "Theme & Layout Studio"),
+        title = stringResource(FeatureSettingsR.string.settings_appearance_panel_title),
         subtitle = subtitle,
         accentColor = panelAccent,
         collapsible = collapsible,
@@ -1114,7 +1115,7 @@ fun AppearanceStudioLauncherCard(
         ) {
             Icon(LinkpointIcons.System.ThemeStudio, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-            Text(viewerStringResource("social_info_open_theme_layout_studio", "Open Theme & Layout Studio"))
+            Text(stringResource(FeatureSettingsR.string.social_info_open_theme_layout_studio))
         }
     }
 }
