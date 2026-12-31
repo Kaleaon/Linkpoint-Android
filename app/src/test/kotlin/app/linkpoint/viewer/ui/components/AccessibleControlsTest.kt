@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.UiSourceRootManifest
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -1292,6 +1293,8 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapSearchAndControls.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapTileRenderer.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLiveOverlayAndMinimap.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTabsSection.kt",
@@ -2328,9 +2331,21 @@ class AccessibleControlsTest {
 
     @Test
     fun panelTextFieldsAttachWorldTextInputFocusGuard() {
+        val mapDestinationSource =
+            KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "MapDestinationBar")
+        val mapCanvasSource =
+            KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "WorldMapCanvasPanel")
+        assertTrue(
+            "Expected testTag 'map_destination_input' in MapDestinationBar",
+            mapDestinationSource.contains("map_destination_input"),
+        )
+        assertTrue(
+            "Expected .worldTextInputFocus(host.worldInput) in WorldMapCanvasPanel",
+            mapCanvasSource.contains(".worldTextInputFocus(host.worldInput)"),
+        )
+
         val guardedScreens =
             listOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt" to "map_destination_input",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt" to "grid_search_input",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt" to "poser_save_name_input",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt" to "build_texture_mode_toggle",
@@ -3110,39 +3125,52 @@ class AccessibleControlsTest {
             joystickSrc.contains("Virtual movement joystick: drag to walk"),
         )
 
-        // Source guardrail: interactive pointerInput containers in viewer/ui/ (outside components/ and MapScreen baseline)
-        // must pair with focusable()/linkpointFocusable() and onKeyEvent (passive PointerEventPass.Final observers are exempt).
-        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertAllUiRootsPointerModifiersSupportKeyboardFocusAndKeys()
+    }
+
+    @Test
+    fun allUiRootsPointerModifiersRequireKeyboardFocusAndKeyHandlers() {
+        assertAllUiRootsPointerModifiersSupportKeyboardFocusAndKeys()
+    }
+
+    private fun assertAllUiRootsPointerModifiersSupportKeyboardFocusAndKeys() {
+        // Source guardrail: interactive pointerInput / pointerInteropFilter containers across all UI roots
+        // (outside components/) must pair with focusable()/linkpointFocusable()/linkpointDpadCapture() and key handlers
+        // (passive PointerEventPass.Final and non-consuming hover observers are exempt).
+        val uiDirs = UiSourceRootManifest.resolveUiDirs()
         val legacyExemptFiles = emptySet<String>()
+        val pointerModifierRegex = Regex("""\.pointer(?:Input\s*\(|InteropFilter\b)""")
         val violations = mutableListOf<String>()
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .filterNot { it.path.contains("${File.separator}components${File.separator}") }
-            .filterNot { it.name in legacyExemptFiles }
-            .forEach { file ->
-                val src = file.readText()
-                val pointerMatches = Regex("""\.pointerInput\s*\(""").findAll(src).toList()
-                if (pointerMatches.isEmpty()) return@forEach
-                val hasFocusable = listOf(".focusable(", ".linkpointFocusable(", ".linkpointDpadCapture(").any { it in src }
-                val hasOnKeyEvent = listOf(".onKeyEvent", ".linkpointDpadCapture(").any { it in src }
-                val hasKeyboardAccessibleTabs = ".shellTabSelectable(" in src
-                for (match in pointerMatches) {
-                    val window = src.substring(match.range.first, (match.range.first + 280).coerceAtMost(src.length))
-                    if (window.contains("PointerEventPass.Final")) continue
-                    // Passive non-consuming observers (e.g. tap-to-unfocus) are not controls.
-                    if ("PointerEventPass.Initial" in window &&
-                        "requireUnconsumed = false" in window
-                    ) {
-                        continue
-                    }
-                    if (!hasKeyboardAccessibleTabs && (!hasFocusable || !hasOnKeyEvent)) {
-                        val line = src.substring(0, match.range.first).count { it == '\n' } + 1
-                        violations += "${file.name}:$line uses raw pointerInput without focusable() and onKeyEvent"
+        for (uiDir in uiDirs) {
+            uiDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .filterNot { it.path.contains("${File.separator}components${File.separator}") }
+                .filterNot { it.name in legacyExemptFiles }
+                .forEach { file ->
+                    val src = file.readText()
+                    val pointerMatches = pointerModifierRegex.findAll(src).toList()
+                    if (pointerMatches.isEmpty()) return@forEach
+                    val hasFocusable = listOf(".focusable(", ".linkpointFocusable(", ".linkpointDpadCapture(").any { it in src }
+                    val hasOnKeyEvent = listOf(".onKeyEvent", ".linkpointDpadCapture(").any { it in src }
+                    val hasKeyboardAccessibleTabs = ".shellTabSelectable(" in src
+                    for (match in pointerMatches) {
+                        val window = src.substring(match.range.first, (match.range.first + 500).coerceAtMost(src.length))
+                        if (window.contains("PointerEventPass.Final")) continue
+                        // Passive non-consuming observers (e.g. tap-to-unfocus or hover-to-switch-menu) are not controls.
+                        if ("PointerEventPass.Initial" in window &&
+                            ("requireUnconsumed = false" in window || "PointerEventType.Move" in window)
+                        ) {
+                            continue
+                        }
+                        if (!hasKeyboardAccessibleTabs && (!hasFocusable || !hasOnKeyEvent)) {
+                            val line = src.substring(0, match.range.first).count { it == '\n' } + 1
+                            violations += "${file.name}:$line uses raw ${match.value.trim()} without focusable() and onKeyEvent"
+                        }
                     }
                 }
-            }
+        }
         assertTrue(
-            "Interactive pointerInput controls must support keyboard focus and key events:\n${violations.joinToString("\n")}",
+            "Interactive pointerInput/pointerInteropFilter controls must support keyboard focus and key events:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
     }

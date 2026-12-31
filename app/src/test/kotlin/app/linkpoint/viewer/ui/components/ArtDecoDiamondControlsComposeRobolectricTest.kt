@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -565,7 +566,7 @@ class ArtDecoDiamondControlsComposeRobolectricTest {
 
     @Test
     fun artDecoDiamondSliderThumbStaysWithinTrackBoundsAtEndpointsInLtrAndRtl() {
-        var sliderValue by mutableStateOf(0f)
+        var sliderValue by mutableFloatStateOf(0f)
         var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
         var highContrast by mutableStateOf(false)
         var capturedLook by mutableStateOf<ResolvedLook?>(null)

@@ -9,10 +9,12 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -211,7 +213,7 @@ class ParcelFreezeEjectComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performScrollTo().performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("radar_moderation_toggle_$grieferId").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performScrollTo().performTouchInput { longClick() }
         composeRule.waitForIdle()
 
         val freezeChip = composeRule.onNodeWithTag("radar_action_freeze").performScrollTo()
@@ -268,7 +270,7 @@ class ParcelFreezeEjectComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performScrollTo().performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("radar_moderation_toggle_$grieferId").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performScrollTo().performTouchInput { longClick() }
         composeRule.waitForIdle()
 
         val ejectChip = composeRule.onNodeWithTag("radar_action_eject").performScrollTo()
@@ -333,7 +335,7 @@ class ParcelFreezeEjectComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performScrollTo().performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("radar_moderation_toggle_$grieferId").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performScrollTo().performTouchInput { longClick() }
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("radar_action_freeze").performScrollTo().assertIsNotEnabled()

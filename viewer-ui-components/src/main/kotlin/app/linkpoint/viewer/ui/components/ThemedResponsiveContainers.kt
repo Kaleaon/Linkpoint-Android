@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -309,7 +310,7 @@ class MovableFocusController(initialKey: Any?) {
     var hasFocus: Boolean = false
     var lastKnownKey: Any? = initialKey
     var restoreFocusPending by mutableStateOf(false)
-    var transitionToken by mutableStateOf(0)
+    var transitionToken by mutableIntStateOf(0)
 
     fun onTransitionKey(nextKey: Any?) {
         if (nextKey != lastKnownKey) {

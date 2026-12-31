@@ -332,10 +332,15 @@ internal fun EstateCovenantNotecardPickerSheet(
     var inlineFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
 
     ThemedBottomSheet(
+        title = title,
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        paneTitleText = title,
-        compactHeightScrollAdaptive = false,
+        onClose = onDismiss,
+        closeTestTag = "estate_covenant_picker_close",
+        closeContentDescription = closeCd,
+        compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 180.dp,
+        scrollableBody = false,
         modifier = modifier.testTag("estate_covenant_notecard_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -381,6 +386,7 @@ internal fun EstateCovenantNotecardPickerSheet(
             onRlvaEmergencyClear = { session.clearRlvaRestrictions() },
             onRlvaDisable = { host.setRlvaEnabled(false) },
             itemFilter = { it.assetType == InventoryActionLogic.ASSET_NOTECARD },
+            showHeader = false,
         )
     }
 }

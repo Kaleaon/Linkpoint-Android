@@ -86,6 +86,13 @@ class BeatHapticsUiSyncComposeRobolectricTest {
             }
         }
 
+        // Declutter: panel starts collapsed; expand it before scrolling to its controls.
+        val _ = composeRule.onNodeWithTag("sound_mixer_list")
+            .performScrollToNode(hasTestTag("sound_panel_toggle_local_3d"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_panel_toggle_local_3d").performClick()
+        composeRule.waitForIdle()
+
         val _ = composeRule.onNodeWithTag("sound_mixer_list")
             .performScrollToNode(hasTestTag("sound_beat_haptics_switch"))
         composeRule.waitForIdle()
