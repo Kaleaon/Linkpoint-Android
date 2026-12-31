@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -58,6 +59,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
 
@@ -82,12 +84,15 @@ internal data class RetainedChannelThread(
 )
 
 internal object PostDisconnectChatLogic {
-    fun buildLocalTranscript(chat: List<ChatEntry>): List<TranscriptMessage> = chat
+    fun buildLocalTranscript(
+        chat: List<ChatEntry>,
+        labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
+    ): List<TranscriptMessage> = chat
         .asSequence()
         .filter { !it.isHistorical }
         .filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM }
         .sortedWith(compareBy<ChatEntry> { it.timestampMs }.thenBy { it.id })
-        .map { it.toTranscriptMessage() }
+        .map { it.toTranscriptMessage(labels = labels) }
         .toList()
 
     fun buildImThreads(
@@ -95,6 +100,7 @@ internal object PostDisconnectChatLogic {
         conferenceChat: Map<UUID, List<ConferenceChatEntry>>,
         conferenceSessions: Map<UUID, ConferenceSession>,
         selfId: UUID?,
+        labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
     ): List<RetainedChannelThread> {
         val threads = mutableListOf<RetainedChannelThread>()
 
@@ -119,7 +125,7 @@ internal object PostDisconnectChatLogic {
                 key = "im_$threadId",
                 title = peerName,
                 lastTimestampMs = last.timestampMs,
-                messages = sorted.map { it.toTranscriptMessage() },
+                messages = sorted.map { it.toTranscriptMessage(labels = labels) },
                 aiThreadKey = ChatIntelligenceController.imThreadKey(peerId.toString()),
             )
         }
@@ -133,7 +139,7 @@ internal object PostDisconnectChatLogic {
                 key = "conf_$confId",
                 title = title,
                 lastTimestampMs = last.timestampMs,
-                messages = sorted.map { it.toTranscriptMessage() },
+                messages = sorted.map { it.toTranscriptMessage(labels = labels) },
             )
         }
 
@@ -143,6 +149,7 @@ internal object PostDisconnectChatLogic {
     fun buildGroupThreads(
         groupChat: Map<UUID, List<GroupChatEntry>>,
         groups: List<GroupInfo>,
+        labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
     ): List<RetainedChannelThread> {
         val groupNames = groups.associate { it.id to it.name }
         return groupChat.entries.mapNotNull { (groupId, entries) ->
@@ -155,7 +162,7 @@ internal object PostDisconnectChatLogic {
                 key = "group_$groupId",
                 title = title,
                 lastTimestampMs = last.timestampMs,
-                messages = live.map { it.toTranscriptMessage() },
+                messages = live.map { it.toTranscriptMessage(labels = labels) },
                 aiThreadKey = ChatIntelligenceController.groupThreadKey(groupId.toString()),
             )
         }.sortedByDescending { it.lastTimestampMs }
@@ -180,22 +187,25 @@ internal fun PostDisconnectChatSheet(
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val selfId = host.session.selfId
     val chatDisplayPrefs = rememberChatDisplayPrefs(host)
+    val announcementLabels = chatAnnouncementLabels()
 
-    val localMessages = remember(chat) {
-        PostDisconnectChatLogic.buildLocalTranscript(chat)
+    val localMessages = remember(chat, announcementLabels) {
+        PostDisconnectChatLogic.buildLocalTranscript(chat, labels = announcementLabels)
     }
-    val imThreads = remember(chat, conferenceChat, conferenceSessions, selfId) {
+    val imThreads = remember(chat, conferenceChat, conferenceSessions, selfId, announcementLabels) {
         PostDisconnectChatLogic.buildImThreads(
             chat = chat,
             conferenceChat = conferenceChat,
             conferenceSessions = conferenceSessions,
             selfId = selfId,
+            labels = announcementLabels,
         )
     }
-    val groupThreads = remember(groupChat, groups) {
+    val groupThreads = remember(groupChat, groups, announcementLabels) {
         PostDisconnectChatLogic.buildGroupThreads(
             groupChat = groupChat,
             groups = groups,
+            labels = announcementLabels,
         )
     }
 

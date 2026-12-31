@@ -357,14 +357,14 @@
     <string name="material_editor_alpha_mask">Máscara</string>
     <string name="material_editor_alpha_opaque">Opaco</string>
     <string name="material_editor_discard_confirm">Descartar</string>
-    <string name="material_editor_error_capability_unavailable">Esta região não anuncia UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_capability_unavailable">Esta região não oferece suporte para salvar materiais PBR.</string>
     <string name="material_editor_error_create_timeout">Tempo esgotado aguardando o simulador criar o material. Tente novamente.</string>
     <string name="material_editor_error_create_timeout_named">Tempo esgotado aguardando o simulador criar o material “%1$s”. Tente novamente.</string>
     <string name="material_editor_error_in_trash">Restaure este material da Lixeira antes de editar.</string>
     <string name="material_editor_error_invalid_asset_id">A região retornou um ID de ativo de material inválido.</string>
     <string name="material_editor_error_library_folder_read_only">Não é possível criar materiais dentro da Biblioteca.</string>
     <string name="material_editor_error_library_read_only">Materiais da Biblioteca são somente leitura. Use Salvar como para copiar este material para seu inventário.</string>
-    <string name="material_editor_error_malformed_response">Resposta UpdateMaterialAgentInventory malformada.</string>
+    <string name="material_editor_error_malformed_response">A região retornou uma resposta inesperada ao salvar o material.</string>
     <string name="material_editor_error_no_modify">Você não tem permissão para modificar este material.</string>
     <string name="material_editor_error_no_modify_named">Você não tem permissão para modificar “%1$s”.</string>
     <string name="material_editor_error_not_a_material">Este item não é um material PBR.</string>
@@ -456,8 +456,10 @@
     <string name="radar_action_estate_ban">Banir da propriedade</string>
     <string name="radar_action_freeze">Congelar</string>
     <string name="radar_action_mute_owner">Silenciar dono</string>
+    <string name="radar_age_alert_indicator">Alerta idade ≤ %1$d d</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
+    <string name="radar_avatar_age_days">Idade %1$s d</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d avatar · %2$d em alcance de bate-papo</item>
         <item quantity="many">%1$d avatars · %2$d em alcance de bate-papo</item>
@@ -469,6 +471,10 @@
         <item quantity="other">%1$d de %2$d avatares · %3$d no alcance do chat</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">Nenhum avatar corresponde à busca ou ao filtro atual.</string>
+    <string name="radar_badge_on_parcel">No terreno</string>
+    <string name="radar_badge_sitting">Sentado</string>
+    <string name="radar_badge_typing">Digitando</string>
+    <string name="radar_badge_young_avatar">Novo (%1$s d)</string>
     <string name="radar_band_chat">bate-papo</string>
     <string name="radar_band_far">fora de alcance</string>
     <string name="radar_band_shout">grito</string>
@@ -483,6 +489,7 @@
     <string name="radar_filter_heavy">Pesados</string>
     <string name="radar_filter_lights">Luzes</string>
     <string name="radar_filter_same_altitude">Mesma altitude</string>
+    <string name="radar_filter_same_parcel">Mesmo terreno</string>
     <string name="radar_filter_scripted">Com script</string>
     <string name="radar_filters_and_utilities">Filtros e utilitários</string>
     <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
@@ -519,12 +526,14 @@
     <string name="radar_search_avatars_placeholder">Buscar avatares…</string>
     <string name="radar_search_clear_cd">Limpar busca</string>
     <string name="radar_search_objects_placeholder">Buscar objetos…</string>
+    <string name="radar_sort_age">Idade da conta</string>
     <string name="radar_sort_altitude">Elevação</string>
     <string name="radar_sort_chip_label">Ordenar: %1$s</string>
     <string name="radar_sort_complexity">Complexidade (ARC)</string>
     <string name="radar_sort_distance">Distância</string>
     <string name="radar_sort_friends_first">Amigos primeiro</string>
     <string name="radar_sort_name">Nome</string>
+    <string name="radar_sort_time_in_region">Tempo na região</string>
     <string name="radar_toggle_moderation_action">Alternar ações de moderação</string>
     <string name="region_restart_dismiss">DESAPARECER</string>
     <string name="region_restart_landmark_fallback_name">Marco</string>
@@ -618,6 +627,11 @@
     <string name="social_contacts_add_name_label">Nome do residente</string>
     <string name="social_contacts_add_note_label">Nota (opcional)</string>
     <string name="social_contacts_add_pick_section">Amigos e residentes recentes</string>
+    <string name="social_contacts_add_rlva_hidden">Nomes de residentes e a busca no diretório ficam ocultos enquanto restrições de privacidade RLVa estão ativas.</string>
+    <string name="social_contacts_add_search_clear_cd">Limpar pesquisa de residentes</string>
+    <string name="social_contacts_add_search_empty">Nenhum residente correspondente encontrado. Se necessário, insira um UUID manualmente abaixo.</string>
+    <string name="social_contacts_add_search_label">Pesquisar residentes</string>
+    <string name="social_contacts_add_search_placeholder">Digite o nome de um residente…</string>
     <string name="social_contacts_add_uuid_label">UUID do residente</string>
     <string name="social_contacts_blocked_empty">Nenhum residente, objeto ou grupo bloqueado.</string>
     <string name="social_contacts_blocked_filter_empty">Nenhum bloqueado corresponde a “%1$s”.</string>

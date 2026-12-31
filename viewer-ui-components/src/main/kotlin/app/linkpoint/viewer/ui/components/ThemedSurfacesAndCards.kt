@@ -667,30 +667,47 @@ private fun Modifier.themedViewportOverlayTacticalFrame(
     cornerGeometry: ResolvedSurfaceCornerGeometry,
     highContrast: Boolean,
 ): Modifier {
-    if (!shouldUseStargateViewportOverlayTacticalFrame(
+    val effectiveHighContrast = highContrast || look.highContrast
+    if (shouldUseStargateViewportOverlayTacticalFrame(
             look = look,
             role = role,
             allowTacticalFrame = allowTacticalFrame,
             containerColor = containerColor,
         )
     ) {
-        return this
+        return stargateTacticalFrameForSurface(
+            accentColor = colorScheme.primary,
+            containerColor = containerColor,
+            colorScheme = colorScheme,
+            chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
+            strokeWidth = if (effectiveHighContrast) 2.dp else 1.5.dp,
+            showChevronNotches = showTacticalChevronNotches,
+            cornerRadii = resolveStargateChromeCornerRadii(
+                cornerRadii = cornerGeometry.asymmetricCornerRadii,
+                cornerRadius = cornerGeometry.effectiveCornerRadius,
+                bottomCornerRadius = cornerGeometry.effectiveBottomCornerRadius,
+            ),
+            highContrast = effectiveHighContrast,
+        )
     }
-    val effectiveHighContrast = highContrast || look.highContrast
-    return stargateTacticalFrameForSurface(
-        accentColor = colorScheme.primary,
-        containerColor = containerColor,
-        colorScheme = colorScheme,
-        chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
-        strokeWidth = if (effectiveHighContrast) 2.dp else 1.5.dp,
-        showChevronNotches = showTacticalChevronNotches,
-        cornerRadii = resolveStargateChromeCornerRadii(
-            cornerRadii = cornerGeometry.asymmetricCornerRadii,
-            cornerRadius = cornerGeometry.effectiveCornerRadius,
-            bottomCornerRadius = cornerGeometry.effectiveBottomCornerRadius,
-        ),
-        highContrast = effectiveHighContrast,
-    )
+    if (shouldUsePipBoyViewportOverlayBrackets(
+            look = look,
+            role = role,
+            allowTacticalFrame = allowTacticalFrame,
+            containerColor = containerColor,
+        )
+    ) {
+        return pipBoyCornerBrackets(
+            color = resolvePipBoyTacticalAccentColor(
+                accentColor = colorScheme.primary,
+                surfaceBackground = containerColor,
+                highContrast = effectiveHighContrast,
+            ),
+            armLength = 8.dp,
+            strokeWidth = if (effectiveHighContrast) 2.dp else 1.5.dp,
+        )
+    }
+    return this
 }
 
 /**

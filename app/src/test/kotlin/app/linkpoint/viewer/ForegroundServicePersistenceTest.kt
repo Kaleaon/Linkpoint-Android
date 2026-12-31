@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.Service
 import android.content.Context
@@ -906,6 +907,7 @@ class ForegroundServicePersistenceTest {
             val foregroundCalls = mutableListOf<Pair<Int, Int>>()
             var sessionNotificationCancelledCount = 0
             var mediaNotificationCancelledCount = 0
+            var repostMediaNotificationCount = 0
             var releaseMediaSessionCount = 0
             var inPlaceSessionNotifyCount = 0
             val stopSelfStartIds = mutableListOf<Int>()
@@ -943,6 +945,10 @@ class ForegroundServicePersistenceTest {
 
             override fun cancelMediaNotification() {
                 mediaNotificationCancelledCount++
+            }
+
+            override fun repostMediaNotificationAfterSessionPromotion() {
+                repostMediaNotificationCount++
             }
 
             override fun releaseMediaSession() {
@@ -1021,6 +1027,7 @@ class ForegroundServicePersistenceTest {
                     ),
                 service.foregroundCalls.last(),
             )
+            assertEquals(1, service.repostMediaNotificationCount)
             assertTrue(service.publishedConnectedStates.last())
 
             // 3. Logging out while radio plays demotes in place back to mediaPlayback only on ID 4 and clears ID 1.
@@ -1052,6 +1059,499 @@ class ForegroundServicePersistenceTest {
                 listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK to true),
                 service.timeoutCallbacks,
             )
+        } finally {
+            ViewerService.isRunning = false
+            ViewerService.clearStopPending()
+            ViewerService.activeInstance = null
+        }
+    }
+
+    @Test
+    fun mediaOnlyPromotionGuardsPreserveStateForwardForegroundEligibleAndRepostMediaNotification() {
+        class FakeMediaIntent(
+            private val booleans: Map<String, Boolean> = emptyMap(),
+            private val strings: Map<String, String?> = emptyMap(),
+        ) : Intent() {
+            override fun getAction(): String? = null
+            override fun hasExtra(name: String?): Boolean = name in booleans || name in strings
+            override fun getBooleanExtra(name: String?, defaultValue: Boolean): Boolean = booleans[name] ?: defaultValue
+            override fun getStringExtra(name: String?): String? = strings[name]
+        }
+
+        class GuardedMediaOnlyViewerService : ViewerService() {
+            val foregroundCalls = mutableListOf<Pair<Int, Int>>()
+            var sessionNotificationCancelledCount = 0
+            var repostMediaNotificationCount = 0
+            var inPlaceSessionNotifyCount = 0
+            var failNextPromotion: Throwable? = null
+
+            override fun currentSdkInt(): Int = Build.VERSION_CODES.VANILLA_ICE_CREAM
+            override fun hasRecordAudioPermission(): Boolean = true
+            override fun buildNotification(
+                context: Context,
+                statusText: String,
+                voiceActive: Boolean,
+                mediaActive: Boolean,
+                nowPlaying: String?,
+            ): Notification = Notification()
+
+            override fun buildMediaOnlyNotification(
+                context: Context,
+                nowPlaying: String?,
+            ): Notification = Notification()
+
+            override fun startForegroundCompat(notificationId: Int, notification: Notification, fgsType: Int) {
+                failNextPromotion?.let { throw it }
+                foregroundCalls += notificationId to fgsType
+            }
+
+            override fun stopForegroundCompat(flags: Int) = Unit
+
+            override fun postNotificationInPlace(notification: Notification) {
+                inPlaceSessionNotifyCount++
+            }
+
+            override fun cancelSessionNotification() {
+                sessionNotificationCancelledCount++
+            }
+
+            override fun repostMediaNotificationAfterSessionPromotion() {
+                repostMediaNotificationCount++
+            }
+
+            override fun syncWifiLock() = Unit
+
+            override fun logWarning(message: String, error: Throwable?) = Unit
+
+            override fun publishCurrentPresenceSnapshot(forceImmediate: Boolean) = Unit
+        }
+
+        ViewerService.isRunning = false
+        ViewerService.clearStopPending()
+        ViewerService.activeInstance = null
+        val service = GuardedMediaOnlyViewerService()
+        try {
+            // Start in media-only mode on ID 4.
+            val startResult = service.onStartCommand(
+                FakeMediaIntent(
+                    booleans = mapOf(
+                        ViewerService.EXTRA_ACTIVE_SESSION to false,
+                        ViewerService.EXTRA_MEDIA_ONLY to true,
+                        ViewerService.EXTRA_MEDIA_ACTIVE to true,
+                        ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                    ),
+                    strings = mapOf(
+                        ViewerService.EXTRA_STATE to ConnectionState.DISCONNECTED.name,
+                        ViewerService.EXTRA_NOW_PLAYING to "SomaFM Drone Zone",
+                    ),
+                ),
+                0,
+                1,
+            )
+            assertEquals(Service.START_NOT_STICKY, startResult)
+            assertTrue(service.mediaOnlyMode)
+            assertEquals(1, service.sessionNotificationCancelledCount)
+            assertEquals(0, service.repostMediaNotificationCount)
+
+            // Failed background upgrade via updateNotification must preserve mediaOnlyMode = true and skip media re-post.
+            service.failNextPromotion = ForegroundServiceStartNotAllowedException("background blocked")
+            assertTrue(
+                ViewerService.updateNotification(
+                    context = service,
+                    connectionState = ConnectionState.CONNECTED,
+                    voiceActive = true,
+                    mediaActive = true,
+                    nowPlaying = "SomaFM Drone Zone",
+                    foregroundEligible = false,
+                ),
+            )
+            assertTrue("Failed session promotion must keep mediaOnlyMode=true for retry", service.mediaOnlyMode)
+            assertEquals(0, service.repostMediaNotificationCount)
+
+            // Retrying upgrade with foregroundEligible = false succeeds with base remoteMessaging type only and re-posts media ID 4.
+            service.failNextPromotion = null
+            assertTrue(
+                ViewerService.updateNotification(
+                    context = service,
+                    connectionState = ConnectionState.CONNECTED,
+                    voiceActive = true,
+                    mediaActive = true,
+                    nowPlaying = "SomaFM Drone Zone",
+                    foregroundEligible = false,
+                ),
+            )
+            assertFalse(service.mediaOnlyMode)
+            assertEquals(
+                ViewerService.NOTIFICATION_ID to ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
+                service.foregroundCalls.last(),
+            )
+            assertEquals(1, service.repostMediaNotificationCount)
+
+            // Failed demotion to media-only via updateNotification must keep mediaOnlyMode = false and preserve ID 1.
+            service.failNextPromotion = ForegroundServiceStartNotAllowedException("media-only blocked")
+            assertTrue(
+                ViewerService.updateNotification(
+                    context = service,
+                    connectionState = ConnectionState.DISCONNECTED,
+                    mediaActive = true,
+                    nowPlaying = "SomaFM Drone Zone",
+                ),
+            )
+            assertFalse("Failed media-only demotion must keep mediaOnlyMode=false", service.mediaOnlyMode)
+            assertEquals(1, service.sessionNotificationCancelledCount)
+
+            // Failed demotion to media-only via handleStartCommand must also keep mediaOnlyMode = false and preserve ID 1.
+            val failedMediaOnlyStart = service.onStartCommand(
+                FakeMediaIntent(
+                    booleans = mapOf(
+                        ViewerService.EXTRA_ACTIVE_SESSION to false,
+                        ViewerService.EXTRA_MEDIA_ONLY to true,
+                        ViewerService.EXTRA_MEDIA_ACTIVE to true,
+                    ),
+                    strings = mapOf(
+                        ViewerService.EXTRA_STATE to ConnectionState.DISCONNECTED.name,
+                        ViewerService.EXTRA_NOW_PLAYING to "SomaFM Drone Zone",
+                    ),
+                ),
+                0,
+                2,
+            )
+            assertEquals(Service.START_NOT_STICKY, failedMediaOnlyStart)
+            assertFalse("Failed handleStartCommand media-only promotion must keep mediaOnlyMode=false", service.mediaOnlyMode)
+            assertEquals(1, service.sessionNotificationCancelledCount)
+
+            // Succeeding demotion to media-only sets mediaOnlyMode = true and cancels ID 1.
+            service.failNextPromotion = null
+            assertTrue(
+                ViewerService.updateNotification(
+                    context = service,
+                    connectionState = ConnectionState.DISCONNECTED,
+                    mediaActive = true,
+                    nowPlaying = "SomaFM Drone Zone",
+                ),
+            )
+            assertTrue(service.mediaOnlyMode)
+            assertEquals(2, service.sessionNotificationCancelledCount)
+
+            // Failed session upgrade via handleStartCommand must keep mediaOnlyMode = true and skip media re-post.
+            service.failNextPromotion = ForegroundServiceStartNotAllowedException("session start blocked")
+            val failedSessionStart = service.onStartCommand(
+                FakeMediaIntent(
+                    booleans = mapOf(
+                        ViewerService.EXTRA_ACTIVE_SESSION to true,
+                        ViewerService.EXTRA_MEDIA_ACTIVE to true,
+                        ViewerService.EXTRA_FOREGROUND_ELIGIBLE to false,
+                    ),
+                    strings = mapOf(
+                        ViewerService.EXTRA_STATE to ConnectionState.CONNECTED.name,
+                        ViewerService.EXTRA_NOW_PLAYING to "SomaFM Drone Zone",
+                    ),
+                ),
+                0,
+                3,
+            )
+            assertEquals(Service.START_NOT_STICKY, failedSessionStart)
+            assertTrue("Failed handleStartCommand session promotion must keep mediaOnlyMode=true", service.mediaOnlyMode)
+            assertEquals(1, service.repostMediaNotificationCount)
+
+            // Succeeding session upgrade via handleStartCommand flips mediaOnlyMode = false and re-posts media ID 4.
+            service.failNextPromotion = null
+            val succeededSessionStart = service.onStartCommand(
+                FakeMediaIntent(
+                    booleans = mapOf(
+                        ViewerService.EXTRA_ACTIVE_SESSION to true,
+                        ViewerService.EXTRA_MEDIA_ACTIVE to true,
+                        ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                    ),
+                    strings = mapOf(
+                        ViewerService.EXTRA_STATE to ConnectionState.CONNECTED.name,
+                        ViewerService.EXTRA_NOW_PLAYING to "SomaFM Drone Zone",
+                    ),
+                ),
+                0,
+                4,
+            )
+            assertEquals(Service.START_NOT_STICKY, succeededSessionStart)
+            assertFalse(service.mediaOnlyMode)
+            assertEquals(2, service.repostMediaNotificationCount)
+        } finally {
+            ViewerService.isRunning = false
+            ViewerService.clearStopPending()
+            ViewerService.activeInstance = null
+        }
+    }
+
+    @Test
+    fun notificationDisconnectPreservesActiveMediaAndCancelsOrHandlesFallback() {
+        class FakeDisconnectMediaIntent(
+            private val fakeAction: String? = null,
+            private val booleans: Map<String, Boolean> = emptyMap(),
+            private val strings: Map<String, String?> = emptyMap(),
+            private val ints: Map<String, Int> = emptyMap(),
+        ) : Intent() {
+            override fun getAction(): String? = fakeAction
+            override fun hasExtra(name: String?): Boolean = name in booleans || name in strings || name in ints
+            override fun getBooleanExtra(name: String?, defaultValue: Boolean): Boolean = booleans[name] ?: defaultValue
+            override fun getStringExtra(name: String?): String? = strings[name]
+            override fun getIntExtra(name: String?, defaultValue: Int): Int = ints[name] ?: defaultValue
+        }
+
+        class RecordingDisconnectMediaViewerService(
+            var activeMediaStream: Boolean = true,
+            var rejectMediaOnlyPromotion: Boolean = false,
+        ) : ViewerService() {
+            val foregroundCalls = mutableListOf<Pair<Int, Int>>()
+            val builtNotifications = mutableListOf<Triple<String, Boolean, String?>>()
+            var sessionNotificationCancelledCount = 0
+            var mediaNotificationCancelledCount = 0
+            var releaseMediaSessionCount = 0
+            var inPlaceSessionNotifyCount = 0
+            var hostLogoutCount = 0
+            var offlinePresenceCount = 0
+            var releaseLocksCount = 0
+            var scheduledFallbackAction: Runnable? = null
+            var cancelFallbackCount = 0
+            val stopSelfStartIds = mutableListOf<Int>()
+
+            override fun currentSdkInt(): Int = Build.VERSION_CODES.VANILLA_ICE_CREAM
+            override fun hasRecordAudioPermission(): Boolean = true
+            override fun hasLiveHost(): Boolean = true
+            override fun hasActiveMediaStream(): Boolean = activeMediaStream
+            override fun invokeHostLogout() {
+                hostLogoutCount++
+            }
+
+            override fun buildNotification(
+                context: Context,
+                statusText: String,
+                voiceActive: Boolean,
+                mediaActive: Boolean,
+                nowPlaying: String?,
+            ): Notification {
+                builtNotifications += Triple(statusText, mediaActive, nowPlaying)
+                return Notification()
+            }
+
+            override fun buildMediaOnlyNotification(
+                context: Context,
+                nowPlaying: String?,
+            ): Notification = Notification()
+
+            override fun startForegroundCompat(notificationId: Int, notification: Notification, fgsType: Int) {
+                if (rejectMediaOnlyPromotion &&
+                    notificationId == MEDIA_NOTIFICATION_ID &&
+                    fgsType == ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                ) {
+                    throw SecurityException("media playback promotion rejected")
+                }
+                foregroundCalls += notificationId to fgsType
+            }
+
+            override fun stopForegroundCompat(flags: Int) = Unit
+
+            override fun postNotificationInPlace(notification: Notification) {
+                inPlaceSessionNotifyCount++
+            }
+
+            override fun cancelSessionNotification() {
+                sessionNotificationCancelledCount++
+            }
+
+            override fun cancelMediaNotification() {
+                mediaNotificationCancelledCount++
+            }
+
+            override fun releaseMediaSession() {
+                releaseMediaSessionCount++
+            }
+
+            override fun publishOfflinePresence() {
+                offlinePresenceCount++
+            }
+
+            override fun releaseLocks() {
+                releaseLocksCount++
+            }
+
+            override fun scheduleDisconnectFallback(delayMs: Long, action: Runnable) {
+                cancelDisconnectFallback()
+                scheduledFallbackAction = action
+            }
+
+            override fun cancelDisconnectFallback() {
+                if (scheduledFallbackAction != null) {
+                    cancelFallbackCount++
+                }
+                scheduledFallbackAction = null
+            }
+
+            override fun requestStopSelf(startId: Int) {
+                stopSelfStartIds += startId
+            }
+
+            override fun syncWifiLock() = Unit
+
+            override fun logWarning(message: String, error: Throwable?) = Unit
+
+            override fun publishCurrentPresenceSnapshot(forceImmediate: Boolean) = Unit
+        }
+
+        fun startConnectedWithMedia(service: RecordingDisconnectMediaViewerService, startId: Int) {
+            val res = service.onStartCommand(
+                FakeDisconnectMediaIntent(
+                    booleans = mapOf(
+                        ViewerService.EXTRA_ACTIVE_SESSION to true,
+                        ViewerService.EXTRA_MEDIA_ACTIVE to true,
+                        ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                    ),
+                    strings = mapOf(
+                        ViewerService.EXTRA_STATE to ConnectionState.CONNECTED.name,
+                        ViewerService.EXTRA_STATUS to "Connected",
+                        ViewerService.EXTRA_NOW_PLAYING to "SomaFM Groove Salad",
+                    ),
+                ),
+                0,
+                startId,
+            )
+            assertEquals(Service.START_NOT_STICKY, res)
+            assertTrue(ViewerService.isRunning)
+        }
+
+        try {
+            // 1. ACTION_DISCONNECT with active media preserves MediaSession & media notification,
+            //    and demotion to mediaOnlyMode via updateNotification cancels the fallback timer.
+            ViewerService.isRunning = false
+            ViewerService.clearStopPending()
+            ViewerService.activeInstance = null
+            val demoteService = RecordingDisconnectMediaViewerService(activeMediaStream = true)
+            startConnectedWithMedia(demoteService, startId = 10)
+
+            val disconnectRes = demoteService.onStartCommand(
+                FakeDisconnectMediaIntent(fakeAction = ViewerService.ACTION_DISCONNECT),
+                0,
+                11,
+            )
+            assertEquals(Service.START_NOT_STICKY, disconnectRes)
+            assertEquals(1, demoteService.hostLogoutCount)
+            assertEquals(0, demoteService.mediaNotificationCancelledCount)
+            assertEquals(0, demoteService.releaseMediaSessionCount)
+            assertTrue(demoteService.lastMediaActive)
+            assertEquals("SomaFM Groove Salad", demoteService.lastNowPlaying)
+            assertEquals(
+                Triple(ViewerService.DISCONNECTING_STATUS, true, "SomaFM Groove Salad"),
+                demoteService.builtNotifications.last(),
+            )
+            assertTrue(demoteService.scheduledFallbackAction != null)
+
+            val demoted = ViewerService.updateNotification(
+                context = demoteService,
+                connectionState = ConnectionState.DISCONNECTED,
+                mediaActive = true,
+                nowPlaying = "SomaFM Groove Salad",
+            )
+            assertTrue(demoted)
+            assertTrue(demoteService.mediaOnlyMode)
+            assertTrue(ViewerService.isRunning)
+            assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK, demoteService.currentFgsType)
+            assertEquals(
+                ViewerService.MEDIA_NOTIFICATION_ID to ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                demoteService.foregroundCalls.last(),
+            )
+            assertEquals(1, demoteService.sessionNotificationCancelledCount)
+            assertTrue(demoteService.scheduledFallbackAction == null)
+            assertEquals(1, demoteService.cancelFallbackCount)
+            assertTrue(demoteService.stopSelfStartIds.isEmpty())
+
+            // 2. Stalled logout fallback with active media transitions to mediaOnlyMode instead of stopping.
+            ViewerService.isRunning = false
+            ViewerService.clearStopPending()
+            ViewerService.activeInstance = null
+            val stalledActiveService = RecordingDisconnectMediaViewerService(activeMediaStream = true)
+            startConnectedWithMedia(stalledActiveService, startId = 20)
+            val _ = stalledActiveService.onStartCommand(
+                FakeDisconnectMediaIntent(fakeAction = ViewerService.ACTION_DISCONNECT),
+                0,
+                21,
+            )
+            val activeFallback = requireNotNull(stalledActiveService.scheduledFallbackAction)
+            activeFallback.run()
+            assertTrue(ViewerService.isRunning)
+            assertTrue(stalledActiveService.mediaOnlyMode)
+            assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK, stalledActiveService.currentFgsType)
+            assertEquals(
+                ViewerService.MEDIA_NOTIFICATION_ID to ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                stalledActiveService.foregroundCalls.last(),
+            )
+            assertEquals(1, stalledActiveService.sessionNotificationCancelledCount)
+            assertEquals(0, stalledActiveService.mediaNotificationCancelledCount)
+            assertEquals(0, stalledActiveService.releaseMediaSessionCount)
+            assertEquals(1, stalledActiveService.offlinePresenceCount)
+            assertEquals(1, stalledActiveService.releaseLocksCount)
+            assertTrue(stalledActiveService.stopSelfStartIds.isEmpty())
+
+            // 3. Stalled logout fallback falls back to stopping service if media-only promotion fails.
+            ViewerService.isRunning = false
+            ViewerService.clearStopPending()
+            ViewerService.activeInstance = null
+            val failedPromotionService = RecordingDisconnectMediaViewerService(
+                activeMediaStream = true,
+                rejectMediaOnlyPromotion = true,
+            )
+            startConnectedWithMedia(failedPromotionService, startId = 30)
+            val _ = failedPromotionService.onStartCommand(
+                FakeDisconnectMediaIntent(fakeAction = ViewerService.ACTION_DISCONNECT),
+                0,
+                31,
+            )
+            val failedFallback = requireNotNull(failedPromotionService.scheduledFallbackAction)
+            failedFallback.run()
+            assertFalse(ViewerService.isRunning)
+            assertFalse(failedPromotionService.mediaOnlyMode)
+            assertEquals(1, failedPromotionService.mediaNotificationCancelledCount)
+            assertEquals(1, failedPromotionService.releaseMediaSessionCount)
+            assertEquals(1, failedPromotionService.offlinePresenceCount)
+            assertEquals(1, failedPromotionService.releaseLocksCount)
+            assertEquals(listOf(31), failedPromotionService.stopSelfStartIds)
+
+            // 4. Stalled logout fallback stops service when media stream is no longer active.
+            ViewerService.isRunning = false
+            ViewerService.clearStopPending()
+            ViewerService.activeInstance = null
+            val inactiveFallbackService = RecordingDisconnectMediaViewerService(activeMediaStream = true)
+            startConnectedWithMedia(inactiveFallbackService, startId = 40)
+            val _ = inactiveFallbackService.onStartCommand(
+                FakeDisconnectMediaIntent(fakeAction = ViewerService.ACTION_DISCONNECT),
+                0,
+                41,
+            )
+            inactiveFallbackService.activeMediaStream = false
+            val inactiveFallback = requireNotNull(inactiveFallbackService.scheduledFallbackAction)
+            inactiveFallback.run()
+            assertFalse(ViewerService.isRunning)
+            assertEquals(1, inactiveFallbackService.mediaNotificationCancelledCount)
+            assertEquals(1, inactiveFallbackService.releaseMediaSessionCount)
+            assertEquals(listOf(41), inactiveFallbackService.stopSelfStartIds)
+
+            // 5. ACTION_DISCONNECT tears down media and stops when MEDIA_PLAYBACK FGS has timed out.
+            ViewerService.isRunning = false
+            ViewerService.clearStopPending()
+            ViewerService.activeInstance = null
+            val timedOutService = RecordingDisconnectMediaViewerService(activeMediaStream = true)
+            startConnectedWithMedia(timedOutService, startId = 50)
+            timedOutService.timedOutFgsTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            val _ = timedOutService.onStartCommand(
+                FakeDisconnectMediaIntent(fakeAction = ViewerService.ACTION_DISCONNECT),
+                0,
+                51,
+            )
+            assertEquals(1, timedOutService.mediaNotificationCancelledCount)
+            assertEquals(1, timedOutService.releaseMediaSessionCount)
+            assertFalse(timedOutService.lastMediaActive)
+            assertEquals(null, timedOutService.lastNowPlaying)
+            val timedOutFallback = requireNotNull(timedOutService.scheduledFallbackAction)
+            timedOutFallback.run()
+            assertFalse(ViewerService.isRunning)
+            assertEquals(listOf(51), timedOutService.stopSelfStartIds)
         } finally {
             ViewerService.isRunning = false
             ViewerService.clearStopPending()

@@ -25,8 +25,14 @@ sealed interface GateDecision {
      */
     data class FallbackUnavailable(val capability: BiometricCapability) : GateDecision
 
+    /**
+     * Action is unconditionally blocked while Guest Handoff Mode is active (e.g., all L$ payments
+     * regardless of biometric payment confirmation toggle or L$ threshold).
+     */
+    data object BlockedByGuestHandoff : GateDecision
+
     val shouldProceedWithoutPrompt: Boolean
-        get() = this !is RequirePrompt
+        get() = this !is RequirePrompt && this !is BlockedByGuestHandoff
 
     /**
      * True when a saved credential must not be released without a successful prompt:
@@ -106,18 +112,84 @@ object BiometricGatePolicy {
     /**
      * Evaluates whether an L$ payment of [amountLinden] should require a biometric/device
      * credential prompt. A threshold of `0` gates every positive payment when [enabled] is true.
+     *
+     * When [guestHandoffActive] is true, every payment is unconditionally blocked regardless of
+     * [enabled], [thresholdLinden], or [amountLinden].
      */
     fun evaluatePaymentGate(
         enabled: Boolean,
         amountLinden: Int,
         thresholdLinden: Int,
         capability: BiometricCapability,
+        guestHandoffActive: Boolean = false,
     ): GateDecision {
+        if (guestHandoffActive) return GateDecision.BlockedByGuestHandoff
         if (!enabled) return GateDecision.AllowDirectly
         val effectiveThreshold = clampThreshold(thresholdLinden)
         if (amountLinden < effectiveThreshold) return GateDecision.AllowDirectly
         if (!capability.isAvailable) return GateDecision.FallbackUnavailable(capability)
         return GateDecision.RequirePrompt
+    }
+
+    /**
+     * Evaluates whether Guest Handoff Mode can be entered on a device with [capability].
+     * Entry fails closed when no biometric or device screen lock is enrolled so the owner
+     * cannot lock themselves into a mode they cannot verify to exit.
+     */
+    fun evaluateGuestHandoffEntry(
+        capability: BiometricCapability,
+    ): GateDecision = if (capability.isAvailable) {
+        GateDecision.AllowDirectly
+    } else {
+        GateDecision.FallbackUnavailable(capability)
+    }
+
+    /**
+     * Evaluates whether exiting Guest Handoff Mode requires biometric/device credential
+     * verification. Always fails closed when [guestHandoffActive] is true and hardware/credentials
+     * are unavailable.
+     */
+    fun evaluateGuestHandoffExit(
+        guestHandoffActive: Boolean,
+        capability: BiometricCapability,
+    ): GateDecision {
+        if (!guestHandoffActive) return GateDecision.AllowDirectly
+        if (!capability.isAvailable) return GateDecision.FallbackUnavailable(capability)
+        return GateDecision.RequirePrompt
+    }
+
+    /**
+     * Evaluates and dispatches a Guest Handoff Mode exit request with fail-closed semantics:
+     * only [BiometricAuthResult.Succeeded] unlocks the session; cancellation, failure, or
+     * unavailable authentication keeps Guest Handoff Mode active.
+     */
+    fun dispatchGuestHandoffExit(
+        guestHandoffActive: Boolean,
+        capability: BiometricCapability,
+        prompt: (onResult: (BiometricAuthResult) -> Unit) -> Unit,
+        onUnlocked: () -> Unit,
+        onDenied: (reason: BiometricAuthResult) -> Unit = {},
+    ) {
+        when (val decision = evaluateGuestHandoffExit(guestHandoffActive, capability)) {
+            GateDecision.AllowDirectly -> onUnlocked()
+
+            is GateDecision.FallbackUnavailable -> onDenied(BiometricAuthResult.NotAvailable(decision.capability))
+
+            GateDecision.BlockedByGuestHandoff -> onDenied(BiometricAuthResult.NotAvailable(capability))
+
+            GateDecision.RequirePrompt -> {
+                prompt { authResult ->
+                    when (authResult) {
+                        BiometricAuthResult.Succeeded -> onUnlocked()
+
+                        BiometricAuthResult.Cancelled,
+                        is BiometricAuthResult.Failed,
+                        is BiometricAuthResult.NotAvailable,
+                        -> onDenied(authResult)
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -164,6 +236,8 @@ object BiometricGatePolicy {
         }
         when (decision) {
             GateDecision.AllowDirectly -> onAuthorized(false)
+
+            GateDecision.BlockedByGuestHandoff -> onBlocked(BiometricAuthResult.NotAvailable(capability))
 
             is GateDecision.FallbackUnavailable -> onBlocked(BiometricAuthResult.NotAvailable(decision.capability))
 
