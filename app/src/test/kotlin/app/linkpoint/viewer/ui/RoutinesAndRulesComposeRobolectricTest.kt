@@ -42,6 +42,7 @@ import app.linkpoint.core.mcp.AutomationMaturityMatcher
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationStepBuilders
 import app.linkpoint.core.mcp.AutomationStorageCodec.stringArg
+import app.linkpoint.core.mcp.AutomationTriggerPayload
 import app.linkpoint.core.mcp.AutomationTriggerType
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.DefaultAutomationRules
@@ -54,6 +55,8 @@ import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.tools.ResolvedLandmark
+import app.linkpoint.viewer.AutomationBannerAction
+import app.linkpoint.viewer.AutomationBannerEvent
 import app.linkpoint.viewer.AutomationBannerState
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -209,11 +212,14 @@ class RoutinesAndRulesComposeRobolectricTest {
         var undoClicked = false
         val banner = AutomationBannerState(
             executionId = 1L,
-            ruleName = "Low Battery Saver",
-            routineName = "Battery Saver",
-            message = "Low Battery Saver ran Battery Saver",
+            event = AutomationBannerEvent.AutomaticRuleExecuted(
+                trigger = AutomationTriggerPayload.BatterySaverActivated("Low Battery Saver"),
+                routineId = BuiltInRoutines.BATTERY_SAVER.id,
+                routineName = BuiltInRoutines.BATTERY_SAVER.name,
+            ),
             canUndo = true,
             isRunning = false,
+            action = AutomationBannerAction.UNDO,
         )
 
         composeRule.setContent {
