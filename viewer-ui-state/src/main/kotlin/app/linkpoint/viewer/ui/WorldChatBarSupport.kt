@@ -390,7 +390,7 @@ fun resolveNearbyChatToastBorder(
         val clampedColor = ColorContrast.ensureMinContrastAgainstAll(
             fg = look.inputUnfocusedBorder,
             backgrounds = backgrounds,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = look.chromeFloor,
         )
         look.borderStroke(
             color = clampedColor.copy(alpha = look.hudOverlayBorderAlpha),
@@ -745,12 +745,12 @@ fun resolveWorldChatBarContentColors(
     val resolvedPrimary = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.primary,
         backgrounds = envelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     val resolvedError = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.error,
         backgrounds = envelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     return WorldChatBarContentColors(
         inputText = look.liquidGlassForeground,
@@ -1171,7 +1171,7 @@ fun resolveNearbyChatToastColors(
     val resolvedSender = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.secondary,
         backgrounds = envelope,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     return NearbyChatToastColors(
         body = look.liquidGlassForeground,

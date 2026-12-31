@@ -1541,4 +1541,295 @@ class LayoutInvariantCheckerRobolectricTest {
             val _ = tempSnapshot.delete()
         }
     }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun bookAndTabletopShellChromeChecksAllDuplicateNodesAndShellTopBarFrame() {
+        composeRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}dup_chrome_test"),
+            ) {
+                // First node clears vertical BOOK hinge [290..310]dp.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = 8.dp, y = 8.dp)
+                        .size(width = 120.dp, height = 40.dp)
+                        .testTag(SHELL_TOP_BAR_FRAME_TEST_TAG),
+                ) {
+                    Text("Safe top bar")
+                }
+                // Second node with the same tag crosses vertical BOOK hinge [290..310]dp.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = 240.dp, y = 60.dp)
+                        .size(width = 140.dp, height = 40.dp)
+                        .testTag(SHELL_TOP_BAR_FRAME_TEST_TAG),
+                ) {
+                    Text("Hinge-crossing duplicate top bar")
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = 8.dp, y = 120.dp)
+                        .size(width = 100.dp, height = 60.dp)
+                        .testTag("dup_chrome_primary_root"),
+                ) {
+                    Text("Primary")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val entry = CatalogScreenEntry(
+            id = "dup_chrome_test",
+            displayName = "Duplicate Chrome Test",
+            tier = "android_only",
+            composableName = "DupChromeTest",
+            primaryRootTag = "dup_chrome_primary_root",
+            splitDestination = null,
+            content = {},
+        )
+
+        val violations = LayoutInvariantChecker.collectViolations(
+            composeRule = composeRule,
+            entry = entry,
+            config = FormFactorMatrixConfig(
+                name = "foldable_book_600dp_dup_chrome",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                useSplitHost = false,
+                useShellChrome = true,
+            ),
+        )
+        assertTrue(
+            "Expected HORIZONTAL_OVERFLOW on second duplicate SHELL_TOP_BAR_FRAME_TEST_TAG crossing hinge, got: $violations",
+            violations.any {
+                it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW &&
+                    it.nodeDescriptor == "tag='$SHELL_TOP_BAR_FRAME_TEST_TAG'" &&
+                    it.detail.contains("intersects vertical hinge")
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun nonSplitBookAndTabletopFlagContentCrossingHinge() {
+        composeRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}non_split_content_hinge_test"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(width = 200.dp, height = 200.dp)
+                        .testTag("non_split_content_card"),
+                ) {
+                    Text("Centered content crossing hinge")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val entry = CatalogScreenEntry(
+            id = "non_split_content_hinge_test",
+            displayName = "Non-Split Content Hinge Test",
+            tier = "android_only",
+            composableName = "NonSplitContentHingeTest",
+            primaryRootTag = "non_split_content_card",
+            splitDestination = null,
+            content = {},
+        )
+
+        val bookViolations = LayoutInvariantChecker.collectViolations(
+            composeRule = composeRule,
+            entry = entry,
+            config = FormFactorMatrixConfig(
+                name = "foldable_book_600dp_non_split_content",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.BOOK,
+                useSplitHost = false,
+                useShellChrome = false,
+            ),
+        )
+        assertTrue(
+            "Expected HORIZONTAL_OVERFLOW for non-split BOOK content crossing vertical hinge, got: $bookViolations",
+            bookViolations.any {
+                it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW &&
+                    it.detail.contains("Non-split BOOK content intersects vertical hinge")
+            },
+        )
+
+        val tabletopViolations = LayoutInvariantChecker.collectViolations(
+            composeRule = composeRule,
+            entry = entry,
+            config = FormFactorMatrixConfig(
+                name = "foldable_tabletop_600dp_non_split_content",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.TABLETOP,
+                useSplitHost = false,
+                useShellChrome = false,
+            ),
+        )
+        assertTrue(
+            "Expected VERTICAL_CLIPPING for non-split TABLETOP content crossing horizontal hinge, got: $tabletopViolations",
+            tabletopViolations.any {
+                it.rule == LayoutInvariantRule.VERTICAL_CLIPPING &&
+                    it.detail.contains("Non-split TABLETOP content intersects horizontal hinge")
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun collapsedBookAndTabletopFlagPrimaryPaneCrossingHingeAndImeOverflow() {
+        composeRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}collapsed_primary_hinge_test"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = 0.dp, y = 0.dp)
+                        .size(width = 400.dp, height = 560.dp)
+                        .testTag("non_world_split_primary_pane"),
+                ) {
+                    Text("Primary", modifier = Modifier.testTag("collapsed_primary_root"))
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .size(width = 600.dp, height = 48.dp)
+                        .testTag("non_world_side_pane_toggle"),
+                ) {
+                    Text("Toggle")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val entry = CatalogScreenEntry(
+            id = "collapsed_primary_hinge_test",
+            displayName = "Collapsed Primary Hinge Test",
+            tier = "core",
+            composableName = "CollapsedPrimaryHingeTest",
+            primaryRootTag = "collapsed_primary_root",
+            splitDestination = NavDestination.CHAT,
+            content = {},
+        )
+
+        val bookViolations = LayoutInvariantChecker.collectViolations(
+            composeRule = composeRule,
+            entry = entry,
+            config = FormFactorMatrixConfig(
+                name = "foldable_book_600dp_collapsed_primary_hinge",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.BOOK,
+                useSplitHost = true,
+                useShellChrome = false,
+                sidePaneVisible = false,
+            ),
+        )
+        assertTrue(
+            "Expected collapsed BOOK primary pane hinge intersection violation, got: $bookViolations",
+            bookViolations.any {
+                it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW &&
+                    it.nodeDescriptor == "tag='non_world_split_primary_pane'" &&
+                    it.detail.contains("collapsed BOOK primary pane intersects hinge")
+            },
+        )
+
+        val tabletopViolations = LayoutInvariantChecker.collectViolations(
+            composeRule = composeRule,
+            entry = entry,
+            config = FormFactorMatrixConfig(
+                name = "foldable_tabletop_600dp_collapsed_primary_hinge_ime",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.TABLETOP,
+                useSplitHost = true,
+                useShellChrome = false,
+                sidePaneVisible = false,
+                imeBottomDp = 280f,
+            ),
+        )
+        assertTrue(
+            "Expected collapsed TABLETOP primary pane hinge intersection violation, got: $tabletopViolations",
+            tabletopViolations.any {
+                it.rule == LayoutInvariantRule.VERTICAL_CLIPPING &&
+                    it.nodeDescriptor == "tag='non_world_split_primary_pane'" &&
+                    it.detail.contains("collapsed TABLETOP primary pane intersects hinge")
+            },
+        )
+        assertTrue(
+            "Expected collapsed TABLETOP primary pane IME visible-height overflow violation, got: $tabletopViolations",
+            tabletopViolations.any {
+                it.rule == LayoutInvariantRule.VERTICAL_CLIPPING &&
+                    it.nodeDescriptor == "tag='non_world_split_primary_pane'" &&
+                    it.detail.contains("overflows visible height")
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun overlayHingeCheckInspectsUnframedSiblingAlongsideHingeSafePane() {
+        composeRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("${OverlayRegistry.HOST_ROOT_TAG_PREFIX}sibling_overlay_hinge_test"),
+            ) {
+                // Framed hinge-safe pane stays cleanly on the left half [0..280]dp.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .size(width = 280.dp, height = 300.dp)
+                        .testTag("hinge_safe_dialog_pane"),
+                ) {
+                    Text("Safe dialog pane")
+                }
+                // Unframed sibling overlay crosses the vertical hinge [288..312]dp.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(width = 200.dp, height = 100.dp)
+                        .testTag("unframed_sibling_overlay_card"),
+                ) {
+                    Text("Unframed sibling")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "sibling_overlay_hinge_test",
+            surfaceDisplayName = "Sibling Overlay Hinge Test",
+            configName = "overlay_matrix_foldable_book_600dp",
+            viewportWidthDp = 600f,
+            viewportHeightDp = 900f,
+            useDialogRootIfPresent = true,
+            postureKind = DevicePostureKind.BOOK,
+        )
+        assertTrue(
+            "Expected HORIZONTAL_OVERFLOW for unframed sibling overlay alongside hinge_safe_dialog_pane, got: $violations",
+            violations.any {
+                it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW &&
+                    it.nodeDescriptor == "tag='unframed_sibling_overlay_card'" &&
+                    it.detail.contains("BOOK overlay surface intersects vertical hinge")
+            },
+        )
+    }
 }

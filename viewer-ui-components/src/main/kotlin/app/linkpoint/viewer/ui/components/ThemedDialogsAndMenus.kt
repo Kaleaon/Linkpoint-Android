@@ -61,6 +61,7 @@ import androidx.compose.ui.window.PopupProperties
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -77,7 +78,9 @@ import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.SoftKeyHost
+import app.linkpoint.viewer.ui.SoftKeyPriority
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
+import app.linkpoint.viewer.ui.rememberImeVisible
 /**
  * Accessible layout-pack modal alert dialog built on [ThemedDialog].
  *
@@ -318,6 +321,7 @@ fun resolveThemedDropdownSurfacePolicy(
         isSharpBevel = LookResolver.isSharpBevel(look),
         minTextContrast = look.textFloor,
         minChromeContrast = look.chromeFloor,
+        chromeProfile = look.chromeProfile,
     )
     return style to policy
 }
@@ -400,6 +404,7 @@ fun Modifier.themedDropdownSurfaceTreatment(
 private fun Modifier.popupOverlayPreviewKeyEvent(
     softKeyRegistry: SoftKeyHost?,
     focusedView: android.view.View,
+    isImeVisible: Boolean,
     dpadCaptureCoordinator: DpadCaptureCoordinator,
     canDismiss: Boolean,
     onDismiss: () -> Unit,
@@ -409,6 +414,7 @@ private fun Modifier.popupOverlayPreviewKeyEvent(
             keyEvent,
             focusedView = focusedView,
             ignoreTextInputLock = true,
+            isImeVisible = isImeVisible,
         ) == true
     ) {
         true
@@ -449,12 +455,14 @@ private fun PopupOverlaySoftKeyHost(
             SoftKeyAction(
                 label = closeSoftKeyLabel,
                 sound = null,
+                allowDuringTextInput = true,
                 onInvoke = onDismiss,
             )
         } else {
             null
         },
         enabled = enabled,
+        priority = SoftKeyPriority.MODAL,
     )
     CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
         content()
@@ -515,6 +523,7 @@ fun ThemedDropdownMenu(
         currentOnDismissRequest()
     }
     val softKeyRegistry = LocalSoftKeyRegistry.current
+    val hostImeVisible = rememberImeVisible()
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     // ui-audio-primitive: ThemedDropdownMenu wraps Material3 DropdownMenu with menu audio
     DropdownMenu(
@@ -535,29 +544,35 @@ fun ThemedDropdownMenu(
         border = surfacePolicy.surfaceBorder,
     ) {
         val popupView = LocalView.current
+        val imeVisible = hostImeVisible || rememberImeVisible()
         PopupOverlaySoftKeyHost(
             enabled = expanded,
             canDismiss = properties.dismissOnBackPress,
             dpadCaptureCoordinator = dpadCaptureCoordinator,
             onDismiss = handleDismissRequest,
         ) {
-            FrostedBackdropScope(
-                active = surfacePolicy.useShaderBackdrop && look.surfaceTreatment == SurfaceTreatment.FROSTED,
-                containerTint = containerColor,
-                rawContentColor = cs.onSurface,
-                glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            ) {
-                Column(
-                    modifier = Modifier.popupOverlayPreviewKeyEvent(
-                        softKeyRegistry = softKeyRegistry,
-                        focusedView = popupView,
-                        dpadCaptureCoordinator = dpadCaptureCoordinator,
-                        canDismiss = properties.dismissOnBackPress,
-                        onDismiss = handleDismissRequest,
-                    ),
+            val isAeroGlossHost = style.surfaceTreatment == SurfaceTreatment.GLOSS &&
+                containerColor != Color.Transparent
+            CompositionLocalProvider(LocalAeroGlossHost provides isAeroGlossHost) {
+                FrostedBackdropScope(
+                    active = surfacePolicy.useShaderBackdrop && look.surfaceTreatment == SurfaceTreatment.FROSTED,
+                    containerTint = containerColor,
+                    rawContentColor = cs.onSurface,
+                    glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                 ) {
-                    content()
+                    Column(
+                        modifier = Modifier.popupOverlayPreviewKeyEvent(
+                            softKeyRegistry = softKeyRegistry,
+                            focusedView = popupView,
+                            isImeVisible = imeVisible,
+                            dpadCaptureCoordinator = dpadCaptureCoordinator,
+                            canDismiss = properties.dismissOnBackPress,
+                            onDismiss = handleDismissRequest,
+                        ),
+                    ) {
+                        content()
+                    }
                 }
             }
         }
@@ -616,6 +631,7 @@ fun ThemedPopup(
         }
     }
     val softKeyRegistry = LocalSoftKeyRegistry.current
+    val hostImeVisible = rememberImeVisible()
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     // ui-audio-primitive: ThemedPopup wraps Compose Popup with overlay audio
     Popup(
@@ -629,6 +645,7 @@ fun ThemedPopup(
         properties = properties,
     ) {
         val popupView = LocalView.current
+        val imeVisible = hostImeVisible || rememberImeVisible()
         PopupOverlaySoftKeyHost(
             enabled = true,
             canDismiss = properties.dismissOnBackPress,
@@ -639,6 +656,7 @@ fun ThemedPopup(
                 modifier = Modifier.popupOverlayPreviewKeyEvent(
                     softKeyRegistry = softKeyRegistry,
                     focusedView = popupView,
+                    isImeVisible = imeVisible,
                     dpadCaptureCoordinator = dpadCaptureCoordinator,
                     canDismiss = properties.dismissOnBackPress,
                     onDismiss = handleDismissRequest,
@@ -740,6 +758,7 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
         currentOnDismissRequest()
     }
     val softKeyRegistry = LocalSoftKeyRegistry.current
+    val hostImeVisible = rememberImeVisible()
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     // ui-audio-primitive: ThemedExposedDropdownMenu wraps Material3 ExposedDropdownMenu with menu audio
     ExposedDropdownMenu(
@@ -761,29 +780,35 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
         border = surfacePolicy.surfaceBorder,
     ) {
         val popupView = LocalView.current
+        val imeVisible = hostImeVisible || rememberImeVisible()
         PopupOverlaySoftKeyHost(
             enabled = expanded,
             canDismiss = true,
             dpadCaptureCoordinator = dpadCaptureCoordinator,
             onDismiss = handleDismissRequest,
         ) {
-            FrostedBackdropScope(
-                active = surfacePolicy.useShaderBackdrop && look.surfaceTreatment == SurfaceTreatment.FROSTED,
-                containerTint = containerColor,
-                rawContentColor = cs.onSurface,
-                glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            ) {
-                Column(
-                    modifier = Modifier.popupOverlayPreviewKeyEvent(
-                        softKeyRegistry = softKeyRegistry,
-                        focusedView = popupView,
-                        dpadCaptureCoordinator = dpadCaptureCoordinator,
-                        canDismiss = true,
-                        onDismiss = handleDismissRequest,
-                    ),
+            val isAeroGlossHost = style.surfaceTreatment == SurfaceTreatment.GLOSS &&
+                containerColor != Color.Transparent
+            CompositionLocalProvider(LocalAeroGlossHost provides isAeroGlossHost) {
+                FrostedBackdropScope(
+                    active = surfacePolicy.useShaderBackdrop && look.surfaceTreatment == SurfaceTreatment.FROSTED,
+                    containerTint = containerColor,
+                    rawContentColor = cs.onSurface,
+                    glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                 ) {
-                    content()
+                    Column(
+                        modifier = Modifier.popupOverlayPreviewKeyEvent(
+                            softKeyRegistry = softKeyRegistry,
+                            focusedView = popupView,
+                            isImeVisible = imeVisible,
+                            dpadCaptureCoordinator = dpadCaptureCoordinator,
+                            canDismiss = true,
+                            onDismiss = handleDismissRequest,
+                        ),
+                    ) {
+                        content()
+                    }
                 }
             }
         }

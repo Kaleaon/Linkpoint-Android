@@ -333,6 +333,7 @@ internal fun Materials.reclaimUnusedRetiredImpl(activeNativeObjects: Set<Long>):
                 retiredAvatarSkinSssMaskInstances.remove(mi)
                 retiredUnlitInstances.remove(mi)
                 retiredMirrorInstances.remove(mi)
+                retiredTerrainInstances.remove(mi)
                 removedInstances.add(mi)
             },
             onDestroy = { mi ->
@@ -379,7 +380,8 @@ internal fun Materials.reclaimUnusedRetiredImpl(activeNativeObjects: Set<Long>):
                 retiredInstances.size +
                 staticBatchLitInstances.size +
                 staticBatchUnlitInstances.size +
-                2,
+                terrainInstances.size +
+                unlitTerrainInstances.size,
         )
         allKnownInstances.addAll(instances.values)
         allKnownInstances.addAll(litInstances.values)
@@ -393,8 +395,8 @@ internal fun Materials.reclaimUnusedRetiredImpl(activeNativeObjects: Set<Long>):
         allKnownInstances.addAll(retiredInstances)
         allKnownInstances.addAll(staticBatchLitInstances)
         allKnownInstances.addAll(staticBatchUnlitInstances)
-        terrainInstance?.let { allKnownInstances.add(it) }
-        unlitTerrainInstance?.let { allKnownInstances.add(it) }
+        allKnownInstances.addAll(terrainInstances)
+        allKnownInstances.addAll(unlitTerrainInstances)
         val _ = MaterialRetirementLogic.reclaimUnusedMaterials(
             retiredMaterials = retiredMaterials,
             activeNativeObjects = activeNativeObjects,

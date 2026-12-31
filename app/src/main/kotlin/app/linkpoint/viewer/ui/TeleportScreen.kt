@@ -412,17 +412,24 @@ internal fun TeleportScreen(
     }
 
     ResponsiveScreenContainer {
+        val controlExtraSpacing = (density.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("teleport_screen"),
             contentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.listSpacing)
                 .withShellOverlayBottom(),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
             if (!isConnected) {
                 item(key = "teleport_reconnecting_banner") {
-                    SimulatorReconnectingBanner(testTag = "teleport_reconnecting_banner")
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = controlExtraSpacing),
+                    ) {
+                        SimulatorReconnectingBanner(testTag = "teleport_reconnecting_banner")
+                    }
                 }
             }
 
@@ -541,7 +548,9 @@ internal fun TeleportScreen(
                             ThemedSectionTitle(
                                 title = headerLabel,
                                 fillMaxWidth = true,
-                                modifier = Modifier.testTag("teleport_history_section_${section.bucket.name.lowercase()}"),
+                                modifier = Modifier
+                                    .padding(top = controlExtraSpacing, bottom = controlExtraSpacing)
+                                    .testTag("teleport_history_section_${section.bucket.name.lowercase()}"),
                             )
                         }
                         items(
@@ -599,6 +608,7 @@ internal fun TeleportScreen(
                     LazyRow(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(top = controlExtraSpacing, bottom = controlExtraSpacing)
                             .testTag("teleport_category_filters"),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {

@@ -97,7 +97,6 @@ object UiErrorMappingScanner {
         "InventoryLinkManagerSheet.kt" to 2,
         "InventoryMediaPreviewSheet.kt" to 1,
         "InventorySharePickerSheet.kt" to 4,
-        "LandExperiencesPanel.kt" to 3,
         "LslScriptEditorDialog.kt" to 4,
         "MeshAssetIntegrityScannerPanel.kt" to 1,
         "MyEnvironmentsPickerSheet.kt" to 1,

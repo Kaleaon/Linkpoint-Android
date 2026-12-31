@@ -32,6 +32,7 @@ import app.linkpoint.viewer.data.GroupNoticeComposerStore
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.ScheduledGroupNotice
+import app.linkpoint.viewer.data.ScheduledNoticeFailureCode
 import app.linkpoint.viewer.data.ScheduledNoticeStatus
 import app.linkpoint.viewer.data.SecretStore
 import app.linkpoint.viewer.data.addCustomGrid
@@ -255,11 +256,12 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
         assertTrue(fakeSession.sentNotices.isEmpty())
         val rlvaStored = store.loadScheduledNotices(accountScope, groupId).first { it.id == rlvaBlocked.id }
         assertEquals(ScheduledNoticeStatus.FAILED, rlvaStored.status)
+        assertEquals(ScheduledNoticeFailureCode.RLVA_RESTRICTED, rlvaStored.lastErrorCode)
         assertNotNull(rlvaStored.lastError)
 
         // Allow RLVa share, but verify non-Copy/Transfer attachment is rejected.
         fakeSession.rlvaBlocksShare = false
-        val _ = ScheduledGroupNoticeCoordinator.scheduleNotice(
+        val noCopyNotice = ScheduledGroupNoticeCoordinator.scheduleNotice(
             context = context,
             accountScope = accountScope,
             groupId = groupId,
@@ -277,6 +279,9 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
         )
         assertEquals(1, permReport.failedCount)
         assertTrue(fakeSession.sentNotices.isEmpty())
+        val noCopyStored = store.loadScheduledNotices(accountScope, groupId).first { it.id == noCopyNotice.id }
+        assertEquals(ScheduledNoticeStatus.FAILED, noCopyStored.status)
+        assertEquals(ScheduledNoticeFailureCode.ATTACHMENT_MISSING_COPY_OR_TRANSFER, noCopyStored.lastErrorCode)
     }
 
     @Test
@@ -390,19 +395,138 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
         val storedById = store.loadScheduledNotices(accountScope, groupId).associateBy { it.id }
         val storedLibrary = storedById.getValue(libraryNotice.id)
         assertEquals(ScheduledNoticeStatus.FAILED, storedLibrary.status)
+        assertEquals(ScheduledNoticeFailureCode.ATTACHMENT_LIBRARY_ITEM, storedLibrary.lastErrorCode)
         assertTrue(storedLibrary.lastError.orEmpty().contains("Library"))
 
         val storedTrash = storedById.getValue(trashNotice.id)
         assertEquals(ScheduledNoticeStatus.FAILED, storedTrash.status)
+        assertEquals(ScheduledNoticeFailureCode.ATTACHMENT_TRASH_ITEM, storedTrash.lastErrorCode)
         assertTrue(storedTrash.lastError.orEmpty().contains("Trash"))
 
         val storedCurrentOutfit = storedById.getValue(currentOutfitNotice.id)
         assertEquals(ScheduledNoticeStatus.FAILED, storedCurrentOutfit.status)
+        assertEquals(ScheduledNoticeFailureCode.ATTACHMENT_CURRENT_OUTFIT_ITEM, storedCurrentOutfit.lastErrorCode)
         assertTrue(storedCurrentOutfit.lastError.orEmpty().contains("Current Outfit"))
 
         val storedValid = storedById.getValue(validNotice.id)
         assertEquals(ScheduledNoticeStatus.SENT, storedValid.status)
         assertNull(storedValid.lastError)
+        assertNull(storedValid.lastErrorCode)
+    }
+
+    @Test
+    fun dispatchWithSessionPersistsTypedFailureCodesForInvalidGroupInvalidAttachmentMissingAttachmentLinkAndSendFailure() {
+        val rootFolderId = UUID.randomUUID()
+        val regularFolderId = UUID.randomUUID()
+        val linkItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = regularFolderId,
+            name = "Linked Flyer",
+            assetType = 24,
+            invType = 7,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+        )
+        val inventoryState = InventoryState(
+            rootId = rootFolderId,
+            folders = mapOf(
+                rootFolderId to InventoryFolder(rootFolderId, null, "My Inventory", 8, 1),
+                regularFolderId to InventoryFolder(regularFolderId, rootFolderId, "Notecards", 7, 1),
+            ),
+            items = mapOf(regularFolderId to listOf(linkItem)),
+        )
+        val throwingSession = object : ScheduledNoticeSessionAdapter {
+            override val accountScope: String = this@ScheduledGroupNoticeCoordinatorRobolectricTest.accountScope
+            override val isConnected: Boolean = true
+            override val rlvaBlocksShare: Boolean = false
+            override val inventoryState: InventoryState = inventoryState
+
+            override fun findInventoryItem(itemId: UUID): InventoryItem? = inventoryState.findItem(itemId)
+
+            override fun sendGroupNotice(
+                groupId: UUID,
+                subject: String,
+                body: String,
+                attachment: InventoryItem?,
+            ): Unit = throw IllegalStateException("Simulated transport failure")
+        }
+        ScheduledGroupNoticeCoordinator.activeSessionProvider = { throwingSession }
+
+        val invalidGroupNotice = ScheduledGroupNotice(
+            id = "fail-invalid-group",
+            accountScope = accountScope,
+            groupId = "not-a-uuid",
+            groupName = "Broken Group",
+            subject = "Invalid Group",
+            body = "Body",
+            scheduledAtMs = 5_000L,
+            createdAtMs = 1_000L,
+            status = ScheduledNoticeStatus.PENDING,
+        )
+        val _ = store.scheduleNotice(invalidGroupNotice)
+        val invalidAttachmentNotice = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Invalid Attachment",
+            body = "Body",
+            attachmentItemId = "not-a-uuid",
+            attachmentName = "Broken",
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+        val missingAttachmentNotice = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Missing Attachment",
+            body = "Body",
+            attachmentItemId = UUID.randomUUID().toString(),
+            attachmentName = "Deleted",
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+        val linkAttachmentNotice = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Link Attachment",
+            body = "Body",
+            attachmentItemId = linkItem.id.toString(),
+            attachmentName = linkItem.name,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+        val sendFailureNotice = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Send Failure",
+            body = "Body",
+            attachmentItemId = null,
+            attachmentName = null,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+
+        val report = ScheduledGroupNoticeCoordinator.processDueNotices(
+            context = context,
+            nowMs = 6_000L,
+        )
+        assertEquals(0, report.sentCount)
+        assertEquals(5, report.failedCount)
+
+        val allById = store.loadAllScheduledNotices().associateBy { it.id }
+        assertEquals(ScheduledNoticeFailureCode.INVALID_GROUP_ID, allById.getValue(invalidGroupNotice.id).lastErrorCode)
+        assertEquals(ScheduledNoticeFailureCode.INVALID_ATTACHMENT_ID, allById.getValue(invalidAttachmentNotice.id).lastErrorCode)
+        assertEquals(ScheduledNoticeFailureCode.ATTACHMENT_NOT_FOUND, allById.getValue(missingAttachmentNotice.id).lastErrorCode)
+        assertEquals(ScheduledNoticeFailureCode.ATTACHMENT_LINK_ITEM, allById.getValue(linkAttachmentNotice.id).lastErrorCode)
+        assertEquals(ScheduledNoticeFailureCode.SEND_FAILED, allById.getValue(sendFailureNotice.id).lastErrorCode)
     }
 
     @Test

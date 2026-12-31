@@ -51,13 +51,15 @@ object UnderwaterCausticsPolicy {
         thermalThrottling: Boolean = false,
         conserveMode: Boolean = false,
         effectsBudgetTier: EffectsQualityTier = EffectsQualityTier.DEFAULT,
+        gpuOverloaded: Boolean = false,
     ): UnderwaterCausticsConfig {
         if (
             deviceTier == DeviceTier.CONSTRAINED ||
             effectsBudgetTier == EffectsQualityTier.LOW ||
             batterySaverEnabled ||
             thermalThrottling ||
-            conserveMode
+            conserveMode ||
+            gpuOverloaded
         ) {
             return UnderwaterCausticsConfig.DISABLED
         }

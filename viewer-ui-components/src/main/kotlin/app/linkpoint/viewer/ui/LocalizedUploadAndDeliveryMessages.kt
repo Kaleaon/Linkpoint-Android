@@ -13,8 +13,8 @@ import app.linkpoint.core.inventory.LinkBulkFailureKind
 import app.linkpoint.core.inventory.LinkBulkOperationError
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.Locale
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private fun LinkBulkOperationError.toSpec(unknownFolderLabel: String): LocalizedStringSpec {
     val folderLabel = folderName?.trim()?.takeIf { it.isNotEmpty() }
@@ -22,36 +22,36 @@ private fun LinkBulkOperationError.toSpec(unknownFolderLabel: String): Localized
         ?: unknownFolderLabel
     return when (kind) {
         LinkBulkFailureKind.PARTIAL_CREATE ->
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("link_manager_error_partial_create", "Replacement link in %1\$s was created only partially."), listOf(folderLabel))
+            LocalizedStringSpec(UiComponentsR.string.link_manager_error_partial_create, listOf(folderLabel))
 
         LinkBulkFailureKind.CREATE_FAILED ->
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("link_manager_error_create_failed", "Could not create replacement link in %1\$s."), listOf(folderLabel))
+            LocalizedStringSpec(UiComponentsR.string.link_manager_error_create_failed, listOf(folderLabel))
 
         LinkBulkFailureKind.PARTIAL_DELETE ->
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("link_manager_error_partial_delete", "Old link in %1\$s was removed only partially."), listOf(folderLabel))
+            LocalizedStringSpec(UiComponentsR.string.link_manager_error_partial_delete, listOf(folderLabel))
 
         LinkBulkFailureKind.REMOVE_OLD_FAILED ->
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("link_manager_error_remove_old_failed", "Could not remove old link in %1\$s."), listOf(folderLabel))
+            LocalizedStringSpec(UiComponentsR.string.link_manager_error_remove_old_failed, listOf(folderLabel))
 
         LinkBulkFailureKind.DELETE_FAILED ->
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("link_manager_error_delete_failed", "Could not delete link in %1\$s."), listOf(folderLabel))
+            LocalizedStringSpec(UiComponentsR.string.link_manager_error_delete_failed, listOf(folderLabel))
 
         LinkBulkFailureKind.UNEXPECTED_DELETE_FAILED ->
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("link_manager_error_unexpected_delete", "Unexpected error while deleting links."))
+            LocalizedStringSpec(UiComponentsR.string.link_manager_error_unexpected_delete)
 
         LinkBulkFailureKind.UNEXPECTED_REPLACE_FAILED ->
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("link_manager_error_unexpected_replace", "Unexpected error while replacing links."))
+            LocalizedStringSpec(UiComponentsR.string.link_manager_error_unexpected_replace)
     }
 }
 
-fun LinkBulkOperationError.formatLocalized(context: Context): String = toSpec(context.getString(ViewerResourceBridge.stringResByName("link_manager_error_unknown_folder", "unknown folder"))).resolve(context)
+fun LinkBulkOperationError.formatLocalized(context: Context): String = toSpec(context.getString(UiComponentsR.string.link_manager_error_unknown_folder)).resolve(context)
 
 @Composable
-fun LinkBulkOperationError.formatLocalized(): String = toSpec(viewerStringResource("link_manager_error_unknown_folder", "unknown folder")).resolveComposable()
+fun LinkBulkOperationError.formatLocalized(): String = toSpec(stringResource(UiComponentsR.string.link_manager_error_unknown_folder)).resolveComposable()
 
 private fun DirectDeliveryError.toSpec(): LocalizedStringSpec = when (this) {
     is DirectDeliveryError.UnsupportedGrid ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("inventory_marketplace_error_unsupported_grid", "Direct Delivery Marketplace is not supported on this grid."))
+        LocalizedStringSpec(UiComponentsR.string.inventory_marketplace_error_unsupported_grid)
 
     DirectDeliveryError.MissingCapability ->
         LocalizedStringSpec(ViewerResourceBridge.stringResByName("inventory_marketplace_error_missing_capability", "Direct Delivery is not available on this region."))
@@ -63,22 +63,22 @@ private fun DirectDeliveryError.toSpec(): LocalizedStringSpec = when (this) {
             ?.takeIf { it.isNotEmpty() }
         if (detail != null) {
             LocalizedStringSpec(
-                ViewerResourceBridge.stringResByName("inventory_marketplace_error_http_detail", "Marketplace request failed (HTTP %1\$d): %2\$s"),
+                UiComponentsR.string.inventory_marketplace_error_http_detail,
                 listOf(statusCode, detail),
             )
         } else {
             LocalizedStringSpec(
-                ViewerResourceBridge.stringResByName("inventory_marketplace_error_http", "Marketplace request failed (HTTP %1\$d)."),
+                UiComponentsR.string.inventory_marketplace_error_http,
                 listOf(statusCode),
             )
         }
     }
 
     DirectDeliveryError.InvalidResponse ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("inventory_marketplace_error_invalid_response", "Received an invalid response from Marketplace."))
+        LocalizedStringSpec(UiComponentsR.string.inventory_marketplace_error_invalid_response)
 
     DirectDeliveryError.LoadFailed ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("inventory_marketplace_error_load_failed", "Failed to load Marketplace listings."))
+        LocalizedStringSpec(UiComponentsR.string.inventory_marketplace_error_load_failed)
 
     DirectDeliveryError.MissingStockFolder ->
         LocalizedStringSpec(ViewerResourceBridge.stringResByName("inventory_marketplace_error_missing_stock_folder", "This listing has no Stock folder to sync."))
@@ -118,7 +118,7 @@ fun Throwable.toDirectDeliveryErrorUiText(
         depth++
     }
     return UiText.StringResource(
-        classifyUserFacingErrorResId(fallbackResId = ViewerResourceBridge.stringResByName("inventory_marketplace_error_load_failed", "Failed to load Marketplace listings.")),
+        classifyUserFacingErrorResId(fallbackResId = UiComponentsR.string.inventory_marketplace_error_load_failed),
     )
 }
 
@@ -129,17 +129,17 @@ fun Throwable.formatDirectDeliveryError(
 
 private fun AutoReplaceImportFailureReason.toSpec(): LocalizedStringSpec = when (this) {
     AutoReplaceImportFailureReason.EmptyInput ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_auto_replace_import_empty", "Selected file is empty."))
+        LocalizedStringSpec(UiComponentsR.string.settings_auto_replace_import_empty)
 
     AutoReplaceImportFailureReason.MalformedXml ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_auto_replace_import_malformed_generic", "The auto-replace file is not valid XML."))
+        LocalizedStringSpec(UiComponentsR.string.settings_auto_replace_import_malformed_generic)
 
     AutoReplaceImportFailureReason.RootElementNotMap,
     AutoReplaceImportFailureReason.MissingExpectedKeys,
-    -> LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_auto_replace_import_invalid_schema", "File is not a valid Firestorm autoreplace.xml LLSD document."))
+    -> LocalizedStringSpec(UiComponentsR.string.settings_auto_replace_import_invalid_schema)
 
     AutoReplaceImportFailureReason.NoValidLists ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_auto_replace_import_no_lists", "No valid replacement lists were found in the selected file."))
+        LocalizedStringSpec(UiComponentsR.string.settings_auto_replace_import_no_lists)
 }
 
 fun AutoReplaceImportFailureReason.formatLocalized(context: Context): String = toSpec().resolve(context)
@@ -150,51 +150,51 @@ fun AutoReplaceImportFailureReason.formatLocalized(): String = toSpec().resolveC
 private fun UploadValidationIssue.toSpec(locale: Locale = Locale.getDefault()): LocalizedStringSpec = when (this) {
     is UploadValidationIssue.SoundUnsupportedSampleRate ->
         LocalizedStringSpec(
-            ViewerResourceBridge.stringResByName("upload_validation_sound_sample_rate", "Unsupported sample rate (%1\$s Hz; grid audio requires 44,100 Hz)"),
+            UiComponentsR.string.upload_validation_sound_sample_rate,
             listOf(LocaleFormatters.formatInteger(sampleRateHz, locale = locale)),
         )
 
     UploadValidationIssue.SoundZeroDuration ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("upload_validation_sound_zero_duration", "Audio clip has zero duration"))
+        LocalizedStringSpec(UiComponentsR.string.upload_validation_sound_zero_duration)
 
     is UploadValidationIssue.SoundTooLong ->
         LocalizedStringSpec(
-            ViewerResourceBridge.stringResByName("upload_validation_sound_too_long", "Sound clip is %1\$s long (maximum allowed is 30.0 s)"),
+            UiComponentsR.string.upload_validation_sound_too_long,
             listOf(LocaleFormatters.formatDurationSeconds(durationSec, decimals = 1, locale = locale)),
         )
 
     is UploadValidationIssue.SoundInvalidOgg -> {
         val clean = detail?.trim()?.takeIf { it.isNotEmpty() }
         if (clean != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("upload_validation_sound_invalid_ogg_detail", "Invalid Ogg Vorbis audio: %1\$s"), listOf(clean))
+            LocalizedStringSpec(UiComponentsR.string.upload_validation_sound_invalid_ogg_detail, listOf(clean))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("upload_validation_sound_invalid_ogg", "File is not a valid Ogg Vorbis audio clip"))
+            LocalizedStringSpec(UiComponentsR.string.upload_validation_sound_invalid_ogg)
         }
     }
 
     is UploadValidationIssue.SoundNonPcmWav ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("upload_validation_sound_non_pcm_wav", "Unsupported WAV encoding (format tag %1\$d; only uncompressed PCM is supported)"), listOf(audioFormat))
+        LocalizedStringSpec(UiComponentsR.string.upload_validation_sound_non_pcm_wav, listOf(audioFormat))
 
     UploadValidationIssue.SoundUnrecognizedHeader ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("upload_validation_sound_unrecognized_header", "Unrecognized audio header (expected WAV or Ogg Vorbis)"))
+        LocalizedStringSpec(UiComponentsR.string.upload_validation_sound_unrecognized_header)
 
     is UploadValidationIssue.AnimationBvhEncodeFailed -> {
         val clean = detail?.trim()?.takeIf { it.isNotEmpty() }
         if (clean != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("upload_validation_anim_bvh_failed_detail", "BVH encoding failed: %1\$s"), listOf(clean))
+            LocalizedStringSpec(UiComponentsR.string.upload_validation_anim_bvh_failed_detail, listOf(clean))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("upload_validation_anim_bvh_failed", "Could not encode BVH animation"))
+            LocalizedStringSpec(UiComponentsR.string.upload_validation_anim_bvh_failed)
         }
     }
 
     UploadValidationIssue.AnimationInvalidBinaryHeader ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("upload_validation_anim_invalid_binary", "Unrecognized binary .anim header (expected version 1.0)"))
+        LocalizedStringSpec(UiComponentsR.string.upload_validation_anim_invalid_binary)
 
     UploadValidationIssue.AnimationTooSmall ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("upload_validation_anim_too_small", "File is too small to be a valid animation"))
+        LocalizedStringSpec(UiComponentsR.string.upload_validation_anim_too_small)
 
     is UploadValidationIssue.Custom ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_generic_detail", "%1\$s"), listOf(detail))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_generic_detail, listOf(detail))
 }
 
 fun UploadValidationIssue.formatLocalized(context: Context): String = toSpec().resolve(context)
@@ -216,7 +216,7 @@ private fun SoundFormatDescriptor.toSpec(locale: Locale = Locale.getDefault()): 
         LocalizedStringSpec(ViewerResourceBridge.stringResByName("commerce_upload_format_riff_wave", "RIFF WAVE (.wav)"))
 
     is SoundFormatDescriptor.Unknown ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_generic_detail", "%1\$s"), listOf(fallbackLabel))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_generic_detail, listOf(fallbackLabel))
 }
 
 fun SoundFormatDescriptor.formatLocalized(context: Context): String = toSpec().resolve(context)
@@ -227,24 +227,24 @@ fun SoundFormatDescriptor.formatLocalized(): String = toSpec().resolveComposable
 private fun AnimationFormatDescriptor.toSpec(locale: Locale = Locale.getDefault()): LocalizedStringSpec = when (this) {
     AnimationFormatDescriptor.BvhToSlBinary ->
         LocalizedStringSpec(
-            ViewerResourceBridge.stringResByName("commerce_upload_format_bvh_to_sl_binary", "BVH %1\$s SL Binary (.anim v1.0)"),
+            UiComponentsR.string.commerce_upload_format_bvh_to_sl_binary,
             listOf(LocaleFormatters.directionalArrow(locale)),
         )
 
     AnimationFormatDescriptor.BiovisionHierarchy ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("commerce_upload_format_bvh", "Biovision Hierarchy (.bvh)"))
+        LocalizedStringSpec(UiComponentsR.string.commerce_upload_format_bvh)
 
     is AnimationFormatDescriptor.SlBinary ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("commerce_upload_format_sl_binary", "Second Life Binary (.anim v%1\$d.%2\$d)"), listOf(version, subVersion))
+        LocalizedStringSpec(UiComponentsR.string.commerce_upload_format_sl_binary, listOf(version, subVersion))
 
     AnimationFormatDescriptor.AnimationBinary ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("commerce_upload_format_animation_binary", "Animation Binary"))
+        LocalizedStringSpec(UiComponentsR.string.commerce_upload_format_animation_binary)
 
     AnimationFormatDescriptor.GenericAnimation ->
         LocalizedStringSpec(ViewerResourceBridge.stringResByName("upload_kind_animation_short", "Animation"))
 
     is AnimationFormatDescriptor.Custom ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_generic_detail", "%1\$s"), listOf(fallbackLabel))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_generic_detail, listOf(fallbackLabel))
 }
 
 fun AnimationFormatDescriptor.formatLocalized(context: Context): String = toSpec().resolve(context)
@@ -256,25 +256,25 @@ private fun UploadQuoteFailureReason.toSpec(): LocalizedStringSpec = when (this)
     is UploadQuoteFailureReason.QuoteFetchFailed -> {
         val clean = detail?.trim()?.takeIf { it.isNotEmpty() }
         if (clean != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("upload_quote_fetch_failed_detail", "Could not obtain upload fee quote: %1\$s"), listOf(clean))
+            LocalizedStringSpec(UiComponentsR.string.upload_quote_fetch_failed_detail, listOf(clean))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("upload_quote_fetch_failed", "Could not obtain upload fee quote from grid"))
+            LocalizedStringSpec(UiComponentsR.string.upload_quote_fetch_failed)
         }
     }
 
     is UploadQuoteFailureReason.QuoteExpired -> {
         val clean = detail?.trim()?.takeIf { it.isNotEmpty() }
         if (clean != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("upload_quote_expired_detail", "Upload quote expired: %1\$s"), listOf(clean))
+            LocalizedStringSpec(UiComponentsR.string.upload_quote_expired_detail, listOf(clean))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("upload_quote_expired", "Upload quote expired — request a fresh quote to continue"))
+            LocalizedStringSpec(UiComponentsR.string.upload_quote_expired)
         }
     }
 
     is UploadQuoteFailureReason.UploadFailed -> {
         val clean = detail?.trim()?.takeIf { it.isNotEmpty() }
         if (clean != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("upload_failed_detail", "Asset upload failed: %1\$s"), listOf(clean))
+            LocalizedStringSpec(UiComponentsR.string.upload_failed_detail, listOf(clean))
         } else {
             LocalizedStringSpec(ViewerResourceBridge.stringResByName("upload_failed_generic", "Asset upload failed"))
         }
@@ -288,42 +288,42 @@ fun UploadQuoteFailureReason.formatLocalized(): String = toSpec().resolveComposa
 
 @StringRes
 fun UploadAssetKind.shortLabelRes(): Int = when (this) {
-    UploadAssetKind.MESH -> ViewerResourceBridge.stringResByName("upload_kind_mesh_short", "Mesh")
+    UploadAssetKind.MESH -> UiComponentsR.string.upload_kind_mesh_short
     UploadAssetKind.IMAGE -> ViewerResourceBridge.stringResByName("upload_kind_image_short", "Image")
     UploadAssetKind.ANIMATION -> ViewerResourceBridge.stringResByName("upload_kind_animation_short", "Animation")
-    UploadAssetKind.SOUND -> ViewerResourceBridge.stringResByName("upload_kind_sound_short", "Sound")
-    UploadAssetKind.MATERIAL -> ViewerResourceBridge.stringResByName("upload_kind_material_short", "Material")
-    UploadAssetKind.TEXT -> ViewerResourceBridge.stringResByName("upload_kind_text_short", "Text / LSL")
+    UploadAssetKind.SOUND -> UiComponentsR.string.upload_kind_sound_short
+    UploadAssetKind.MATERIAL -> UiComponentsR.string.upload_kind_material_short
+    UploadAssetKind.TEXT -> UiComponentsR.string.upload_kind_text_short
 }
 
 @StringRes
 fun UploadAssetKind.titleRes(): Int = when (this) {
-    UploadAssetKind.MESH -> ViewerResourceBridge.stringResByName("upload_kind_mesh_title", "3D Mesh Upload")
-    UploadAssetKind.IMAGE -> ViewerResourceBridge.stringResByName("upload_kind_image_title", "Image / Texture Upload")
-    UploadAssetKind.ANIMATION -> ViewerResourceBridge.stringResByName("upload_kind_animation_title", "Animation Upload")
-    UploadAssetKind.SOUND -> ViewerResourceBridge.stringResByName("upload_kind_sound_title", "Sound Upload")
-    UploadAssetKind.MATERIAL -> ViewerResourceBridge.stringResByName("upload_kind_material_title", "PBR Material Upload")
-    UploadAssetKind.TEXT -> ViewerResourceBridge.stringResByName("upload_kind_text_title", "Notecard / Script Upload")
+    UploadAssetKind.MESH -> UiComponentsR.string.upload_kind_mesh_title
+    UploadAssetKind.IMAGE -> UiComponentsR.string.upload_kind_image_title
+    UploadAssetKind.ANIMATION -> UiComponentsR.string.upload_kind_animation_title
+    UploadAssetKind.SOUND -> UiComponentsR.string.upload_kind_sound_title
+    UploadAssetKind.MATERIAL -> UiComponentsR.string.upload_kind_material_title
+    UploadAssetKind.TEXT -> UiComponentsR.string.upload_kind_text_title
 }
 
 @StringRes
 fun UploadAssetKind.hintRes(): Int = when (this) {
-    UploadAssetKind.MESH -> ViewerResourceBridge.stringResByName("upload_kind_mesh_hint", "Import COLLADA (.dae) or glTF 2.0 (.glb / .gltf) 3D models")
-    UploadAssetKind.IMAGE -> ViewerResourceBridge.stringResByName("upload_kind_image_hint", "Pick images to encode to JPEG2000 textures on-device")
-    UploadAssetKind.ANIMATION -> ViewerResourceBridge.stringResByName("upload_kind_animation_hint", "Import BVH motion capture or binary Linden .anim files")
-    UploadAssetKind.SOUND -> ViewerResourceBridge.stringResByName("upload_kind_sound_hint", "Import PCM WAV (auto-transcoded) or Ogg Vorbis audio clips up to 30 s")
-    UploadAssetKind.MATERIAL -> ViewerResourceBridge.stringResByName("upload_kind_material_hint", "Import glTF PBR material definitions (.gltf, .glb)")
-    UploadAssetKind.TEXT -> ViewerResourceBridge.stringResByName("upload_kind_text_hint", "Import plain-text notecards (.txt) or LSL scripts (.lsl)")
+    UploadAssetKind.MESH -> UiComponentsR.string.upload_kind_mesh_hint
+    UploadAssetKind.IMAGE -> UiComponentsR.string.upload_kind_image_hint
+    UploadAssetKind.ANIMATION -> UiComponentsR.string.upload_kind_animation_hint
+    UploadAssetKind.SOUND -> UiComponentsR.string.upload_kind_sound_hint
+    UploadAssetKind.MATERIAL -> UiComponentsR.string.upload_kind_material_hint
+    UploadAssetKind.TEXT -> UiComponentsR.string.upload_kind_text_hint
 }
 
 @StringRes
 fun UploadAssetKind.defaultFolderLabelRes(): Int = when (this) {
-    UploadAssetKind.MESH -> ViewerResourceBridge.stringResByName("upload_kind_mesh_folder", "Objects")
+    UploadAssetKind.MESH -> UiComponentsR.string.upload_kind_mesh_folder
     UploadAssetKind.IMAGE -> ViewerResourceBridge.stringResByName("upload_kind_image_folder", "Textures")
     UploadAssetKind.ANIMATION -> ViewerResourceBridge.stringResByName("upload_kind_animation_folder", "Animations")
-    UploadAssetKind.SOUND -> ViewerResourceBridge.stringResByName("upload_kind_sound_folder", "Sounds")
-    UploadAssetKind.MATERIAL -> ViewerResourceBridge.stringResByName("upload_kind_material_folder", "Materials")
-    UploadAssetKind.TEXT -> ViewerResourceBridge.stringResByName("upload_kind_text_folder", "Notecards")
+    UploadAssetKind.SOUND -> UiComponentsR.string.upload_kind_sound_folder
+    UploadAssetKind.MATERIAL -> UiComponentsR.string.upload_kind_material_folder
+    UploadAssetKind.TEXT -> UiComponentsR.string.upload_kind_text_folder
 }
 
 fun UploadAssetKind.shortLabelLocalized(context: Context): String = context.getString(shortLabelRes())

@@ -105,12 +105,16 @@ data class PaletteEffects(
 data class PaletteColorSchemeOverrides(
     val secondaryContainer: Long? = null,
     val onSecondaryContainer: Long? = null,
+    val onTertiary: Long? = null,
     val tertiaryContainer: Long? = null,
     val onTertiaryContainer: Long? = null,
     val errorContainer: Long? = null,
     val onErrorContainer: Long? = null,
     val surfaceVariant: Long? = null,
     val outline: Long? = null,
+    val inverseSurface: Long? = null,
+    val inverseOnSurface: Long? = null,
+    val inversePrimary: Long? = null,
 )
 
 /**

@@ -4,7 +4,6 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import kotlin.math.floor
 import kotlin.math.sqrt
 
 /**

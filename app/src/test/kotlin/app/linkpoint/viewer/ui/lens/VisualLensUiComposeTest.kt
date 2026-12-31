@@ -53,7 +53,6 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerUriRouteTarget
 import app.linkpoint.viewer.ViewerUriRouter
 import app.linkpoint.viewer.chat.AdHocTranslationOutcome
-import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.lens.VisualLensActionItem
 import app.linkpoint.viewer.lens.VisualLensBitmapResolver

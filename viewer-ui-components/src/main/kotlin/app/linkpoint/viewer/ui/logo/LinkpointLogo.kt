@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -65,6 +66,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * The canonical Linkpoint logo, ported 1:1 from the design system's
@@ -525,7 +527,7 @@ fun LinkpointLogo(
     // resources so TalkBack speaks it in the app locale. A null (decorative)
     // or caller-supplied custom description is passed through unchanged.
     val localizedDefaultDescription = viewerStringResource("shell_logo_content_description", "Linkpoint logo")
-    val localizedFullDescription = viewerStringResource("shell_logo_full_content_description", "Linkpoint, SecondLife Communicator")
+    val localizedFullDescription = stringResource(UiComponentsR.string.shell_logo_full_content_description)
     val effectiveContentDescription = when {
         contentDescription == null -> null
 
@@ -659,13 +661,14 @@ fun LinkpointLogo(
                         drawLogoMark(colours, frameTimeMs, plate = false)
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                val microSpacing = LocalLinkpointLook.current.densityTokens.microSpacing
+                Spacer(Modifier.height(microSpacing))
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                        .padding(horizontal = microSpacing),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    verticalArrangement = Arrangement.spacedBy(microSpacing),
                 ) {
                     Text(
                         text = LinkpointLogoSpec.LOCKUP_TITLE,

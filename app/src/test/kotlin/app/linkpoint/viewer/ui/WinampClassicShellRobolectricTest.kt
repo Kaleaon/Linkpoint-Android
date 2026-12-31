@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -11,10 +12,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -22,6 +25,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
@@ -379,8 +383,8 @@ class WinampClassicShellRobolectricTest {
         composeRule.runOnUiThread { host.toggleMasterMute() }
         composeRule.waitForIdle()
 
-        // Switch to non-retro pack and verify flat border is preserved without retro bevels.
-        activePackKey = "firestorm"
+        // Switch to non-retro, non-tonal pack and verify flat border is preserved without retro bevels.
+        activePackKey = "polished"
         composeRule.waitForIdle()
 
         val flatSoundModifiers = composeRule
@@ -737,5 +741,166 @@ class WinampClassicShellRobolectricTest {
             isWide = false,
             layoutLabel = "compact bottom dock",
         )
+    }
+
+    private fun extractGradientColors(modifiers: List<Modifier>): List<Color> = modifiers.flatMap { modifier ->
+        if (modifier.javaClass.simpleName != "BackgroundElement") return@flatMap emptyList()
+        val brushField = modifier.javaClass.declaredFields.firstOrNull { it.name == "brush" }
+            ?: return@flatMap emptyList()
+        brushField.isAccessible = true
+        val brush = brushField.get(modifier) as? Brush ?: return@flatMap emptyList()
+        val colorsField = brush.javaClass.declaredFields.firstOrNull { it.name == "colors" }
+            ?: return@flatMap emptyList()
+        colorsField.isAccessible = true
+        (colorsField.get(brush) as? List<*>)?.filterIsInstance<Color>().orEmpty()
+    }
+
+    private fun hasEdgeFadeMaskModifiers(modifiers: List<Modifier>): Boolean = modifiers.any { it.javaClass.simpleName.contains("GraphicsLayer") } &&
+        modifiers.any { it.javaClass.simpleName.contains("DrawWithContent") }
+
+    @Test
+    fun compactWinampDockOverflow_matchesSurfaceContainerHighAndSkipsEdgeFadeMask() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp-port")
+        val winampLayout = LayoutPacks.WINAMP
+        val winampPalette = Palettes.byKey("winamp_classic")
+        var expectedContainerHigh: Color? = null
+        var distinctSurface: Color? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = winampPalette, layout = winampLayout) {
+                expectedContainerHigh = MaterialTheme.colorScheme.surfaceContainerHigh
+                distinctSurface = MaterialTheme.colorScheme.surface
+                WinampClassicShell(
+                    state = makeWinampState(
+                        isWide = false,
+                        selected = NavDestination.CHAT,
+                    ),
+                ) {
+                    Text("Narrow Winamp dock body")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBg = requireNotNull(expectedContainerHigh) { "surfaceContainerHigh must be captured" }
+        val surface = requireNotNull(distinctSurface) { "surface must be captured" }
+        assertTrue("winamp_classic surfaceContainerHigh must differ from surface", dockBg != surface)
+
+        val endGutterModifiers = composeRule
+            .onNodeWithTag("adaptive_nav_overflow_end", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier }
+        val gradientColors = extractGradientColors(endGutterModifiers).filter { it.alpha > 0f }
+        assertTrue(
+            "Winamp compact dock overflow gutter must paint gradient stops based on surfaceContainerHigh ($dockBg), got $gradientColors",
+            gradientColors.isNotEmpty() && gradientColors.all { it.copy(alpha = 1f) == dockBg.copy(alpha = 1f) },
+        )
+
+        val scrollableRowModifiers = composeRule
+            .onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .layoutInfo
+            .parentInfo
+            ?.getModifierInfo()
+            ?.map { it.modifier }
+            .orEmpty()
+        assertFalse(
+            "Winamp compact dock scrollable row must skip BlendMode.DstIn edge fade mask for retro bevels",
+            hasEdgeFadeMaskModifiers(scrollableRowModifiers),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun adaptiveCompactNavBar_bothOverloadsSkipEdgeFadeMaskForRetroBevelAndKeepForStandardAndFrosted() {
+        val sampleItems = listOf("Chat", "People", "Map", "World", "Inventory", "More")
+        val palette = Palettes.byKey("winamp_classic")
+        var activePack by mutableStateOf(LayoutPacks.WINAMP)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = activePack) {
+                androidx.compose.foundation.layout.Column {
+                    // Container-form AdaptiveCompactNavBar overload
+                    AdaptiveCompactNavBar(
+                        forceScroll = true,
+                        availableWidthDp = 240.dp,
+                        overflowFadeColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.width(240.dp),
+                    ) {
+                        sampleItems.forEachIndexed { index, label ->
+                            Text(
+                                text = label,
+                                modifier = Modifier
+                                    .adaptiveItemModifier(selected = index == 0, minScrollItemWidth = 72.dp)
+                                    .testTag("container_overload_tab_$index"),
+                            )
+                        }
+                    }
+                    // Items-form AdaptiveCompactNavBar overload
+                    AdaptiveCompactNavBar(
+                        items = sampleItems,
+                        selectedItem = sampleItems.first(),
+                        forceScroll = true,
+                        availableWidthDp = 240.dp,
+                        minScrollItemWidth = 72.dp,
+                        overflowFadeColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.width(240.dp),
+                    ) { item, itemModifier, _ ->
+                        Text(
+                            text = item,
+                            modifier = itemModifier.testTag("items_overload_tab_$item"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val expectedMaskByPack = listOf(
+            LayoutPacks.WINAMP to false,
+            LayoutPacks.WIN95 to false,
+            LayoutPacks.M3_EXPRESSIVE to true,
+            LayoutPacks.LIQUID_GLASS to true,
+        )
+
+        for ((pack, expectMask) in expectedMaskByPack) {
+            composeRule.runOnUiThread { activePack = pack }
+            composeRule.waitForIdle()
+
+            // Scroll one tab to ensure overflow is active on both overloads.
+            val _ = composeRule.onNodeWithTag("container_overload_tab_0", useUnmergedTree = true).performScrollTo()
+            val _ = composeRule.onNodeWithTag("items_overload_tab_Chat", useUnmergedTree = true).performScrollTo()
+            composeRule.waitForIdle()
+
+            val containerRowModifiers = composeRule
+                .onNodeWithTag("container_overload_tab_0", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo
+                .parentInfo
+                ?.getModifierInfo()
+                ?.map { it.modifier }
+                .orEmpty()
+            assertEquals(
+                "${pack.key}: container-form AdaptiveCompactNavBar edge fade mask active=$expectMask",
+                expectMask,
+                hasEdgeFadeMaskModifiers(containerRowModifiers),
+            )
+
+            val itemsRowModifiers = composeRule
+                .onNodeWithTag("items_overload_tab_Chat", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo
+                .parentInfo
+                ?.getModifierInfo()
+                ?.map { it.modifier }
+                .orEmpty()
+            assertEquals(
+                "${pack.key}: items-form AdaptiveCompactNavBar edge fade mask active=$expectMask",
+                expectMask,
+                hasEdgeFadeMaskModifiers(itemsRowModifiers),
+            )
+        }
     }
 }

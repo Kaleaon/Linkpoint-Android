@@ -226,9 +226,14 @@ class RlvaNotifySubscriptionTest {
             rlva.processCommand(objA, "ObjA", "@fly=n", ownerId = ownerId),
         )
 
-        // 2. @clear=fly notifies subscribers without removing @notify:4001;fly=add; @clear=notify removes it with no loop.
+        // 2. @clear=fly removes objA's @notify:4001;fly=add (matching sub.filter) while notifying other subscribers;
+        //    @clear=notify removes remaining matching subscriptions with no loop.
+        val _ = rlva.processCommand(objB, "ObjB", "@notify:4005;fly=add", ownerId = ownerId)
         val clearFlyEffects = rlva.processCommand(objA, "ObjA", "@clear=fly", ownerId = ownerId)
-        assertEquals(listOf(RlvaEffect.ReplyOnChannel(4001, "/clear=fly")), clearFlyEffects)
+        assertEquals(listOf(RlvaEffect.ReplyOnChannel(4005, "/clear=fly")), clearFlyEffects)
+        val _ = rlva.processCommand(objB, "ObjB", "@notify:4005;fly=rem", ownerId = ownerId)
+        assertTrue(rlva.processCommand(objA, "ObjA", "@fly=n", ownerId = ownerId).isEmpty())
+        val _ = rlva.processCommand(objA, "ObjA", "@notify:4001;fly=add", ownerId = ownerId)
         val clearNotifyEffects = rlva.processCommand(objA, "ObjA", "@clear=notify:4001", ownerId = ownerId)
         assertTrue("@clear=notify must not emit loop notifications", clearNotifyEffects.isEmpty())
         assertTrue(rlva.processCommand(objA, "ObjA", "@fly=n", ownerId = ownerId).isEmpty())
@@ -374,5 +379,71 @@ class RlvaNotifySubscriptionTest {
                 scope.cancel()
             }
         }
+    }
+
+    @Test
+    fun filteredClearMatchesSubscriptionFilterAndFullNotifyKey() {
+        val rlva = RlvaEngine(enabled = true)
+        val scriptId = UUID.randomUUID()
+        val otherId = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+
+        val _ = rlva.processCommand(
+            scriptId,
+            "Relay",
+            "@notify:2222;detach=add,notify:2223;fly=add",
+            ownerId = ownerId,
+        )
+        // @clear=detach matches sub.filter case-insensitively and removes channel 2222 while keeping 2223.
+        val clearDetachEffects = rlva.processCommand(scriptId, "Relay", "@clear=DETACH", ownerId = ownerId)
+        assertTrue("Cleared subscription must not receive /clear=detach", clearDetachEffects.isEmpty())
+        assertTrue(
+            "Channel 2222 must stop receiving detach notifications after @clear=detach",
+            rlva.processCommand(otherId, "Other", "@detach=n", ownerId = ownerId).isEmpty(),
+        )
+        assertEquals(
+            "Unrelated filtered subscription 2223;fly must remain active",
+            listOf(RlvaEffect.ReplyOnChannel(2223, "/fly=n")),
+            rlva.processCommand(otherId, "Other", "@fly=n", ownerId = ownerId),
+        )
+
+        // @clear=notify:2222;detach matches full subscription key without emitting loop notifications.
+        val _ = rlva.processCommand(scriptId, "Relay", "@notify:2222;detach=add", ownerId = ownerId)
+        val clearFullKeyEffects = rlva.processCommand(scriptId, "Relay", "@clear=notify:2222;DETACH", ownerId = ownerId)
+        assertTrue("@clear=notify:<ch>;<filter> must not emit loop notifications", clearFullKeyEffects.isEmpty())
+        assertTrue(
+            "Channel 2222 must stop receiving detach notifications after @clear=notify:2222;detach",
+            rlva.processCommand(otherId, "Other", "@detach=y", ownerId = ownerId).isEmpty(),
+        )
+    }
+
+    @Test
+    fun releaseObjectsWithEffectsEmitsSingleClearForMultipleLockedObjectsAndSkipsDepartedSubscribers() {
+        val rlva = RlvaEngine(enabled = true)
+        val survivingHud = UUID.randomUUID()
+        val departedSub = UUID.randomUUID()
+        val locker1 = UUID.randomUUID()
+        val locker2 = UUID.randomUUID()
+        val idleObj = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+
+        val _ = rlva.processCommand(survivingHud, "HUD", "@notify:5100=add", ownerId = ownerId)
+        val _ = rlva.processCommand(departedSub, "DepartedSub", "@notify:5101=add", ownerId = ownerId)
+        val _ = rlva.processCommand(locker1, "Trap1", "@fly=n", ownerId = ownerId)
+        val _ = rlva.processCommand(locker2, "Trap2", "@tplm=n", ownerId = ownerId)
+
+        assertTrue(
+            "Releasing only idle objects must not emit /clear",
+            rlva.releaseObjectsWithEffects(listOf(idleObj)).isEmpty(),
+        )
+        val batchEffects = rlva.releaseObjectsWithEffects(listOf(locker1, locker2, idleObj, departedSub))
+        assertEquals(
+            "Batch release of multiple locked objects must emit a single /clear only to surviving subscribers",
+            listOf(RlvaEffect.ReplyOnChannel(5100, "/clear")),
+            batchEffects,
+        )
+        assertTrue(rlva.canFly())
+        assertTrue(rlva.canTeleportLandmark())
+        assertFalse(departedSub in rlva.trackedObjectIds())
     }
 }

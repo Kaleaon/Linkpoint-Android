@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -41,11 +43,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.ChromeProfile
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -67,6 +72,7 @@ import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.flow.distinctUntilChanged
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 private val OUTLINER_MAX_LIST_HEIGHT = 220.dp
 private val OUTLINER_MAX_LIST_HEIGHT_NARROW = 280.dp
@@ -177,7 +183,7 @@ fun BuildStudioLinksetOutliner(
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.ClearInput,
-                            contentDescription = viewerStringResource("world_build_studio_outliner_clear_search_cd", "Clear search"),
+                            contentDescription = stringResource(BuildStudioR.string.world_build_studio_outliner_clear_search_cd),
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -230,7 +236,7 @@ fun BuildStudioLinksetOutliner(
 
         if (visibleParts.isEmpty()) {
             Text(
-                text = viewerStringResource("world_build_studio_outliner_empty_filtered", "No matching parts"),
+                text = stringResource(BuildStudioR.string.world_build_studio_outliner_empty_filtered),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier
@@ -290,9 +296,9 @@ fun BuildStudioLinksetOutliner(
     val delinkTarget = pendingDelinkPart
     if (delinkTarget != null) {
         ConfirmDestructiveDialog(
-            title = viewerStringResource("world_build_studio_outliner_delink_confirm_title", "Delink child prim?"),
-            message = viewerStringResource("world_build_studio_outliner_delink_confirm_message", "Unlink %1\$s from this linkset?", delinkTarget.name),
-            confirmLabel = viewerStringResource("world_build_studio_delink", "Delink"),
+            title = stringResource(BuildStudioR.string.world_build_studio_outliner_delink_confirm_title),
+            message = stringResource(BuildStudioR.string.world_build_studio_outliner_delink_confirm_message, delinkTarget.name),
+            confirmLabel = stringResource(BuildStudioR.string.world_build_studio_delink),
             onConfirm = {
                 pendingDelinkPart = null
                 onDelinkPart(delinkTarget)
@@ -302,6 +308,55 @@ fun BuildStudioLinksetOutliner(
             dismissTestTag = "build_linkset_outliner_delink_cancel",
         )
     }
+}
+
+/** Resolved background and text colors for a [BuildStudioLinksetOutlinerRow]. */
+data class BuildStudioOutlinerRowColors(
+    val background: Color,
+    val textColor: Color,
+    val indexColor: Color,
+)
+
+/**
+ * Resolves row background and foreground colors for [BuildStudioLinksetOutlinerRow].
+ * In Brutalist mode, selected rows render as a flat opaque fill (`alpha == 1.0f`) with
+ * contrast-verified text (>= 4.5:1 AA, >= 7.0:1 AAA high-contrast); non-Brutalist packs keep
+ * their subtle translucent selection tint.
+ */
+fun resolveBuildStudioOutlinerRowColors(
+    isSelected: Boolean,
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    highContrast: Boolean = look.highContrast,
+): BuildStudioOutlinerRowColors {
+    if (!isSelected) {
+        return BuildStudioOutlinerRowColors(
+            background = colorScheme.surfaceContainerLow,
+            textColor = colorScheme.onSurface,
+            indexColor = colorScheme.onSurfaceVariant,
+        )
+    }
+    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val background = colorScheme.subtleContainerTint(
+        tone = ContainerTone.PRIMARY,
+        highContrast = highContrast,
+        brutalist = isBrutalist,
+    )
+    val selectedFg = if (isBrutalist) {
+        ColorContrast.bestOnColor(
+            container = background,
+            preferred = colorScheme.onPrimaryContainer,
+            alternate = colorScheme.onSurface,
+            minRatio = ColorContrast.textFloor(highContrast),
+        )
+    } else {
+        colorScheme.primary
+    }
+    return BuildStudioOutlinerRowColors(
+        background = background,
+        textColor = selectedFg,
+        indexColor = selectedFg,
+    )
 }
 
 @Composable
@@ -317,14 +372,17 @@ private fun BuildStudioLinksetOutlinerRow(
     onRequestDelink: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    val rowBg = if (isSelected) {
-        cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = LocalHighContrastEnabled.current)
-    } else {
-        cs.surfaceContainerLow
-    }
-    val textColor = if (isSelected) cs.primary else cs.onSurface
-    val indexColor = if (isSelected) cs.primary else cs.onSurfaceVariant
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
+    val rowColors = resolveBuildStudioOutlinerRowColors(
+        isSelected = isSelected,
+        colorScheme = cs,
+        look = look,
+        highContrast = LocalHighContrastEnabled.current || look.highContrast,
+    )
+    val rowBg = rowColors.background
+    val textColor = rowColors.textColor
+    val indexColor = rowColors.indexColor
     val isNarrowViewport = currentLinkpointWindowClass().widthDp < 360f
     val startPadding = if (part.isChildInLinkset) {
         if (isNarrowViewport) {
@@ -355,7 +413,7 @@ private fun BuildStudioLinksetOutlinerRow(
             ) {
                 Icon(
                     imageVector = LinkpointIcons.World.FocusCamera,
-                    contentDescription = viewerStringResource("world_build_studio_outliner_focus_cd", "Focus camera on %1\$s", part.name),
+                    contentDescription = stringResource(BuildStudioR.string.world_build_studio_outliner_focus_cd, part.name),
                     tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
@@ -370,7 +428,7 @@ private fun BuildStudioLinksetOutlinerRow(
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Unlink,
-                        contentDescription = viewerStringResource("world_build_studio_outliner_delink_cd", "Delink %1\$s", part.name),
+                        contentDescription = stringResource(BuildStudioR.string.world_build_studio_outliner_delink_cd, part.name),
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -408,9 +466,9 @@ private fun BuildStudioLinksetOutlinerRow(
                 if (showGroupToggle) {
                     val toggleCd = stringResource(
                         if (isGroupCollapsed) {
-                            ViewerResourceBridge.stringResByName("world_build_studio_outliner_group_expand_cd", "Expand linkset %1\$s")
+                            BuildStudioR.string.world_build_studio_outliner_group_expand_cd
                         } else {
-                            ViewerResourceBridge.stringResByName("world_build_studio_outliner_group_collapse_cd", "Collapse linkset %1\$s")
+                            BuildStudioR.string.world_build_studio_outliner_group_collapse_cd
                         },
                         part.name,
                     )
@@ -557,13 +615,13 @@ fun OfflineBuildStudioLinksetOutlinerSection(
     val activePart = parts.firstOrNull { it.localId == state.primarySelectedId } ?: parts.firstOrNull()
     val hasActiveMultiPrimLinkset = (activePart?.groupSize ?: 0) >= 2
     val summaryText = when {
-        activePart == null -> viewerStringResource("offline_build_studio_empty_scene", "No prims in local scene yet. Tap Create Prim to start prototyping.")
+        activePart == null -> stringResource(BuildStudioR.string.offline_build_studio_empty_scene)
 
         activePart.groupSize >= 2 -> {
             val roleText = if (activePart.isRoot) {
-                viewerStringResource("world_build_studio_part_root_badge", "Root (1 of %1\$d)", activePart.groupSize)
+                stringResource(BuildStudioR.string.world_build_studio_part_root_badge, activePart.groupSize)
             } else {
-                viewerStringResource("world_build_studio_part_child_badge", "Child %1\$d of %2\$d", activePart.linkIndex, activePart.groupSize)
+                stringResource(BuildStudioR.string.world_build_studio_part_child_badge, activePart.linkIndex, activePart.groupSize)
             }
             "${activePart.name} · $roleText"
         }
@@ -604,7 +662,7 @@ fun OfflineBuildStudioLinksetOutlinerSection(
         ) {
             if (hasActiveMultiPrimLinkset) {
                 ThemedSwitchRow(
-                    title = viewerStringResource("world_build_studio_edit_linked", "Edit linked"),
+                    title = stringResource(BuildStudioR.string.world_build_studio_edit_linked),
                     checked = state.editLinkedEnabled,
                     onCheckedChange = { enabled -> state.toggleEditLinked(enabled) },
                     modifier = Modifier.testTag("offline_build_outliner_edit_linked_toggle"),

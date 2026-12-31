@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +49,7 @@ import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 /**
  * Resolves the header surface shape for [ThemedAccordionSection] from [look].
  * Returns `null` under [CardStyle.QUIET] (`LayoutPacks.PRESS`) and [CardStyle.RULE]
@@ -461,11 +464,11 @@ fun ThemedAccordionSection(
     val resolvedActiveBadgeText = activeBadgeText ?: if (activeCount > 0) {
         activeCount.toString()
     } else {
-        viewerStringResource("world_accordion_active_badge", "Active")
+        stringResource(UiComponentsR.string.world_accordion_active_badge)
     }
     val resolvedActiveDescription = if (showActiveBadge) {
         activeBadgeContentDescription ?: activeBadgeText ?: if (activeCount > 0) {
-            viewerStringResource("world_accordion_active_count_cd", "%1\$d active", activeCount)
+            stringResource(UiComponentsR.string.world_accordion_active_count_cd, activeCount)
         } else {
             resolvedActiveBadgeText
         }
@@ -473,11 +476,9 @@ fun ThemedAccordionSection(
         null
     }
     val resolvedCountDescription = if (showCountBadge) {
-        countBadgeContentDescription ?: viewerPluralStringResource(
-            name = "world_accordion_item_count_cd",
-            fallbackOne = "%1\$d item",
-            fallbackOther = "%1\$d items",
-            count = count,
+        countBadgeContentDescription ?: pluralStringResource(
+            UiComponentsR.plurals.world_accordion_item_count_cd,
+            count,
             count,
         )
     } else {
@@ -488,9 +489,13 @@ fun ThemedAccordionSection(
     val shouldStackMetadata = hasTrailingMetadata && (
         currentEffectiveFontScale() >= 1.3f ||
             (
-                measuredHeaderWidthDp != null &&
-                    measuredHeaderWidthDp!! < 340.dp &&
-                    (headerAccessory != null || (showActiveBadge && showCountBadge))
+                measuredHeaderWidthDp != null && (
+                    measuredHeaderWidthDp!! < 280.dp ||
+                        (
+                            measuredHeaderWidthDp!! < 340.dp &&
+                                (headerAccessory != null || (showActiveBadge && showCountBadge))
+                            )
+                    )
                 )
         )
     val headerModifier = if (isHeading) {

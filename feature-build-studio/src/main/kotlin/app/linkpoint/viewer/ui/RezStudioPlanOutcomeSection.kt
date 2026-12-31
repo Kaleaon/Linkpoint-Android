@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.scene.StudioPlanRezOutcome
@@ -19,6 +20,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * The studio-plan rez outcome section, extracted verbatim from
@@ -129,11 +131,30 @@ internal fun RezStudioPlanOutcomeSection(
                             outcome.failedMediaPrimCount,
                         )
                     }
-                    warningParts += viewerStringResource("world_build_rez_studio_plan_warning_retry_reconcile", "Run reconcile again to retry unfinished updates.")
+                    warningParts += stringResource(BuildStudioR.string.world_build_rez_studio_plan_warning_retry_reconcile)
                     ThemedInlineStatusBanner(
                         message = warningParts.joinToString(" "),
                         tone = StatusBadgeTone.WARNING,
                         modifier = Modifier.testTag("rez_studio_plan_outcome_material_media_warning_banner"),
+                    )
+                }
+                if (outcome.hasFlagFinalizationWarnings) {
+                    val warningParts = ArrayList<String>(2)
+                    warningParts += viewerPluralStringResource(
+                        "world_build_rez_studio_plan_warning_skipped_flag_finalizations",
+                        "Physics/temporary flags were skipped on %1\$d prim.",
+                        "Physics/temporary flags were skipped on %1\$d prims.",
+                        outcome.skippedFlagFinalizationCount,
+                        outcome.skippedFlagFinalizationCount,
+                    )
+                    warningParts += viewerStringResource(
+                        "world_build_rez_studio_plan_warning_retry_reconcile",
+                        "Run reconcile again to retry unfinished updates.",
+                    )
+                    ThemedInlineStatusBanner(
+                        message = warningParts.joinToString(" "),
+                        tone = StatusBadgeTone.WARNING,
+                        modifier = Modifier.testTag("rez_studio_plan_outcome_flag_warning_banner"),
                     )
                 }
                 if (outcome.deletedCount > 0) {
@@ -200,7 +221,7 @@ internal fun RezStudioPlanOutcomeSection(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("rez_studio_plan_conflict_skip_button"),
                     ) {
-                        Text(viewerStringResource("world_build_rez_studio_plan_conflict_skip_button", "Skip Conflicts"))
+                        Text(stringResource(BuildStudioR.string.world_build_rez_studio_plan_conflict_skip_button))
                     }
                     ThemedButton(
                         onClick = { onResolveConflict(StudioBuildConflictResolution.OVERWRITE_REMOTE) },
@@ -209,7 +230,7 @@ internal fun RezStudioPlanOutcomeSection(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("rez_studio_plan_conflict_overwrite_button"),
                     ) {
-                        Text(viewerStringResource("world_build_rez_studio_plan_conflict_overwrite_button", "Overwrite Remote"))
+                        Text(stringResource(BuildStudioR.string.world_build_rez_studio_plan_conflict_overwrite_button))
                     }
                 }
             }
@@ -273,7 +294,7 @@ internal fun RezStudioPlanOutcomeSection(
                 val msg = if (firstBlocker != null) {
                     preflightBlockerMessage(firstBlocker)
                 } else {
-                    viewerStringResource("world_build_rez_studio_plan_blocker_create_denied", "This parcel does not allow you to create objects here.")
+                    stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_create_denied)
                 }
                 ThemedInlineStatusBanner(
                     message = msg,

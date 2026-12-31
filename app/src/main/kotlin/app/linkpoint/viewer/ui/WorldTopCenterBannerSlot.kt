@@ -94,10 +94,15 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     thumbDockBottomPadding: Dp = 0.dp,
     active2dDragGuide: Hud2dActiveDragGuide? = null,
     topBannerBoundsDp: HudRect? = null,
+    dockedTrailingDrawerActive: Boolean = false,
 ) {
     val performHaptic = rememberHapticPerformer()
     val scope = rememberCoroutineScope()
     val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
+    val parcelObjectHighlight by host.session.parcelObjectHighlight.collectAsStateWithLifecycle()
+    val parcelHighlightedLocalIds by host.session.parcelHighlightedLocalIds.collectAsStateWithLifecycle()
+    val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
+    val isTryOnActive = tryOnSession != null
     val windowClass = currentLinkpointWindowClass()
     val bannerStartPadding = if (
         shouldUseCompactTopBannerStartPadding(
@@ -117,15 +122,22 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     }
     HingeSafeOverlayFrame(
         verticalAnchor = verticalAnchor,
+        horizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive),
         paneContentAlignment = slotAlignment,
         paneTestTag = "world_top_center_banner_hinge_pane",
         modifier = Modifier.fillMaxSize(),
     ) { overlayMetrics ->
+        val isBookConstrained = overlayMetrics.isConstrained &&
+            overlayMetrics.postureKind == DevicePostureKind.BOOK
+        val paneEndPaddingCandidate = if (isBookConstrained && dockedTrailingDrawerActive) {
+            12.dp
+        } else {
+            topBannerEndPadding
+        }
         val effectiveStartPadding = if (
             !anchorAboveThumbDock &&
-            overlayMetrics.isConstrained &&
-            overlayMetrics.postureKind == DevicePostureKind.BOOK &&
-            (overlayMetrics.paneWidthDp - topBannerStartPadding - topBannerEndPadding) < HUD_TOP_BANNER_MIN_CLEAR_SPAN
+            isBookConstrained &&
+            (overlayMetrics.paneWidthDp - topBannerStartPadding - paneEndPaddingCandidate) < HUD_TOP_BANNER_MIN_CLEAR_SPAN
         ) {
             12.dp
         } else {
@@ -133,13 +145,15 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
         }
         val effectiveEndPadding = if (
             !anchorAboveThumbDock &&
-            overlayMetrics.isConstrained &&
-            overlayMetrics.postureKind == DevicePostureKind.BOOK &&
-            (overlayMetrics.paneWidthDp - effectiveStartPadding - topBannerEndPadding) < HUD_TOP_BANNER_MIN_CLEAR_SPAN
+            isBookConstrained &&
+            (
+                dockedTrailingDrawerActive ||
+                    (overlayMetrics.paneWidthDp - effectiveStartPadding - paneEndPaddingCandidate) < HUD_TOP_BANNER_MIN_CLEAR_SPAN
+                )
         ) {
             12.dp
         } else {
-            topBannerEndPadding
+            paneEndPaddingCandidate
         }
         val effectiveMaxWidth = if (overlayMetrics.isConstrained) {
             val horizontalMargins = if (anchorAboveThumbDock) 24.dp else (effectiveStartPadding + effectiveEndPadding)
@@ -268,9 +282,12 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                             safeArrivalState = safeArrivalOverride,
                             onRestoreNormalVisuals = host::restoreNormalVisualsFromSafeArrival,
                             crowdDietState = crowdDietState,
+                            isTryOnActive = isTryOnActive,
                             onRestoreCrowdDietOutfit = {
-                                scope.launch {
-                                    val _ = host.restoreCrowdDietOutfit()
+                                if (host.tryOnSession.value == null) {
+                                    scope.launch {
+                                        val _ = host.restoreCrowdDietOutfit()
+                                    }
                                 }
                             },
                         )
@@ -279,9 +296,12 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                     TopCenterBannerKind.CROWD_DIET -> {
                         CrowdDietHudBanner(
                             crowdDietState = crowdDietState,
+                            isTryOnActive = isTryOnActive,
                             onRestoreOutfit = {
-                                scope.launch {
-                                    val _ = host.restoreCrowdDietOutfit()
+                                if (host.tryOnSession.value == null) {
+                                    scope.launch {
+                                        val _ = host.restoreCrowdDietOutfit()
+                                    }
                                 }
                             },
                         )
@@ -290,6 +310,14 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                     TopCenterBannerKind.FRIENDS_ONLY -> {
                         ShowFriendsOnlyHudBanner(
                             onShowAll = { host.setRenderFriendsOnly(false) },
+                        )
+                    }
+
+                    TopCenterBannerKind.PARCEL_OBJECT_HIGHLIGHT -> {
+                        ParcelObjectHighlightHudBanner(
+                            highlight = parcelObjectHighlight,
+                            highlightedCount = parcelHighlightedLocalIds.size,
+                            onClear = host.session::clearParcelObjectHighlight,
                         )
                     }
 

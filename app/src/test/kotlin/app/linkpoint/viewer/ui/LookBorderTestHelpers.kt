@@ -47,3 +47,15 @@ internal fun SemanticsNode.observedClipShapes(): List<Shape> = layoutInfo.getMod
     if (!clip) return@mapNotNull null
     shapeField.get(mod) as? Shape
 }
+
+internal fun SemanticsNode.observedBackgroundColors(): List<Color> = layoutInfo.getModifierInfo().mapNotNull { info ->
+    val mod = info.modifier
+    if (mod.javaClass.simpleName != "BackgroundElement") return@mapNotNull null
+    val colorField = mod.javaClass.declaredFields.firstOrNull { it.name == "color" } ?: return@mapNotNull null
+    colorField.isAccessible = true
+    when (val raw = colorField.get(mod)) {
+        is Color -> raw
+        is Long -> Color(raw.toULong())
+        else -> null
+    }
+}

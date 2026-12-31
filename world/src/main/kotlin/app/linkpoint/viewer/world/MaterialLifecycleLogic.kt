@@ -599,7 +599,7 @@ internal object MaterialBroadcastScopeLogic {
         activeUnlitEntries: Iterable<Map.Entry<K, MI>>,
         isHud: (K) -> Boolean,
         staticBatchUnlit: Iterable<MI>,
-        unlitTerrain: MI?,
+        unlitTerrain: Iterable<MI>,
         isAlive: (MI) -> Boolean,
         action: (MI) -> Unit,
     ) {
@@ -613,8 +613,10 @@ internal object MaterialBroadcastScopeLogic {
                 action(mi)
             }
         }
-        if (unlitTerrain != null && isAlive(unlitTerrain)) {
-            action(unlitTerrain)
+        for (mi in unlitTerrain) {
+            if (isAlive(mi)) {
+                action(mi)
+            }
         }
     }
 
@@ -670,7 +672,7 @@ internal object MaterialBroadcastScopeLogic {
         avatarSkinSss: Iterable<MI>,
         avatarSkinSssMask: Iterable<MI>,
         staticBatchLit: Iterable<MI>,
-        terrain: MI?,
+        terrain: Iterable<MI>,
         isAlive: (MI) -> Boolean,
         action: (MI) -> Unit,
     ) {
@@ -686,8 +688,10 @@ internal object MaterialBroadcastScopeLogic {
             isAlive = isAlive,
             action = action,
         )
-        if (terrain != null && isAlive(terrain)) {
-            action(terrain)
+        for (mi in terrain) {
+            if (isAlive(mi)) {
+                action(mi)
+            }
         }
     }
 }

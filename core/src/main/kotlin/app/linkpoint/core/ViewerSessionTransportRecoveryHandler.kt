@@ -78,12 +78,13 @@ internal suspend fun ViewerSession.enterSimulator(
                     demoted.terrainInfo = previousRegionSnapshot?.terrain
                     demoted.waterHeight = previousRegionSnapshot?.waterHeight
                     demoted.coarseLocations = coarse
-                    demoted.heightmap.copyFrom(heightmap)
-                    scene.copyNonSelfWorldObjectsTo(demoted.scene, selfId)
+                    demoted.getOrCreateHeightmap().copyFrom(heightmap)
+                    scene.copyNonSelfWorldObjectsTo(demoted.getOrCreateScene(), selfId)
                     demotedPreviousEntry = demoted
                 }
-                if (promotedWorldEntry != null) {
-                    scene.replaceWorldObjectsFrom(promotedWorldEntry.scene)
+                val promotedScene = promotedWorldEntry?.sceneOrNull
+                if (promotedScene != null) {
+                    scene.replaceWorldObjectsFrom(promotedScene)
                 } else {
                     scene.clear()
                 }
@@ -100,8 +101,9 @@ internal suspend fun ViewerSession.enterSimulator(
             requestedObjectProps.clear()
             clearTaskInventoryCaches()
             if (promotedWorldEntry != null) {
-                if (promotedWorldEntry.heightmap.patchCount > 0) {
-                    heightmap.copyFrom(promotedWorldEntry.heightmap)
+                val promotedHeightmap = promotedWorldEntry.heightmapOrNull
+                if (promotedHeightmap != null && promotedHeightmap.patchCount > 0) {
+                    heightmap.copyFrom(promotedHeightmap)
                 } else {
                     heightmap.clear()
                 }
@@ -131,6 +133,7 @@ internal suspend fun ViewerSession.enterSimulator(
             _waterPrims.value = emptyMap()
             waterPrimTracker.clear()
             _parcel.value = null
+            clearParcelObjectHighlightImpl()
             parcelPropertiesState.clearOnRegionChangeOrDisconnect()
             _parcelOverlay.value = ParcelOverlayGrid.EMPTY
             _parcelMedia.value = null
@@ -313,9 +316,9 @@ internal suspend fun ViewerSession.enterSimulator(
                 activeRegionSizeX = previousRegionSizeX
                 activeRegionSizeY = previousRegionSizeY
                 demotedPreviousEntry?.let { prevEntry ->
-                    heightmap.copyFrom(prevEntry.heightmap)
+                    prevEntry.heightmapOrNull?.let(heightmap::copyFrom) ?: heightmap.clear()
                     _terrainVersion.value = heightmap.version
-                    scene.replaceWorldObjectsFrom(prevEntry.scene)
+                    prevEntry.sceneOrNull?.let(scene::replaceWorldObjectsFrom) ?: scene.clear()
                     coarse = prevEntry.coarseLocations
                     worldRegions.activeRootHandle = prevEntry.handle
                     val _ = worldRegions.remove(prevEntry.handle)
@@ -344,9 +347,9 @@ internal suspend fun ViewerSession.enterSimulator(
                         activeRegionSizeX = previousRegionSizeX
                         activeRegionSizeY = previousRegionSizeY
                         demotedPreviousEntry?.let { prevEntry ->
-                            heightmap.copyFrom(prevEntry.heightmap)
+                            prevEntry.heightmapOrNull?.let(heightmap::copyFrom) ?: heightmap.clear()
                             _terrainVersion.value = heightmap.version
-                            scene.replaceWorldObjectsFrom(prevEntry.scene)
+                            prevEntry.sceneOrNull?.let(scene::replaceWorldObjectsFrom) ?: scene.clear()
                             coarse = prevEntry.coarseLocations
                             worldRegions.activeRootHandle = prevEntry.handle
                             val _ = worldRegions.remove(prevEntry.handle)
@@ -372,8 +375,8 @@ internal suspend fun ViewerSession.enterSimulator(
                 if (previous != null) {
                     pruneDepartedRegionScriptPrompts(survivingPromptObjectIds)
                 }
-                if (departedRlvaObjectIds.isNotEmpty() && rlva.releaseObjects(departedRlvaObjectIds)) {
-                    publishRlvaRestrictionsState()
+                if (departedRlvaObjectIds.isNotEmpty()) {
+                    releaseRlvaObjectsAndDispatch(departedRlvaObjectIds)
                 }
                 teleportAskedAt = 0
                 arrivedAt = monotonicClock()
@@ -391,8 +394,15 @@ internal suspend fun ViewerSession.enterSimulator(
                 // On region crossing, preserve demoted/neighbor world entries until DisableSimulator arrives;
                 // on teleport, clear all prior neighbor world entries.
                 closeChildren(skipCloseCircuitFor = stalledChildren, clearWorldRegions = !isRegionCrossing)
-                if (isRegionCrossing && demotedPreviousEntry != null) {
-                    worldRegions.notifyTerrainUpdated()
+                if (isRegionCrossing) {
+                    val _ = rebalanceNeighborStorage(
+                        hysteresisMeters = 0f,
+                        sendUpdates = false,
+                        resetTrimCap = true,
+                    )
+                    if (demotedPreviousEntry != null) {
+                        worldRegions.notifyTerrainUpdated()
+                    }
                 }
                 processPendingChildren()
                 if (_state.value == ConnectionState.CONNECTED && !muteListSyncedFromServer) {
@@ -404,6 +414,8 @@ internal suspend fun ViewerSession.enterSimulator(
                 _capabilities.value = emptyMap()
                 _capabilitiesSettled.value = false
                 _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
+                eventQueueTelemetry.reset()
+                lastEventQueueUrl = ""
                 val canStartCaps = startCapabilities &&
                     !tearingDown &&
                     _state.value != ConnectionState.DISCONNECTED &&

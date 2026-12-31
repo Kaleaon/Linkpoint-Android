@@ -6,7 +6,6 @@ import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.viewer.ui.components.UiAudioProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale

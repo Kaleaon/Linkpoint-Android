@@ -8,7 +8,6 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MeshRequestPriority
-import app.linkpoint.core.scene.MeshSliceDownloader
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PhysicsOverlayDataBatcher
 import kotlinx.coroutines.CoroutineScope

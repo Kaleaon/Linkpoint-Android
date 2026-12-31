@@ -89,6 +89,7 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "alt_account_switcher_dialog",
         "contact_sets_manager_sheet",
         "estate_covenant_notecard_picker_sheet",
+        "local_mesh_manager_sheet",
         "offline_outbox_review_sheet",
         "profile_extras_dialog",
         "report_abuse_dialog",
@@ -453,10 +454,20 @@ class CatalogOverlayVisualSnapshotTest {
             observedViolations = allObservedViolations,
             screenIds = entries.mapTo(linkedSetOf()) { it.surfaceId },
         )
+        val failureMessage = buildString {
+            if (!evaluation.isClean) {
+                append(evaluation.formatFailureReport())
+            }
+            if (snapshotFailures.isNotEmpty()) {
+                if (isNotEmpty() && !endsWith('\n')) {
+                    appendLine()
+                }
+                appendLine("Snapshot failures (${snapshotFailures.size}):")
+                append(snapshotFailures.joinToString("\n"))
+            }
+        }
         assertTrue(
-            evaluation.formatFailureReport() +
-                "\nSnapshot failures (${snapshotFailures.size}):\n" +
-                snapshotFailures.joinToString("\n"),
+            failureMessage,
             evaluation.isClean && snapshotFailures.isEmpty(),
         )
     }

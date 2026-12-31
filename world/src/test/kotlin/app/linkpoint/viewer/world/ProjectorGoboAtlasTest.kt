@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.MatFileParser
 import app.linkpoint.core.scene.RenderTierPolicy
+import com.google.android.filament.Texture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -466,6 +467,31 @@ class ProjectorGoboAtlasTest {
         assertEquals(expected, ProjectorGoboAtlas.ATLAS_ALLOCATED_BYTES)
         assertEquals(expected, ProjectorGoboAtlas.estimateAtlasBytes())
         assertEquals(0L, ProjectorGoboAtlas.estimateAtlasBytes(width = 0, height = 512, levels = 5))
+    }
+
+    @Test fun atlasTextureUsageIncludesGenMipmappableForMultiLevelAtlas() {
+        val usage = ProjectorGoboAtlas.ATLAS_TEXTURE_USAGE
+        assertEquals(
+            "Atlas texture usage must include COLOR_ATTACHMENT",
+            Texture.Usage.COLOR_ATTACHMENT,
+            usage and Texture.Usage.COLOR_ATTACHMENT,
+        )
+        assertEquals(
+            "Atlas texture usage must include SAMPLEABLE",
+            Texture.Usage.SAMPLEABLE,
+            usage and Texture.Usage.SAMPLEABLE,
+        )
+        if (ProjectorGoboAtlas.ATLAS_MIP_LEVELS > 1) {
+            assertEquals(
+                "Multi-mip atlas texture usage must include GEN_MIPMAPPABLE for generateMipmaps()",
+                Texture.Usage.GEN_MIPMAPPABLE,
+                usage and Texture.Usage.GEN_MIPMAPPABLE,
+            )
+        }
+        assertEquals(
+            Texture.Usage.COLOR_ATTACHMENT or Texture.Usage.SAMPLEABLE or Texture.Usage.GEN_MIPMAPPABLE,
+            usage,
+        )
     }
 
     @Test fun projectorGoboAtlasPassReportsReadyAndExactBytesBeforeAndAfterRelease() {

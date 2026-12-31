@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="enum_corner_profile_pilled">Píldora</string>
+    <string name="enum_corner_profile_rounded">Redondeado</string>
+    <string name="enum_corner_profile_sharp">Afilado</string>
+    <string name="enum_density_profile_comfortable">Cómodo</string>
+    <string name="enum_palette_family_all">Todos</string>
+    <string name="enum_palette_family_console_amber">Consola y ámbar</string>
+    <string name="enum_shadow_policy_bevel">Biselado</string>
+    <string name="enum_shadow_policy_elevated">Elevado</string>
+    <string name="enum_shadow_policy_none">Ninguno</string>
+    <string name="theme_studio_contrast_ink2_bg">Texto atenuado sobre fondo</string>
+    <string name="theme_studio_contrast_ink2_surf2">Texto atenuado sobre superficie elevada</string>
+    <string name="theme_studio_contrast_ink_bg">Texto sobre fondo</string>
+    <string name="theme_studio_contrast_ink_surf">Texto sobre superficie</string>
+    <string name="theme_studio_contrast_ink_surf2">Texto sobre superficie elevada</string>
+    <string name="theme_studio_contrast_muted_bg">Texto de marca de tiempo sobre fondo</string>
+    <string name="theme_studio_contrast_muted_surf">Texto de marca de tiempo sobre superficie</string>
+    <string name="theme_studio_contrast_muted_surf2">Texto de marca de tiempo sobre superficie elevada</string>
+    <string name="theme_studio_contrast_onerr_err">Texto de peligro sobre peligro</string>
+    <string name="theme_studio_contrast_onok_ok">Texto de éxito sobre éxito</string>
+    <string name="theme_studio_contrast_pri_bg">Primario sobre fondo</string>
+    <string name="theme_studio_contrast_pri_surf">Primario sobre superficie</string>
+    <string name="theme_studio_contrast_sec2_bg">Acento sobre fondo</string>
+    <string name="theme_studio_contrast_sec2_surf">Acento sobre superficie</string>
+    <string name="theme_studio_contrast_sec_bg">Secundario sobre fondo</string>
+    <string name="theme_studio_contrast_sec_surf">Secundario sobre superficie</string>
+</resources>

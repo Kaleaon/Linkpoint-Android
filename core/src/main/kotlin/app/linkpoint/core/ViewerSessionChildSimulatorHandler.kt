@@ -46,6 +46,78 @@ private fun ViewerSession.resolveChildWorldEntry(
     )
 }
 
+internal fun ViewerSession.currentNeighborReferencePosition(): Pair<Float, Float> {
+    val snapshot = currentAgentCameraSnapshot()
+    if (snapshot.center.x.isFinite() && snapshot.center.y.isFinite()) {
+        return snapshot.center.x to snapshot.center.y
+    }
+    val selfId = agentIdBacking
+    if (selfId != null) {
+        val selfObj = scene.findByFullId(selfId)
+        val worldPos = selfObj?.let { scene.worldTransform(it)?.first }
+        if (worldPos != null && worldPos.x.isFinite() && worldPos.y.isFinite()) {
+            return worldPos.x to worldPos.y
+        }
+    }
+    return Float.NaN to Float.NaN
+}
+
+internal fun ViewerSession.sendMutedChildAgentUpdates(
+    handles: Set<Long>,
+    rootHandle: Long = currentRootRegionHandle(),
+) {
+    if (handles.isEmpty() || tearingDown) return
+    val identity = snapshotSessionIdentity() ?: return
+    val snapshot = currentAgentCameraSnapshot()
+    for (child in children.values) {
+        val handle = child.handle ?: continue
+        if (handle in handles) {
+            child.circuit.send(buildChildAgentUpdate(identity, snapshot, child, rootHandle, muted = true))
+        }
+    }
+}
+
+internal fun ViewerSession.rebalanceNeighborStorage(
+    hysteresisMeters: Float = RegionWorldStore.DEFAULT_HYSTERESIS_METERS,
+    sendUpdates: Boolean = true,
+    resetTrimCap: Boolean = false,
+    refX: Float? = null,
+    refY: Float? = null,
+): NeighborBudgetRebalanceResult {
+    val rootHandle = currentRootRegionHandle()
+    val (rx, ry) = if (refX != null && refY != null) {
+        refX to refY
+    } else {
+        currentNeighborReferencePosition()
+    }
+    val result = worldRegions.rebalanceActiveNeighbors(
+        rootHandle = rootHandle,
+        refX = rx,
+        refY = ry,
+        hysteresisMeters = hysteresisMeters,
+        resetTrimCap = resetTrimCap,
+    )
+    if (sendUpdates && !tearingDown && (result.promotedHandles.isNotEmpty() || result.demotedHandles.isNotEmpty())) {
+        val identity = snapshotSessionIdentity()
+        if (identity != null) {
+            val snapshot = currentAgentCameraSnapshot()
+            for (child in children.values) {
+                val handle = child.handle ?: continue
+                when (handle) {
+                    in result.promotedHandles -> {
+                        child.circuit.send(buildChildAgentUpdate(identity, snapshot, child, rootHandle, muted = false))
+                    }
+
+                    in result.demotedHandles -> {
+                        child.circuit.send(buildChildAgentUpdate(identity, snapshot, child, rootHandle, muted = true))
+                    }
+                }
+            }
+        }
+    }
+    return result
+}
+
 internal fun ViewerSession.enableChild(
     ip: String,
     port: Int,
@@ -81,6 +153,7 @@ internal fun ViewerSession.enableChild(
         if (sanitizedSizeX != null) existing.regionSizeX = sanitizedSizeX
         if (sanitizedSizeY != null) existing.regionSizeY = sanitizedSizeY
         val _ = resolveChildWorldEntry(existing, ip, port)
+        val _ = rebalanceNeighborStorage(sendUpdates = false)
         return
     }
     val root = circuit?.remote
@@ -104,17 +177,23 @@ internal fun ViewerSession.enableChild(
         if (sanitizedSizeX != null) raced.regionSizeX = sanitizedSizeX
         if (sanitizedSizeY != null) raced.regionSizeY = sanitizedSizeY
         val _ = resolveChildWorldEntry(raced, ip, port)
+        val _ = rebalanceNeighborStorage(sendUpdates = false)
         c.close()
         return
     }
     val _ = resolveChildWorldEntry(child, ip, port)
+    val _ = rebalanceNeighborStorage(sendUpdates = false)
     val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
         c.messages.collect { rx ->
             child.heard = true
             if (rx.id in ObjectDecoder.MESSAGE_IDS) {
                 val entry = resolveChildWorldEntry(child, ip, port) ?: return@collect
-                val missing = entry.scene.process(rx)
-                val _ = entry.scene.drainKilledObjects()
+                if (!worldRegions.isStorageActive(entry.handle)) {
+                    return@collect
+                }
+                val childScene = entry.getOrCreateScene()
+                val missing = childScene.process(rx, maxObjects = worldRegions.maxNeighborObjectsPerRegion)
+                val _ = childScene.drainKilledObjects()
                 val identity = snapshotSessionIdentity()
                 if (missing.isNotEmpty() && identity != null) {
                     for (chunk in missing.chunked(255)) {
@@ -127,24 +206,31 @@ internal fun ViewerSession.enableChild(
             when (val m = Messages.parse(rx.id, rx.body)) {
                 is Incoming.RegionHandshake -> {
                     child.handshake = rx
-                    resolveChildWorldEntry(child, ip, port)?.let { entry ->
+                    val entry = resolveChildWorldEntry(child, ip, port)
+                    if (entry != null) {
                         entry.regionName = m.regionName
                         entry.waterHeight = m.waterHeight
                         entry.terrainInfo = parseChildTerrainInfo(m)
+                        val _ = rebalanceNeighborStorage(sendUpdates = false)
                         worldRegions.notifyTerrainUpdated()
                     }
                     val identity = snapshotSessionIdentity() ?: return@collect
+                    val isMuted = entry != null && !worldRegions.isStorageActive(entry.handle)
                     c.send(Messages.regionHandshakeReply(identity.agentId, identity.sessionId))
                     c.send(Messages.agentThrottle(identity.agentId, identity.sessionId, circuitCode, activeThrottleBps()))
-                    c.send(buildChildAgentUpdate(identity, currentAgentCameraSnapshot(), child))
+                    c.send(buildChildAgentUpdate(identity, currentAgentCameraSnapshot(), child, muted = isMuted))
                 }
 
                 is Incoming.TerrainLayer -> {
                     val entry = resolveChildWorldEntry(child, ip, port) ?: return@collect
+                    if (!worldRegions.isStorageActive(entry.handle)) {
+                        return@collect
+                    }
                     try {
                         val patches = TerrainDecoder.decode(m.data).patches
                         if (patches.isNotEmpty()) {
-                            patches.forEach(entry.heightmap::put)
+                            val childHeightmap = entry.getOrCreateHeightmap()
+                            patches.forEach(childHeightmap::put)
                             worldRegions.notifyTerrainUpdated()
                         }
                     } catch (_: IllegalArgumentException) {
@@ -163,6 +249,16 @@ internal fun ViewerSession.enableChild(
                     resolveChildWorldEntry(child, ip, port)?.let { entry ->
                         if (m.simName.isNotBlank()) entry.regionName = m.simName
                         if (m.waterHeight.isFinite()) entry.waterHeight = m.waterHeight
+                        worldRegions.notifyUpdated()
+                    }
+                }
+
+                is Incoming.GenericStreaming -> {
+                    val entry = resolveChildWorldEntry(child, ip, port) ?: return@collect
+                    if (!worldRegions.isStorageActive(entry.handle)) {
+                        return@collect
+                    }
+                    if (onGenericStreaming(m, entry.getOrCreateScene())) {
                         worldRegions.notifyUpdated()
                     }
                 }
@@ -202,6 +298,7 @@ internal fun ViewerSession.disableChild(ip: String, port: Int) {
         worldRegions.removeByEndpoint(ip, port)
     }
     if (removedWorld != null) {
+        val _ = rebalanceNeighborStorage(sendUpdates = true)
         rebuildAggregatedNearby(detectTransitions = true)
     }
 }
@@ -221,6 +318,7 @@ internal fun ViewerSession.disableChildByHandle(handle: Long) {
         }
     }
     if (worldRegions.remove(handle) != null) {
+        val _ = rebalanceNeighborStorage(sendUpdates = true)
         rebuildAggregatedNearby(detectTransitions = true)
     }
 }

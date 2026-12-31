@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.input
 
+import kotlinx.coroutines.flow.StateFlow
+
 /**
  * Idempotent focus lease representing a single focused text input.
  * Calling [release] (or [close]) more than once is a safe no-op.
@@ -19,6 +21,7 @@ interface TextInputFocusLease : AutoCloseable {
  */
 interface TextInputFocusController {
     val textInputFocused: Boolean
+    val textInputFocusedState: StateFlow<Boolean>
     val activeTextInputFocusCount: Int
 
     fun acquireTextInputFocus(): TextInputFocusLease

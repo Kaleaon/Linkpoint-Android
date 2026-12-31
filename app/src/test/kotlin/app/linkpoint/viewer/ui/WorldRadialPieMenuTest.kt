@@ -417,22 +417,104 @@ class WorldRadialPieMenuTest {
             failures.isEmpty(),
         )
 
-        // Non-frosted non-gloss packs keep standard inactive stroke and text tokens
-        val palette = Palettes.ALL.first()
-        val cs = buildLinkpointColorScheme(palette, LayoutPacks.METRO)
-        val extra = buildLinkpointExtraColors(palette, LayoutPacks.METRO)
-        val look = LookResolver.resolve(LayoutPacks.METRO, cs, extra)
-        assertTrue(look.surfaceTreatment != SurfaceTreatment.FROSTED)
-        assertTrue(look.surfaceTreatment != SurfaceTreatment.GLOSS)
-        val metroColors = resolveRadialPieSliceColors(
-            colorScheme = cs,
-            extra = extra,
-            look = look,
-            glassEnabled = true,
+        // All 21 layout packs x 64 canonical palettes must meet >= 3.0:1 composited stroke contrast
+        // over black and white 3D scenes in standard mode, with opaque strokes when glass is disabled.
+        assertEquals(21, LayoutPacks.ALL.size)
+        assertEquals(64, Palettes.ALL.size)
+        val matrixFailures = mutableListOf<String>()
+
+        for (pack in LayoutPacks.ALL) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(
+                    layout = pack,
+                    colorScheme = cs,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                )
+                for (glassEnabled in listOf(true, false)) {
+                    val colors = resolveRadialPieSliceColors(
+                        colorScheme = cs,
+                        extra = extra,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                    )
+                    val tag = "${pack.key}/${palette.key}/glass=$glassEnabled"
+                    if (!glassEnabled) {
+                        if (colors.activeStroke.alpha < 1f - 0.0001f) {
+                            matrixFailures += "$tag activeStroke alpha=${colors.activeStroke.alpha} < 1.0f"
+                        }
+                        if (colors.inactiveStroke.alpha < 1f - 0.0001f) {
+                            matrixFailures += "$tag inactiveStroke alpha=${colors.inactiveStroke.alpha} < 1.0f"
+                        }
+                    }
+
+                    val activeBackdrops = if (colors.activeFill.alpha >= 1f) {
+                        listOf("opaque" to colors.activeFill.copy(alpha = 1f))
+                    } else {
+                        listOf(
+                            "black" to ColorContrast.compositeOver(colors.activeFill, ColorContrast.BLACK),
+                            "white" to ColorContrast.compositeOver(colors.activeFill, ColorContrast.WHITE),
+                        )
+                    }
+                    for ((scene, bg) in activeBackdrops) {
+                        val ratio = ColorContrast.compositedContrastRatio(colors.activeStroke, bg)
+                        if (ratio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                            matrixFailures += "$tag activeStroke($scene)=${"%.2f".format(ratio)}:1 < 3.0:1"
+                        }
+                    }
+
+                    val isFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+                    val inactiveBackdrops = if (isFrostedGlass) {
+                        val baseTint = if (look.paletteOverlayEnabled) {
+                            ColorContrast.applyLiquidGlassOverlayTint(
+                                tint = cs.surfaceContainerHigh,
+                                overlayColor = look.paletteOverlayColor,
+                                overlayOpacity = look.paletteOverlayOpacity,
+                                overlayBlendMode = look.paletteOverlayBlendMode,
+                            )
+                        } else {
+                            cs.surfaceContainerHigh
+                        }
+                        val backdropTint = ColorContrast.resolveLiquidGlassTint(
+                            baseTint = baseTint,
+                            alpha = RADIAL_PIE_FROSTED_BACKDROP_ALPHA,
+                            highlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                            refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+                            minTextContrast = ColorContrast.WCAG_AA_TEXT,
+                        )
+                        ColorContrast.liquidGlassCompositeEnvelope(
+                            tint = backdropTint,
+                            highlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                            refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+                        ).mapIndexed { idx, bg -> "frosted[$idx]" to bg }
+                    } else if (colors.inactiveFill.alpha >= 1f) {
+                        listOf("opaque" to colors.inactiveFill.copy(alpha = 1f))
+                    } else {
+                        listOf(
+                            "black" to ColorContrast.compositeOver(colors.inactiveFill, ColorContrast.BLACK),
+                            "white" to ColorContrast.compositeOver(colors.inactiveFill, ColorContrast.WHITE),
+                        )
+                    }
+                    for ((scene, bg) in inactiveBackdrops) {
+                        val ratio = ColorContrast.compositedContrastRatio(colors.inactiveStroke, bg)
+                        if (ratio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                            matrixFailures += "$tag inactiveStroke($scene)=${"%.2f".format(ratio)}:1 < 3.0:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Radial pie stroke contrast failures across 21 packs x 64 palettes (${matrixFailures.size}):\n" +
+                matrixFailures.take(20).joinToString("\n"),
+            matrixFailures.isEmpty(),
         )
-        assertEquals(cs.onPrimaryContainer.copy(alpha = 0.28f), metroColors.activeStroke)
-        assertEquals(cs.onSurface.copy(alpha = 0.16f), metroColors.inactiveStroke)
-        assertEquals(cs.onSurface, metroColors.inactiveText)
     }
 
     @Test
@@ -977,6 +1059,17 @@ class WorldRadialPieMenuTest {
         assertFalse(
             "Terminal radial pie slice focus ring must use angular buttonShape rather than CircleShape",
             resolveRadialPieSliceFocusRingShape(terminalLook) == CircleShape,
+        )
+
+        val artDecoLook = LookResolver.resolve(
+            LayoutPacks.RULE_RAIL,
+            buildLinkpointColorScheme(Palettes.byKey("deco"), LayoutPacks.RULE_RAIL),
+            buildLinkpointExtraColors(Palettes.byKey("deco"), LayoutPacks.RULE_RAIL),
+        )
+        assertEquals(artDecoLook.buttonShape, resolveRadialPieSliceFocusRingShape(artDecoLook))
+        assertFalse(
+            "Art Deco radial pie slice focus ring must use sharp buttonShape rather than CircleShape",
+            resolveRadialPieSliceFocusRingShape(artDecoLook) == CircleShape,
         )
 
         for (

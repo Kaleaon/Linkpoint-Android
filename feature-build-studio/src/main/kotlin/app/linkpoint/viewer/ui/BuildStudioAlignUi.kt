@@ -45,7 +45,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
-import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /** Atomic multi-object position change recorded for one-tap batch Undo / Redo. */
 data class BuildBatchPositionTransition(
@@ -156,7 +156,7 @@ fun BuildStudioAlignTab(
                         tint = contentCs.primary,
                     )
                     Text(
-                        text = viewerStringResource("world_build_align_select_two_hint", "Select 2 or more prims to align or stack."),
+                        text = stringResource(BuildStudioR.string.world_build_align_select_two_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
@@ -181,7 +181,7 @@ fun BuildStudioAlignTab(
                         tint = frostedCs.primary,
                     )
                     Text(
-                        text = viewerStringResource("world_build_align_select_three_hint", "Select 3 or more linksets to distribute evenly."),
+                        text = stringResource(BuildStudioR.string.world_build_align_select_three_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = frostedCs.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
@@ -192,22 +192,22 @@ fun BuildStudioAlignTab(
 
         // 1. Alignment Mode
         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
-            ThemedSectionTitle(viewerStringResource("world_build_align_mode_section", "Alignment Mode"))
+            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_align_mode_section))
             ThemedSegmentedSelector(
                 options = listOf(
                     ThemedSegmentedOption(
                         value = AlignMode.FLUSH,
-                        label = viewerStringResource("world_build_align_mode_flush", "Flush"),
+                        label = stringResource(BuildStudioR.string.world_build_align_mode_flush),
                         testTag = "build_align_mode_flush",
                     ),
                     ThemedSegmentedOption(
                         value = AlignMode.STACK,
-                        label = viewerStringResource("world_build_align_mode_stack", "Stack"),
+                        label = stringResource(BuildStudioR.string.world_build_align_mode_stack),
                         testTag = "build_align_mode_stack",
                     ),
                     ThemedSegmentedOption(
                         value = AlignMode.DISTRIBUTE,
-                        label = viewerStringResource("world_build_align_mode_distribute", "Distribute"),
+                        label = stringResource(BuildStudioR.string.world_build_align_mode_distribute),
                         testTag = "build_align_mode_distribute",
                     ),
                 ),
@@ -219,7 +219,7 @@ fun BuildStudioAlignTab(
 
         // 2. World Axis
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-            ThemedSectionTitle(viewerStringResource("world_build_align_axis_section", "World Axis"))
+            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_align_axis_section))
             ThemedSegmentedSelector(
                 options = listOf(
                     ThemedSegmentedOption(
@@ -254,9 +254,9 @@ fun BuildStudioAlignTab(
             ThemedSectionTitle(
                 stringResource(
                     if (selectedMode == AlignMode.DISTRIBUTE) {
-                        ViewerResourceBridge.stringResByName("world_build_align_distribute_section", "Spacing")
+                        BuildStudioR.string.world_build_align_distribute_section
                     } else {
-                        ViewerResourceBridge.stringResByName("world_build_align_edge_section", "Align Edge")
+                        BuildStudioR.string.world_build_align_edge_section
                     },
                 ),
             )
@@ -271,7 +271,7 @@ fun BuildStudioAlignTab(
                         .defaultMinSize(minHeight = 52.dp)
                         .testTag("build_align_distribute_apply"),
                 ) {
-                    Text(viewerStringResource("world_build_align_distribute_action", "Distribute Evenly"))
+                    Text(stringResource(BuildStudioR.string.world_build_align_distribute_action))
                 }
             } else {
                 Row(
@@ -279,7 +279,7 @@ fun BuildStudioAlignTab(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     AlignEdgeActionButton(
-                        label = viewerStringResource("world_build_align_edge_min", "Min"),
+                        label = stringResource(BuildStudioR.string.world_build_align_edge_min),
                         icon = LinkpointIcons.Layout.AlignHorizontalLeft,
                         highlighted = lastEdge == AlignEdge.MIN,
                         enabled = canExecuteEdgeAction,
@@ -290,7 +290,7 @@ fun BuildStudioAlignTab(
                         modifier = Modifier.weight(1f).testTag("build_align_edge_min"),
                     )
                     AlignEdgeActionButton(
-                        label = viewerStringResource("world_build_align_edge_center", "Center"),
+                        label = stringResource(BuildStudioR.string.world_build_align_edge_center),
                         icon = LinkpointIcons.Layout.AlignHorizontalCenter,
                         highlighted = lastEdge == AlignEdge.CENTER,
                         enabled = canExecuteEdgeAction,
@@ -301,7 +301,7 @@ fun BuildStudioAlignTab(
                         modifier = Modifier.weight(1f).testTag("build_align_edge_center"),
                     )
                     AlignEdgeActionButton(
-                        label = viewerStringResource("world_build_align_edge_max", "Max"),
+                        label = stringResource(BuildStudioR.string.world_build_align_edge_max),
                         icon = LinkpointIcons.Layout.AlignHorizontalRight,
                         highlighted = lastEdge == AlignEdge.MAX,
                         enabled = canExecuteEdgeAction,
@@ -324,8 +324,8 @@ fun BuildStudioAlignTab(
         ) {
             ThemedSwitchRow(
                 title = anchorRootId?.let { id ->
-                    viewerStringResource("world_build_align_anchor_to_root", "Anchor to root (#%1\$d)", id)
-                } ?: viewerStringResource("world_build_align_anchor_to_root_generic", "Anchor to root"),
+                    stringResource(BuildStudioR.string.world_build_align_anchor_to_root, id)
+                } ?: stringResource(BuildStudioR.string.world_build_align_anchor_to_root_generic),
                 checked = anchorToRoot,
                 enabled = hasMultipleLinksets && selectedMode != AlignMode.DISTRIBUTE,
                 onCheckedChange = { anchorToRoot = it },
@@ -421,9 +421,9 @@ fun formatAlignAxisDescriptor(
             AlignEdge.MAX -> "+"
         }
         val edgeName = when (edge) {
-            AlignEdge.MIN -> resources.getString(ViewerResourceBridge.stringResByName("world_build_align_edge_min", "Min"))
-            AlignEdge.CENTER -> resources.getString(ViewerResourceBridge.stringResByName("world_build_align_edge_center", "Center"))
-            AlignEdge.MAX -> resources.getString(ViewerResourceBridge.stringResByName("world_build_align_edge_max", "Max"))
+            AlignEdge.MIN -> resources.getString(BuildStudioR.string.world_build_align_edge_min)
+            AlignEdge.CENTER -> resources.getString(BuildStudioR.string.world_build_align_edge_center)
+            AlignEdge.MAX -> resources.getString(BuildStudioR.string.world_build_align_edge_max)
         }
         "$sign${axis.name} $edgeName"
     }

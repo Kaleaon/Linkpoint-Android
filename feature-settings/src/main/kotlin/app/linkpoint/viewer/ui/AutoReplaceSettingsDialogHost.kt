@@ -23,13 +23,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
+import app.linkpoint.viewer.ui.components.PanelSpineContainer
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.centeredModalMaxHeightFor
+import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveTabletModalBounds
 import app.linkpoint.viewer.ui.components.viewerStringResource
 
@@ -93,6 +98,16 @@ fun AutoReplaceSettingsDialogHost(
                 phoneMaxHeightDp = Dp.Unspecified,
             )
             if (bounds.isBoundedTabletModal) {
+                val cs = MaterialTheme.colorScheme
+                val panelStyle = panelChromeStyle(
+                    pack = LocalLinkpointLayout.current,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = MaterialTheme.typography,
+                    extra = LocalLinkpoint.current,
+                    resolvedLook = look,
+                    glassEnabled = LocalGlassEffectsEnabled.current,
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -118,7 +133,15 @@ fun AutoReplaceSettingsDialogHost(
                             }
                             .testTag("auto_replace_settings_modal_frame"),
                     ) {
-                        settingsContent(true)
+                        PanelSpineContainer(
+                            spine = panelStyle.spine,
+                            accentColor = MaterialTheme.colorScheme.primary,
+                            fillHeight = true,
+                        ) { spineContentModifier ->
+                            Box(modifier = spineContentModifier) {
+                                settingsContent(true)
+                            }
+                        }
                     }
                 }
             } else {

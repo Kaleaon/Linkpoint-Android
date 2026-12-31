@@ -2442,6 +2442,72 @@ class SharedReportJunitTest(unittest.TestCase):
                 },
             )
 
+    def test_aggregate_junit_class_timings_passing_only_excludes_failing_and_errored_classes(self):
+        import json
+
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "test-results")
+            os.makedirs(results_dir, exist_ok=True)
+            with open(os.path.join(results_dir, "TEST-mixed.xml"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="mixed" tests="7" failures="2" errors="1" skipped="1" time="12.0">\n'
+                    '  <testcase classname="app.linkpoint.viewer.PassOnlyTest" name="t1" time="1.234"/>\n'
+                    '  <testcase classname="app.linkpoint.viewer.PassOnlyTest" name="t2" time="0.500"><skipped/></testcase>\n'
+                    '  <testcase classname="app.linkpoint.viewer.FailClassTest" name="ok" time="0.800"/>\n'
+                    '  <testcase classname="app.linkpoint.viewer.FailClassTest" name="boom" time="0.400"><failure message="bad"/></testcase>\n'
+                    '  <testcase classname="app.linkpoint.viewer.NestedFailTest" name="outerOk" time="1.100"/>\n'
+                    '  <testcase classname="app.linkpoint.viewer.NestedFailTest$Inner" name="innerFail" time="0.250"><failure message="nested"/></testcase>\n'
+                    '  <testcase classname="app.linkpoint.viewer.ErrorClassTest" name="err" time="0.900"><error message="npe"/></testcase>\n'
+                    '</testsuite>\n'
+                )
+            with open(os.path.join(results_dir, "TEST-suite-error.xml"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="app.linkpoint.viewer.SuiteLevelErrorTest" tests="0" failures="0" errors="1" time="2.000"/>\n'
+                )
+
+            all_timings = report_junit.aggregate_junit_class_timings([results_dir])
+            self.assertEqual(
+                all_timings,
+                {
+                    "app/linkpoint/viewer/ErrorClassTest": 0.9,
+                    "app/linkpoint/viewer/FailClassTest": 1.2,
+                    "app/linkpoint/viewer/NestedFailTest": 1.35,
+                    "app/linkpoint/viewer/PassOnlyTest": 1.734,
+                    "app/linkpoint/viewer/SuiteLevelErrorTest": 2.0,
+                },
+            )
+
+            passing_timings = report_junit.aggregate_junit_class_timings(
+                [results_dir],
+                passing_only=True,
+            )
+            self.assertEqual(
+                passing_timings,
+                {
+                    "app/linkpoint/viewer/PassOnlyTest": 1.734,
+                },
+            )
+
+            out_path = os.path.join(tmp, "passing_only_timings.json")
+            stdout_buf = io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf):
+                rc = report_junit.main([
+                    "--results-dir", results_dir,
+                    "--write-shard-timings", out_path,
+                    "--passing-classes-only",
+                ])
+            self.assertEqual(rc, 0)
+            with open(out_path, encoding="utf-8") as fh:
+                manifest = json.load(fh)
+            self.assertEqual(manifest["classCount"], 1)
+            self.assertAlmostEqual(manifest["totalSeconds"], 1.734, places=3)
+            self.assertEqual(
+                manifest["classTimingsSeconds"],
+                {"app/linkpoint/viewer/PassOnlyTest": 1.734},
+            )
+
     def test_app_test_shard_timings_refresh_workflow_contract(self):
         repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
         workflow_path = os.path.join(
@@ -2450,12 +2516,14 @@ class SharedReportJunitTest(unittest.TestCase):
         with open(workflow_path, encoding="utf-8") as fh:
             wf_text = fh.read()
         self.assertIn("schedule:", wf_text)
+        self.assertIn("cron: '30 5 * * 0'", wf_text)
         self.assertIn("workflow_dispatch:", wf_text)
         self.assertIn("contents: read", wf_text)
         self.assertIn("shard_index: [0, 1, 2, 3]", wf_text)
         self.assertIn("-Plinkpoint.excludeRoborazzi=true", wf_text)
         self.assertIn("-Plinkpoint.testShardCount=4", wf_text)
         self.assertIn("--write-shard-timings", wf_text)
+        self.assertIn("--passing-classes-only", wf_text)
         self.assertIn("--test-src-dir app/src/test/kotlin", wf_text)
         self.assertIn("--provenance-workflow", wf_text)
         self.assertIn("--provenance-run-id", wf_text)

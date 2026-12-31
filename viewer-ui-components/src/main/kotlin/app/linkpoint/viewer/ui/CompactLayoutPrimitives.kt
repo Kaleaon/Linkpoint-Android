@@ -622,6 +622,8 @@ fun AdaptiveCompactEntityHeader(
     }
 }
 
+private val NARROW_PANE_ACTION_PAIR_BREAKPOINT = 300.dp
+
 /**
  * Shared compact-aware paired action row primitive.
  *
@@ -644,8 +646,11 @@ fun AdaptiveCompactActionRow(
     val fontScale = currentEffectiveFontScale()
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val effectiveUltraCompact =
-            maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
-                (isUltraCompact || fontScale >= COMPACT_FONT_SCALE_BREAKPOINT)
+            maxWidth < NARROW_PANE_ACTION_PAIR_BREAKPOINT ||
+                (
+                    maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
+                        (isUltraCompact || fontScale >= COMPACT_FONT_SCALE_BREAKPOINT)
+                    )
         if (!effectiveUltraCompact) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -710,7 +715,7 @@ fun AdaptiveCompactLeadingMediaRow(
 }
 
 /**
- * Shared 3-slot (preview, 1dp divider, content) measurement policy that places the preview beside
+ * Shared 3-slot (preview, divider, content) measurement policy that places the preview beside
  * content on standard viewports and stacks a full-width top preview banner above content on narrow
  * scaled panes so action buttons and titles never mid-word wrap.
  */
@@ -721,8 +726,9 @@ fun MeasureScope.measureAdaptivePreviewCard(
     previewWidth: Dp = 96.dp,
     stackedPreviewHeight: Dp = 72.dp,
     minHorizontalHeight: Dp = 128.dp,
+    dividerThickness: Dp = 1.dp,
 ): MeasureResult {
-    val dividerThicknessPx = 1.dp.roundToPx()
+    val dividerThicknessPx = dividerThickness.roundToPx().coerceAtLeast(1)
     val previewWidthPx = previewWidth.roundToPx()
     val minHeightPx = minHorizontalHeight.roundToPx()
     val totalWidth = if (constraints.hasBoundedWidth) {

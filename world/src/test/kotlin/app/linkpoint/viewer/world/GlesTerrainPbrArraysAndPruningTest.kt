@@ -3,6 +3,8 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.image.TextureBlockCompressor
+import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
@@ -23,6 +25,7 @@ import app.linkpoint.viewer.world.gles.GlesTerrainArrayGlOps
 import app.linkpoint.viewer.world.gles.GlesTerrainChunkUpdater
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.gles.GlesTextureCompressionPolicy
 import app.linkpoint.viewer.world.gles.GlesTextureGlOps
 import app.linkpoint.viewer.world.gles.ensureDefaultTerrainArrays
 import app.linkpoint.viewer.world.gles.resolveGlesSoftwareRendererCapabilities
@@ -79,14 +82,37 @@ class GlesTerrainPbrArraysAndPruningTest {
         val bytes: ByteArray,
     )
 
-    private class FakeTerrainArrayGlOps : GlesTerrainArrayGlOps {
+    private data class CreatedCompressedArray(
+        val handle: Int,
+        val dim: Int,
+        val levels: Int,
+        val internalFormat: Int,
+        val anisotropy: Float,
+    )
+
+    private data class UploadedCompressedSlice(
+        val handle: Int,
+        val layer: Int,
+        val level: Int,
+        val width: Int,
+        val height: Int,
+        val internalFormat: Int,
+        val sizeInBytes: Int,
+        val bytes: ByteArray,
+    )
+
+    private class FakeTerrainArrayGlOps(
+        var throwOnCompressedUpload: Boolean = false,
+    ) : GlesTerrainArrayGlOps {
         private val nextId = AtomicInteger(500)
         val created = ArrayList<Triple<Int, Int, Boolean>>() // (handle, dimension, isSrgb)
         val createdLevels = ArrayList<Int>()
         val createdAnisotropy = ArrayList<Pair<Int, Float>>() // (handle, anisotropy)
+        val createdCompressed = ArrayList<CreatedCompressedArray>()
         val anisotropyUpdates = ArrayList<Pair<Int, Float>>() // (handle, anisotropy)
         val deleted = ArrayList<Int>()
         val uploads = ArrayList<UploadedSlice>()
+        val compressedUploads = ArrayList<UploadedCompressedSlice>()
         val mipmapped = ArrayList<Int>()
 
         override fun createArrayTexture(
@@ -99,6 +125,17 @@ class GlesTerrainPbrArraysAndPruningTest {
             created += Triple(handle, dim, srgb)
             createdLevels += levels
             createdAnisotropy += handle to anisotropy
+            return handle
+        }
+
+        override fun createCompressedArrayTexture(
+            dim: Int,
+            levels: Int,
+            internalFormat: Int,
+            anisotropy: Float,
+        ): Int {
+            val handle = nextId.getAndIncrement()
+            createdCompressed += CreatedCompressedArray(handle, dim, levels, internalFormat, anisotropy)
             return handle
         }
 
@@ -119,6 +156,34 @@ class GlesTerrainPbrArraysAndPruningTest {
             val copy = ByteArray(dup.remaining())
             dup.get(copy)
             uploads += UploadedSlice(textureId, dim, layer, copy)
+        }
+
+        override fun uploadCompressedSlice(
+            textureId: Int,
+            layer: Int,
+            level: Int,
+            width: Int,
+            height: Int,
+            internalFormat: Int,
+            sizeInBytes: Int,
+            buffer: ByteBuffer,
+        ) {
+            if (throwOnCompressedUpload) {
+                throw IllegalStateException("Simulated GL error during glCompressedTexSubImage3D")
+            }
+            val dup = buffer.duplicate()
+            val copy = ByteArray(dup.remaining())
+            dup.get(copy)
+            compressedUploads += UploadedCompressedSlice(
+                handle = textureId,
+                layer = layer,
+                level = level,
+                width = width,
+                height = height,
+                internalFormat = internalFormat,
+                sizeInBytes = sizeInBytes,
+                bytes = copy,
+            )
         }
 
         override fun generateMipmaps(textureId: Int) {
@@ -147,6 +212,8 @@ class GlesTerrainPbrArraysAndPruningTest {
         http: Http = stubHttp,
         capability: () -> String? = { null },
         maxTextureAnisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY,
+        compressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED,
+        blockCompressor: TextureBlockCompressor? = null,
     ): CacheHarness {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val pool = SharedRenderResourcePool()
@@ -156,6 +223,8 @@ class GlesTerrainPbrArraysAndPruningTest {
             fetcher = fetcher,
             isEs3 = isEs3,
             sharedPool = pool,
+            compressionProfile = compressionProfile,
+            blockCompressor = blockCompressor,
             uploadOverride = { _, data ->
                 GlesTexture(
                     glId = nextGlId.getAndIncrement(),
@@ -1823,6 +1892,438 @@ class GlesTerrainPbrArraysAndPruningTest {
         } finally {
             es2Harness.close()
             constrainedHarness.close()
+        }
+    }
+
+    private class FakeTerrainBlockCompressor : TextureBlockCompressor {
+        val calls = ArrayList<Pair<TexturePixelFormat, TextureUsage>>()
+        val capturedFirstPixels = ArrayList<IntArray>()
+
+        override fun compressMipChain(
+            rgbaTopDown: ByteArray,
+            width: Int,
+            height: Int,
+            format: TexturePixelFormat,
+            usage: TextureUsage,
+        ): List<ByteArray> {
+            calls += format to usage
+            if (rgbaTopDown.size >= 4) {
+                capturedFirstPixels += intArrayOf(
+                    rgbaTopDown[0].toInt() and 0xFF,
+                    rgbaTopDown[1].toInt() and 0xFF,
+                    rgbaTopDown[2].toInt() and 0xFF,
+                    rgbaTopDown[3].toInt() and 0xFF,
+                )
+            }
+            val levels = ArrayList<ByteArray>()
+            var w = width
+            var h = height
+            while (true) {
+                val byteCount = format.mipLevelBytes(w, h).toInt()
+                levels += ByteArray(byteCount) { (levels.size + 1).toByte() }
+                if (w == 1 && h == 1) break
+                w = (w shr 1).coerceAtLeast(1)
+                h = (h shr 1).coerceAtLeast(1)
+            }
+            return levels
+        }
+    }
+
+    @Test
+    fun selectGlesTerrainPbrArrayFormatProfilePrioritizesAstcThenEtc2EacAndNeverEtc2Rgb8() {
+        val astcProfile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ASTC_4X4,
+            alphaFormat = TexturePixelFormat.ASTC_4X4,
+        )
+        val astcResolved = GlesTextureCompressionPolicy.selectTerrainPbrArrayFormatProfile(
+            isEs3 = true,
+            supportsSrgb8A8 = true,
+            compressionProfile = astcProfile,
+            compressorAvailable = true,
+        )
+        assertEquals(TexturePixelFormat.ASTC_4X4, astcResolved.srgbFormat)
+        assertTrue(astcResolved.srgbHardwareDecode)
+        assertEquals(TexturePixelFormat.ASTC_4X4, astcResolved.normalFormat)
+        assertEquals(TexturePixelFormat.ASTC_4X4, astcResolved.mrFormat)
+        assertEquals(1f, resolveTerrainSrgbUseFlag(applied = true, supportsSrgb8A8 = astcResolved.srgbHardwareDecode), 0.0001f)
+
+        // ES 3.0 ETC2 context: opaqueFormat is ETC2_RGB8, alphaFormat is ETC2_EAC_RGBA8.
+        // Terrain PBR arrays must pick 1.0 B/px ETC2_EAC_RGBA8 for all 4 arrays, never ETC2_RGB8.
+        val etc2Profile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ETC2_RGB8,
+            alphaFormat = TexturePixelFormat.ETC2_EAC_RGBA8,
+        )
+        val etc2Resolved = GlesTextureCompressionPolicy.selectTerrainPbrArrayFormatProfile(
+            isEs3 = true,
+            supportsSrgb8A8 = true,
+            compressionProfile = etc2Profile,
+            compressorAvailable = true,
+        )
+        assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2Resolved.srgbFormat)
+        assertTrue(etc2Resolved.srgbHardwareDecode)
+        assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2Resolved.normalFormat)
+        assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2Resolved.mrFormat)
+
+        // Optional uncompressed normals under ETC2 when allowEtc2NormalCompression = false.
+        val etc2UncompressedNormal = GlesTextureCompressionPolicy.selectTerrainPbrArrayFormatProfile(
+            isEs3 = true,
+            supportsSrgb8A8 = true,
+            compressionProfile = etc2Profile,
+            compressorAvailable = true,
+            allowEtc2NormalCompression = false,
+        )
+        assertEquals(TexturePixelFormat.RGBA8, etc2UncompressedNormal.normalFormat)
+        assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2UncompressedNormal.mrFormat)
+
+        // Linear sRGB fallback when supportsSrgb8A8 = false emits uDetailUse / uEmissiveUse = 2f.
+        val linearAstc = GlesTextureCompressionPolicy.selectTerrainPbrArrayFormatProfile(
+            isEs3 = true,
+            supportsSrgb8A8 = false,
+            compressionProfile = astcProfile,
+            compressorAvailable = true,
+        )
+        assertEquals(TexturePixelFormat.ASTC_4X4, linearAstc.srgbFormat)
+        assertFalse(linearAstc.srgbHardwareDecode)
+        assertEquals(2f, resolveTerrainSrgbUseFlag(applied = true, supportsSrgb8A8 = linearAstc.srgbHardwareDecode), 0.0001f)
+
+        // ETC2_RGB8-only profile must never be selected for terrain PBR arrays.
+        val etc2RgbOnly = GlesTextureCompressionPolicy.selectTerrainPbrArrayFormatProfile(
+            isEs3 = true,
+            supportsSrgb8A8 = true,
+            compressionProfile = TextureCompressionProfile(
+                opaqueFormat = TexturePixelFormat.ETC2_RGB8,
+                alphaFormat = TexturePixelFormat.RGBA8,
+            ),
+            compressorAvailable = true,
+        )
+        assertEquals(TerrainPbrArrayFormatProfile.uncompressed(supportsSrgb8A8 = true), etc2RgbOnly)
+
+        // Compressor unavailable or ES 2.0 falls back cleanly to uncompressed RGBA8.
+        val noCompressor = GlesTextureCompressionPolicy.selectTerrainPbrArrayFormatProfile(
+            isEs3 = true,
+            supportsSrgb8A8 = true,
+            compressionProfile = astcProfile,
+            compressorAvailable = false,
+        )
+        assertEquals(TerrainPbrArrayFormatProfile.uncompressed(supportsSrgb8A8 = true), noCompressor)
+
+        val es2Fallback = GlesTextureCompressionPolicy.selectTerrainPbrArrayFormatProfile(
+            isEs3 = false,
+            supportsSrgb8A8 = false,
+            compressionProfile = astcProfile,
+            compressorAvailable = true,
+        )
+        assertEquals(TerrainPbrArrayFormatProfile.uncompressed(supportsSrgb8A8 = false), es2Fallback)
+    }
+
+    @Test
+    fun es3AstcTerrainPbrArraysUpload10CompressedMipsWithZeroGenerateMipmapAnd4xVramSavings() {
+        val compressor = FakeTerrainBlockCompressor()
+        val astcProfile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ASTC_4X4,
+            alphaFormat = TexturePixelFormat.ASTC_4X4,
+        )
+        val harness = createCacheHarness(
+            isEs3 = true,
+            compressionProfile = astcProfile,
+            blockCompressor = compressor,
+        )
+        val glOps = FakeTerrainArrayGlOps()
+        val detailId = UUID.randomUUID()
+        val normalId = UUID.randomUUID()
+        val mrId = UUID.randomUUID()
+        val emissiveId = UUID.randomUUID()
+        val matId = UUID.randomUUID()
+        val texturesById = mapOf(
+            detailId to solidRgba(4, 200, 100, 50),
+            normalId to solidRgba(4, 128, 128, 255),
+            mrId to solidRgba(4, 255, 180, 30),
+            emissiveId to solidRgba(4, 40, 80, 120),
+        )
+        // Seed pooled RGBA8 level0 to verify compressed mode bypasses synchronous render-thread resampling.
+        harness.pool.putTexture(detailId, texturesById.getValue(detailId))
+        val stagingPool = createTerrainPbrStagingPool(DeviceTier.STANDARD)
+        val sliceCache = TerrainPbrSliceCache(
+            dim = 512,
+            maxEntries = 8,
+            dispatcher = Dispatchers.Unconfined,
+            fetchTexture = { _, id, _ -> texturesById[id] },
+            blockCompressor = compressor,
+            stagingPool = stagingPool,
+        )
+        val material = GltfMaterial(
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to detailId,
+                TextureSlot.NORMAL to normalId,
+                TextureSlot.METALLIC_ROUGHNESS to mrId,
+                TextureSlot.EMISSIVE to emissiveId,
+            ),
+        )
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = glOps,
+                terrainSliceCacheOverride = sliceCache,
+                maxTerrainArrayDimension = 512,
+                blockCompressor = compressor,
+            )
+            assertEquals(512, env.terrainPbrArrayDimension)
+            assertEquals(TexturePixelFormat.ASTC_4X4, env.terrainPbrFormatProfile.srgbFormat)
+            assertTrue(env.terrainPbrFormatProfile.srgbHardwareDecode)
+
+            val region = terrainInfo(materialIds = listOf(matId, null, null, null))
+            // Tick 1 kicks off off-thread compression (Dispatchers.Unconfined completes immediately into readyPrepared).
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L, peekMaterial = { id -> if (id == matId) material else null })
+            assertTrue("Compressed path must bypass synchronous uncompressed uploadSlice", glOps.uploads.isEmpty())
+            assertEquals(4, sliceCache.readyPreparedCount)
+
+            // Tick 2 uploads all 4 compressed 512x512 arrays (10 mip levels each) and evicts prepared cache entries.
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 2_000_000L, peekMaterial = { id -> if (id == matId) material else null })
+            assertEquals(0, sliceCache.readyPreparedCount)
+            assertTrue("Zero glGenerateMipmap calls on compressed terrain arrays", glOps.mipmapped.isEmpty())
+            assertTrue("Zero uncompressed createArrayTexture calls when all 4 arrays are compressed", glOps.created.isEmpty())
+            assertEquals(4, glOps.createdCompressed.size)
+            assertEquals(
+                listOf(
+                    GlesTextureCompressionPolicy.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR,
+                    GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR,
+                    GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR,
+                    GlesTextureCompressionPolicy.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR,
+                ),
+                glOps.createdCompressed.map { it.internalFormat },
+            )
+            assertTrue(glOps.createdCompressed.all { it.dim == 512 && it.levels == 10 })
+            assertEquals(40, glOps.compressedUploads.size)
+            assertEquals((0..9).toList(), glOps.compressedUploads.take(10).map { it.level })
+            assertEquals(5_592_832L, env.estimatedGpuTextureBytes)
+        } finally {
+            sliceCache.clear()
+            harness.close()
+        }
+    }
+
+    @Test
+    fun es3Etc2EacCompositesMrAndOcclusionBeforeOffThreadCompressionWithZeroGenerateMipmap() {
+        val compressor = FakeTerrainBlockCompressor()
+        val etc2Profile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ETC2_RGB8,
+            alphaFormat = TexturePixelFormat.ETC2_EAC_RGBA8,
+        )
+        val harness = createCacheHarness(
+            isEs3 = true,
+            compressionProfile = etc2Profile,
+            blockCompressor = compressor,
+        )
+        val glOps = FakeTerrainArrayGlOps()
+        val mrId = UUID.randomUUID()
+        val occId = UUID.randomUUID()
+        val matId = UUID.randomUUID()
+        val texturesById = mapOf(
+            mrId to solidRgba(4, 10, 180, 40, 255),
+            occId to solidRgba(4, 77, 11, 22, 255),
+        )
+        val stagingPool = createTerrainPbrStagingPool(DeviceTier.STANDARD)
+        val sliceCache = TerrainPbrSliceCache(
+            dim = 256,
+            maxEntries = 8,
+            dispatcher = Dispatchers.Unconfined,
+            fetchTexture = { _, id, _ -> texturesById[id] },
+            blockCompressor = compressor,
+            stagingPool = stagingPool,
+        )
+        val material = GltfMaterial(
+            textures = mapOf(
+                TextureSlot.METALLIC_ROUGHNESS to mrId,
+                TextureSlot.OCCLUSION to occId,
+            ),
+            occlusionStrength = 0.85f,
+        )
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = glOps,
+                terrainSliceCacheOverride = sliceCache,
+                maxTerrainArrayDimension = 256,
+                blockCompressor = compressor,
+            )
+            assertEquals(256, env.terrainPbrArrayDimension)
+            assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, env.terrainPbrFormatProfile.mrFormat)
+            val region = terrainInfo(materialIds = listOf(matId, null, null, null))
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L, peekMaterial = { id -> if (id == matId) material else null })
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 2_000_000L, peekMaterial = { id -> if (id == matId) material else null })
+
+            assertTrue(glOps.mipmapped.isEmpty())
+            assertEquals(1, glOps.createdCompressed.size)
+            assertEquals(
+                GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA8_ETC2_EAC,
+                glOps.createdCompressed[0].internalFormat,
+            )
+            assertEquals(9, glOps.createdCompressed[0].levels) // 256 -> ... -> 1
+            // The composited MR+AO call packs MR's RGB (10, 180, 40) with occlusion's R (77) into .a.
+            assertTrue(
+                "Expected composited MR RGB + occlusion .a pixel (10, 180, 40, 77), got ${compressor.capturedFirstPixels.map { it.toList() }}",
+                compressor.capturedFirstPixels.any { it.contentEquals(intArrayOf(10, 180, 40, 77)) },
+            )
+            assertTrue(env.terrainPbrState.mrApplied[0])
+            assertTrue(env.terrainPbrState.occlusionApplied[0])
+            assertEquals(2f, env.terrainPbrState.appliedOcclusionUse[0], 0.0001f)
+        } finally {
+            sliceCache.clear()
+            harness.close()
+        }
+    }
+
+    @Test
+    fun es3FallsBackToUncompressedRgba8WithGenerateMipmapWhenCompressorUnavailable() {
+        val astcProfile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ASTC_4X4,
+            alphaFormat = TexturePixelFormat.ASTC_4X4,
+        )
+        val harness = createCacheHarness(
+            isEs3 = true,
+            compressionProfile = astcProfile,
+            blockCompressor = null,
+        )
+        val glOps = FakeTerrainArrayGlOps()
+        val detailId = UUID.randomUUID()
+        val normalId = UUID.randomUUID()
+        val mrId = UUID.randomUUID()
+        val emissiveId = UUID.randomUUID()
+        val matId = UUID.randomUUID()
+        harness.pool.putTexture(detailId, solidRgba(4, 200, 100, 50))
+        harness.pool.putTexture(normalId, solidRgba(4, 128, 128, 255))
+        harness.pool.putTexture(mrId, solidRgba(4, 255, 180, 30))
+        harness.pool.putTexture(emissiveId, solidRgba(4, 40, 80, 120))
+        val material = GltfMaterial(
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to detailId,
+                TextureSlot.NORMAL to normalId,
+                TextureSlot.METALLIC_ROUGHNESS to mrId,
+                TextureSlot.EMISSIVE to emissiveId,
+            ),
+        )
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = glOps,
+                maxTerrainArrayDimension = 512,
+                blockCompressor = null,
+            )
+            assertFalse(env.terrainPbrFormatProfile.isAnyCompressed)
+            assertTrue(env.terrainPbrFormatProfile.srgbHardwareDecode)
+
+            val region = terrainInfo(materialIds = listOf(matId, null, null, null))
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L, peekMaterial = { id -> if (id == matId) material else null })
+            assertTrue(glOps.createdCompressed.isEmpty())
+            assertEquals(4, glOps.created.size)
+            assertEquals(listOf(true, false, false, true), glOps.created.map { it.third })
+            assertEquals(4, glOps.mipmapped.size)
+            assertEquals(22_369_600L, env.estimatedGpuTextureBytes)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun es3CompressedArraysReleaseCleanlyOnTrimTierChangeAndUploadError() {
+        val compressor = FakeTerrainBlockCompressor()
+        val astcProfile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ASTC_4X4,
+            alphaFormat = TexturePixelFormat.ASTC_4X4,
+        )
+        val harness = createCacheHarness(
+            isEs3 = true,
+            compressionProfile = astcProfile,
+            blockCompressor = compressor,
+        )
+        val glOps = FakeTerrainArrayGlOps()
+        val detailId = UUID.randomUUID()
+        val normalId = UUID.randomUUID()
+        val matId = UUID.randomUUID()
+        val texturesById = mapOf(
+            detailId to solidRgba(4, 200, 100, 50),
+            normalId to solidRgba(4, 128, 128, 255),
+        )
+        val stagingPool = createTerrainPbrStagingPool(DeviceTier.STANDARD)
+        val sliceCache = TerrainPbrSliceCache(
+            dim = 256,
+            maxEntries = 8,
+            dispatcher = Dispatchers.Unconfined,
+            fetchTexture = { _, id, _ -> texturesById[id] },
+            blockCompressor = compressor,
+            stagingPool = stagingPool,
+        )
+        try {
+            val envWithCache = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                supportsSrgb8A8 = false,
+                terrainArrayGlOps = glOps,
+                terrainSliceCacheOverride = sliceCache,
+                maxTerrainArrayDimension = 256,
+                blockCompressor = compressor,
+            )
+            // Verify supportsSrgb8A8 = false uses linear compressed internal format.
+            assertFalse(envWithCache.terrainPbrFormatProfile.srgbHardwareDecode)
+            val material = GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to detailId,
+                    TextureSlot.NORMAL to normalId,
+                ),
+            )
+            val region = terrainInfo(materialIds = listOf(matId, null, null, null))
+            envWithCache.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L, peekMaterial = { id -> if (id == matId) material else null })
+            envWithCache.updateTerrain(Heightmap(), region, 1000, 1000, 2_000_000L, peekMaterial = { id -> if (id == matId) material else null })
+            assertEquals(
+                listOf(
+                    GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR,
+                    GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR,
+                ),
+                glOps.createdCompressed.map { it.internalFormat },
+            )
+            assertTrue(envWithCache.estimatedGpuTextureBytes > 0L)
+
+            // NORMAL trim drops secondary compressed array (normal) while keeping detail resident.
+            envWithCache.trimTerrainMemory(MemoryTrimTier.NORMAL, nowNanos = 3_000_000L)
+            assertNotNull(envWithCache.terrainPbrUploader.detailArrayTex)
+            assertNull(envWithCache.terrainPbrUploader.normalArrayTex)
+            assertEquals(0L, envWithCache.terrainPbrStagingPool.pooledBytes)
+
+            // Tier downgrade to CONSTRAINED releases remaining compressed arrays and clears prepared cache.
+            envWithCache.updateDeviceTier(DeviceTier.CONSTRAINED)
+            assertFalse(envWithCache.useTerrainPbrArrays)
+            assertEquals(0L, envWithCache.estimatedGpuTextureBytes)
+            assertEquals(0, sliceCache.readyPreparedCount)
+            assertEquals(0L, envWithCache.terrainPbrStagingPool.pooledBytes)
+
+            // Verify PooledMipBuffer callback releases direct staging buffer in finally on GL upload error.
+            envWithCache.updateDeviceTier(DeviceTier.STANDARD)
+            glOps.throwOnCompressedUpload = true
+            stagingPool.clear()
+            envWithCache.updateTerrain(Heightmap(), region, 1000, 1000, 4_000_000L, peekMaterial = { id -> if (id == matId) material else null })
+            assertEquals(2, sliceCache.readyPreparedCount)
+            var threw = false
+            try {
+                envWithCache.updateTerrain(Heightmap(), region, 1000, 1000, 5_000_000L, peekMaterial = { id -> if (id == matId) material else null })
+            } catch (_: IllegalStateException) {
+                threw = true
+            }
+            assertTrue("Expected simulated GL upload failure to propagate", threw)
+            // Evicting/trimming the cache must return every buffer cleanly to the pool without leaks.
+            sliceCache.trim()
+            assertTrue("Staging buffer must be returned to pool via finally callback", stagingPool.pooledBytes > 0L)
+            stagingPool.clear()
+            assertEquals(0L, stagingPool.pooledBytes)
+            sliceCache.clear()
+        } finally {
+            harness.close()
         }
     }
 }

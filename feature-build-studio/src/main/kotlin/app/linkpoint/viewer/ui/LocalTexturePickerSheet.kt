@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -82,6 +83,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Local Texture picker sheet for Build Studio and Offline Studio (Firestorm Local Texture parity).
@@ -185,7 +187,7 @@ fun LocalTexturePickerSheet(
             flushPendingRemoval()
             onDismiss()
         } else {
-            statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_build_studio_local_texture_apply_failed", "Could not apply Local Texture to this prim face."))
+            statusError = ctx.getString(BuildStudioR.string.world_build_studio_local_texture_apply_failed)
         }
     }
 
@@ -309,7 +311,7 @@ fun LocalTexturePickerSheet(
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Text(
-                    text = viewerStringResource("world_build_studio_local_texture_subtitle", "Preview images from your device or camera on this prim face client-side at zero L\$ cost. Only you see Local Textures until you upload them."),
+                    text = stringResource(BuildStudioR.string.world_build_studio_local_texture_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentCs.onSurfaceVariant,
                 )
@@ -334,8 +336,8 @@ fun LocalTexturePickerSheet(
                             .testTag("local_texture_pick_photo_btn"),
                     ) {
                         Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(viewerStringResource("world_build_studio_local_texture_pick_photo", "Pick Photo"))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                        Text(stringResource(BuildStudioR.string.world_build_studio_local_texture_pick_photo))
                     }
                     ThemedButton(
                         enabled = !isImporting,
@@ -356,8 +358,8 @@ fun LocalTexturePickerSheet(
                             .testTag("local_texture_capture_camera_btn"),
                     ) {
                         Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(viewerStringResource("world_build_studio_local_texture_capture_camera", "Capture Camera"))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                        Text(stringResource(BuildStudioR.string.world_build_studio_local_texture_capture_camera))
                     }
                     ThemedButton(
                         enabled = !isImporting,
@@ -374,15 +376,15 @@ fun LocalTexturePickerSheet(
                             .testTag("local_texture_sketchpad_btn"),
                     ) {
                         Icon(LinkpointIcons.Action.Brush, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(viewerStringResource("world_build_studio_local_texture_sketchpad", "Sketch"))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                        Text(stringResource(BuildStudioR.string.world_build_studio_local_texture_sketchpad))
                     }
                 }
 
                 if (isImporting) {
                     LinkpointLoadingState(
                         layout = LinkpointLoadingLayout.Inline,
-                        label = viewerStringResource("world_build_studio_local_texture_importing", "Importing texture…"),
+                        label = stringResource(BuildStudioR.string.world_build_studio_local_texture_importing),
                         modifier = Modifier.fillMaxWidth().testTag("local_texture_import_progress"),
                     )
                 }
@@ -411,9 +413,8 @@ fun LocalTexturePickerSheet(
 
                 pendingRemoval?.let { removedEntry ->
                     ThemedInlineStatusBanner(
-                        message = viewerStringResource(
-                            "world_build_studio_local_texture_removed_pending",
-                            "Removed \"%1\$s\"",
+                        message = stringResource(
+                            BuildStudioR.string.world_build_studio_local_texture_removed_pending,
                             removedEntry.displayName,
                         ),
                         tone = StatusBadgeTone.NEUTRAL,
@@ -428,7 +429,7 @@ fun LocalTexturePickerSheet(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("local_texture_undo_btn"),
                             ) {
-                                Text(text = viewerStringResource("world_build_studio_local_texture_undo", "Undo"))
+                                Text(text = stringResource(BuildStudioR.string.world_build_studio_local_texture_undo))
                             }
                         },
                     )
@@ -436,7 +437,7 @@ fun LocalTexturePickerSheet(
 
                 if (visibleEntries.isEmpty()) {
                     Text(
-                        text = viewerStringResource("world_build_studio_local_texture_empty", "No Local Textures in this session yet. Pick a photo or capture one with your camera to preview on this prim face."),
+                        text = stringResource(BuildStudioR.string.world_build_studio_local_texture_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
                         modifier = Modifier
@@ -649,7 +650,7 @@ private fun LocalTextureEntryRow(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        text = "${entry.width}×${entry.height} · ${viewerStringResource("world_build_studio_local_texture_badge", "Local Preview · L\$0")}",
+                        text = "${entry.width}×${entry.height} · ${stringResource(BuildStudioR.string.world_build_studio_local_texture_badge)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = contentCs.primary,
                         maxLines = 2,
@@ -672,7 +673,7 @@ private fun LocalTextureEntryRow(
                 if (onEditSketch != null) {
                     ThemedEntityIconButton(
                         icon = LinkpointIcons.Action.Edit,
-                        actionLabel = viewerStringResource("world_build_studio_local_texture_edit_sketch", "Edit in Sketchpad"),
+                        actionLabel = stringResource(BuildStudioR.string.world_build_studio_local_texture_edit_sketch),
                         entityName = entry.displayName,
                         onClick = onEditSketch,
                         tint = contentCs.secondary,

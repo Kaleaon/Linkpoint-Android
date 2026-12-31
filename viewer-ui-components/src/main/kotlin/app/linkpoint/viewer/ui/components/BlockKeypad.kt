@@ -47,7 +47,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -57,6 +56,7 @@ import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.rememberWindowWidthDp
 import java.text.NumberFormat
 import java.util.Locale
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 enum class BlockKeypadAxis {
     X,
@@ -469,7 +469,7 @@ fun BlockKeypadDialog(
     val outOfBounds = BlockKeypadLogic.isOutOfBounds(draft, minValue = minValue, maxValue = maxValue)
     val parsedValue = BlockKeypadLogic.parseAndValidate(draft, minValue = minValue, maxValue = maxValue)
     val canConfirm = !outOfBounds && parsedValue != null
-    val resolvedConfirmLabel = confirmLabel ?: viewerStringResource("teleport_keypad_confirm", "Apply")
+    val resolvedConfirmLabel = confirmLabel ?: stringResource(UiComponentsR.string.teleport_keypad_confirm)
     val canConfirmLive: () -> Boolean = {
         !BlockKeypadLogic.isOutOfBounds(draft, minValue = minValue, maxValue = maxValue) &&
             BlockKeypadLogic.parseAndValidate(draft, minValue = minValue, maxValue = maxValue) != null
@@ -486,15 +486,15 @@ fun BlockKeypadDialog(
         val maxText = maxValue?.let { BlockKeypadLogic.formatBoundWithUnit(it, unit, unitPosition, locale) }
         when {
             maxText != null && BlockKeypadLogic.isAboveMax(draft, maxValue) -> {
-                viewerStringResource("block_keypad_bounds_max_error", "Value cannot exceed %1\$s", maxText)
+                stringResource(UiComponentsR.string.block_keypad_bounds_max_error, maxText)
             }
 
             maxText != null -> {
-                viewerStringResource("block_keypad_bounds_range_error", "Enter a value between %1\$s and %2\$s", minText, maxText)
+                stringResource(UiComponentsR.string.block_keypad_bounds_range_error, minText, maxText)
             }
 
             else -> {
-                viewerStringResource("block_keypad_bounds_min_error", "Value must be at least %1\$s", minText)
+                stringResource(UiComponentsR.string.block_keypad_bounds_min_error, minText)
             }
         }
     } else {
@@ -542,7 +542,7 @@ fun BlockKeypadDialog(
                 performUiAudio = performUiAudio,
             ),
         softKeyLeft = SoftKeyAction(
-            label = viewerStringResource("teleport_keypad_clear", "CLR"),
+            label = stringResource(UiComponentsR.string.teleport_keypad_clear),
             enabled = draft.isNotEmpty(),
             onInvoke = { draft = BlockKeypadLogic.clear() },
         ),
@@ -554,6 +554,7 @@ fun BlockKeypadDialog(
         softKeyRight = SoftKeyAction(
             label = viewerStringResource("action_cancel", "Cancel"),
             sound = null,
+            allowDuringTextInput = true,
             onInvoke = onDismiss,
         ),
         dismissButton = {
@@ -627,7 +628,7 @@ fun BlockKeypadDialog(
 
                 if (showOnScreenKeypad) {
                     BlockKeypadDigitMatrix(
-                        clearContentDescription = viewerStringResource("block_keypad_clear_value_cd", "Clear value"),
+                        clearContentDescription = stringResource(UiComponentsR.string.block_keypad_clear_value_cd),
                         onDigit = { digit ->
                             draft = BlockKeypadLogic.appendDigit(
                                 current = draft,
@@ -746,12 +747,7 @@ fun BlockKeypadDialog(
     }
 
     val boundsErrorText = if (outOfBounds) {
-        viewerStringResource(
-            "teleport_keypad_bounds_error",
-            "Coordinate must be %1\$d–%2\$d",
-            BlockKeypadLogic.MIN_COORD,
-            BlockKeypadLogic.MAX_COORD,
-        )
+        stringResource(UiComponentsR.string.teleport_keypad_bounds_error, BlockKeypadLogic.MIN_COORD, BlockKeypadLogic.MAX_COORD)
     } else {
         null
     }
@@ -766,7 +762,7 @@ fun BlockKeypadDialog(
     }
 
     ThemedDialog(
-        title = viewerStringResource("teleport_keypad_title", "Coordinate Keypad"),
+        title = stringResource(UiComponentsR.string.teleport_keypad_title),
         onDismissRequest = onDismiss,
         widthFraction = if (keypadActive) 0.96f else 0.92f,
         maxHeight = if (keypadActive) 533.dp else 680.dp,
@@ -783,17 +779,18 @@ fun BlockKeypadDialog(
                 performUiAudio = performUiAudio,
             ),
         softKeyLeft = SoftKeyAction(
-            label = viewerStringResource("block_keypad_next_axis", "Next axis"),
+            label = stringResource(UiComponentsR.string.block_keypad_next_axis),
             onInvoke = { activeAxis = activeAxis.next() },
         ),
         softKeyCenter = SoftKeyAction(
-            label = viewerStringResource("teleport_keypad_confirm", "Apply"),
+            label = stringResource(UiComponentsR.string.teleport_keypad_confirm),
             enabled = canConfirm,
             onInvoke = confirmCoordinates,
         ),
         softKeyRight = SoftKeyAction(
             label = viewerStringResource("action_cancel", "Cancel"),
             sound = null,
+            allowDuringTextInput = true,
             onInvoke = onDismiss,
         ),
         dismissButton = {
@@ -822,7 +819,7 @@ fun BlockKeypadDialog(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("block_keypad_confirm"),
             ) {
-                Text(viewerStringResource("teleport_keypad_confirm", "Apply"), fontWeight = FontWeight.Bold)
+                Text(stringResource(UiComponentsR.string.teleport_keypad_confirm), fontWeight = FontWeight.Bold)
             }
         },
     ) {
@@ -834,9 +831,9 @@ fun BlockKeypadDialog(
             ) {
                 // Axis selector (X / Y / Z)
                 val axes = listOf(
-                    Triple(BlockKeypadAxis.X, viewerStringResource("teleport_keypad_axis_x", "X"), xDraft),
-                    Triple(BlockKeypadAxis.Y, viewerStringResource("teleport_keypad_axis_y", "Y"), yDraft),
-                    Triple(BlockKeypadAxis.Z, viewerStringResource("teleport_keypad_axis_z", "Z"), zDraft),
+                    Triple(BlockKeypadAxis.X, stringResource(UiComponentsR.string.teleport_keypad_axis_x), xDraft),
+                    Triple(BlockKeypadAxis.Y, stringResource(UiComponentsR.string.teleport_keypad_axis_y), yDraft),
+                    Triple(BlockKeypadAxis.Z, stringResource(UiComponentsR.string.teleport_keypad_axis_z), zDraft),
                 )
                 if (shouldStackAxisButtons(currentEffectiveFontScale())) {
                     Column(
@@ -887,7 +884,7 @@ fun BlockKeypadDialog(
 
                 if (!keypadActive) {
                     Text(
-                        text = viewerStringResource("teleport_keypad_presets_label", "Quick presets"),
+                        text = stringResource(UiComponentsR.string.teleport_keypad_presets_label),
                         style = MaterialTheme.typography.labelSmall,
                         color = frostedCs.onSurfaceVariant,
                     )
@@ -908,7 +905,7 @@ fun BlockKeypadDialog(
 
                 if (showOnScreenKeypad) {
                     BlockKeypadDigitMatrix(
-                        clearContentDescription = viewerStringResource("teleport_keypad_clear_cd", "Clear coordinate"),
+                        clearContentDescription = stringResource(UiComponentsR.string.teleport_keypad_clear_cd),
                         onDigit = { digit -> updateActiveDraft(BlockKeypadLogic.appendDigit(currentDraft, digit)) },
                         onClear = { updateActiveDraft(BlockKeypadLogic.clear()) },
                         onBackspace = { updateActiveDraft(BlockKeypadLogic.backspace(currentDraft)) },
@@ -1116,9 +1113,9 @@ private fun BlockKeypadHardwareInputToggle(
             Text(
                 text = stringResource(
                     if (expanded) {
-                        ViewerResourceBridge.stringResByName("block_keypad_hide_onscreen_pad", "Hide on-screen keypad")
+                        UiComponentsR.string.block_keypad_hide_onscreen_pad
                     } else {
-                        ViewerResourceBridge.stringResByName("block_keypad_show_onscreen_pad", "Show on-screen keypad")
+                        UiComponentsR.string.block_keypad_show_onscreen_pad
                     },
                 ),
                 fontWeight = FontWeight.SemiBold,
@@ -1291,7 +1288,7 @@ private fun BlockKeypadDigitMatrix(
             modifier = Modifier.fillMaxWidth(),
             horizontalSpacing = density.listSpacing,
         ) { itemModifier ->
-            val decimalCd = viewerStringResource("block_keypad_decimal_cd", "Decimal point")
+            val decimalCd = stringResource(UiComponentsR.string.block_keypad_decimal_cd)
             ThemedButton(
                 onClick = if (allowDecimal) onDecimal else onClear,
                 variant = ThemedButtonVariant.OUTLINED,
@@ -1303,7 +1300,7 @@ private fun BlockKeypadDigitMatrix(
                     .testTag(if (allowDecimal) "block_keypad_decimal" else "block_keypad_clear"),
             ) {
                 Text(
-                    text = if (allowDecimal) "." else viewerStringResource("teleport_keypad_clear", "CLR"),
+                    text = if (allowDecimal) "." else stringResource(UiComponentsR.string.teleport_keypad_clear),
                     color = if (allowDecimal) cs.onSurface else cs.error,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -1323,7 +1320,7 @@ private fun BlockKeypadDigitMatrix(
                     ),
                 )
             }
-            val backspaceCd = viewerStringResource("teleport_keypad_backspace_cd", "Backspace")
+            val backspaceCd = stringResource(UiComponentsR.string.teleport_keypad_backspace_cd)
             ThemedButton(
                 onClick = onBackspace,
                 variant = ThemedButtonVariant.OUTLINED,
