@@ -535,6 +535,33 @@ object QuickPrefsCatalog {
             ),
         ),
         catalogEntry(
+            prefKey = "max_local_lights",
+            titleRes = R.string.settings_graphics_max_local_lights_label,
+            control = QuickPrefsControlSpec.Slider(
+                defaultMin = RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO.toFloat(),
+                defaultMax = RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS.toFloat(),
+                defaultStep = 1f,
+                unit = SliderValueUnit.INTEGER,
+                readValue = { host ->
+                    val v by host.maxLocalLights.collectAsStateWithLifecycle()
+                    RenderSettingBounds.clampMaxLocalLights(v).toFloat()
+                },
+                writeValue = { host, value ->
+                    host.setMaxLocalLights(value.roundToInt())
+                },
+                valueFormatter = { value, locale ->
+                    when (val mapped = RenderSettingBounds.clampMaxLocalLights(value.roundToInt())) {
+                        RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> "Auto"
+                        RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> "Off (0)"
+                        else -> LocaleFormatters.formatInteger(mapped, locale)
+                    }
+                },
+                rangeFormatter = { _, max, locale ->
+                    "Auto–${LocaleFormatters.formatInteger(max.roundToInt(), locale)}"
+                },
+            ),
+        ),
+        catalogEntry(
             prefKey = "max_attachments_per_avatar",
             titleRes = R.string.settings_graphics_max_attachments_per_avatar_label,
             control = QuickPrefsControlSpec.Slider(
@@ -1033,6 +1060,20 @@ object QuickPrefsCatalog {
                     )
                 },
                 write = { host, v -> host.setPbrMaterialsEnabled(v) },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "render_attached_lights",
+            titleRes = R.string.settings_graphics_render_attached_lights_title,
+            control = QuickPrefsControlSpec.Toggle(
+                readState = { host ->
+                    val enabled by host.renderAttachedLights.collectAsStateWithLifecycle()
+                    QuickPrefsToggleState(
+                        checked = enabled,
+                        summary = stringResource(R.string.settings_graphics_render_attached_lights_summary),
+                    )
+                },
+                write = { host, v -> host.setRenderAttachedLights(v) },
             ),
         ),
         catalogEntry(
@@ -1543,24 +1584,24 @@ internal fun PinnedQuickPrefsSection(
             .testTag("quick_prefs_pinned_section"),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_edit_pinned_header))
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                val contentCs = MaterialTheme.colorScheme
-                Text(
-                    text = resolved.size.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentCs.primary,
-                )
-            }
-        }
+        AdaptiveCompactEntityHeader(
+            title = {
+                ThemedSectionTitle(stringResource(R.string.world_quick_prefs_edit_pinned_header))
+            },
+            trailing = {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    val contentCs = MaterialTheme.colorScheme
+                    Text(
+                        text = resolved.size.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentCs.primary,
+                    )
+                }
+            },
+        )
 
         for ((pinned, entry) in resolved) {
             val label = pinned.customLabel ?: stringResource(entry.titleRes)

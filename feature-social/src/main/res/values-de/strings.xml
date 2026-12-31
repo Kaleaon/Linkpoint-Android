@@ -574,7 +574,12 @@
     <string name="social_info_group_notices_off">Mitteilungen aus</string>
     <string name="social_info_group_notices_on">Mitteilungen an</string>
     <string name="social_info_group_receives_notices">Empfängt Gruppenmitteilungen</string>
+    <string name="social_info_group_role_chip">Rolle: %1$s</string>
     <string name="social_info_group_roles_count">Gruppenrollen (%1$d)</string>
+    <plurals name="social_info_group_unread_notice_count">
+        <item quantity="one">%1$d ungelesene Mitteilung</item>
+        <item quantity="other">%1$d ungelesene Mitteilungen</item>
+    </plurals>
     <string name="social_info_saved_to_inventory">Im Inventar gespeichert</string>
     <string name="social_info_set_tag">Titel setzen</string>
     <string name="social_logs_author_incoming">Eingehend</string>

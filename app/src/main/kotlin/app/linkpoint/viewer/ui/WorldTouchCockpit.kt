@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -307,6 +308,7 @@ fun WorldTouchCockpit(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
+        val surfaceCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxSize()) {
             TouchCockpitHeader(
                 presentationState = presentationState,
@@ -321,7 +323,7 @@ fun WorldTouchCockpit(
             )
             if (isArtDeco) {
                 ArtDecoRuleHeaderDivider(
-                    fallbackAccent = cs.primary,
+                    fallbackAccent = surfaceCs.primary,
                     showSteppedTicks = true,
                     surfaceBackground = look.viewportOverlaySurface,
                     modifier = Modifier.testTag("world_touch_cockpit_art_deco_header_divider"),
@@ -379,7 +381,9 @@ fun WorldTouchCockpit(
                             .fillMaxSize()
                             .testTag("world_touch_cockpit_chat_pane"),
                     ) {
-                        chatContent()
+                        CompositionLocalProvider(LocalShellSubscreenHeaderController provides null) {
+                            chatContent()
+                        }
                     }
 
                     TouchCockpitTab.RADAR -> Box(
@@ -827,7 +831,7 @@ private fun TouchCockpitHeader(
                 }
             }
             val hudToggleInteractionSource = remember { MutableInteractionSource() }
-            ThemedSurface(
+            ThemedSurface( // guardrail-allow-non-overlay-surface: inner HUD toggle tile inside TouchCockpitHeader
                 role = ThemedSurfaceRole.TILE,
                 shape = look.chipShape,
                 containerColor = contentCs.surfaceContainerHigh,

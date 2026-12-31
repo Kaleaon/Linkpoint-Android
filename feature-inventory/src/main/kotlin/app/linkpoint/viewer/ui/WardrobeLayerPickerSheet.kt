@@ -46,7 +46,6 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.ViewerExtendedIcons
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
@@ -519,7 +518,7 @@ private fun WardrobeCandidateRow(
                         onClick = onReplaceSlot,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("bom_pick_replace_${candidate.item.id}"),
                     ) {
-                        Icon(ViewerExtendedIcons.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.SwapHorizontal, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
                         Text(
                             text = stringResource(FeatureInventoryR.string.bom_wardrobe_replace_slot),

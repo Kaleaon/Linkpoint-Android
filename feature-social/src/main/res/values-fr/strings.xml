@@ -600,7 +600,13 @@
     <string name="social_info_group_notices_off">Annonces désactivées</string>
     <string name="social_info_group_notices_on">Avis activés</string>
     <string name="social_info_group_receives_notices">Reçoit les annonces du groupe</string>
+    <string name="social_info_group_role_chip">Rôle : %1$s</string>
     <string name="social_info_group_roles_count">Rôles du groupe (%1$d)</string>
+    <plurals name="social_info_group_unread_notice_count">
+        <item quantity="one">%1$d annonce non lue</item>
+        <item quantity="many">%1$d annonces non lues</item>
+        <item quantity="other">%1$d annonces non lues</item>
+    </plurals>
     <string name="social_info_saved_to_inventory">Sauvé dans l\'inventaire</string>
     <string name="social_info_set_tag">Activer le titre</string>
     <string name="social_logs_author_incoming">Entrant</string>

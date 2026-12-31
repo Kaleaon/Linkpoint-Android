@@ -5,19 +5,25 @@ import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesEglStatus
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
 import app.linkpoint.viewer.world.gles.GlesLocalProbeCrossFade
+import app.linkpoint.viewer.world.gles.GlesMeshBuffer
+import app.linkpoint.viewer.world.gles.GlesPendingTextureIndex
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesWaterRippleField
 import app.linkpoint.viewer.world.gles.GlesWaterRippleGlOps
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
+import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
+import app.linkpoint.viewer.world.gles.clearRetainedDrawCacheAndScratch
 import app.linkpoint.viewer.world.gles.releaseOffscreenPostTargets
 import app.linkpoint.viewer.world.gles.runGlesMemoryTrim
 import app.linkpoint.viewer.world.gles.runGlesRegionChangeCacheEviction
 import app.linkpoint.viewer.world.gles.runGlesStoppedTrimDrain
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
+import app.linkpoint.viewer.world.shared.RegionObjectKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,6 +34,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sun.misc.Unsafe
 import java.nio.ByteBuffer
+import java.util.UUID
 
 /**
  * Pure-JVM behavioral unit tests covering the GLES `onLowMemory` / stopped-trim reclamation path:
@@ -484,5 +491,180 @@ class GlesLowMemoryTrimReclamationTest {
             cache.destroy()
             scope.cancel()
         }
+    }
+
+    @Test
+    fun memoryTrimClearsRetainedDrawCacheBeforeTextureEvictionOnAggressiveOrStoppedTrims() {
+        fun recordTrimEvents(
+            tier: MemoryTrimTier,
+            protectActiveFrame: Boolean,
+        ): List<String> {
+            val events = mutableListOf<String>()
+            runGlesMemoryTrim(
+                tier = tier,
+                protectActiveFrame = protectActiveFrame,
+                evictNeighbors = { events += "evictNeighbors" },
+                clearRetainedDrawCache = { events += "clearRetainedDrawCache" },
+                trimTextures = { _, _ -> events += "trimTextures" },
+                clearSplitSpecularCache = { events += "clearSplitSpecularCache" },
+                trimAndSweepGeometry = { events += "trimAndSweepGeometry" },
+                releaseParticleBuffers = { events += "releaseParticleBuffers" },
+                releaseWeatherBuffers = { events += "releaseWeatherBuffers" },
+                releaseTerrainStagingBuffers = { events += "releaseTerrainStagingBuffers" },
+                releaseGeometryScratchBuffers = { events += "releaseGeometryScratchBuffers" },
+                clearSculptFaceCache = { events += "clearSculptFaceCache" },
+                releasePostTargets = { events += "releasePostTargets" },
+                releaseShadowTargets = { events += "releaseShadowTargets" },
+            )
+            return events
+        }
+
+        // Aggressive trims (both foreground and stopped) and non-protected stopped trims must clear before trimTextures.
+        val clearCases = listOf(
+            MemoryTrimTier.AGGRESSIVE to false,
+            MemoryTrimTier.AGGRESSIVE to true,
+            MemoryTrimTier.NORMAL to false,
+            MemoryTrimTier.MODERATE to false,
+        )
+        for ((tier, protect) in clearCases) {
+            val events = recordTrimEvents(tier, protect)
+            val clearIndex = events.indexOf("clearRetainedDrawCache")
+            val trimIndex = events.indexOf("trimTextures")
+            assertTrue(
+                "Expected clearRetainedDrawCache for tier=$tier protect=$protect",
+                clearIndex >= 0,
+            )
+            assertTrue(
+                "Expected clearRetainedDrawCache before trimTextures for tier=$tier protect=$protect",
+                clearIndex < trimIndex,
+            )
+        }
+
+        // Foreground MODERATE and NORMAL trims must keep the retained draw cache warm.
+        val preserveCases = listOf(
+            MemoryTrimTier.MODERATE to true,
+            MemoryTrimTier.NORMAL to true,
+        )
+        for ((tier, protect) in preserveCases) {
+            val events = recordTrimEvents(tier, protect)
+            assertFalse(
+                "Foreground tier=$tier trim with protectActiveFrame=true must not clear retained draw cache",
+                "clearRetainedDrawCache" in events,
+            )
+        }
+    }
+
+    @Test
+    fun regionChangeCacheEvictionClearsRetainedDrawCacheBeforeTextureEvictionAndSplitSpecularClear() {
+        val events = mutableListOf<String>()
+        runGlesRegionChangeCacheEviction(
+            clearRetainedDrawCache = { events += "clearRetainedDrawCache" },
+            trimAndSweepGeometry = { events += "trimAndSweepGeometry" },
+            clearSculptFaceCache = { events += "clearSculptFaceCache" },
+            evictInactiveTextures = { events += "evictInactiveTextures" },
+            clearSplitSpecularCache = { events += "clearSplitSpecularCache" },
+            releaseParticleBuffers = { events += "releaseParticleBuffers" },
+            releaseWeatherBuffers = { events += "releaseWeatherBuffers" },
+            releaseGeometryScratchBuffers = { events += "releaseGeometryScratchBuffers" },
+        )
+
+        val clearIndex = events.indexOf("clearRetainedDrawCache")
+        val evictIndex = events.indexOf("evictInactiveTextures")
+        val splitSpecIndex = events.indexOf("clearSplitSpecularCache")
+        assertTrue("Region-change eviction must invoke clearRetainedDrawCache", clearIndex >= 0)
+        assertTrue(
+            "clearRetainedDrawCache must run before evictInactiveTextures",
+            clearIndex < evictIndex,
+        )
+        assertTrue(
+            "clearRetainedDrawCache must run before clearSplitSpecularCache",
+            clearIndex < splitSpecIndex,
+        )
+    }
+
+    @Test
+    fun clearRetainedDrawCacheAndScratchClearsIdleStateAndRespectsActiveBuildGuards() {
+        val unsafeField = Unsafe::class.java.getDeclaredField("theUnsafe")
+        unsafeField.isAccessible = true
+        val unsafe = unsafeField.get(null) as Unsafe
+
+        val renderer = unsafe.allocateInstance(GlesWorldRenderer::class.java) as GlesWorldRenderer
+        val drawCache = RetainedGlesDrawCache<GlesMeshBuffer>()
+        val pendingIndex = GlesPendingTextureIndex()
+        val scratchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>()
+        val scratchObjectDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>()
+        val scratchAffectedObjectIds = HashSet<RegionObjectKey>()
+
+        fun setField(name: String, value: Any?) {
+            val field = GlesWorldRenderer::class.java.getDeclaredField(name)
+            field.isAccessible = true
+            field.set(renderer, value)
+        }
+
+        setField("retainedDrawCache", drawCache)
+        setField("pendingTextureIndex", pendingIndex)
+        setField("scratchDrawItems", scratchDrawItems)
+        setField("scratchObjectDrawItems", scratchObjectDrawItems)
+        setField("scratchAffectedObjectIds", scratchAffectedObjectIds)
+
+        val dummyMesh = unsafe.allocateInstance(GlesMeshBuffer::class.java) as GlesMeshBuffer
+        val texUuid = UUID.randomUUID()
+        val objKey = RegionObjectKey(0L, 42L)
+        val item = GlesDrawItem(
+            localId = 42L,
+            mesh = dummyMesh,
+            modelMatrix = FloatArray(16),
+            textureGlId = 99,
+            diffuseTextureId = texUuid,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 1f,
+        )
+
+        fun populateAll() {
+            val _ = drawCache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(item)
+            }
+            pendingIndex.record(texUuid, objKey)
+            scratchDrawItems.clear()
+            scratchDrawItems += item
+            scratchObjectDrawItems.clear()
+            scratchObjectDrawItems += item
+            scratchAffectedObjectIds.clear()
+            val _ = scratchAffectedObjectIds.add(objKey)
+        }
+
+        // Guard 1: while isBuildingDrawItems is true, scratch lists must not be cleared.
+        populateAll()
+        renderer.isBuildingDrawItems = true
+        renderer.isRebuildingObjectDrawItems = false
+        renderer.clearRetainedDrawCacheAndScratch()
+        assertFalse(drawCache.isTextureReferenced(99))
+        assertFalse(pendingIndex.isNotEmpty)
+        assertEquals(1, scratchDrawItems.size)
+        assertEquals(1, scratchObjectDrawItems.size)
+
+        // Guard 2: while isRebuildingObjectDrawItems is true, scratch lists must not be cleared.
+        populateAll()
+        renderer.isBuildingDrawItems = false
+        renderer.isRebuildingObjectDrawItems = true
+        renderer.clearRetainedDrawCacheAndScratch()
+        assertFalse(drawCache.isTextureReferenced(99))
+        assertFalse(pendingIndex.isNotEmpty)
+        assertEquals(1, scratchDrawItems.size)
+        assertEquals(1, scratchObjectDrawItems.size)
+
+        // Idle: all retained and scratch state must be cleared.
+        populateAll()
+        renderer.isBuildingDrawItems = false
+        renderer.isRebuildingObjectDrawItems = false
+        renderer.clearRetainedDrawCacheAndScratch()
+        assertFalse(drawCache.isTextureReferenced(99))
+        assertFalse(drawCache.isTextureUuidReferenced(texUuid))
+        assertFalse(pendingIndex.isNotEmpty)
+        assertTrue(scratchDrawItems.isEmpty())
+        assertTrue(scratchObjectDrawItems.isEmpty())
+        assertTrue(scratchAffectedObjectIds.isEmpty())
     }
 }

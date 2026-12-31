@@ -53,6 +53,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -74,6 +75,9 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val FLAG_SCRIPTED_MASK = 0x00000004L
+private const val OBJECT_SCRIPT_SERVER_WEIGHT_MAX = 10f
+private const val OBJECT_SCRIPT_SERVER_WEIGHT_WARN = 7f
+private const val OBJECT_SCRIPT_SERVER_WEIGHT_CRITICAL = 9f
 internal const val LINKSET_PARTS_PROPS_BATCH_SIZE = 6
 internal const val LINKSET_PARTS_PROPS_BATCH_DELAY_MS = 120L
 internal const val LINKSET_PARTS_INITIAL_VISIBLE_LIMIT = 25
@@ -840,6 +844,24 @@ private fun ObjectInspectorScriptsCard(
             DetailRow(
                 label = stringResource(R.string.world_inspector_server_weight_label),
                 value = loadedCost?.let { LocaleFormatters.formatDecimal(it.serverWeight, decimals = 2) } ?: "—",
+            )
+            val serverWeight = loadedCost?.serverWeight?.takeIf { it.isFinite() && it >= 0.0 }?.toFloat()
+            val isMeterLive = isScripted && serverWeight != null
+            SegmentedMeter(
+                value = if (isScripted) serverWeight else null,
+                min = 0f,
+                max = OBJECT_SCRIPT_SERVER_WEIGHT_MAX,
+                segments = 16,
+                isLive = isMeterLive,
+                higherIsBetter = false,
+                warnThreshold = OBJECT_SCRIPT_SERVER_WEIGHT_WARN,
+                criticalThreshold = OBJECT_SCRIPT_SERVER_WEIGHT_CRITICAL,
+                nominalColor = MaterialTheme.colorScheme.primary,
+                height = 10.dp,
+                contentDescription = stringResource(R.string.world_inspector_server_weight_label),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("object_inspector_script_load_meter"),
             )
         }
     }

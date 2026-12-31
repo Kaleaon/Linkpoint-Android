@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -33,6 +34,7 @@ import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.TurnaroundCapture
 import app.linkpoint.core.scene.TurnaroundPreset
@@ -45,8 +47,10 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
@@ -399,6 +403,11 @@ fun PhototoolsDrawer(
         expandedAccordionsCsv = next.joinToString(",")
     }
     var showMyEnvironments by remember { mutableStateOf(false) }
+    val snackbarHostState = LocalSnackbarHostState.current
+    val snackbarScope = rememberCoroutineScope()
+    var pendingDeleteLookPreset by remember { mutableStateOf<SavedLookPreset?>(null) }
+    var pendingDeleteBookmark by remember { mutableStateOf<CameraBookmark?>(null) }
+    var pendingDeleteRail by remember { mutableStateOf<CameraRail?>(null) }
     val unifiedPresets by host.unifiedVisualPresets.collectAsStateWithLifecycle()
     val activeUnifiedPresetId by host.activeUnifiedPresetId.collectAsStateWithLifecycle()
     val activeUnifiedPresetName = remember(unifiedPresets, activeUnifiedPresetId) {
@@ -726,6 +735,9 @@ fun PhototoolsDrawer(
                         onResetArCoreAnchor = onResetArCoreAnchor,
                         expandedAccordions = expandedAccordions,
                         onToggleAccordion = onToggleAccordion,
+                        snackbarHostState = snackbarHostState,
+                        snackbarScope = snackbarScope,
+                        onRequestDeleteSavedLook = { preset -> pendingDeleteLookPreset = preset },
                     )
                 }
 
@@ -755,11 +767,60 @@ fun PhototoolsDrawer(
                         onStopCameraRail = onStopCameraRail,
                         expandedAccordions = expandedAccordions,
                         onToggleAccordion = onToggleAccordion,
+                        snackbarHostState = snackbarHostState,
+                        snackbarScope = snackbarScope,
+                        onRequestDeleteBookmark = { bookmark -> pendingDeleteBookmark = bookmark },
+                        onRequestDeleteRail = { rail -> pendingDeleteRail = rail },
                     )
                 }
             }
             Spacer(Modifier.height(4.dp))
         }
+    }
+
+    pendingDeleteLookPreset?.let { preset ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_phototools_confirm_delete_look_title),
+            message = stringResource(R.string.world_phototools_confirm_delete_look_message, preset.name),
+            confirmLabel = stringResource(R.string.world_confirm_delete_action),
+            onConfirm = {
+                pendingDeleteLookPreset = null
+                host.auroraWeather.deleteSavedLookPreset(preset.id)
+            },
+            onDismiss = { pendingDeleteLookPreset = null },
+            confirmTestTag = "phototools_delete_look_confirm",
+            dismissTestTag = "phototools_delete_look_dismiss",
+        )
+    }
+
+    pendingDeleteBookmark?.let { bookmark ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_phototools_confirm_delete_bookmark_title),
+            message = stringResource(R.string.world_phototools_confirm_delete_bookmark_message, bookmark.name),
+            confirmLabel = stringResource(R.string.world_confirm_delete_action),
+            onConfirm = {
+                pendingDeleteBookmark = null
+                host.removeCameraBookmark(bookmark.name)
+            },
+            onDismiss = { pendingDeleteBookmark = null },
+            confirmTestTag = "phototools_delete_bookmark_confirm",
+            dismissTestTag = "phototools_delete_bookmark_dismiss",
+        )
+    }
+
+    pendingDeleteRail?.let { rail ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_phototools_confirm_delete_rail_title),
+            message = stringResource(R.string.world_phototools_confirm_delete_rail_message, rail.name),
+            confirmLabel = stringResource(R.string.world_confirm_delete_action),
+            onConfirm = {
+                pendingDeleteRail = null
+                host.removeCameraRail(rail.id)
+            },
+            onDismiss = { pendingDeleteRail = null },
+            confirmTestTag = "phototools_delete_rail_confirm",
+            dismissTestTag = "phototools_delete_rail_dismiss",
+        )
     }
 }
 

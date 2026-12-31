@@ -132,12 +132,15 @@ fun resolveFloaterChromeInternal(
         (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment || isFrostedTreatment)
 
     var roundedTopCornerRadius: Dp = 0.dp
+    var roundedBottomCornerRadius: Dp = 0.dp
     val shape: Shape = when {
         isBevelFrame || isSharpFlatOverlay || isSwissGrid || isBrutalist -> RectangleShape
 
         isMacAquaChrome -> {
             val radius = if (isShaded) layout.cornerSmall else layout.cornerMedium
-            roundedTopCornerRadius = radius.coerceAtLeast(0.dp)
+            val resolvedRadius = radius.coerceAtLeast(0.dp)
+            roundedTopCornerRadius = resolvedRadius
+            roundedBottomCornerRadius = resolvedRadius
             if (radius <= 0.dp) RectangleShape else RoundedCornerShape(radius)
         }
 
@@ -157,7 +160,9 @@ fun resolveFloaterChromeInternal(
 
         (isGlossTreatment || LookResolver.usesFrostedCapsuleFloaterCorners(layout)) && isGlassChrome -> {
             val radius = if (isShaded) layout.cornerSmall else layout.cornerLarge
-            roundedTopCornerRadius = radius.coerceAtLeast(0.dp)
+            val resolvedRadius = radius.coerceAtLeast(0.dp)
+            roundedTopCornerRadius = resolvedRadius
+            roundedBottomCornerRadius = resolvedRadius
             if (radius <= 0.dp) RectangleShape else RoundedCornerShape(radius)
         }
 
@@ -165,6 +170,11 @@ fun resolveFloaterChromeInternal(
             val topRadius = wc.panelRadius.coerceAtLeast(0.dp)
             val bottomRadius = (topRadius - LcarsChromeTokens.Default.sweepDeskBottomCornerDelta).coerceAtLeast(0.dp)
             roundedTopCornerRadius = topRadius
+            roundedBottomCornerRadius = when {
+                topRadius <= 0.dp -> 0.dp
+                isShaded -> topRadius
+                else -> bottomRadius
+            }
             if (topRadius <= 0.dp) {
                 RectangleShape
             } else if (isShaded) {
@@ -183,6 +193,7 @@ fun resolveFloaterChromeInternal(
             val topRadius = wc.panelRadius.coerceAtLeast(16.dp)
             val bottomRadius = (topRadius - 8.dp).coerceAtLeast(8.dp)
             roundedTopCornerRadius = topRadius
+            roundedBottomCornerRadius = if (isShaded) topRadius else bottomRadius
             if (isShaded) {
                 RoundedCornerShape(topRadius)
             } else {
@@ -196,13 +207,17 @@ fun resolveFloaterChromeInternal(
         }
 
         cornerStyle == DesktopCornerStyle.SHARP -> {
-            roundedTopCornerRadius = wc.panelRadius.coerceAtLeast(0.dp)
+            val resolvedRadius = wc.panelRadius.coerceAtLeast(0.dp)
+            roundedTopCornerRadius = resolvedRadius
+            roundedBottomCornerRadius = resolvedRadius
             if (wc.panelRadius <= 0.dp) RectangleShape else RoundedCornerShape(wc.panelRadius)
         }
 
         cornerStyle == DesktopCornerStyle.QUIET -> {
             val quietRadius = (if (isShaded) (wc.panelRadius * 0.75f) else wc.panelRadius).coerceAtMost(6.dp)
-            roundedTopCornerRadius = quietRadius.coerceAtLeast(0.dp)
+            val resolvedRadius = quietRadius.coerceAtLeast(0.dp)
+            roundedTopCornerRadius = resolvedRadius
+            roundedBottomCornerRadius = resolvedRadius
             if (quietRadius <= 0.dp) RectangleShape else RoundedCornerShape(quietRadius)
         }
 
@@ -210,7 +225,9 @@ fun resolveFloaterChromeInternal(
 
         else -> {
             val radius = if (isShaded) (wc.panelRadius * 0.8f) else wc.panelRadius
-            roundedTopCornerRadius = radius.coerceAtLeast(0.dp)
+            val resolvedRadius = radius.coerceAtLeast(0.dp)
+            roundedTopCornerRadius = resolvedRadius
+            roundedBottomCornerRadius = resolvedRadius
             if (radius <= 0.dp) RectangleShape else RoundedCornerShape(radius)
         }
     }
@@ -580,6 +597,7 @@ fun resolveFloaterChromeInternal(
         headerStyle = headerStyle,
         cornerStyle = cornerStyle,
         panelRadius = effectivePanelRadius,
+        bottomCornerRadius = roundedBottomCornerRadius,
         controlRadius = effectiveControlRadius,
         shape = shape,
         titleBarFocusShape = titleBarFocusShape,
