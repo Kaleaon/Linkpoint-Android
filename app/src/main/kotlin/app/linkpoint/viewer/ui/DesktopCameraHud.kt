@@ -60,6 +60,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LcarsPillCap
 import app.linkpoint.viewer.ui.components.LcarsSweepBar
@@ -170,6 +171,7 @@ internal fun DesktopCameraHud(
     }
     val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
     val isStargateCommand = layout.navChrome == NavChrome.STARGATE_COMMAND
+    val isArtDeco = layout.navChrome == NavChrome.LEFT_RAIL
     val showLcarsSweep = hudChrome.showElbowBar
     val lcarsSweepColors = if (showLcarsSweep) {
         resolveLcarsDesktopSweepColors(
@@ -442,6 +444,13 @@ internal fun DesktopCameraHud(
                     thickness = resolveShellRuleWidth(layout.borderWidth),
                     color = stargateColors.divider,
                     modifier = Modifier.testTag("desktop_camera_hud_stargate_divider"),
+                )
+            } else if (isArtDeco) {
+                ArtDecoRuleHeaderDivider(
+                    fallbackAccent = MaterialTheme.colorScheme.primary,
+                    showSteppedTicks = true,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier.testTag("desktop_camera_hud_art_deco_divider"),
                 )
             }
 

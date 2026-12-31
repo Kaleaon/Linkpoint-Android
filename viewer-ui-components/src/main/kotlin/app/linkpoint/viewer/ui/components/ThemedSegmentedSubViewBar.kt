@@ -384,12 +384,12 @@ fun resolveFrostedSegmentedBarBorders(
     val outerBorder = ColorContrast.ensureMinContrastAgainstAll(
         fg = outlineVariant,
         backgrounds = inactiveEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     val activeBorder = ColorContrast.ensureMinContrastAgainstAll(
         fg = primary,
         backgrounds = activeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     return FrostedSegmentedBarBorders(
         outerBorder = outerBorder,
@@ -457,16 +457,16 @@ fun resolveFrostedSegmentedPillStyle(
     var resolvedActiveContent = ColorContrast.ensureMinContrastAgainstAll(
         fg = activeContent,
         backgrounds = activePillEnvelope,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     var resolvedActiveBorder = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.primary,
         backgrounds = activePillEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     val meetsAtBaseAlpha = activePillEnvelope.all { bg ->
-        ColorContrast.contrastRatio(resolvedActiveContent, bg) >= ColorContrast.WCAG_AA_TEXT &&
-            ColorContrast.contrastRatio(resolvedActiveBorder, bg) >= ColorContrast.WCAG_AA_CHROME
+        ColorContrast.contrastRatio(resolvedActiveContent, bg) >= look.textFloor &&
+            ColorContrast.contrastRatio(resolvedActiveBorder, bg) >= look.chromeFloor
     }
     if (!meetsAtBaseAlpha) {
         var lo = ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA
@@ -479,16 +479,16 @@ fun resolveFrostedSegmentedPillStyle(
             val candidateContent = ColorContrast.ensureMinContrastAgainstAll(
                 fg = activeContent,
                 backgrounds = candidateEnvelope,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = look.textFloor,
             )
             val candidateBorder = ColorContrast.ensureMinContrastAgainstAll(
                 fg = colorScheme.primary,
                 backgrounds = candidateEnvelope,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = look.chromeFloor,
             )
             val ok = candidateEnvelope.all { bg ->
-                ColorContrast.contrastRatio(candidateContent, bg) >= ColorContrast.WCAG_AA_TEXT &&
-                    ColorContrast.contrastRatio(candidateBorder, bg) >= ColorContrast.WCAG_AA_CHROME
+                ColorContrast.contrastRatio(candidateContent, bg) >= look.textFloor &&
+                    ColorContrast.contrastRatio(candidateBorder, bg) >= look.chromeFloor
             }
             if (ok) {
                 hi = mid
@@ -502,18 +502,18 @@ fun resolveFrostedSegmentedPillStyle(
         resolvedActiveContent = ColorContrast.ensureMinContrastAgainstAll(
             fg = activeContent,
             backgrounds = activePillEnvelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = look.textFloor,
         )
         resolvedActiveBorder = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.primary,
             backgrounds = activePillEnvelope,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = look.chromeFloor,
         )
     }
     val resolvedInactiveContent = ColorContrast.ensureMinContrastAgainstAll(
         fg = inactiveContent,
         backgrounds = trackEnvelope,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     return FrostedSegmentedPillStyle(
         activeFill = activeFill,
@@ -679,16 +679,15 @@ fun resolveSegmentedSelectorVisualTokens(
     } else {
         colorScheme.surfaceContainer.copy(alpha = 1f)
     }
-    val stargateChromeFloor = ColorContrast.chromeFloor(look.highContrast)
     val stargateActiveLockBarColor = ColorContrast.ensureMinContrast(
         fg = activeContent,
         bg = activeContainer.copy(alpha = 1f),
-        minRatio = stargateChromeFloor,
+        minRatio = look.chromeFloor,
     )
     val stargateInactiveLockBarColor = ColorContrast.ensureMinContrast(
         fg = colorScheme.outlineVariant,
         bg = stargateOpaqueContainerColor,
-        minRatio = stargateChromeFloor,
+        minRatio = look.chromeFloor,
     )
     val containerShape = when {
         isPipBoy -> RectangleShape

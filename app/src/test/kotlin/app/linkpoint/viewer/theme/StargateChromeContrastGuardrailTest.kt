@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceFramingSpec
 import app.linkpoint.viewer.ui.components.resolveSegmentedSelectorVisualTokens
 import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
@@ -459,6 +461,58 @@ class StargateChromeContrastGuardrailTest {
 
         assertTrue(
             "Stargate chrome failed High Contrast (4.5:1 chrome / 7.0:1 text) across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun stargateDialogFooterRuleColorsMeetWcagAaAndHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.STARGATE
+        val typography = Typography()
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, layout, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, layout, cs, highContrast = highContrast)
+                val resolved = LookResolver.resolve(layout, cs, extra, highContrast = highContrast)
+                val modal = modalChromeTokens(
+                    pack = layout,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = resolved,
+                )
+                val minRatio = ColorContrast.chromeFloor(highContrast)
+                val mode = if (highContrast) "highContrast" else "standard"
+                val tactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = modal.opaqueSurfaceRef,
+                    highContrast = highContrast,
+                )
+                checkContrast(
+                    failures = failures,
+                    label = "${palette.key} ($mode) dialog footer divider",
+                    fg = tactical.divider,
+                    bg = modal.opaqueSurfaceRef,
+                    minRatio = minRatio,
+                )
+                checkContrast(
+                    failures = failures,
+                    label = "${palette.key} ($mode) dialog footer chevronActive",
+                    fg = tactical.chevronActive,
+                    bg = modal.opaqueSurfaceRef,
+                    minRatio = minRatio,
+                )
+            }
+        }
+
+        assertTrue(
+            "Stargate dialog footer rule failed WCAG 2.2 AA / high-contrast floors across 64 palettes:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )

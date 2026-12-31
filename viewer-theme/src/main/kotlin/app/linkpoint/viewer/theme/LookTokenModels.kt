@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -439,6 +440,7 @@ enum class DialogFooterDividerKind {
     SWISS_HAIRLINE,
     ART_DECO_RULE,
     CYBERPUNK_RULE,
+    STARGATE_RULE,
 }
 
 /**
@@ -1243,6 +1245,26 @@ data class ResolvedLook(
         get() = look.card == CardStyle.BOX && cardShadowElevation == 0.dp
 
     /**
+     * Whether this look enforces opaque wireframe feedback-card and tinted-badge chrome
+     * ([ChromeProfile.BRUTALIST] and [ChromeProfile.TERMINAL_CRT]).
+     */
+    val usesWireframeChromePolicy: Boolean
+        get() = chromeProfile == ChromeProfile.BRUTALIST || chromeProfile == ChromeProfile.TERMINAL_CRT
+
+    /**
+     * Canonical inactive wireframe border color for [colorScheme]: [ColorScheme.primary] for
+     * [ChromeProfile.TERMINAL_CRT] and [ColorScheme.outlineVariant] for [ChromeProfile.BRUTALIST]
+     * (and non-wireframe profiles).
+     */
+    fun wireframeInactiveBorderColor(colorScheme: ColorScheme): Color = when (chromeProfile) {
+        ChromeProfile.TERMINAL_CRT -> colorScheme.primary
+
+        ChromeProfile.BRUTALIST,
+        ChromeProfile.STANDARD,
+        -> colorScheme.outlineVariant
+    }
+
+    /**
      * Resolves the semantic active/emphasis border width for cards, buttons, badges, swatches,
      * and drop zones. Flat wireframe `CardStyle.BOX` packs (such as `BRUTALIST` and `TERMINAL`)
      * stay locked to [controlBorderWidth] (`1.dp`) to preserve the 1dp wireframe grid, while
@@ -1265,10 +1287,10 @@ data class ResolvedLook(
         enforceContrast: Boolean = true,
         containerColor: Color? = null,
         extraBackgrounds: List<Color> = emptyList(),
-        clampOpaque: Boolean = highContrast || chromeProfile == ChromeProfile.BRUTALIST || containerColor != null || extraBackgrounds.isNotEmpty(),
+        clampOpaque: Boolean = highContrast || usesWireframeChromePolicy || containerColor != null || extraBackgrounds.isNotEmpty(),
     ): Color {
         val normalizedColor = if (
-            chromeProfile == ChromeProfile.BRUTALIST &&
+            usesWireframeChromePolicy &&
             color != Color.Transparent &&
             color != Color.Unspecified &&
             color.alpha > 0f &&
@@ -1360,7 +1382,7 @@ data class ResolvedLook(
         enforceContrast: Boolean = true,
         containerColor: Color? = null,
         extraBackgrounds: List<Color> = emptyList(),
-        clampOpaque: Boolean = highContrast || chromeProfile == ChromeProfile.BRUTALIST || containerColor != null || extraBackgrounds.isNotEmpty(),
+        clampOpaque: Boolean = highContrast || usesWireframeChromePolicy || containerColor != null || extraBackgrounds.isNotEmpty(),
         enforceMinWidth: Boolean = true,
     ): BorderStroke {
         val stroke = BorderStroke(
