@@ -435,6 +435,7 @@ internal fun RuleAndRailShell(
                 ),
                 ruleRailMinHeaderHeight,
             )
+            val railLabelLineHeight = currentRailLabelLineHeight()
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier =
@@ -448,8 +449,13 @@ internal fun RuleAndRailShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 68.dp,
                 baseHeaderHeight = ruleRailBaseHeaderHeight,
-                primaryItemMinHeight = resolveRuleAndRailPrimaryItemMinHeight(fontScale = effectiveFontScale),
+                primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                    fontScale = effectiveFontScale,
+                    labelLineHeight = railLabelLineHeight,
+                    interSlotSpacing = 2.dp,
+                ),
                 minHeaderHeight = ruleRailMinHeaderHeight,
+                labelLineHeight = railLabelLineHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {

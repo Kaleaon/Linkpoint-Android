@@ -456,7 +456,11 @@ class FontScaleAdaptiveShellTest {
 
     @Test
     fun themedSegmentedSubViewBar_wiresSharedThresholdAndBringIntoView() {
-        val src = uiFile("components/ThemedSegmentedSubViewBar.kt")
+        val src = KotlinPackageSourceLookup.readPackageSource(
+            moduleDir = "viewer-ui-components",
+            packageName = "app.linkpoint.viewer.ui.components",
+            symbolName = "ThemedSegmentedSubViewBar",
+        )
 
         assertTrue("rememberShouldScrollCompactNavBar()" in src)
         assertTrue("BringIntoViewRequester()" in src)

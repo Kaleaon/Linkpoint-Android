@@ -23,6 +23,7 @@ import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarQualityResolution
+import app.linkpoint.viewer.world.shared.ClearcoatIridescencePackCache
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
@@ -398,6 +399,12 @@ class WorldRenderer(
     internal val ormRepackGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createOrmRepackGpuCache() }
     internal val ormRepackGpuCache: FilamentOrmRepackCache
         by ormRepackGpuCacheLazy
+
+    internal val clearcoatIridescencePackCache: ClearcoatIridescencePackCache
+        get() = sharedPool.clearcoatIridescencePackCache
+    internal val clearcoatIridescenceGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createClearcoatIridescenceGpuCache() }
+    internal val clearcoatIridescenceGpuCache: FilamentClearcoatIridescenceCache
+        by clearcoatIridescenceGpuCacheLazy
 
     private var _gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown? = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown()
     internal val gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown

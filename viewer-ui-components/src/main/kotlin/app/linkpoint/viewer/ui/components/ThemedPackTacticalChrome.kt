@@ -71,7 +71,7 @@ fun stargateTacticalColors(
     colorScheme: ColorScheme,
     accentColor: Color = colorScheme.primary,
     surfaceBackground: Color = colorScheme.surfaceContainerLow,
-    highContrast: Boolean = false,
+    highContrast: Boolean,
 ): StargateTacticalColors {
     val contrastBackgrounds = when {
         surfaceBackground == Color.Transparent -> listOf(colorScheme.surface.copy(alpha = 1f))
@@ -151,7 +151,7 @@ fun resolveStargateTacticalFrameColors(
     containerColor: Color,
     colorScheme: ColorScheme,
     topSurfaceColor: Color? = null,
-    highContrast: Boolean = false,
+    highContrast: Boolean,
 ): StargateTacticalFrameColors {
     val bottomColors = stargateTacticalColors(
         colorScheme = colorScheme,
@@ -696,7 +696,7 @@ fun Modifier.stargateTacticalFrameForSurface(
     showChevronNotches: Boolean = true,
     topSurfaceColor: Color? = null,
     cornerRadii: SurfaceCornerRadii? = null,
-    highContrast: Boolean = false,
+    highContrast: Boolean,
 ): Modifier {
     val frameColors = resolveStargateTacticalFrameColors(
         accentColor = accentColor,
@@ -773,6 +773,7 @@ fun resolveChromeSurfaceFramingSpec(
             colorScheme = colorScheme,
             accentColor = accentColor,
             surfaceBackground = containerColor,
+            highContrast = highContrast,
         )
     } else {
         null
@@ -856,6 +857,7 @@ fun Modifier.chromeSurfaceFrame(
         } else {
             null
         },
+        highContrast = highContrast,
     )
 
     SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> if (includeCyberpunkCornerTicks) {
@@ -1019,12 +1021,14 @@ fun StargateChevronTelemetryAccent(
     chevronCount: Int = 7,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    highContrast: Boolean = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast,
 ) {
     val cs = MaterialTheme.colorScheme
     val tactical = stargateTacticalColors(
         colorScheme = cs,
         accentColor = accentColor,
         surfaceBackground = surfaceBackground,
+        highContrast = highContrast,
     )
     val chevronPath = remember { Path() }
     val segmentCache = remember { StargateChevronSegmentCache() }

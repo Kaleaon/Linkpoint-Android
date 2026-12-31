@@ -65,6 +65,59 @@ class DesignTokenCodegenTest {
 
     @Test
     @Suppress("UNCHECKED_CAST")
+    fun renderEmitsExtendedOnTertiaryAndInverseColorSchemeOverridesWhenPresent() {
+        val snapshot = File("../app/src/main/design-tokens/canonical-tokens.json")
+        val parsed = JsonSlurper().parse(snapshot) as MutableMap<String, Any?>
+        val palettes = parsed["palettes"] as List<MutableMap<String, Any?>>
+        for (palette in palettes) {
+            when (palette["androidKey"]) {
+                "material_design" -> {
+                    val colorScheme = palette["colorScheme"] as MutableMap<String, Any?>
+                    colorScheme["onTertiary"] = "#FFFFFF"
+                    colorScheme["inverseSurface"] = "#1D1B20"
+                    colorScheme["inverseOnSurface"] = "#FEF7FF"
+                    colorScheme["inversePrimary"] = "#EADDFF"
+                }
+
+                "material_design_dark" -> {
+                    val colorScheme = palette["colorScheme"] as MutableMap<String, Any?>
+                    colorScheme["onTertiary"] = "#1F1F1F"
+                    colorScheme["inverseSurface"] = "#E6E0E9"
+                    colorScheme["inverseOnSurface"] = "#141218"
+                    colorScheme["inversePrimary"] = "#4F378B"
+                }
+            }
+        }
+        val tempFile = Files.createTempFile("canonical-tokens-12-cs-", ".json").toFile()
+        try {
+            tempFile.writeText(JsonOutput.toJson(parsed))
+            val generated = DesignTokenCodegen.render(tempFile)
+            val allPaletteShardSources =
+                generated
+                    .filterKeys { it.startsWith(DesignTokenCodegen.PALETTE_SHARD_DIR_PREFIX) }
+                    .values
+                    .joinToString("\n")
+            assertTrue(
+                "Expected all 12 PaletteColorSchemeOverrides fields for material_design",
+                allPaletteShardSources.contains("onTertiary = 0xFFFFFFFF,") &&
+                    allPaletteShardSources.contains("inverseSurface = 0xFF1D1B20,") &&
+                    allPaletteShardSources.contains("inverseOnSurface = 0xFFFEF7FF,") &&
+                    allPaletteShardSources.contains("inversePrimary = 0xFFEADDFF,"),
+            )
+            assertTrue(
+                "Expected all 12 PaletteColorSchemeOverrides fields for material_design_dark",
+                allPaletteShardSources.contains("onTertiary = 0xFF1F1F1F,") &&
+                    allPaletteShardSources.contains("inverseSurface = 0xFFE6E0E9,") &&
+                    allPaletteShardSources.contains("inverseOnSurface = 0xFF141218,") &&
+                    allPaletteShardSources.contains("inversePrimary = 0xFF4F378B,"),
+            )
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
     fun renderOmitsColorSchemeOverridesWhenAbsentFromSnapshot() {
         val snapshot = File("../app/src/main/design-tokens/canonical-tokens.json")
         val parsed = JsonSlurper().parse(snapshot) as MutableMap<String, Any?>
