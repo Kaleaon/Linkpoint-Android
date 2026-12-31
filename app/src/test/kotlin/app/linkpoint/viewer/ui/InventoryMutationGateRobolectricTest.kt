@@ -476,6 +476,76 @@ class InventoryMutationGateRobolectricTest {
     }
 
     @Test
+    fun destinationFolderPickerDisablesCurrentParentRowWhenRequestedAndRespectsGate() {
+        val host = createHost("inventory_dest_picker_current_parent_disabled_test", ConnectionState.CONNECTED)
+        val inv = sampleInventory()
+        var gateEnabled by mutableStateOf(true)
+        val pickedFolderIds = mutableListOf<UUID>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryDestinationFolderPickerDialog(
+                    title = "Move item",
+                    inv = inv,
+                    worldInput = host.worldInput,
+                    candidateFolders = listOf(objectsFolder, subFolder),
+                    currentParentId = objectsFolderId,
+                    disableCurrentParent = true,
+                    filterTestTag = "inventory_test_dest_current_parent_filter",
+                    enabled = gateEnabled,
+                    onSelectFolder = { pickedFolderIds += it.id },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        // Enabled gate: current parent row is disabled and non-clickable, other rows stay enabled.
+        composeRule.onNodeWithText("Objects").assertIsNotEnabled().performClick()
+        composeRule.waitForIdle()
+        assertTrue(pickedFolderIds.isEmpty())
+
+        composeRule.onNodeWithText("Archive").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(subFolderId), pickedFolderIds)
+
+        // Disabled gate: all rows (including current parent) stay disabled and non-clickable.
+        gateEnabled = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Objects").assertIsNotEnabled().performClick()
+        composeRule.onNodeWithText("Archive").assertIsNotEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(subFolderId), pickedFolderIds)
+    }
+
+    @Test
+    fun destinationFolderPickerAllowsCurrentParentRowWhenDisableCurrentParentIsFalse() {
+        val host = createHost("inventory_dest_picker_current_parent_enabled_test", ConnectionState.CONNECTED)
+        val inv = sampleInventory()
+        var pickedFolderId: UUID? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryDestinationFolderPickerDialog(
+                    title = "Copy item",
+                    inv = inv,
+                    worldInput = host.worldInput,
+                    candidateFolders = listOf(objectsFolder, subFolder),
+                    currentParentId = objectsFolderId,
+                    disableCurrentParent = false,
+                    filterTestTag = "inventory_test_dest_current_parent_enabled_filter",
+                    enabled = true,
+                    onSelectFolder = { pickedFolderId = it.id },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Objects").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(objectsFolderId, pickedFolderId)
+    }
+
+    @Test
     fun createMenuSheetDisablesLeafActionsWhenGatedButAllowsSubpageNavigation() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val offlineNotice = app.getString(R.string.inventory_mutation_offline_notice)

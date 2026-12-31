@@ -512,6 +512,7 @@ inline fun runAggressiveOffscreenPassTeardown(
     restoreOutdoorReflections: () -> Unit,
     hasAllocatedLocalProbeTargets: Boolean,
     releaseLocalProbeTargets: () -> Unit,
+    releaseCubemapGgxPrefilter: () -> Unit = {},
     teardownArCorePassthrough: () -> Unit = {},
 ) {
     unbindAndReleaseProjectorShadow()
@@ -530,6 +531,7 @@ inline fun runAggressiveOffscreenPassTeardown(
     if (hasAllocatedLocalProbeTargets) {
         releaseLocalProbeTargets()
     }
+    releaseCubemapGgxPrefilter()
     teardownArCorePassthrough()
 }
 

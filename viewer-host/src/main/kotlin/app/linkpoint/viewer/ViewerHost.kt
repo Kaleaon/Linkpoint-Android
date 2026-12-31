@@ -48,7 +48,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import java.io.File
@@ -72,7 +71,7 @@ class ViewerHost private constructor(
     private val socialPresenceDomain: ViewerHostSocialPresenceDomainImpl,
     private val notificationsDomain: ViewerHostNotificationsDomainImpl,
     private val worldNavigationDomain: ViewerHostWorldNavigationDomainImpl,
-    private val inventoryAppearanceDomain: ViewerHostInventoryAppearanceDomainImpl,
+    internal val inventoryAppearanceDomain: ViewerHostInventoryAppearanceDomainImpl,
     private val accountGridDomain: ViewerHostAccountGridDomainImpl,
     private val settingsDiagnosticsDomain: ViewerHostSettingsDiagnosticsDomainImpl,
 ) : ViewerHostRuntimeApi by runtime,
@@ -234,8 +233,8 @@ class ViewerHost private constructor(
         scope = scope,
         rulesProvider = { automationRulesState.value },
         routinesProvider = { allRoutinesState.value },
-        onBeforeExecute = { rule, routine, reason ->
-            mcpController.onBeforeAutomaticRuleExecute(rule, routine, reason)
+        onBeforeExecute = { rule, routine, triggerPayload ->
+            mcpController.onBeforeAutomaticRuleExecute(rule, routine, triggerPayload)
         },
     )
 
