@@ -418,7 +418,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "ChatTranslationComponents.kt",
                 "EventReminderDialog.kt",
                 "ExperiencesScreen.kt",
-                "FloaterWindowFrame.kt",
+                "FloaterWindowCaptionChrome.kt",
                 "FriendLocationUi.kt",
                 "GroupsActiveTitleBanner.kt",
                 "InboundShareDestinationSheet.kt",

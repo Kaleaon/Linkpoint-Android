@@ -1292,6 +1292,8 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapSearchAndControls.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapTileRenderer.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLiveOverlayAndMinimap.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTabsSection.kt",
@@ -2328,9 +2330,21 @@ class AccessibleControlsTest {
 
     @Test
     fun panelTextFieldsAttachWorldTextInputFocusGuard() {
+        val mapDestinationSource =
+            KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "MapDestinationBar")
+        val mapCanvasSource =
+            KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "WorldMapCanvasPanel")
+        assertTrue(
+            "Expected testTag 'map_destination_input' in MapDestinationBar",
+            mapDestinationSource.contains("map_destination_input"),
+        )
+        assertTrue(
+            "Expected .worldTextInputFocus(host.worldInput) in WorldMapCanvasPanel",
+            mapCanvasSource.contains(".worldTextInputFocus(host.worldInput)"),
+        )
+
         val guardedScreens =
             listOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt" to "map_destination_input",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt" to "grid_search_input",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt" to "poser_save_name_input",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt" to "build_texture_mode_toggle",
