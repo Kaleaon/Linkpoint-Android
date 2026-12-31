@@ -97,14 +97,18 @@ class OverlayMatrixCompletenessTest {
             .map { it.jsonObject.getValue("id").jsonPrimitive.content }
         val registeredArchetypeIds = OverlayArchetype.entries.map { it.catalogId }
         assertEquals(
-            "Expected 4 canonical overlay archetypes in screen-catalog.json",
-            4,
+            "Expected 5 canonical overlay archetypes in screen-catalog.json",
+            5,
             catalogArchetypeIds.size,
         )
+        assertTrue(
+            "All OverlayArchetype enum values must exist in screen-catalog.json overlayArchetypes",
+            catalogArchetypeIds.toSet().containsAll(registeredArchetypeIds.toSet()),
+        )
         assertEquals(
-            "OverlayArchetype enum must match screen-catalog.json overlayArchetypes",
-            catalogArchetypeIds.toSet(),
-            registeredArchetypeIds.toSet(),
+            "Only design-only top-overlay-notifications archetype may be unmapped in OverlayArchetype.entries",
+            setOf("top-overlay-notifications"),
+            catalogArchetypeIds.toSet() - registeredArchetypeIds.toSet(),
         )
 
         val catalogOverlays = root.getValue("androidOverlays").jsonArray.map { element ->

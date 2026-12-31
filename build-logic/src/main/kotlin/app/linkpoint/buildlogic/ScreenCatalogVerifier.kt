@@ -20,8 +20,8 @@ object ScreenCatalogVerifier {
             "androidOverlays",
         )
     private const val EXPECTED_CANONICAL_SCREEN_COUNT = 23
-    private const val EXPECTED_ANDROID_UNMODELED_SCREEN_COUNT = 23
-    private const val EXPECTED_OVERLAY_ARCHETYPE_COUNT = 4
+    private const val EXPECTED_NON_CORE_ANDROID_SCREEN_COUNT = 23
+    private const val EXPECTED_OVERLAY_ARCHETYPE_COUNT = 5
     private const val EXPECTED_ANDROID_OVERLAY_COUNT = 22
 
     @Suppress("UNCHECKED_CAST")
@@ -132,22 +132,29 @@ object ScreenCatalogVerifier {
             }
         }
 
+        val extendedScreens = parsed["extendedScreens"] as? List<Map<String, Any?>>
+        if (parsed.containsKey("extendedScreens") && extendedScreens == null) {
+            errors += "'extendedScreens' must be a JSON array when present"
+        }
+
         val androidUnmodeledScreens = parsed["androidUnmodeledScreens"] as? List<Map<String, Any?>>
         if (androidUnmodeledScreens == null) {
             errors += "'androidUnmodeledScreens' must be a JSON array"
         } else {
-            if (androidUnmodeledScreens.size != EXPECTED_ANDROID_UNMODELED_SCREEN_COUNT) {
+            val combinedNonCore = extendedScreens.orEmpty() + androidUnmodeledScreens
+            if (combinedNonCore.size != EXPECTED_NON_CORE_ANDROID_SCREEN_COUNT) {
                 errors +=
-                    "androidUnmodeledScreens must contain $EXPECTED_ANDROID_UNMODELED_SCREEN_COUNT entries " +
-                    "(found ${androidUnmodeledScreens.size})"
+                    "extendedScreens (${extendedScreens.orEmpty().size}) + androidUnmodeledScreens " +
+                    "(${androidUnmodeledScreens.size}) must contain $EXPECTED_NON_CORE_ANDROID_SCREEN_COUNT entries " +
+                    "(found ${combinedNonCore.size})"
             }
-            val seenUnmodeledIds = linkedSetOf<String>()
-            for (entry in androidUnmodeledScreens) {
+            val seenNonCoreIds = linkedSetOf<String>()
+            for (entry in combinedNonCore) {
                 val id = entry["id"] as? String
                 if (id.isNullOrBlank()) {
-                    errors += "androidUnmodeledScreens entry missing non-blank 'id'"
-                } else if (!seenUnmodeledIds.add(id)) {
-                    errors += "duplicate androidUnmodeledScreens entry '$id'"
+                    errors += "extendedScreens/androidUnmodeledScreens entry missing non-blank 'id'"
+                } else if (!seenNonCoreIds.add(id)) {
+                    errors += "duplicate extendedScreens/androidUnmodeledScreens entry '$id'"
                 }
             }
         }

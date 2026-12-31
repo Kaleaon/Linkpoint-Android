@@ -172,7 +172,58 @@ object NavigationTaxonomyVerifier {
             }
         }
 
+        val seenAndroidWideRail = linkedSetOf<String>()
+        if (parsed.containsKey("androidWideRailIds")) {
+            val androidWideRailIds = parsed["androidWideRailIds"] as? List<*>
+            if (androidWideRailIds == null || androidWideRailIds.isEmpty()) {
+                errors += "'androidWideRailIds' must be a non-empty JSON array when present"
+            } else {
+                for (entry in androidWideRailIds) {
+                    val id = entry as? String
+                    if (id.isNullOrBlank()) {
+                        errors += "androidWideRailIds contains blank or non-string entry '$entry'"
+                    } else if (!seenAndroidWideRail.add(id)) {
+                        errors += "duplicate androidWideRailIds entry '$id'"
+                    }
+                }
+                for (recovery in requiredRecoveryDestinations) {
+                    if (recovery !in seenAndroidWideRail) {
+                        errors += "androidWideRailIds must include required recovery destination '$recovery'"
+                    }
+                }
+            }
+        }
+
+        if (parsed.containsKey("androidCompactTabIds")) {
+            val androidCompactTabIds = parsed["androidCompactTabIds"] as? List<*>
+            val seenAndroidCompactTabs = linkedSetOf<String>()
+            if (androidCompactTabIds == null || androidCompactTabIds.isEmpty()) {
+                errors += "'androidCompactTabIds' must be a non-empty JSON array when present"
+            } else {
+                val railForAndroid = if (seenAndroidWideRail.isNotEmpty()) seenAndroidWideRail else seenWideRail
+                for (entry in androidCompactTabIds) {
+                    val id = entry as? String
+                    if (id.isNullOrBlank()) {
+                        errors += "androidCompactTabIds contains blank or non-string entry '$entry'"
+                    } else {
+                        if (!seenAndroidCompactTabs.add(id)) {
+                            errors += "duplicate androidCompactTabIds entry '$id'"
+                        }
+                        if (railForAndroid.isNotEmpty() && id !in railForAndroid) {
+                            errors += "androidCompactTabIds entry '$id' must also be declared in androidWideRailIds"
+                        }
+                    }
+                }
+                for (recovery in requiredRecoveryDestinations) {
+                    if (recovery !in seenAndroidCompactTabs) {
+                        errors += "androidCompactTabIds must include required recovery destination '$recovery'"
+                    }
+                }
+            }
+        }
+
         val compactPivotSections = parsed["compactPivotSections"] as? List<Map<String, Any?>>
+        val railForPivots = if (seenAndroidWideRail.isNotEmpty()) seenAndroidWideRail else seenWideRail
         if (compactPivotSections == null || compactPivotSections.isEmpty()) {
             errors += "'compactPivotSections' must be a non-empty JSON array"
         } else {
@@ -192,8 +243,8 @@ object NavigationTaxonomyVerifier {
                     if (!seenPivotScreens.add(screen)) {
                         errors += "duplicate compactPivotSections screen '$screen'"
                     }
-                    if (seenWideRail.isNotEmpty() && screen !in seenWideRail) {
-                        errors += "compactPivotSections '$id' references screen '$screen' not in wideRailIds"
+                    if (railForPivots.isNotEmpty() && screen !in railForPivots) {
+                        errors += "compactPivotSections '$id' references screen '$screen' not in wideRailIds/androidWideRailIds"
                     }
                 }
             }
@@ -205,9 +256,14 @@ object NavigationTaxonomyVerifier {
             errors += "'moreCategories' must be a non-empty JSON array"
         } else {
             for (entry in moreCategories) {
-                val category = entry as? String
+                val category =
+                    when (entry) {
+                        is String -> entry
+                        is Map<*, *> -> entry["id"] as? String
+                        else -> null
+                    }
                 if (category.isNullOrBlank()) {
-                    errors += "moreCategories contains blank or non-string entry '$entry'"
+                    errors += "moreCategories contains blank or invalid entry '$entry'"
                 } else if (!seenCategories.add(category)) {
                     errors += "duplicate moreCategories entry '$category'"
                 }

@@ -123,7 +123,10 @@ class CatalogScreenMatrixCompletenessTest {
                     tier = obj.requireString("tier"),
                 )
             },
-            androidUnmodeledScreens = requireNotNull(root["androidUnmodeledScreens"]).jsonArray.map { element ->
+            androidUnmodeledScreens = (
+                root["extendedScreens"]?.jsonArray.orEmpty() +
+                    requireNotNull(root["androidUnmodeledScreens"]).jsonArray
+                ).map { element ->
                 val obj = element.jsonObject
                 AndroidUnmodeledScreenFixtureEntry(
                     id = obj.requireString("id"),
@@ -356,8 +359,8 @@ class CatalogScreenMatrixCompletenessTest {
             catalog.androidUnmodeledScreens.size,
         )
         assertEquals(
-            "Expected 4 overlay archetypes in overlayArchetypes",
-            4,
+            "Expected 5 overlay archetypes in overlayArchetypes",
+            5,
             catalog.overlayArchetypes.size,
         )
         assertEquals(
@@ -411,10 +414,15 @@ class CatalogScreenMatrixCompletenessTest {
             archetypeIds.size,
             archetypeIds.toSet().size,
         )
+        val registeredArchetypeIds = OverlayArchetype.entries.map { it.catalogId }.toSet()
+        assertTrue(
+            "All OverlayArchetype.entries must exist in screen-catalog.json overlayArchetypes",
+            archetypeIds.toSet().containsAll(registeredArchetypeIds),
+        )
         assertEquals(
-            "OverlayArchetype.entries must match screen-catalog.json overlayArchetypes",
-            archetypeIds.toSet(),
-            OverlayArchetype.entries.map { it.catalogId }.toSet(),
+            "Only design-only top-overlay-notifications archetype may be unmapped in OverlayArchetype.entries",
+            setOf("top-overlay-notifications"),
+            archetypeIds.toSet() - registeredArchetypeIds,
         )
 
         val overlayIds = catalog.androidOverlays.map { it.id }
