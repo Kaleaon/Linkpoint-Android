@@ -20,6 +20,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 class ViewportGizmoControllerTest {
 
@@ -610,5 +613,113 @@ class ViewportGizmoControllerTest {
         val cappedState = controller.gizmoState.value
         assertEquals(ViewportGizmoProjector.MAX_PROJECTED_LIGHT_SPHERES, cappedState.lightRadiusSpheres.size)
         assertEquals(ViewportGizmoProjector.MAX_PROJECTED_HIDDEN_OUTLINES, cappedState.hiddenSelectionOutlines.size)
+    }
+
+    @Test
+    fun referenceFrameResolvesReferencePrimRotationAndFallsBackToWorldWhenRemoved() {
+        val scene = SceneStore()
+        val rot90Z = Quat(0f, 0f, sin(PI / 4.0).toFloat(), cos(PI / 4.0).toFloat())
+        val selectedPrim = SimObject(
+            localId = 501L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(10f, 10f, 1f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val referencePrim = SimObject(
+            localId = 502L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(12f, 10f, 1f),
+            rotation = rot90Z,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        scene.putForTest(selectedPrim)
+        scene.putForTest(referencePrim)
+
+        val controller = ViewportGizmoController(scene = scene, ownLocalIdProvider = { null })
+        controller.configure(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.BUILD_STUDIO,
+                mode = GizmoMode.TRANSLATE,
+                coordFrame = GizmoCoordFrame.REFERENCE,
+                selectedLocalIds = listOf(501L),
+                referenceObjectLocalId = 502L,
+                density = 2f,
+            ),
+        )
+        updateDefaultFrame(controller)
+
+        val refState = controller.gizmoState.value
+        assertTrue(refState.active)
+        assertEquals(GizmoCoordFrame.REFERENCE, refState.coordFrame)
+        val refX = refState.handles.first { it.axis == GizmoAxis.X }
+        assertEquals(0f, refX.worldAxisDir.x, 1e-4f)
+        assertEquals(1f, refX.worldAxisDir.y, 1e-4f)
+
+        // Removing the reference prim from SceneStore must fall back cleanly to WORLD axes.
+        assertTrue(scene.removeObjectLocal(502L))
+        updateDefaultFrame(controller)
+        val fallbackState = controller.gizmoState.value
+        assertTrue(fallbackState.active)
+        val fallbackX = fallbackState.handles.first { it.axis == GizmoAxis.X }
+        assertEquals(1f, fallbackX.worldAxisDir.x, 1e-4f)
+        assertEquals(0f, fallbackX.worldAxisDir.y, 1e-4f)
+    }
+
+    @Test
+    fun configuredGridSnapMetersQuantizesTranslateDrag() {
+        val scene = SceneStore()
+        scene.putForTest(
+            SimObject(
+                localId = 601L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(10f, 10f, 1f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        val applied = mutableListOf<List<GizmoBuildTransformUpdate>>()
+        val controller = ViewportGizmoController(
+            scene = scene,
+            ownLocalIdProvider = { null },
+            clockMs = { 1_000L },
+            networkThrottleMs = 0L,
+        )
+        controller.setCallbacks(
+            ViewportGizmoCallbacks(
+                onBuildTransformApply = { updates, isFinal, _ ->
+                    if (isFinal) applied += updates
+                },
+            ),
+        )
+        controller.configure(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.BUILD_STUDIO,
+                mode = GizmoMode.TRANSLATE,
+                coordFrame = GizmoCoordFrame.WORLD,
+                snapEnabled = true,
+                gridSnapMeters = 0.5f,
+                angleSnapDegrees = 30f,
+                scaleSnapMeters = 0.5f,
+                selectedLocalIds = listOf(601L),
+                density = 2f,
+            ),
+        )
+        updateDefaultFrame(controller)
+
+        val xHandle = controller.gizmoState.value.handles.first { it.axis == GizmoAxis.X }
+        assertTrue(controller.onGizmoGrabDown(xHandle.tipX, xHandle.tipY, MotionEvent.TOOL_TYPE_FINGER))
+        controller.onGizmoGrabMove(xHandle.tipX + 180f, xHandle.tipY)
+        controller.onGizmoGrabUp(xHandle.tipX + 180f, xHandle.tipY)
+
+        assertEquals(1, applied.size)
+        val movedPos = applied.single().single().position!!
+        val deltaX = movedPos.x - 10f
+        assertTrue("Expected positive translation along +X", deltaX > 0.25f)
+        val remainder = kotlin.math.abs((deltaX / 0.5f) - kotlin.math.round(deltaX / 0.5f))
+        assertEquals("Translation delta must quantize to configured 0.5m gridSnapMeters", 0f, remainder, 1e-4f)
     }
 }

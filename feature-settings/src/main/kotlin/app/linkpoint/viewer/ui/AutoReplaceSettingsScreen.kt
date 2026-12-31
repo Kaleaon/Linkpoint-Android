@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -62,6 +63,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalModalTransitionAudioActive
+import app.linkpoint.viewer.ui.components.LocalPanelSpineHeaderHeightReporter
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -234,12 +236,20 @@ fun AutoReplaceSettingsScreen(
             containerColor = cs.surface,
             contentWindowInsets = if (embeddedInModal) WindowInsets(0) else safeAreaChromeInsets(),
             topBar = {
+                val reportHeaderHeight = LocalPanelSpineHeaderHeightReporter.current
                 ThemedSurface(
                     role = ThemedSurfaceRole.PANEL,
                     containerColor = if (isEditorialHeader) cs.surface else cs.surfaceContainer,
                     useDefaultBorder = false,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(
+                            if (reportHeaderHeight != null) {
+                                Modifier.onSizeChanged { reportHeaderHeight(it.height) }
+                            } else {
+                                Modifier
+                            },
+                        )
                         .testTag("auto_replace_top_bar"),
                 ) {
                     val contentCs = MaterialTheme.colorScheme

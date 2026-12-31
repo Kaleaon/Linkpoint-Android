@@ -1,8 +1,10 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.benchmark.CanonicalBomWearables
+import app.linkpoint.core.benchmark.CanonicalWorkloadTier
 import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.benchmark.DensePbrMaterialSetup
+import app.linkpoint.core.benchmark.OpenSimWorkloadReportSnapshot
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.llsd.LlsdBinary
@@ -488,7 +490,7 @@ class OpenSimWorkloadBenchmarkTest {
 
     private suspend fun executeWorkloadSession(
         url: String,
-        profile: String,
+        canonicalTier: CanonicalWorkloadTier,
         seed: Long,
         regions: List<String>,
         accountsToConnect: List<AccountCredential>,
@@ -519,7 +521,7 @@ class OpenSimWorkloadBenchmarkTest {
             val loginDurationNs = System.nanoTime() - loginStartNs
             val loginDurationMs = LiveLatencyRecorder.nanosToElapsedMs(loginDurationNs)
             val loginBudgetMs =
-                if (profile == "crowded-avatars") {
+                if (canonicalTier.usesMultiAvatarSession) {
                     recorder.budgets.loginMs * accountsToConnect.size
                 } else {
                     recorder.budgets.loginMs
@@ -533,7 +535,7 @@ class OpenSimWorkloadBenchmarkTest {
             }
 
             val streamSettleNs =
-                if (profile == "crowded-avatars") {
+                if (canonicalTier.usesMultiAvatarSession) {
                     settleScene(
                         session = s,
                         minAvatarCount = connected.size,
@@ -575,7 +577,6 @@ class OpenSimWorkloadBenchmarkTest {
             )
 
             // Fetch and decode all textures, meshes, sculpts, and echoed PBR materials
-            val canonicalTier = CanonicalWorkloads.tierById(profile)
             val texIds = extractDistinctTextures(nonAvatars)
             val meshIds = nonAvatars.mapNotNull { it.sculpt?.takeIf { sc -> sc.kind == SculptKind.MESH }?.assetId }.distinct()
             val sculptObjs = nonAvatars.filter { it.sculpt != null && it.sculpt.kind == SculptKind.SCULPT }
@@ -717,7 +718,7 @@ class OpenSimWorkloadBenchmarkTest {
                     decoded != null && decoded.hasSkin && decoded.skin != null
                 }
             var multiLodVerifiedCount = 0
-            if (profile == "dense-pbr") {
+            if (canonicalTier.usesMultiLodMeshes) {
                 for (id in meshIds) {
                     val hi = meshes.peek(id, preferredLod = "high_lod")
                     val lo = meshes.peek(id, preferredLod = "low_lod")
@@ -747,14 +748,13 @@ class OpenSimWorkloadBenchmarkTest {
                 failed = texFailed + meshFailed + sculptFailed + matFailed,
             )
 
-            // Crowded-avatars BoM wearable & AppearanceBakeCoordinator exercise
+            // BoM wearable & AppearanceBakeCoordinator exercise for tiers requiring wearable baking
             var bomWearablesBakedCount = 0
             var bomBakeDurationMs = 0.0
-            if (profile == "crowded-avatars") {
-                val bomTier = CanonicalWorkloads.tierById(profile)
-                val expectedBomWearableCount = bomTier.bomWearableCount
+            if (canonicalTier.usesWearableBakedVisualParams) {
+                val expectedBomWearableCount = canonicalTier.bomWearableCount
                 assertTrue(
-                    "Expected positive canonical bomWearableCount for '$profile'",
+                    "Expected positive canonical bomWearableCount for '${canonicalTier.id}'",
                     expectedBomWearableCount > 0,
                 )
                 val decodedTexIds =
@@ -762,7 +762,7 @@ class OpenSimWorkloadBenchmarkTest {
                         textures.peek(it) != null && it != FaceAppearance.BLANK_ID && it != Messages.NULL_UUID
                     }
                 assertTrue(
-                    "Expected at least one decoded non-blank scene texture for crowded-avatars BoM baking",
+                    "Expected at least one decoded non-blank scene texture for '${canonicalTier.id}' BoM baking",
                     decodedTexIds.isNotEmpty(),
                 )
                 val bomSentinels = listOf(AvatarTextureSlots.BOM_HEAD, AvatarTextureSlots.BOM_UPPER, AvatarTextureSlots.BOM_LOWER)
@@ -843,14 +843,14 @@ class OpenSimWorkloadBenchmarkTest {
                     )
 
                     val seededWearables = CanonicalBomWearables.buildForTier(
-                        tier = bomTier,
+                        tier = canonicalTier,
                         ownerId = selfId,
                         textures = seededTextures,
                         namePrefix = "Live BoM",
                         nameSuffix = idx.toString(),
                     )
                     assertEquals(
-                        "Seeded BoM wearable count must match canonical tier '${bomTier.id}'",
+                        "Seeded BoM wearable count must match canonical tier '${canonicalTier.id}'",
                         expectedBomWearableCount,
                         seededWearables.size,
                     )
@@ -1017,7 +1017,7 @@ class OpenSimWorkloadBenchmarkTest {
             var teleportTexFailed = 0
             val teleportDistinctTextures = LinkedHashSet<UUID>()
 
-            if (profile == "teleport-churn" && regions.size >= 2) {
+            if (canonicalTier.regionCount >= 2 && !canonicalTier.usesBorderCrossing && regions.size >= 2) {
                 // Bounded decoded cache (4 MiB) holds a fraction of one region's 256px/512px texture set
                 // and forces LRU eviction across multi-region texture sets during teleport cycles.
                 val churnFetcher =
@@ -1037,7 +1037,7 @@ class OpenSimWorkloadBenchmarkTest {
                     val regionIndex = regions.indexOf(targetRegion)
                     check(regionIndex >= 0)
                     val expectedIds = (0 until canonicalTier.textureBudgetPerRegion).map { i ->
-                        UUID.nameUUIDFromBytes("teleport-churn-$seed-r$regionIndex-tex-$i".toByteArray(Charsets.UTF_8))
+                        UUID.nameUUIDFromBytes("${canonicalTier.id}-$seed-r$regionIndex-tex-$i".toByteArray(Charsets.UTF_8))
                     }.toSet()
                     var lastObservedIds = emptySet<UUID>()
                     var lastSceneSize = -1
@@ -1135,7 +1135,7 @@ class OpenSimWorkloadBenchmarkTest {
             var borderCrossingTexFailed = 0
             val borderCrossingDistinctTextures = LinkedHashSet<UUID>()
 
-            if (profile == CanonicalWorkloads.REGION_CROSSING_ID && regions.size >= 2) {
+            if (canonicalTier.usesBorderCrossing && regions.size >= 2) {
                 val crossingFetcher =
                     TextureFetcher(
                         http = primary.http,
@@ -1151,7 +1151,7 @@ class OpenSimWorkloadBenchmarkTest {
                     check(regionIndex >= 0)
                     val expectedIds = (0 until canonicalTier.textureBudgetPerRegion).map { i ->
                         UUID.nameUUIDFromBytes(
-                            "${CanonicalWorkloads.REGION_CROSSING_ID}-$seed-r$regionIndex-tex-$i".toByteArray(Charsets.UTF_8),
+                            "${canonicalTier.id}-$seed-r$regionIndex-tex-$i".toByteArray(Charsets.UTF_8),
                         )
                     }.toSet()
                     var lastObservedIds = emptySet<UUID>()
@@ -1344,6 +1344,7 @@ class OpenSimWorkloadBenchmarkTest {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
         assumeTrue("OPENSIM_WORKLOAD_PROFILE not set", profile.isNotEmpty())
 
+        val canonicalTier = CanonicalWorkloads.tierById(profile)
         val seed = System.getenv("OPENSIM_WORKLOAD_SEED")?.toLongOrNull() ?: 1337L
         val regions = parseRegions()
         val accounts = parseAccounts()
@@ -1353,7 +1354,7 @@ class OpenSimWorkloadBenchmarkTest {
         val heapBefore = settledHeapUsedMb()
 
         val accountsToConnect =
-            if (profile == "crowded-avatars") {
+            if (canonicalTier.usesMultiAvatarSession) {
                 accounts
             } else {
                 accounts.take(1)
@@ -1363,7 +1364,7 @@ class OpenSimWorkloadBenchmarkTest {
             val metrics =
                 executeWorkloadSession(
                     url = url!!,
-                    profile = profile,
+                    canonicalTier = canonicalTier,
                     seed = seed,
                     regions = regions,
                     accountsToConnect = accountsToConnect,
@@ -1377,7 +1378,6 @@ class OpenSimWorkloadBenchmarkTest {
             // and materials) has been popped.
             val heapAfter = settledHeapUsedMb()
 
-            val canonicalTier = CanonicalWorkloads.tierById(profile)
             val report =
                 WorkloadBenchmarkReport(
                     manifestVersion = CanonicalWorkloads.manifest.schemaVersion,
@@ -1488,67 +1488,38 @@ class OpenSimWorkloadBenchmarkTest {
                 report.particleEmitterObjectsCount,
             )
 
-            // Profile-specific functional assertions
-            when (profile) {
-                "sparse-baseline" -> {
-                    assertTrue("Expected low-object baseline scene", report.nonAvatarObjectsCount in 10..40)
-                    assertTrue("Expected baseline textures decoded", report.texturesDecoded >= 3)
-                }
-
-                "dense-pbr" -> {
-                    assertTrue("Expected high-density scene (>= 120 prims), got ${report.nonAvatarObjectsCount}", report.nonAvatarObjectsCount >= 120)
-                    assertTrue("Expected multi-LOD meshes decoded", report.multiLodVerifiedCount >= 4)
-                    assertTrue("Expected sculpt decoded", report.sculptsDecoded >= 1)
-                    assertEquals("Expected zero PBR material 404s", 0, report.material404Count)
-                    assertEquals("Expected zero PBR material decode failures", 0, report.materialsFailed)
-                    assertTrue(
-                        "Expected >= ${canonicalTier.pbrMaterialCount} PBR materials requested, got ${report.materialsRequested}",
-                        report.materialsRequested >= canonicalTier.pbrMaterialCount,
-                    )
-                    assertEquals(
-                        "Expected all requested PBR materials to decode cleanly",
-                        report.materialsRequested,
-                        report.materialsDecoded,
-                    )
-                }
-
-                "crowded-avatars" -> {
-                    assertTrue("Expected > 4 active accounts connected, got ${report.accountsConnected}", report.accountsConnected > 4)
-                    assertTrue("Expected >= 5 avatar objects measured in scene, got ${report.avatarObjectsCount}", report.avatarObjectsCount >= 5)
-                    assertTrue("Expected >= 8 Animesh objects in scene, got ${report.animeshObjectsCount}", report.animeshObjectsCount >= 8)
-                    assertTrue("Expected rigged meshes decoded, got ${report.riggedMeshesDecoded}", report.riggedMeshesDecoded >= 1)
-                    val expectedMinBomWearablesBaked = report.accountsConnected * canonicalTier.bomWearableCount
-                    assertTrue(
-                        "Expected BoM wearable baking exercised for all connected avatars (>= $expectedMinBomWearablesBaked), got ${report.bomWearablesBakedCount}",
-                        report.bomWearablesBakedCount >= expectedMinBomWearablesBaked,
-                    )
-                }
-
-                "teleport-churn" -> {
-                    assertTrue("Expected >= 2 teleport cycles completed", report.teleportCyclesCompleted >= 2)
-                    assertTrue("Expected distinct textures across multiple regions (>= 50), got ${report.teleportDistinctTexturesSeen}", report.teleportDistinctTexturesSeen >= 50)
-                    assertTrue("Expected bounded cache turnover/evictions > 0, got ${report.teleportCacheEvictions}", report.teleportCacheEvictions > 0)
-                }
-
-                CanonicalWorkloads.REGION_CROSSING_ID -> {
-                    assertTrue(
-                        "Expected >= ${canonicalTier.crossingCycles} border-crossing cycles completed, got ${report.borderCrossingCyclesCompleted}",
-                        report.borderCrossingCyclesCompleted >= canonicalTier.crossingCycles,
-                    )
-                    assertTrue(
-                        "Expected borderCrossingCount > 0, got ${report.borderCrossingCount}",
-                        report.borderCrossingCount > 0,
-                    )
-                    assertTrue(
-                        "Expected distinct textures across adjacent regions (>= 50), got ${report.borderCrossingDistinctTexturesSeen}",
-                        report.borderCrossingDistinctTexturesSeen >= 50,
-                    )
-                    assertTrue(
-                        "Expected bounded cache turnover/evictions > 0 during region crossings, got ${report.borderCrossingCacheEvictions}",
-                        report.borderCrossingCacheEvictions > 0,
-                    )
-                }
-            }
+            // Capability-driven functional assertions derived from CanonicalWorkloadTier
+            val workloadViolations =
+                CanonicalWorkloads.validateOpenSimWorkloadReport(
+                    tier = canonicalTier,
+                    report =
+                    OpenSimWorkloadReportSnapshot(
+                        accountsConnected = report.accountsConnected,
+                        avatarObjectsCount = report.avatarObjectsCount,
+                        nonAvatarObjectsCount = report.nonAvatarObjectsCount,
+                        animeshObjectsCount = report.animeshObjectsCount,
+                        texturesDecoded = report.texturesDecoded,
+                        riggedMeshesDecoded = report.riggedMeshesDecoded,
+                        multiLodVerifiedCount = report.multiLodVerifiedCount,
+                        sculptsDecoded = report.sculptsDecoded,
+                        materialsRequested = report.materialsRequested,
+                        materialsDecoded = report.materialsDecoded,
+                        materialsFailed = report.materialsFailed,
+                        material404Count = report.material404Count,
+                        teleportCyclesCompleted = report.teleportCyclesCompleted,
+                        teleportDistinctTexturesSeen = report.teleportDistinctTexturesSeen,
+                        teleportCacheEvictions = report.teleportCacheEvictions,
+                        borderCrossingCyclesCompleted = report.borderCrossingCyclesCompleted,
+                        borderCrossingCount = report.borderCrossingCount,
+                        borderCrossingDistinctTexturesSeen = report.borderCrossingDistinctTexturesSeen,
+                        borderCrossingCacheEvictions = report.borderCrossingCacheEvictions,
+                        bomWearablesBakedCount = report.bomWearablesBakedCount,
+                    ),
+                )
+            assertTrue(
+                "Canonical workload assertions failed for '${canonicalTier.id}': ${workloadViolations.joinToString("; ")}",
+                workloadViolations.isEmpty(),
+            )
         } finally {
             val _ = recorder.writeReportIfNeeded()
         }

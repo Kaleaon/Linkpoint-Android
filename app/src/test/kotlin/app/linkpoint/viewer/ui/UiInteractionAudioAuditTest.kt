@@ -715,26 +715,26 @@ class UiInteractionAudioAuditTest {
     @Test
     fun scannerCoversViewerUpdatePackageAndFlagsRawControlsInUpdateGate() {
         val viewerRoot = UiInteractionAudioScanner.resolveViewerRoot()
-        val updateGateFile = viewerRoot.resolve("update/UpdateGate.kt")
+        val updateGateFile = viewerRoot.resolve("ui/update/UpdateGate.kt")
         assertTrue(
-            "Expected resolveViewerRoot() to include update/UpdateGate.kt",
+            "Expected resolveViewerRoot() to include ui/update/UpdateGate.kt",
             updateGateFile.isFile,
         )
         assertTrue(
-            "Production update/UpdateGate.kt must have zero audio scanner violations",
-            UiInteractionAudioScanner.scanDirectory(viewerRoot.resolve("update")).isEmpty(),
+            "Production ui/update/UpdateGate.kt must have zero audio scanner violations",
+            UiInteractionAudioScanner.scanDirectory(viewerRoot.resolve("ui/update")).isEmpty(),
         )
 
         val regressedUpdateGate =
             """
-            package app.linkpoint.viewer.update
+            package app.linkpoint.viewer.ui.update
             fun UpdateGateRegression() {
                 Button(onClick = {}) {}
                 TextButton(onClick = {}) {}
                 OutlinedButton(onClick = {}) {}
             }
             """.trimIndent()
-        val violations = UiInteractionAudioScanner.scanSource("update/UpdateGate.kt", regressedUpdateGate)
+        val violations = UiInteractionAudioScanner.scanSource("ui/update/UpdateGate.kt", regressedUpdateGate)
         assertEquals(
             listOf("Button", "TextButton", "OutlinedButton"),
             violations.map { it.modifierName },
