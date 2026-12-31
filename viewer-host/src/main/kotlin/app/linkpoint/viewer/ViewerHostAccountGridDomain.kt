@@ -15,6 +15,7 @@ import app.linkpoint.core.net.AutoReconnectController
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.tools.PairingPayload
+import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
@@ -697,6 +698,10 @@ internal class ViewerHostAccountGridDomainImpl(
             contacts.value = prefs.loadContacts(targetKey)
             chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(targetKey)
             chatAiOptOutThreadIds.value = prefs.loadChatAiOptOutThreadIds(targetKey)
+            val reloadedCustomUiSoundUuids = AudioSettings.loadCustomUiSoundUuids(prefs, targetKey)
+            val updatedAudio = audioSettings.value.copy(customUiSoundUuids = reloadedCustomUiSoundUuids)
+            audioSettings.value = updatedAudio
+            uiSounds.onSettingsChanged(updatedAudio)
             reloadPersistedGroupChatSilence(targetKey, clearUntilRelog = clearUntilRelogGroupSnoozes)
             val reloadedRlvaOwners = prefs.loadRlvaTrustedOwners(targetKey)
             rlvaTrustedOwners.value = reloadedRlvaOwners

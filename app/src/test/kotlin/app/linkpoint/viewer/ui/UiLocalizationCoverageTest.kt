@@ -1008,7 +1008,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryRowsAndControls.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryCommandBar.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
-            "src/main/kotlin/app/linkpoint/viewer/update/UpdateGate.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/update/UpdateGate.kt",
         )) {
             val file = resolveAppFile(surfacePath)
             val src = file.readText()

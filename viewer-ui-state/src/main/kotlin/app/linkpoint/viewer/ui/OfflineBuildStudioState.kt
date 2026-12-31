@@ -911,6 +911,13 @@ class OfflineBuildStudioState(
         }
     }
 
+    fun selectReferenceLocalId(localId: Long?) {
+        val resolved = localId?.takeIf { scene.get(it) != null }
+        if (referenceLocalId != resolved) {
+            referenceLocalId = resolved
+        }
+    }
+
     fun clampPositionForPrim(prim: SimObject, position: Vec3): Vec3 = clampOfflinePositionForPrim(prim = prim, position = position)
 
     fun updateFaceAppearance(

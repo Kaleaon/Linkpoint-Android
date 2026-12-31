@@ -9,6 +9,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import com.google.android.filament.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
@@ -854,6 +855,13 @@ internal class WorldRendererHudDelegate(
                 syncGlow()
                 syncQualityPostOptions()
             }
+            SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
+                dirty = syncResult.workerConcurrencyDirty,
+                maxBackgroundWorkers = syncResult.maxBackgroundWorkers,
+                powerConstrained = syncResult.workerConcurrencyConstrained,
+                sharedPool = sharedPool,
+                geometryWorker = geometryWorker,
+            )
             if (syncResult.vsyncDirty) {
                 val decision = syncResult.decision
                 renderer.frameRateOptions = Renderer.FrameRateOptions(

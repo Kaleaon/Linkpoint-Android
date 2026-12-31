@@ -123,6 +123,7 @@ class UiTokenExemptionManifest:
     non_ui_module_lcars_contract_files: frozenset[str] = frozenset()
     brutalist_ui_wash_exempt_canvas_overlays: Mapping[str, str] = None  # type: ignore[assignment]
     legacy_unthemed_audio_interactive_files: frozenset[str] = frozenset()
+    non_ui_root_composable_allowlist: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.tracked_live_regression_budgets is None:
@@ -159,6 +160,7 @@ _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
     "motion_guardrail_exempt_files",
     "non_ui_module_lcars_contract_files",
     "legacy_unthemed_audio_interactive_files",
+    "non_ui_root_composable_allowlist",
 )
 
 
@@ -381,6 +383,9 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "DesktopTaskbar.kt",
                 "components/DesktopChromeControls.kt",
                 "components/ParcelAudioBar.kt",
+                "components/SkinCheckboxControl.kt",
+                "components/SkinSliderControl.kt",
+                "components/ThemedSelectionControls.kt",
                 "components/ThemedToolChrome.kt",
             }
         ),
@@ -464,6 +469,17 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "WorldMapSimInfoCard.kt",
                 "WorldPerformanceOverlay.kt",
                 "WorldRadialPieMenu.kt",
+            }
+        ),
+        non_ui_root_composable_allowlist=frozenset(
+            {
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureBuildStudioHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureSettingsHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/PresenceLocalizationCompose.kt",
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/SubtleContainerTint.kt",
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/Theme.kt",
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/ThemeCatalogLocalization.kt",
             }
         ),
     )
@@ -612,6 +628,9 @@ def load_ui_token_exemption_manifest(
         brutalist_ui_wash_exempt_canvas_overlays=brutalist_wash_exempt,
         legacy_unthemed_audio_interactive_files=frozenset(
             parsed_lists["legacy_unthemed_audio_interactive_files"]
+        ),
+        non_ui_root_composable_allowlist=frozenset(
+            parsed_lists["non_ui_root_composable_allowlist"]
         ),
     )
     return manifest, errors

@@ -18,7 +18,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,7 +31,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.RlvaSitReach
 import app.linkpoint.core.RlvaTouchReach
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AttachmentPickResolver
@@ -40,7 +38,6 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraFocusTarget
-import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
@@ -60,8 +57,6 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import java.util.UUID
 
 /**
@@ -1441,197 +1436,6 @@ private fun WorldActionObjectBuildInventorySection(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take_copy"),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun WorldActionObjectDangerModerationSection(
-    host: ViewerHost,
-    hit: PickHit,
-    targetId: UUID?,
-    ownerId: UUID?,
-    ownerName: String,
-    particleOwnerId: UUID?,
-    particleOwnerName: String,
-    attachRoot: SimObject?,
-    displayName: String,
-    mutedIds: Set<UUID>,
-    muteList: List<MuteEntry>,
-    rlvaAllowsEdit: Boolean,
-    showWorldInventoryActions: Boolean,
-    disconnectedMsg: String,
-    uiState: WorldActionSheetUiState,
-    onDismiss: () -> Unit,
-) {
-    val session = host.session
-    val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    val obj = hit.obj
-    val derenderRoot =
-        attachRoot ?: session.scene.root(obj)?.takeUnless { it.isAvatar } ?: obj
-    val derenderTargetId = derenderRoot.fullId ?: targetId
-    val canDerenderObject = targetId != null && derenderTargetId != null && derenderTargetId != session.selfId
-    val canBlockParticleOwner = particleOwnerId != null
-    val dangerModerationCount =
-        (if (showWorldInventoryActions) 2 else 0) +
-            (if (targetId != null) 1 else 0) +
-            (if (canBlockParticleOwner) 1 else 0) +
-            (if (canDerenderObject) 2 else 0) +
-            1
-
-    WorldActionAccordionSection(
-        title = stringResource(R.string.world_action_section_danger_moderation),
-        icon = LinkpointIcons.Status.Warning,
-        count = dangerModerationCount,
-        expanded = uiState.showDangerModeration,
-        onToggle = { uiState.showDangerModeration = !uiState.showDangerModeration },
-        isDanger = true,
-        modifier = Modifier.testTag("world_action_accordion_danger_moderation"),
-    ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            if (showWorldInventoryActions) {
-                ThemedChip(
-                    label = stringResource(R.string.world_confirm_return_action),
-                    icon = LinkpointIcons.Action.Undo,
-                    accent = cs.error,
-                    enabled = rlvaAllowsEdit,
-                    onClick = {
-                        uiState.showDetails = false
-                        uiState.showBuyConfirm = false
-                        uiState.showDeleteConfirm = false
-                        uiState.showEdit = false
-                        uiState.showReturnConfirmDialog = true
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_return"),
-                )
-                ThemedChip(
-                    label = stringResource(R.string.world_places_action_delete),
-                    icon = LinkpointIcons.Action.Trash,
-                    checked = uiState.showDeleteConfirm,
-                    accent = cs.error,
-                    enabled = rlvaAllowsEdit,
-                    onClick = {
-                        uiState.showDeleteConfirm = !uiState.showDeleteConfirm
-                        if (uiState.showDeleteConfirm) {
-                            uiState.showDetails = false
-                            uiState.showBuyConfirm = false
-                            uiState.showEdit = false
-                        }
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_delete"),
-                )
-            }
-            if (targetId != null) {
-                val isMuted = targetId in mutedIds
-                ThemedChip(
-                    label = if (isMuted) {
-                        stringResource(R.string.chat_action_unblock)
-                    } else {
-                        stringResource(R.string.shell_more_block)
-                    },
-                    icon = LinkpointIcons.Action.BlockBan,
-                    accent = if (isMuted) cs.primary else cs.error,
-                    onClick = {
-                        if (runConnectedSessionAction(session, disconnectedMsg, { uiState.statusMsg = it }) {
-                                if (isMuted) {
-                                    session.unmuteEntity(targetId, displayName)
-                                } else {
-                                    session.muteEntity(targetId, displayName, isObject = true)
-                                }
-                            }
-                        ) {
-                            uiState.statusMsg = context.getString(if (isMuted) R.string.world_action_object_unblocked else R.string.world_action_object_blocked)
-                        }
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
-                )
-            }
-            if (particleOwnerId != null) {
-                val particleOwnerBlocked = isParticleOwnerMuted(muteList, particleOwnerId)
-                ThemedChip(
-                    label = stringResource(
-                        if (particleOwnerBlocked) {
-                            R.string.world_action_unblock_particle_owner
-                        } else {
-                            R.string.world_action_block_particle_owner
-                        },
-                    ),
-                    icon = LinkpointIcons.Action.BlockBan,
-                    selected = !particleOwnerBlocked,
-                    accent = if (particleOwnerBlocked) cs.primary else cs.error,
-                    onClick = {
-                        var nowBlocked = false
-                        if (runConnectedSessionAction(session, disconnectedMsg, { uiState.statusMsg = it }) {
-                                nowBlocked = toggleParticleOwnerMute(
-                                    session = session,
-                                    ownerId = particleOwnerId,
-                                    ownerName = particleOwnerName,
-                                    muteList = muteList,
-                                )
-                            }
-                        ) {
-                            val ownerLabel =
-                                particleOwnerName.ifBlank {
-                                    context.getString(R.string.world_action_owner_fallback)
-                                }
-                            uiState.statusMsg = context.getString(
-                                if (nowBlocked) {
-                                    R.string.world_action_particle_owner_blocked
-                                } else {
-                                    R.string.world_action_particle_owner_unblocked
-                                },
-                                ownerLabel,
-                            )
-                        }
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_block_particle_owner"),
-                )
-            }
-            if (canDerenderObject) {
-                ThemedChip(
-                    label = stringResource(R.string.world_action_derender_temp),
-                    icon = LinkpointIcons.Action.VisibilityOff,
-                    onClick = {
-                        if (host.derenderTemporary(derenderTargetId, displayName, AssetBlacklistType.OBJECT)) {
-                            onDismiss()
-                        }
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_temp"),
-                )
-                ThemedChip(
-                    label = stringResource(R.string.world_action_derender_perm),
-                    icon = LinkpointIcons.Action.VisibilityOff,
-                    accent = cs.error,
-                    onClick = {
-                        uiState.pendingDerenderPermTarget = derenderTargetId to AssetBlacklistType.OBJECT
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_perm"),
-                )
-            }
-            ThemedChip(
-                label = stringResource(R.string.report_abuse_title),
-                icon = LinkpointIcons.Status.ReportAbuse,
-                accent = cs.error,
-                onClick = {
-                    val resolvedOwnerId = ownerId?.takeUnless {
-                        it.mostSignificantBits == 0L && it.leastSignificantBits == 0L
-                    }
-                    host.openAbuseReport(
-                        ViewerHost.AbuseReportTarget(
-                            abuserId = resolvedOwnerId,
-                            abuserName = ownerName.takeUnless { it == "—" },
-                            objectId = targetId,
-                            objectName = displayName,
-                            position = hit.worldPoint,
-                        ),
-                    )
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_report_abuse"),
-            )
         }
     }
 }
