@@ -373,15 +373,52 @@ fun OxpImportWizardDialog(
                     )
                     outcome = result
                     if (result is OxpImportOutcome.Completed) {
-                        val msg = resources.getString(
-                            if (result.linked) {
-                                ViewerResourceBridge.stringResByName("world_oxp_import_completed_linked", "Imported %1\$d linked prims (%2\$d assets uploaded, %3\$d items restored).")
-                            } else {
-                                ViewerResourceBridge.stringResByName("world_oxp_import_completed_unlinked", "Imported %1\$d prims (%2\$d assets uploaded, %3\$d items restored).")
-                            },
-                            result.rezzedPrimsCount,
+                        val primsSegment = if (result.linked) {
+                            ViewerResourceBridge.getQuantityStringByName(
+                                context,
+                                "world_oxp_fragment_linked_prims",
+                                "%1\$d linked prim",
+                                "%1\$d linked prims",
+                                result.rezzedPrimsCount,
+                                result.rezzedPrimsCount,
+                            )
+                        } else {
+                            ViewerResourceBridge.getQuantityStringByName(
+                                context,
+                                "world_oxp_fragment_prims",
+                                "%1\$d prim",
+                                "%1\$d prims",
+                                result.rezzedPrimsCount,
+                                result.rezzedPrimsCount,
+                            )
+                        }
+                        val assetsSegment = ViewerResourceBridge.getQuantityStringByName(
+                            context,
+                            "world_oxp_fragment_assets",
+                            "%1\$d asset",
+                            "%1\$d assets",
                             result.uploadedAssetsCount,
+                            result.uploadedAssetsCount,
+                        )
+                        val itemsSegment = ViewerResourceBridge.getQuantityStringByName(
+                            context,
+                            "world_oxp_fragment_items",
+                            "%1\$d item",
+                            "%1\$d items",
                             result.restoredItemsCount,
+                            result.restoredItemsCount,
+                        )
+                        val msg = ViewerResourceBridge.getStringByName(
+                            context,
+                            if (result.linked) {
+                                "world_oxp_import_completed_linked"
+                            } else {
+                                "world_oxp_import_completed_unlinked"
+                            },
+                            "Imported %1\$s (%2\$s uploaded, %3\$s restored).",
+                            primsSegment,
+                            assetsSegment,
+                            itemsSegment,
                         )
                         onStatus(msg, false)
                     }
@@ -569,10 +606,22 @@ fun OxpImportWizardDialog(
             Text(
                 text = viewerStringResource(
                     "world_oxp_import_confirm_fee_message",
-                    "Uploading %1\$d bundled assets to this grid is quoted at L\$ %2\$d. Confirm to begin uploading assets and rezzing %3\$d prims.",
-                    pendingQuote.quotedAssetsCount,
+                    "Uploading %1\$s to this grid is quoted at L\$ %2\$d. Confirm to begin uploading assets and rezzing %3\$s.",
+                    viewerPluralStringResource(
+                        "world_oxp_fragment_bundled_assets",
+                        "%1\$d bundled asset",
+                        "%1\$d bundled assets",
+                        pendingQuote.quotedAssetsCount,
+                        pendingQuote.quotedAssetsCount,
+                    ),
                     pendingQuote.totalUploadPrice,
-                    archiveForConfirm.linkset.size,
+                    viewerPluralStringResource(
+                        "world_oxp_fragment_prims",
+                        "%1\$d prim",
+                        "%1\$d prims",
+                        archiveForConfirm.linkset.size,
+                        archiveForConfirm.linkset.size,
+                    ),
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -1115,16 +1164,48 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
     ) {
         when (outcome) {
             is OxpImportOutcome.Completed -> {
-                ThemedInlineStatusBanner(
-                    message = stringResource(
-                        if (outcome.linked) {
-                            ViewerResourceBridge.stringResByName("world_oxp_import_completed_linked", "Imported %1\$d linked prims (%2\$d assets uploaded, %3\$d items restored).")
-                        } else {
-                            ViewerResourceBridge.stringResByName("world_oxp_import_completed_unlinked", "Imported %1\$d prims (%2\$d assets uploaded, %3\$d items restored).")
-                        },
+                val primsSegment = if (outcome.linked) {
+                    viewerPluralStringResource(
+                        "world_oxp_fragment_linked_prims",
+                        "%1\$d linked prim",
+                        "%1\$d linked prims",
                         outcome.rezzedPrimsCount,
-                        outcome.uploadedAssetsCount,
-                        outcome.restoredItemsCount,
+                        outcome.rezzedPrimsCount,
+                    )
+                } else {
+                    viewerPluralStringResource(
+                        "world_oxp_fragment_prims",
+                        "%1\$d prim",
+                        "%1\$d prims",
+                        outcome.rezzedPrimsCount,
+                        outcome.rezzedPrimsCount,
+                    )
+                }
+                val assetsSegment = viewerPluralStringResource(
+                    "world_oxp_fragment_assets",
+                    "%1\$d asset",
+                    "%1\$d assets",
+                    outcome.uploadedAssetsCount,
+                    outcome.uploadedAssetsCount,
+                )
+                val itemsSegment = viewerPluralStringResource(
+                    "world_oxp_fragment_items",
+                    "%1\$d item",
+                    "%1\$d items",
+                    outcome.restoredItemsCount,
+                    outcome.restoredItemsCount,
+                )
+                ThemedInlineStatusBanner(
+                    message = viewerStringResource(
+                        if (outcome.linked) {
+                            "world_oxp_import_completed_linked"
+                        } else {
+                            "world_oxp_import_completed_unlinked"
+                        },
+                        "Imported %1\$s (%2\$s uploaded, %3\$s restored).",
+                        primsSegment,
+                        assetsSegment,
+                        itemsSegment,
                     ),
                     tone = StatusBadgeTone.POSITIVE,
                     modifier = Modifier.testTag("oxp_import_outcome_banner"),
@@ -1156,10 +1237,28 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
                 ThemedInlineStatusBanner(
                     message = viewerStringResource(
                         "world_oxp_import_cancelled_summary",
-                        "Import cancelled after %1\$d prims, %2\$d uploads, and %3\$d items.",
-                        outcome.rezzedPrimsCount,
-                        outcome.uploadedAssetsCount,
-                        outcome.restoredItemsCount,
+                        "Import cancelled after %1\$s, %2\$s, and %3\$s.",
+                        viewerPluralStringResource(
+                            "world_oxp_fragment_prims",
+                            "%1\$d prim",
+                            "%1\$d prims",
+                            outcome.rezzedPrimsCount,
+                            outcome.rezzedPrimsCount,
+                        ),
+                        viewerPluralStringResource(
+                            "world_oxp_fragment_uploads",
+                            "%1\$d upload",
+                            "%1\$d uploads",
+                            outcome.uploadedAssetsCount,
+                            outcome.uploadedAssetsCount,
+                        ),
+                        viewerPluralStringResource(
+                            "world_oxp_fragment_items",
+                            "%1\$d item",
+                            "%1\$d items",
+                            outcome.restoredItemsCount,
+                            outcome.restoredItemsCount,
+                        ),
                     ),
                     tone = StatusBadgeTone.WARNING,
                     modifier = Modifier.testTag("oxp_import_outcome_banner"),
@@ -1170,10 +1269,28 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
                 ThemedInlineStatusBanner(
                     message = viewerStringResource(
                         "world_oxp_import_interrupted_summary",
-                        "Disconnected after %1\$d prims, %2\$d uploads, and %3\$d items.",
-                        outcome.rezzedPrimsCount,
-                        outcome.uploadedAssetsCount,
-                        outcome.restoredItemsCount,
+                        "Disconnected after %1\$s, %2\$s, and %3\$s.",
+                        viewerPluralStringResource(
+                            "world_oxp_fragment_prims",
+                            "%1\$d prim",
+                            "%1\$d prims",
+                            outcome.rezzedPrimsCount,
+                            outcome.rezzedPrimsCount,
+                        ),
+                        viewerPluralStringResource(
+                            "world_oxp_fragment_uploads",
+                            "%1\$d upload",
+                            "%1\$d uploads",
+                            outcome.uploadedAssetsCount,
+                            outcome.uploadedAssetsCount,
+                        ),
+                        viewerPluralStringResource(
+                            "world_oxp_fragment_items",
+                            "%1\$d item",
+                            "%1\$d items",
+                            outcome.restoredItemsCount,
+                            outcome.restoredItemsCount,
+                        ),
                     ),
                     tone = StatusBadgeTone.ERROR,
                     modifier = Modifier.testTag("oxp_import_outcome_banner"),

@@ -465,8 +465,22 @@
     <string name="automation_trigger_desc_bt_disconnected_device">المشغل: عند انفصال صوت Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">عند اتصال Android Auto</string>
     <string name="automation_trigger_desc_car_disconnected">عند انفصال Android Auto</string>
-    <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">المشغّل: وصول الحشد إلى %1$d+ أفاتار</string>
-    <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">المشغّل: انخفاض الحشد إلى %1$d أفاتار أو أقل</string>
+    <plurals name="automation_trigger_desc_crowd_high">
+        <item quantity="zero">المشغّل: وصول الحشد إلى %1$d+ أفاتار</item>
+        <item quantity="one">المشغّل: وصول الحشد إلى أفاتار واحد (%1$d+)</item>
+        <item quantity="two">المشغّل: وصول الحشد إلى أفاتارين (%1$d+)</item>
+        <item quantity="few">المشغّل: وصول الحشد إلى %1$d+ أفاتارات</item>
+        <item quantity="many">المشغّل: وصول الحشد إلى %1$d+ أفاتارًا</item>
+        <item quantity="other">المشغّل: وصول الحشد إلى %1$d+ أفاتار</item>
+    </plurals>
+    <plurals name="automation_trigger_desc_crowd_low">
+        <item quantity="zero">المشغّل: انخفاض الحشد إلى %1$d أفاتار أو أقل</item>
+        <item quantity="one">المشغّل: انخفاض الحشد إلى أفاتار واحد (%1$d) أو أقل</item>
+        <item quantity="two">المشغّل: انخفاض الحشد إلى أفاتارين (%1$d) أو أقل</item>
+        <item quantity="few">المشغّل: انخفاض الحشد إلى %1$d أفاتارات أو أقل</item>
+        <item quantity="many">المشغّل: انخفاض الحشد إلى %1$d أفاتارًا أو أقل</item>
+        <item quantity="other">المشغّل: انخفاض الحشد إلى %1$d أفاتار أو أقل</item>
+    </plurals>
     <string name="automation_trigger_desc_friend_nearby_any">المشغّل: عند وصول أي صديق بالقرب</string>
     <string name="automation_trigger_desc_friend_nearby_target">المشغّل: عند وصول %1$s بالقرب</string>
     <string name="automation_trigger_desc_friend_online_any">المشغّل: عند اتصال أي صديق</string>

@@ -453,8 +453,16 @@
     <string name="automation_trigger_desc_bt_disconnected_device">Disparador: Al desconectar el audio Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">Al conectarse Android Auto</string>
     <string name="automation_trigger_desc_car_disconnected">Al desconectarse Android Auto</string>
-    <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Disparador: La multitud alcanza %1$d+ avatares</string>
-    <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Disparador: La multitud baja a %1$d avatares o menos</string>
+    <plurals name="automation_trigger_desc_crowd_high">
+        <item quantity="one">Disparador: La multitud alcanza %1$d+ avatar</item>
+        <item quantity="many">Disparador: La multitud alcanza %1$d+ avatares</item>
+        <item quantity="other">Disparador: La multitud alcanza %1$d+ avatares</item>
+    </plurals>
+    <plurals name="automation_trigger_desc_crowd_low">
+        <item quantity="one">Disparador: La multitud baja a %1$d avatar o menos</item>
+        <item quantity="many">Disparador: La multitud baja a %1$d avatares o menos</item>
+        <item quantity="other">Disparador: La multitud baja a %1$d avatares o menos</item>
+    </plurals>
     <string name="automation_trigger_desc_friend_nearby_any">Disparador: Cuando llega cualquier amigo cerca</string>
     <string name="automation_trigger_desc_friend_nearby_target">Disparador: Cuando %1$s llega cerca</string>
     <string name="automation_trigger_desc_friend_online_any">Disparador: Cuando cualquier amigo se conecta</string>

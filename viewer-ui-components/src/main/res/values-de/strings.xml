@@ -449,8 +449,14 @@
     <string name="automation_trigger_desc_bt_disconnected_device">Auslöser: Wenn Bluetooth-Audio getrennt wird (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">Wenn Android Auto verbunden wird</string>
     <string name="automation_trigger_desc_car_disconnected">Wenn Android Auto getrennt wird</string>
-    <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Auslöser: Mindestens %1$d Avatare in der Nähe</string>
-    <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Auslöser: Höchstens %1$d Avatare in der Nähe</string>
+    <plurals name="automation_trigger_desc_crowd_high">
+        <item quantity="one">Auslöser: Mindestens %1$d Avatar in der Nähe</item>
+        <item quantity="other">Auslöser: Mindestens %1$d Avatare in der Nähe</item>
+    </plurals>
+    <plurals name="automation_trigger_desc_crowd_low">
+        <item quantity="one">Auslöser: Höchstens %1$d Avatar in der Nähe</item>
+        <item quantity="other">Auslöser: Höchstens %1$d Avatare in der Nähe</item>
+    </plurals>
     <string name="automation_trigger_desc_friend_nearby_any">Auslöser: Wenn ein Freund in die Nähe kommt</string>
     <string name="automation_trigger_desc_friend_nearby_target">Auslöser: Wenn %1$s in die Nähe kommt</string>
     <string name="automation_trigger_desc_friend_online_any">Auslöser: Wenn ein Freund online kommt</string>

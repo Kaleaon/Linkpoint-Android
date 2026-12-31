@@ -2202,9 +2202,14 @@
     <string name="world_oxp_backup_badge_blocked">Экспорт заблокирован</string>
     <string name="world_oxp_backup_badge_full">Полный экспорт разрешён</string>
     <string name="world_oxp_backup_badge_partial">Частичный экспорт (ограниченные исключены)</string>
-    <string name="world_oxp_backup_cancelled_summary">Экспорт отменён (загружено %1$d из %2$d ресурсов).</string>
-    <string name="world_oxp_backup_completed_summary">Сохранено %1$d примов, %2$d ресурсов и %3$d элементов в архив .oxp.</string>
-    <string name="world_oxp_backup_completed_with_skips">Исключено %1$d ограниченных ресурсов и %2$d элементов содержимого.</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="one">Экспорт отменён (загружено %1$d из %2$d ресурса).</item>
+        <item quantity="few">Экспорт отменён (загружено %1$d из %2$d ресурсов).</item>
+        <item quantity="many">Экспорт отменён (загружено %1$d из %2$d ресурсов).</item>
+        <item quantity="other">Экспорт отменён (загружено %1$d из %2$d ресурса).</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">Сохранено %1$s, %2$s и %3$s в архив .oxp.</string>
+    <string name="world_oxp_backup_completed_with_skips">Исключено %1$s и %2$s.</string>
     <string name="world_oxp_backup_deny_not_creator">Создано другим жителем</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="one">Не удалось загрузить %1$d ресурс</item>
@@ -2219,10 +2224,25 @@
         <item quantity="other">не удалось загрузить %1$d элемента содержимого</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
-    <string name="world_oxp_backup_failed_summary">Ошибка экспорта (загружено %1$d из %2$d ресурсов): %3$s</string>
-    <string name="world_oxp_backup_interrupted_summary">Соединение прервано при экспорте (загружено %1$d из %2$d ресурсов).</string>
-    <string name="world_oxp_backup_limit_exceeded_summary">Экспорт остановлен: архив превысил лимит %1$d МБ для этого устройства (загружено %2$d из %3$d ресурсов).</string>
-    <string name="world_oxp_backup_summary_counts">%1$d/%2$d примов · %3$d/%4$d ресурсов · %5$d/%6$d элементов разрешено</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="one">Ошибка экспорта (загружено %1$d из %2$d ресурса): %3$s</item>
+        <item quantity="few">Ошибка экспорта (загружено %1$d из %2$d ресурсов): %3$s</item>
+        <item quantity="many">Ошибка экспорта (загружено %1$d из %2$d ресурсов): %3$s</item>
+        <item quantity="other">Ошибка экспорта (загружено %1$d из %2$d ресурса): %3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="one">Соединение прервано при экспорте (загружено %1$d из %2$d ресурса).</item>
+        <item quantity="few">Соединение прервано при экспорте (загружено %1$d из %2$d ресурсов).</item>
+        <item quantity="many">Соединение прервано при экспорте (загружено %1$d из %2$d ресурсов).</item>
+        <item quantity="other">Соединение прервано при экспорте (загружено %1$d из %2$d ресурса).</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="one">Экспорт остановлен: архив превысил лимит %1$d МБ для этого устройства (загружено %2$d из %3$d ресурса).</item>
+        <item quantity="few">Экспорт остановлен: архив превысил лимит %1$d МБ для этого устройства (загружено %2$d из %3$d ресурсов).</item>
+        <item quantity="many">Экспорт остановлен: архив превысил лимит %1$d МБ для этого устройства (загружено %2$d из %3$d ресурсов).</item>
+        <item quantity="other">Экспорт остановлен: архив превысил лимит %1$d МБ для этого устройства (загружено %2$d из %3$d ресурса).</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s разрешено</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="one">%1$d материал PBR</item>
         <item quantity="few">%1$d материала PBR</item>
@@ -2259,11 +2279,83 @@
         <item quantity="many">%1$d текстур</item>
         <item quantity="other">%1$d текстуры</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="one">%1$d ресурс</item>
+        <item quantity="few">%1$d ресурса</item>
+        <item quantity="many">%1$d ресурсов</item>
+        <item quantity="other">%1$d ресурса</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="one">%1$d/%2$d ресурс</item>
+        <item quantity="few">%1$d/%2$d ресурса</item>
+        <item quantity="many">%1$d/%2$d ресурсов</item>
+        <item quantity="other">%1$d/%2$d ресурса</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="one">%1$d вложенный ресурс</item>
+        <item quantity="few">%1$d вложенных ресурса</item>
+        <item quantity="many">%1$d вложенных ресурсов</item>
+        <item quantity="other">%1$d вложенного ресурса</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="one">%1$d элемент содержимого</item>
+        <item quantity="few">%1$d элемента содержимого</item>
+        <item quantity="many">%1$d элементов содержимого</item>
+        <item quantity="other">%1$d элемента содержимого</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="one">%1$d/%2$d элемент</item>
+        <item quantity="few">%1$d/%2$d элемента</item>
+        <item quantity="many">%1$d/%2$d элементов</item>
+        <item quantity="other">%1$d/%2$d элемента</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="one">%1$d элемент</item>
+        <item quantity="few">%1$d элемента</item>
+        <item quantity="many">%1$d элементов</item>
+        <item quantity="other">%1$d элемента</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="one">%1$d связанный прим</item>
+        <item quantity="few">%1$d связанных прима</item>
+        <item quantity="many">%1$d связанных примов</item>
+        <item quantity="other">%1$d связанных прима</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="one">%1$d прим</item>
+        <item quantity="few">%1$d прима</item>
+        <item quantity="many">%1$d примов</item>
+        <item quantity="other">%1$d прима</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="one">%1$d/%2$d прим</item>
+        <item quantity="few">%1$d/%2$d прима</item>
+        <item quantity="many">%1$d/%2$d примов</item>
+        <item quantity="other">%1$d/%2$d прима</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="one">%1$d ограниченный ресурс</item>
+        <item quantity="few">%1$d ограниченных ресурса</item>
+        <item quantity="many">%1$d ограниченных ресурсов</item>
+        <item quantity="other">%1$d ограниченных ресурса</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="one">%1$d ограниченный элемент содержимого</item>
+        <item quantity="few">%1$d ограниченных элемента содержимого</item>
+        <item quantity="many">%1$d ограниченных элементов содержимого</item>
+        <item quantity="other">%1$d ограниченных элемента содержимого</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="one">%1$d загрузка</item>
+        <item quantity="few">%1$d загрузки</item>
+        <item quantity="many">%1$d загрузок</item>
+        <item quantity="other">%1$d загрузки</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">Полный экспорт разрешён</string>
-    <string name="world_oxp_import_cancelled_summary">Импорт отменён после %1$d примов, %2$d загрузок и %3$d элементов.</string>
-    <string name="world_oxp_import_completed_linked">Импортировано %1$d связанных примов (загружено %2$d ресурсов, восстановлено %3$d элементов).</string>
-    <string name="world_oxp_import_completed_unlinked">Импортировано %1$d примов (загружено %2$d ресурсов, восстановлено %3$d элементов).</string>
-    <string name="world_oxp_import_confirm_fee_message">Загрузка %1$d вложенных ресурсов в эту сеть оценена в L$ %2$d. Подтвердите для загрузки и создания %3$d примов.</string>
+    <string name="world_oxp_import_cancelled_summary">Импорт отменён после %1$s, %2$s и %3$s.</string>
+    <string name="world_oxp_import_completed_linked">Импортировано %1$s (загружено %2$s, восстановлено %3$s).</string>
+    <string name="world_oxp_import_completed_unlinked">Импортировано %1$s (загружено %2$s, восстановлено %3$s).</string>
+    <string name="world_oxp_import_confirm_fee_message">Отправка в эту сеть (%1$s) оценена в L$ %2$d. Подтвердите для загрузки и создания %3$s.</string>
     <string name="world_oxp_import_empty_hint">Выберите архив Firestorm .oxp v2 для просмотра примов, ресурсов и стоимости загрузки.</string>
     <string name="world_oxp_import_error_too_large">Архив превышает лимит %1$d МБ для этого устройства.</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
@@ -2273,7 +2365,7 @@
         <item quantity="many">Ошибка импорта после %1$d примов: %2$s</item>
         <item quantity="other">Ошибка импорта после %1$d примов: %2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary">Разрыв связи после %1$d примов, %2$d загрузок и %3$d элементов.</string>
+    <string name="world_oxp_import_interrupted_summary">Разрыв связи после %1$s, %2$s и %3$s.</string>
     <string name="world_oxp_import_load_error">Не удалось загрузить архив .oxp: %1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">Загруженный архив очищен для освобождения памяти. Выберите файл .oxp снова, чтобы продолжить.</string>
     <string name="world_oxp_import_permission_allowed">Создание объектов: Разрешено</string>

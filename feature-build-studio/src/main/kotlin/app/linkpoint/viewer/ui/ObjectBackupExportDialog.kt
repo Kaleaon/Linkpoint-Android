@@ -203,11 +203,34 @@ fun ObjectBackupExportDialog(
                             writeError = resources.getString(BuildStudioR.string.world_oxp_backup_open_output_error)
                         } else if (result is OxpExportOutcome.Completed) {
                             outcome = result
-                            val summary = resources.getString(
-                                ViewerResourceBridge.stringResByName("world_oxp_backup_completed_summary", "Saved %1\$d prims, %2\$d assets, and %3\$d contents to .oxp archive."),
-                                result.writeResult.primCount,
-                                result.writeResult.assetCount,
-                                result.writeResult.contentItemCount,
+                            val summary = ViewerResourceBridge.getStringByName(
+                                context,
+                                "world_oxp_backup_completed_summary",
+                                "Saved %1\$s, %2\$s, and %3\$s to .oxp archive.",
+                                ViewerResourceBridge.getQuantityStringByName(
+                                    context,
+                                    "world_oxp_fragment_prims",
+                                    "%1\$d prim",
+                                    "%1\$d prims",
+                                    result.writeResult.primCount,
+                                    result.writeResult.primCount,
+                                ),
+                                ViewerResourceBridge.getQuantityStringByName(
+                                    context,
+                                    "world_oxp_fragment_assets",
+                                    "%1\$d asset",
+                                    "%1\$d assets",
+                                    result.writeResult.assetCount,
+                                    result.writeResult.assetCount,
+                                ),
+                                ViewerResourceBridge.getQuantityStringByName(
+                                    context,
+                                    "world_oxp_fragment_contents",
+                                    "%1\$d content item",
+                                    "%1\$d contents",
+                                    result.writeResult.contentItemCount,
+                                    result.writeResult.contentItemCount,
+                                ),
                             )
                             onStatus(summary, false)
                         } else if (result is OxpExportOutcome.Failed && result.cause is IOException) {
@@ -464,13 +487,31 @@ private fun OxpBackupSummaryCard(
             Text(
                 text = viewerStringResource(
                     "world_oxp_backup_summary_counts",
-                    "%1\$d/%2\$d prims · %3\$d/%4\$d assets · %5\$d/%6\$d contents permitted",
-                    report.permittedPrims.size,
-                    report.primEntries.size,
-                    report.permittedAssets.size,
-                    report.assetEntries.size,
-                    report.permittedContents.size,
-                    report.contentEntries.size,
+                    "%1\$s · %2\$s · %3\$s permitted",
+                    viewerPluralStringResource(
+                        "world_oxp_fragment_prims_ratio",
+                        "%1\$d/%2\$d prim",
+                        "%1\$d/%2\$d prims",
+                        report.primEntries.size,
+                        report.permittedPrims.size,
+                        report.primEntries.size,
+                    ),
+                    viewerPluralStringResource(
+                        "world_oxp_fragment_assets_ratio",
+                        "%1\$d/%2\$d asset",
+                        "%1\$d/%2\$d assets",
+                        report.assetEntries.size,
+                        report.permittedAssets.size,
+                        report.assetEntries.size,
+                    ),
+                    viewerPluralStringResource(
+                        "world_oxp_fragment_contents_ratio",
+                        "%1\$d/%2\$d content item",
+                        "%1\$d/%2\$d contents",
+                        report.contentEntries.size,
+                        report.permittedContents.size,
+                        report.contentEntries.size,
+                    ),
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = contentCs.onSurfaceVariant,
@@ -658,10 +699,28 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
                 ThemedInlineStatusBanner(
                     message = viewerStringResource(
                         "world_oxp_backup_completed_summary",
-                        "Saved %1\$d prims, %2\$d assets, and %3\$d contents to .oxp archive.",
-                        outcome.writeResult.primCount,
-                        outcome.writeResult.assetCount,
-                        outcome.writeResult.contentItemCount,
+                        "Saved %1\$s, %2\$s, and %3\$s to .oxp archive.",
+                        viewerPluralStringResource(
+                            "world_oxp_fragment_prims",
+                            "%1\$d prim",
+                            "%1\$d prims",
+                            outcome.writeResult.primCount,
+                            outcome.writeResult.primCount,
+                        ),
+                        viewerPluralStringResource(
+                            "world_oxp_fragment_assets",
+                            "%1\$d asset",
+                            "%1\$d assets",
+                            outcome.writeResult.assetCount,
+                            outcome.writeResult.assetCount,
+                        ),
+                        viewerPluralStringResource(
+                            "world_oxp_fragment_contents",
+                            "%1\$d content item",
+                            "%1\$d contents",
+                            outcome.writeResult.contentItemCount,
+                            outcome.writeResult.contentItemCount,
+                        ),
                     ),
                     tone = StatusBadgeTone.POSITIVE,
                     modifier = Modifier.testTag("oxp_backup_outcome_banner"),
@@ -670,9 +729,21 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
                     ThemedInlineStatusBanner(
                         message = viewerStringResource(
                             "world_oxp_backup_completed_with_skips",
-                            "Excluded %1\$d restricted assets and %2\$d restricted content items.",
-                            outcome.skippedAssetsCount,
-                            outcome.skippedContentsCount,
+                            "Excluded %1\$s and %2\$s.",
+                            viewerPluralStringResource(
+                                "world_oxp_fragment_restricted_assets",
+                                "%1\$d restricted asset",
+                                "%1\$d restricted assets",
+                                outcome.skippedAssetsCount,
+                                outcome.skippedAssetsCount,
+                            ),
+                            viewerPluralStringResource(
+                                "world_oxp_fragment_restricted_contents",
+                                "%1\$d restricted content item",
+                                "%1\$d restricted content items",
+                                outcome.skippedContentsCount,
+                                outcome.skippedContentsCount,
+                            ),
                         ),
                         tone = StatusBadgeTone.WARNING,
                     )
@@ -689,9 +760,11 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
 
             is OxpExportOutcome.Cancelled -> {
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource(
+                    message = viewerPluralStringResource(
                         "world_oxp_backup_cancelled_summary",
+                        "Export cancelled (%1\$d of %2\$d asset downloaded).",
                         "Export cancelled (%1\$d of %2\$d assets downloaded).",
+                        outcome.totalAssetsCount,
                         outcome.downloadedAssetsCount,
                         outcome.totalAssetsCount,
                     ),
@@ -702,9 +775,11 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
 
             is OxpExportOutcome.Interrupted -> {
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource(
+                    message = viewerPluralStringResource(
                         "world_oxp_backup_interrupted_summary",
+                        "Disconnected during export (%1\$d of %2\$d asset downloaded).",
                         "Disconnected during export (%1\$d of %2\$d assets downloaded).",
+                        outcome.totalAssetsCount,
                         outcome.downloadedAssetsCount,
                         outcome.totalAssetsCount,
                     ),
@@ -722,9 +797,11 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
                         maxMb,
                     )
                 } else {
-                    viewerStringResource(
+                    viewerPluralStringResource(
                         "world_oxp_backup_limit_exceeded_summary",
+                        "Export stopped: archive exceeded this device's %1\$d MB limit (%2\$d of %3\$d asset downloaded).",
                         "Export stopped: archive exceeded this device's %1\$d MB limit (%2\$d of %3\$d assets downloaded).",
+                        outcome.totalAssetsCount,
                         maxMb,
                         outcome.downloadedAssetsCount,
                         outcome.totalAssetsCount,
@@ -765,9 +842,11 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
                     else -> cause.toUserFacingError(context = context, logTag = "ObjectBackupExportDialog")
                 }
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource(
+                    message = viewerPluralStringResource(
                         "world_oxp_backup_failed_summary",
+                        "Export failed (%1\$d of %2\$d asset downloaded): %3\$s",
                         "Export failed (%1\$d of %2\$d assets downloaded): %3\$s",
+                        outcome.totalAssetsCount,
                         outcome.downloadedAssetsCount,
                         outcome.totalAssetsCount,
                         detail,

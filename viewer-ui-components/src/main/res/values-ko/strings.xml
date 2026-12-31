@@ -445,8 +445,12 @@
     <string name="automation_trigger_desc_bt_disconnected_device">트리거: Bluetooth 오디오 연결 해제 시(%1$s)</string>
     <string name="automation_trigger_desc_car_connected">Android Auto가 연결될 때</string>
     <string name="automation_trigger_desc_car_disconnected">Android Auto 연결이 해제될 때</string>
-    <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">트리거: 주변 아바타 %1$d명 이상</string>
-    <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">트리거: 주변 아바타 %1$d명 이하</string>
+    <plurals name="automation_trigger_desc_crowd_high">
+        <item quantity="other">트리거: 주변 아바타 %1$d명 이상</item>
+    </plurals>
+    <plurals name="automation_trigger_desc_crowd_low">
+        <item quantity="other">트리거: 주변 아바타 %1$d명 이하</item>
+    </plurals>
     <string name="automation_trigger_desc_friend_nearby_any">트리거: 친구가 근처에 도착했을 때</string>
     <string name="automation_trigger_desc_friend_nearby_target">트리거: %1$s가 근처에 도착했을 때</string>
     <string name="automation_trigger_desc_friend_online_any">트리거: 친구가 온라인이 되었을 때</string>

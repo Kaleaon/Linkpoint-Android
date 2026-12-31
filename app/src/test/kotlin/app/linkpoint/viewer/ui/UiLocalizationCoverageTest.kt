@@ -6892,61 +6892,52 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun baseStringCatalogsAvoidPluralSuffixAndCountablePluralsCandidateSuppressions() {
-        val valuesDir = resolveAppFile("src/main/res/values")
-        val allXmlFiles = discoverBaseStringCatalogs(valuesDir)
         val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
 
         // Matches plural suffix "(s)" attached directly to a word (e.g. "asset(s)", "face(s)"),
         // while keeping standalone unit symbols like "Ease-In (s)" exempt.
         val pluralSuffixRegex = Regex("""\b[A-Za-z]+\(s\)""")
         val countableNounRegex = Regex(
-            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:angles?|assets?|bytes?|demos?|faces?|folders?|frames?|groups?|layers?|linksets?|notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|wearables?)\b""",
+            """%\d+\$[ds]\+?\s+(?:[A-Za-z]+\s+){0,2}(?:angles?|assets?|avatars?|bytes?|contents?|demos?|faces?|folders?|frames?|groups?|items?|layers?|linksets?|notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|uploads?|wearables?)\b""",
             RegexOption.IGNORE_CASE,
         )
         val unsuppressedIntegerCountPluralRegex = Regex(
-            """%\d+[$]d\s+(?:[A-Za-z]+\s+){0,2}(?:angles|assets|bytes|demos|faces|folders|frames|groups|layers|linksets|notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|wearables)\b""",
+            """%\d+[$]d\+?\s+(?:[A-Za-z]+\s+){0,2}(?:angles|assets|avatars|bytes|contents|demos|faces|folders|frames|groups|items|layers|linksets|notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|uploads|wearables)\b""",
             RegexOption.IGNORE_CASE,
         )
         val knownMultiCountExemptions = setOf(
             "world_build_rez_studio_plan_failed_missing_asset_payload",
             "world_lsl_preproc_diag_output_size_limit_exceeded",
-            "world_oxp_backup_cancelled_summary",
-            "world_oxp_backup_completed_summary",
-            "world_oxp_backup_completed_with_skips",
-            "world_oxp_backup_failed_downloads_detail",
-            "world_oxp_backup_failed_summary",
-            "world_oxp_backup_interrupted_summary",
-            "world_oxp_backup_limit_exceeded_summary",
-            "world_oxp_backup_summary_counts",
-            "world_oxp_import_cancelled_summary",
-            "world_oxp_import_completed_linked",
-            "world_oxp_import_completed_unlinked",
-            "world_oxp_import_confirm_fee_message",
-            "world_oxp_import_interrupted_summary",
         )
 
         val violations = mutableListOf<String>()
-        for (fileName in allXmlFiles) {
-            val xmlFile = File(valuesDir, fileName)
-            val doc = factory.newDocumentBuilder().parse(xmlFile)
-            val children = doc.documentElement.childNodes
-            for (i in 0 until children.length) {
-                val node = children.item(i) as? Element ?: continue
-                if (node.tagName != "string") continue
-                val name = node.getAttribute("name")
-                val text = node.textContent ?: ""
-                if (pluralSuffixRegex.find(text) != null) {
-                    violations += "$fileName/$name embeds literal plural suffix '(s)': \"$text\""
-                }
-                val ignoredChecks = node.getAttributeNS("http://schemas.android.com/tools", "ignore")
-                    .split(',')
-                    .map { it.trim() }
-                val ignoresPluralsCandidate = ignoredChecks.any { it == "PluralsCandidate" }
-                if (name !in knownMultiCountExemptions) {
-                    if (ignoresPluralsCandidate && countableNounRegex.find(text) != null) {
-                        violations += "$fileName/$name suppresses PluralsCandidate on countable noun: \"$text\""
-                    } else if (!ignoresPluralsCandidate && unsuppressedIntegerCountPluralRegex.find(text) != null) {
-                        violations += "$fileName/$name uses fixed-plural <string> for integer count: \"$text\""
+        for (resDir in allModuleResDirs()) {
+            val valuesDir = File(resDir, "values")
+            if (!valuesDir.isDirectory) continue
+            val allXmlFiles = discoverBaseStringCatalogs(valuesDir)
+            val moduleLabel = resDir.parentFile?.parentFile?.parentFile?.name ?: "app"
+            for (fileName in allXmlFiles) {
+                val xmlFile = File(valuesDir, fileName)
+                val doc = factory.newDocumentBuilder().parse(xmlFile)
+                val children = doc.documentElement.childNodes
+                for (i in 0 until children.length) {
+                    val node = children.item(i) as? Element ?: continue
+                    if (node.tagName != "string") continue
+                    val name = node.getAttribute("name")
+                    val text = node.textContent ?: ""
+                    if (pluralSuffixRegex.find(text) != null) {
+                        violations += "$moduleLabel/$fileName/$name embeds literal plural suffix '(s)': \"$text\""
+                    }
+                    val ignoredChecks = node.getAttributeNS("http://schemas.android.com/tools", "ignore")
+                        .split(',')
+                        .map { it.trim() }
+                    val ignoresPluralsCandidate = ignoredChecks.any { it == "PluralsCandidate" }
+                    if (name !in knownMultiCountExemptions) {
+                        if (ignoresPluralsCandidate && countableNounRegex.find(text) != null) {
+                            violations += "$moduleLabel/$fileName/$name suppresses PluralsCandidate on countable noun: \"$text\""
+                        } else if (!ignoresPluralsCandidate && unsuppressedIntegerCountPluralRegex.find(text) != null) {
+                            violations += "$moduleLabel/$fileName/$name uses fixed-plural <string> for integer count: \"$text\""
+                        }
                     }
                 }
             }

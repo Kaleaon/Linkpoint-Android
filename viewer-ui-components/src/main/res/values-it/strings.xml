@@ -453,8 +453,16 @@
     <string name="automation_trigger_desc_bt_disconnected_device">Attivazione: Alla disconnessione dell’audio Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">Quando Android Auto si connette</string>
     <string name="automation_trigger_desc_car_disconnected">Quando Android Auto si disconnette</string>
-    <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Trigger: Folla raggiunge %1$d+ avatar</string>
-    <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Trigger: Folla scende a %1$d avatar o meno</string>
+    <plurals name="automation_trigger_desc_crowd_high">
+        <item quantity="one">Trigger: Folla raggiunge %1$d+ avatar</item>
+        <item quantity="many">Trigger: Folla raggiunge %1$d+ avatar</item>
+        <item quantity="other">Trigger: Folla raggiunge %1$d+ avatar</item>
+    </plurals>
+    <plurals name="automation_trigger_desc_crowd_low">
+        <item quantity="one">Trigger: Folla scende a %1$d avatar o meno</item>
+        <item quantity="many">Trigger: Folla scende a %1$d avatar o meno</item>
+        <item quantity="other">Trigger: Folla scende a %1$d avatar o meno</item>
+    </plurals>
     <string name="automation_trigger_desc_friend_nearby_any">Trigger: Quando un amico arriva nelle vicinanze</string>
     <string name="automation_trigger_desc_friend_nearby_target">Trigger: Quando %1$s arriva nelle vicinanze</string>
     <string name="automation_trigger_desc_friend_online_any">Trigger: Quando un amico va online</string>

@@ -222,14 +222,10 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_oxp_backup_badge_blocked" -> R.string.world_oxp_backup_badge_blocked
     "world_oxp_backup_badge_full" -> R.string.world_oxp_backup_badge_full
     "world_oxp_backup_badge_partial" -> R.string.world_oxp_backup_badge_partial
-    "world_oxp_backup_cancelled_summary" -> R.string.world_oxp_backup_cancelled_summary
     "world_oxp_backup_completed_summary" -> R.string.world_oxp_backup_completed_summary
     "world_oxp_backup_completed_with_skips" -> R.string.world_oxp_backup_completed_with_skips
     "world_oxp_backup_deny_not_creator" -> R.string.world_oxp_backup_deny_not_creator
     "world_oxp_backup_failed_downloads_detail" -> R.string.world_oxp_backup_failed_downloads_detail
-    "world_oxp_backup_failed_summary" -> R.string.world_oxp_backup_failed_summary
-    "world_oxp_backup_interrupted_summary" -> R.string.world_oxp_backup_interrupted_summary
-    "world_oxp_backup_limit_exceeded_summary" -> R.string.world_oxp_backup_limit_exceeded_summary
     "world_oxp_backup_summary_counts" -> R.string.world_oxp_backup_summary_counts
     "world_oxp_import_badge_full_permitted" -> R.string.world_oxp_import_badge_full_permitted
     "world_oxp_import_cancelled_summary" -> R.string.world_oxp_import_cancelled_summary

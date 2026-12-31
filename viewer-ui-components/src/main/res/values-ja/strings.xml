@@ -445,8 +445,12 @@
     <string name="automation_trigger_desc_bt_disconnected_device">トリガー: Bluetooth オーディオ切断時（%1$s）</string>
     <string name="automation_trigger_desc_car_connected">Android Auto に接続したとき</string>
     <string name="automation_trigger_desc_car_disconnected">Android Auto から切断したとき</string>
-    <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">トリガー: 周囲が %1$d 人以上</string>
-    <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">トリガー: 周囲が %1$d 人以下</string>
+    <plurals name="automation_trigger_desc_crowd_high">
+        <item quantity="other">トリガー: 周囲が %1$d 人以上</item>
+    </plurals>
+    <plurals name="automation_trigger_desc_crowd_low">
+        <item quantity="other">トリガー: 周囲が %1$d 人以下</item>
+    </plurals>
     <string name="automation_trigger_desc_friend_nearby_any">トリガー: フレンドが近くに来たとき</string>
     <string name="automation_trigger_desc_friend_nearby_target">トリガー: %1$s が近くに来たとき</string>
     <string name="automation_trigger_desc_friend_online_any">トリガー: フレンドがオンラインになったとき</string>

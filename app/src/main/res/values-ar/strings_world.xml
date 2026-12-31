@@ -2502,9 +2502,16 @@
     <string name="world_oxp_backup_badge_blocked">التصدير محظور</string>
     <string name="world_oxp_backup_badge_full">التصدير الكامل مسموح</string>
     <string name="world_oxp_backup_badge_partial">تصدير جزئي (تم استبعاد العناصر المقيدة)</string>
-    <string name="world_oxp_backup_cancelled_summary">تم إلغاء التصدير (تم تنزيل %1$d من %2$d أصول).</string>
-    <string name="world_oxp_backup_completed_summary">تم حفظ %1$d بريم و%2$d أصل و%3$d عنصر في أرشيف .oxp.</string>
-    <string name="world_oxp_backup_completed_with_skips">تم استبعاد %1$d أصل مقيد و%2$d عنصر محتوى مقيد.</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="zero">تم إلغاء التصدير (تم تنزيل %1$d من %2$d أصل).</item>
+        <item quantity="one">تم إلغاء التصدير (تم تنزيل %1$d من أصل واحد (%2$d)).</item>
+        <item quantity="two">تم إلغاء التصدير (تم تنزيل %1$d من أصلين (%2$d)).</item>
+        <item quantity="few">تم إلغاء التصدير (تم تنزيل %1$d من %2$d أصول).</item>
+        <item quantity="many">تم إلغاء التصدير (تم تنزيل %1$d من %2$d أصلًا).</item>
+        <item quantity="other">تم إلغاء التصدير (تم تنزيل %1$d من %2$d أصل).</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">تم حفظ %1$s و%2$s و%3$s في أرشيف .oxp.</string>
+    <string name="world_oxp_backup_completed_with_skips">تم استبعاد %1$s و%2$s.</string>
     <string name="world_oxp_backup_deny_not_creator">أنشأه مقيم آخر</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="zero">لم يفشل تنزيل أي أصل (%1$d)</item>
@@ -2523,10 +2530,31 @@
         <item quantity="other">تعذّر تنزيل %1$d عنصر محتوى</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s؛ %2$s.</string>
-    <string name="world_oxp_backup_failed_summary">فشل التصدير (تم تنزيل %1$d من %2$d أصول): %3$s</string>
-    <string name="world_oxp_backup_interrupted_summary">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصول).</string>
-    <string name="world_oxp_backup_limit_exceeded_summary">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من %3$d أصول).</string>
-    <string name="world_oxp_backup_summary_counts">%1$d/%2$d بريم · %3$d/%4$d أصول · %5$d/%6$d محتويات مسموح بها</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="zero">فشل التصدير (تم تنزيل %1$d من %2$d أصل): %3$s</item>
+        <item quantity="one">فشل التصدير (تم تنزيل %1$d من أصل واحد (%2$d)): %3$s</item>
+        <item quantity="two">فشل التصدير (تم تنزيل %1$d من أصلين (%2$d)): %3$s</item>
+        <item quantity="few">فشل التصدير (تم تنزيل %1$d من %2$d أصول): %3$s</item>
+        <item quantity="many">فشل التصدير (تم تنزيل %1$d من %2$d أصلًا): %3$s</item>
+        <item quantity="other">فشل التصدير (تم تنزيل %1$d من %2$d أصل): %3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="zero">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصل).</item>
+        <item quantity="one">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من أصل واحد (%2$d)).</item>
+        <item quantity="two">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من أصلين (%2$d)).</item>
+        <item quantity="few">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصول).</item>
+        <item quantity="many">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصلًا).</item>
+        <item quantity="other">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصل).</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="zero">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من %3$d أصل).</item>
+        <item quantity="one">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من أصل واحد (%3$d)).</item>
+        <item quantity="two">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من أصلين (%3$d)).</item>
+        <item quantity="few">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من %3$d أصول).</item>
+        <item quantity="many">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من %3$d أصلًا).</item>
+        <item quantity="other">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من %3$d أصل).</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s مسموح بها</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="zero">%1$d مادة PBR</item>
         <item quantity="one">%1$d مادة PBR</item>
@@ -2575,11 +2603,107 @@
         <item quantity="many">%1$d خامة</item>
         <item quantity="other">%1$d خامة</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="zero">%1$d أصل</item>
+        <item quantity="one">أصل واحد (%1$d)</item>
+        <item quantity="two">أصلان (%1$d)</item>
+        <item quantity="few">%1$d أصول</item>
+        <item quantity="many">%1$d أصلًا</item>
+        <item quantity="other">%1$d أصل</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="zero">%1$d/%2$d أصل</item>
+        <item quantity="one">%1$d/%2$d أصل واحد</item>
+        <item quantity="two">%1$d/%2$d أصلان</item>
+        <item quantity="few">%1$d/%2$d أصول</item>
+        <item quantity="many">%1$d/%2$d أصلًا</item>
+        <item quantity="other">%1$d/%2$d أصل</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="zero">%1$d أصل مرفق</item>
+        <item quantity="one">أصل مرفق واحد (%1$d)</item>
+        <item quantity="two">أصلين مرفقين (%1$d)</item>
+        <item quantity="few">%1$d أصول مرفقة</item>
+        <item quantity="many">%1$d أصلًا مرفقًا</item>
+        <item quantity="other">%1$d أصل مرفق</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="zero">%1$d عنصر محتوى</item>
+        <item quantity="one">عنصر محتوى واحد (%1$d)</item>
+        <item quantity="two">عنصران من المحتوى (%1$d)</item>
+        <item quantity="few">%1$d عناصر محتوى</item>
+        <item quantity="many">%1$d عنصر محتوى</item>
+        <item quantity="other">%1$d عنصر محتوى</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="zero">%1$d/%2$d عنصر محتوى</item>
+        <item quantity="one">%1$d/%2$d عنصر محتوى واحد</item>
+        <item quantity="two">%1$d/%2$d عنصرا محتوى</item>
+        <item quantity="few">%1$d/%2$d عناصر محتوى</item>
+        <item quantity="many">%1$d/%2$d عنصر محتوى</item>
+        <item quantity="other">%1$d/%2$d محتوى</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="zero">%1$d عنصر</item>
+        <item quantity="one">عنصر واحد (%1$d)</item>
+        <item quantity="two">عنصران (%1$d)</item>
+        <item quantity="few">%1$d عناصر</item>
+        <item quantity="many">%1$d عنصرًا</item>
+        <item quantity="other">%1$d عنصر</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="zero">%1$d بريم مرتبط</item>
+        <item quantity="one">بريم مرتبط واحد (%1$d)</item>
+        <item quantity="two">بريمان مرتبطان (%1$d)</item>
+        <item quantity="few">%1$d بريمات مرتبطة</item>
+        <item quantity="many">%1$d بريمًا مرتبطًا</item>
+        <item quantity="other">%1$d بريم مرتبط</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="zero">%1$d بريم</item>
+        <item quantity="one">بريم واحد (%1$d)</item>
+        <item quantity="two">بريمان (%1$d)</item>
+        <item quantity="few">%1$d بريمات</item>
+        <item quantity="many">%1$d بريمًا</item>
+        <item quantity="other">%1$d بريم</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="zero">%1$d/%2$d بريم</item>
+        <item quantity="one">%1$d/%2$d بريم واحد</item>
+        <item quantity="two">%1$d/%2$d بريمان</item>
+        <item quantity="few">%1$d/%2$d بريمات</item>
+        <item quantity="many">%1$d/%2$d بريمًا</item>
+        <item quantity="other">%1$d/%2$d بريم</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="zero">%1$d أصل مقيد</item>
+        <item quantity="one">أصل مقيد واحد (%1$d)</item>
+        <item quantity="two">أصلان مقيدان (%1$d)</item>
+        <item quantity="few">%1$d أصول مقيدة</item>
+        <item quantity="many">%1$d أصلًا مقيدًا</item>
+        <item quantity="other">%1$d أصل مقيد</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="zero">%1$d عنصر محتوى مقيد</item>
+        <item quantity="one">عنصر محتوى مقيد واحد (%1$d)</item>
+        <item quantity="two">عنصران من المحتوى المقيد (%1$d)</item>
+        <item quantity="few">%1$d عناصر محتوى مقيدة</item>
+        <item quantity="many">%1$d عنصر محتوى مقيد</item>
+        <item quantity="other">%1$d عنصر محتوى مقيد</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="zero">%1$d عملية رفع</item>
+        <item quantity="one">عملية رفع واحدة (%1$d)</item>
+        <item quantity="two">عمليتا رفع (%1$d)</item>
+        <item quantity="few">%1$d عمليات رفع</item>
+        <item quantity="many">%1$d عملية رفع</item>
+        <item quantity="other">%1$d عملية رفع</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">التصدير الكامل مسموح</string>
-    <string name="world_oxp_import_cancelled_summary">تم إلغاء الاستيراد بعد %1$d بريم و%2$d عملية رفع و%3$d عنصر.</string>
-    <string name="world_oxp_import_completed_linked">تم استيراد %1$d بريم مرتبط (رفع %2$d أصل، استعادة %3$d عنصر).</string>
-    <string name="world_oxp_import_completed_unlinked">تم استيراد %1$d بريم (رفع %2$d أصل، استعادة %3$d عنصر).</string>
-    <string name="world_oxp_import_confirm_fee_message">تقدر تكلفة رفع %1$d أصل مرفق إلى هذه الشبكة بمبلغ &#x2066;L$ %2$d&#x2069;. أكّد لبدء الرفع وإنشاء %3$d بريم.</string>
+    <string name="world_oxp_import_cancelled_summary">تم إلغاء الاستيراد بعد %1$s و%2$s و%3$s.</string>
+    <string name="world_oxp_import_completed_linked">تم استيراد %1$s (رفع %2$s، استعادة %3$s).</string>
+    <string name="world_oxp_import_completed_unlinked">تم استيراد %1$s (رفع %2$s، استعادة %3$s).</string>
+    <string name="world_oxp_import_confirm_fee_message">تقدر تكلفة رفع %1$s إلى هذه الشبكة بمبلغ ⁦L$ %2$d⁩. أكّد لبدء الرفع وإنشاء %3$s.</string>
     <string name="world_oxp_import_empty_hint">اختر أرشيف Firestorm .oxp v2 لمعاينة العناصر والأصول ورسوم الرفع.</string>
     <string name="world_oxp_import_error_too_large">يتجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز.</string>
     <string name="world_oxp_import_estimated_fee_value">&#x2066;L$ %1$d&#x2069;</string>
@@ -2591,7 +2715,7 @@
         <item quantity="many">فشل الاستيراد بعد %1$d بريمًا: %2$s</item>
         <item quantity="other">فشل الاستيراد بعد %1$d بريم: %2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary">انقطع الاتصال بعد %1$d بريم و%2$d عملية رفع و%3$d عنصر.</string>
+    <string name="world_oxp_import_interrupted_summary">انقطع الاتصال بعد %1$s و%2$s و%3$s.</string>
     <string name="world_oxp_import_load_error">تعذر تحميل أرشيف .oxp: %1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">تم مسح الأرشيف المحمّل لتحرير الذاكرة. اختر ملف .oxp مرة أخرى للمتابعة.</string>
     <string name="world_oxp_import_permission_allowed">إنشاء الكائنات: مسموح</string>
