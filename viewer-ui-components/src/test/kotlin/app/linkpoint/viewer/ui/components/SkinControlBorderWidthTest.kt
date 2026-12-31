@@ -116,4 +116,66 @@ class SkinControlBorderWidthTest {
             )
         }
     }
+
+    @Test
+    fun winampAndWin95InsetSliderGroovesAndRetroCircularWellsBoostStrokeInHighContrast() {
+        val cases = listOf(
+            Palettes.byKey("winamp_classic") to LayoutPacks.WINAMP,
+            Palettes.byKey("retro_os") to LayoutPacks.WIN95,
+        )
+
+        for ((palette, pack) in cases) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val normalLook = LookResolver.resolve(
+                layout = pack,
+                colorScheme = cs,
+                extra = extra,
+                highContrast = false,
+            )
+            assertEquals(
+                "Standard inset sharp groove stroke for ${pack.key}",
+                1.dp,
+                resolveInsetSharpSliderBevelStrokeWidth(normalLook, highContrast = false),
+            )
+            assertEquals(
+                "Standard retro circular bevel stroke for ${pack.key}",
+                normalLook.retroControlBevel.thickness.coerceAtMost(1.5.dp),
+                resolveCircularSunkenBevelStrokeWidth(normalLook.retroControlBevel.thickness, highContrast = false),
+            )
+
+            val highContrastLook = LookResolver.resolve(
+                layout = pack,
+                colorScheme = cs,
+                extra = extra,
+                highContrast = true,
+            )
+            val hcSliderStroke = resolveInsetSharpSliderBevelStrokeWidth(highContrastLook, highContrast = true)
+            assertTrue(
+                "High-contrast inset sharp groove stroke for ${pack.key} must be >= 2.dp, was $hcSliderStroke",
+                hcSliderStroke >= 2.dp,
+            )
+            val hcCircularStroke = resolveCircularSunkenBevelStrokeWidth(
+                highContrastLook.retroControlBevel.thickness,
+                highContrast = true,
+            )
+            assertTrue(
+                "High-contrast retro circular bevel stroke for ${pack.key} must be >= 2.dp, was $hcCircularStroke",
+                hcCircularStroke >= 2.dp,
+            )
+
+            val customPack = pack.copy(borderWidth = 3.dp)
+            val customWideHcLook = LookResolver.resolve(
+                layout = customPack,
+                colorScheme = buildLinkpointColorScheme(palette, customPack, highContrast = true),
+                extra = buildLinkpointExtraColors(palette, customPack, highContrast = true),
+                highContrast = true,
+            )
+            assertEquals(
+                "Custom 3.dp high-contrast inset sharp groove stroke for ${pack.key}",
+                3.dp,
+                resolveInsetSharpSliderBevelStrokeWidth(customWideHcLook, highContrast = true),
+            )
+        }
+    }
 }

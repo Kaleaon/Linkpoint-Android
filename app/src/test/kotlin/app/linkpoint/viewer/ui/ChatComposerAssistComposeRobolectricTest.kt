@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
@@ -835,6 +837,288 @@ class ChatComposerAssistComposeRobolectricTest {
             listOf(ariaId),
             requireNotNull(controllerRef).mentionSuggestions.map { it.id },
         )
+    }
+
+    @Test
+    fun chatDraftStoreBackedComposerPreservesImeCompositionAndMidStringCursor() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val draftKey = ChatDraftKey.Im(UUID.randomUUID())
+        app.host.chatDrafts.clear(draftKey)
+
+        var autoReplaceRef: ChatAutoReplaceController? = null
+        var recomposeTick by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            val _ = recomposeTick
+            val text by remember(app.host, draftKey) {
+                app.host.chatDrafts.draftFlow(draftKey)
+            }.collectAsStateWithLifecycle()
+            autoReplaceRef = rememberChatAutoReplaceController(
+                host = app.host,
+                text = text,
+                onTextChange = { app.host.chatDrafts.setDraft(draftKey, it) },
+                isLocalChat = false,
+                resetKey = draftKey,
+            )
+        }
+        composeRule.waitForIdle()
+
+        // Active IME composition span must survive immediate recomposition before draftFlow catches up
+        // as well as after draftFlow emits.
+        composeRule.runOnIdle {
+            requireNotNull(autoReplaceRef).onFieldValueChange(
+                TextFieldValue(
+                    text = "hel",
+                    selection = TextRange(3),
+                    composition = TextRange(0, 3),
+                ),
+            )
+            recomposeTick++
+        }
+        composeRule.waitForIdle()
+
+        val afterIme = requireNotNull(autoReplaceRef).fieldValue
+        assertEquals("hel", afterIme.text)
+        assertEquals(TextRange(3), afterIme.selection)
+        assertEquals(TextRange(0, 3), afterIme.composition)
+
+        // Rapid multi-keystroke IME updates before collection catches up keep the latest span and cursor.
+        composeRule.runOnIdle {
+            val ctrl = requireNotNull(autoReplaceRef)
+            ctrl.onFieldValueChange(
+                TextFieldValue(
+                    text = "hell",
+                    selection = TextRange(4),
+                    composition = TextRange(0, 4),
+                ),
+            )
+            ctrl.onFieldValueChange(
+                TextFieldValue(
+                    text = "hello world",
+                    selection = TextRange(11),
+                    composition = TextRange(6, 11),
+                ),
+            )
+            recomposeTick++
+        }
+        composeRule.waitForIdle()
+
+        val afterRapid = requireNotNull(autoReplaceRef).fieldValue
+        assertEquals("hello world", afterRapid.text)
+        assertEquals(TextRange(11), afterRapid.selection)
+        assertEquals(TextRange(6, 11), afterRapid.composition)
+
+        // Mid-string insertion preserves the cursor at the insertion point instead of jumping to the end.
+        composeRule.runOnIdle {
+            requireNotNull(autoReplaceRef).onFieldValueChange(
+                TextFieldValue(
+                    text = "helloX world",
+                    selection = TextRange(6),
+                    composition = null,
+                ),
+            )
+            recomposeTick++
+        }
+        composeRule.waitForIdle()
+
+        val afterMidEdit = requireNotNull(autoReplaceRef).fieldValue
+        assertEquals("helloX world", afterMidEdit.text)
+        assertEquals(TextRange(6), afterMidEdit.selection)
+        assertEquals("helloX world", app.host.chatDrafts.draftFor(draftKey))
+    }
+
+    @Test
+    fun chatDraftStoreBackedComposerPreservesLeadingSpacesAndBlankDrafts() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val draftKey = ChatDraftKey.Group(UUID.randomUUID())
+        app.host.chatDrafts.clear(draftKey)
+
+        var autoReplaceRef: ChatAutoReplaceController? = null
+        var recomposeTick by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            val _ = recomposeTick
+            val text by remember(app.host, draftKey) {
+                app.host.chatDrafts.draftFlow(draftKey)
+            }.collectAsStateWithLifecycle()
+            autoReplaceRef = rememberChatAutoReplaceController(
+                host = app.host,
+                text = text,
+                onTextChange = { app.host.chatDrafts.setDraft(draftKey, it) },
+                isLocalChat = false,
+                resetKey = draftKey,
+            )
+        }
+        composeRule.waitForIdle()
+
+        // Leading spaces stay visible while ChatDraftStore continues pruning blank entries.
+        composeRule.runOnIdle {
+            requireNotNull(autoReplaceRef).onFieldValueChange(
+                TextFieldValue(text = " ", selection = TextRange(1)),
+            )
+            recomposeTick++
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(" ", requireNotNull(autoReplaceRef).fieldValue.text)
+        assertEquals(TextRange(1), requireNotNull(autoReplaceRef).fieldValue.selection)
+        assertEquals("", app.host.chatDrafts.draftFor(draftKey))
+
+        composeRule.runOnIdle {
+            requireNotNull(autoReplaceRef).onFieldValueChange(
+                TextFieldValue(text = "  ", selection = TextRange(2)),
+            )
+            recomposeTick++
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("  ", requireNotNull(autoReplaceRef).fieldValue.text)
+        assertEquals(TextRange(2), requireNotNull(autoReplaceRef).fieldValue.selection)
+        assertEquals("", app.host.chatDrafts.draftFor(draftKey))
+
+        // Typing non-blank characters after leading spaces persists the full draft.
+        composeRule.runOnIdle {
+            requireNotNull(autoReplaceRef).onFieldValueChange(
+                TextFieldValue(text = "  hi", selection = TextRange(4)),
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals("  hi", requireNotNull(autoReplaceRef).fieldValue.text)
+        assertEquals("  hi", app.host.chatDrafts.draftFor(draftKey))
+
+        // Replacing non-blank text with a space emits "" from ChatDraftStore, which must not wipe the space.
+        composeRule.runOnIdle {
+            requireNotNull(autoReplaceRef).onFieldValueChange(
+                TextFieldValue(text = " ", selection = TextRange(1)),
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(" ", requireNotNull(autoReplaceRef).fieldValue.text)
+        assertEquals("", app.host.chatDrafts.draftFor(draftKey))
+    }
+
+    @Test
+    fun chatDraftStoreBackedComposerAppliesExternalInsertsClearAndThreadSwitch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val keyA = ChatDraftKey.Im(UUID.randomUUID())
+        val keyB = ChatDraftKey.Conference(UUID.randomUUID())
+        app.host.chatDrafts.clear(keyA)
+        app.host.chatDrafts.setDraft(keyB, "Conference note")
+
+        var activeKey by mutableStateOf<ChatDraftKey>(keyA)
+        var autoReplaceRef: ChatAutoReplaceController? = null
+
+        composeRule.setContent {
+            val text by remember(app.host, activeKey) {
+                app.host.chatDrafts.draftFlow(activeKey)
+            }.collectAsStateWithLifecycle()
+            autoReplaceRef = rememberChatAutoReplaceController(
+                host = app.host,
+                text = text,
+                onTextChange = { app.host.chatDrafts.setDraft(activeKey, it) },
+                isLocalChat = false,
+                resetKey = activeKey,
+            )
+        }
+        composeRule.waitForIdle()
+
+        // Local typing followed by genuine external insert (e.g. smart reply or SLURL drop).
+        composeRule.runOnIdle {
+            requireNotNull(autoReplaceRef).onFieldValueChange(
+                TextFieldValue(text = "draft", selection = TextRange(5)),
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals("draft", requireNotNull(autoReplaceRef).fieldValue.text)
+
+        composeRule.runOnIdle {
+            app.host.chatDrafts.setDraft(keyA, "On my way!")
+        }
+        composeRule.waitForIdle()
+        assertEquals("On my way!", requireNotNull(autoReplaceRef).fieldValue.text)
+        assertEquals(TextRange(10), requireNotNull(autoReplaceRef).fieldValue.selection)
+
+        // External clear resets the field to empty.
+        composeRule.runOnIdle {
+            app.host.chatDrafts.clear(keyA)
+        }
+        composeRule.waitForIdle()
+        assertEquals("", requireNotNull(autoReplaceRef).fieldValue.text)
+        assertNull(requireNotNull(autoReplaceRef).pendingUndo)
+
+        // Switching threads loads the destination thread's draft.
+        composeRule.runOnIdle {
+            activeKey = keyB
+        }
+        composeRule.waitForIdle()
+        assertEquals("Conference note", requireNotNull(autoReplaceRef).fieldValue.text)
+    }
+
+    @Test
+    fun chatDraftStoreBackedComposerSubmitsLatestFieldValueAndReconcilesFastSendClear() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val draftKey = ChatDraftKey.Im(UUID.randomUUID())
+        app.host.chatDrafts.clear(draftKey)
+
+        val sentPayloads = mutableListOf<String>()
+        var shouldClearOnSend = true
+        var freezeExternalText by mutableStateOf(false)
+
+        composeRule.setContent {
+            val collectedText by remember(app.host, draftKey) {
+                app.host.chatDrafts.draftFlow(draftKey)
+            }.collectAsStateWithLifecycle()
+            val observedText = if (freezeExternalText) "" else collectedText
+            Composer(
+                host = app.host,
+                text = observedText,
+                onText = { app.host.chatDrafts.setDraft(draftKey, it) },
+                hint = "Message",
+                dictationKey = draftKey,
+                isLocalChat = false,
+                onSend = { outgoing ->
+                    sentPayloads += outgoing
+                    if (shouldClearOnSend) {
+                        app.host.chatDrafts.clear(draftKey)
+                    }
+                },
+            )
+        }
+        composeRule.waitForIdle()
+
+        val input = composeRule.onNodeWithTag("chat_composer_input")
+        val sendButton = composeRule.onNodeWithTag("chat_composer_send")
+
+        // Fast-send: even when external draftFlow text has not yet emitted (still ""),
+        // Send button enables from autoReplace.fieldValue.text, submits the typed text,
+        // and reconciles the cleared state when host.chatDrafts.clear(draftKey) runs.
+        composeRule.runOnIdle { freezeExternalText = true }
+        composeRule.waitForIdle()
+        input.performTextInput("Fast msg")
+        composeRule.waitForIdle()
+
+        val _ = sendButton.assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("Fast msg"), sentPayloads)
+        assertEquals("", app.host.chatDrafts.draftFor(draftKey))
+        val _ = sendButton.assertIsNotEnabled()
+
+        // Failed send (host does NOT clear ChatDraftStore) preserves the typed draft.
+        composeRule.runOnIdle {
+            freezeExternalText = false
+            shouldClearOnSend = false
+        }
+        composeRule.waitForIdle()
+        input.performTextInput("Keep me")
+        composeRule.waitForIdle()
+
+        val _ = sendButton.assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("Fast msg", "Keep me"), sentPayloads)
+        assertEquals("Keep me", app.host.chatDrafts.draftFor(draftKey))
+        val _ = input.assertTextContains("Keep me")
     }
 
     @Suppress("UNCHECKED_CAST")
