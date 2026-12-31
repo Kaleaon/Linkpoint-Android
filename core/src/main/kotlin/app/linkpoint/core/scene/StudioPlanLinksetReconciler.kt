@@ -58,15 +58,80 @@ internal class StudioPlanLinksetReconciler(
         return items.sortedWith(compareBy(::liveLinksetDepth, ::projectLinksetDepth))
     }
 
+    fun findOrderDivergentLinksetRoots(
+        prims: List<LocalScenePrim>,
+        liveLocalIdsByProjectPrim: Map<Long, Long>,
+        expectedIds: Map<Long, UUID>,
+        syncedRecordsByProjectPrim: Map<Long, StudioBuildSyncPrimRecord>,
+    ): Set<Long> {
+        if (prims.size < 2 || syncedRecordsByProjectPrim.isEmpty()) return emptySet()
+        val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(prims.size)
+        for (prim in prims) {
+            primsByLocalId[prim.localId] = prim
+        }
+        val childrenByRoot = LinkedHashMap<Long, ArrayList<LocalScenePrim>>()
+        for (prim in prims) {
+            val rootProjectId = LinksetRules.resolveProjectLinksetRootId(prim, primsByLocalId)
+            if (prim.localId != rootProjectId) {
+                val _ = childrenByRoot.getOrPut(rootProjectId) { ArrayList() }.add(prim)
+            }
+        }
+        val divergentRoots = LinkedHashSet<Long>()
+        for ((rootProjectId, childPrims) in childrenByRoot) {
+            if (childPrims.isEmpty()) continue
+            val rootLiveId = liveLocalIdsByProjectPrim[rootProjectId] ?: continue
+            val targetChildProjectIds = childPrims.sortedBy { it.linkOrder }.map { it.localId }
+            val liveLinkedTargetChildren = ArrayList<Long>(targetChildProjectIds.size)
+            for (childProjectId in targetChildProjectIds) {
+                val childLiveId = liveLocalIdsByProjectPrim[childProjectId] ?: continue
+                val liveObj = session.scene.get(childLiveId) ?: continue
+                if (expectedIds[childLiveId] != liveObj.fullId || liveObj.fullId == null) continue
+                if (liveObj.parentId == rootLiveId) {
+                    val _ = liveLinkedTargetChildren.add(childProjectId)
+                }
+            }
+            if (liveLinkedTargetChildren.isEmpty()) continue
+            val hasAnyRecordedTopology = liveLinkedTargetChildren.any { childId ->
+                val record = syncedRecordsByProjectPrim[childId]
+                record?.lastSyncedLinksetRootProjectId != null && record.lastSyncedLinkOrderIndex != null
+            }
+            if (!hasAnyRecordedTopology) continue
+            val allRecordedForRoot = liveLinkedTargetChildren.all { childId ->
+                val record = syncedRecordsByProjectPrim[childId]
+                record?.lastSyncedLinksetRootProjectId == rootProjectId && record.lastSyncedLinkOrderIndex != null
+            }
+            if (!allRecordedForRoot) {
+                val _ = divergentRoots.add(rootProjectId)
+                continue
+            }
+            val syncedOrderOfLiveLinked = liveLinkedTargetChildren.sortedBy { childId ->
+                syncedRecordsByProjectPrim[childId]!!.lastSyncedLinkOrderIndex!!
+            }
+            val relativeOrderDiverged = syncedOrderOfLiveLinked != liveLinkedTargetChildren
+            val insertedBeforeLiveLinked = targetChildProjectIds.take(liveLinkedTargetChildren.size) != liveLinkedTargetChildren
+            if (relativeOrderDiverged || insertedBeforeLiveLinked) {
+                val _ = divergentRoots.add(rootProjectId)
+            }
+        }
+        return divergentRoots
+    }
+
     fun collectDelinkIds(
         prims: List<LocalScenePrim>,
         liveLocalIdsByProjectPrim: Map<Long, Long>,
         expectedIds: Map<Long, UUID>,
+        syncedRecordsByProjectPrim: Map<Long, StudioBuildSyncPrimRecord> = emptyMap(),
     ): List<Long> {
         val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(prims.size)
         for (prim in prims) {
             primsByLocalId[prim.localId] = prim
         }
+        val orderDivergentRoots = findOrderDivergentLinksetRoots(
+            prims = prims,
+            liveLocalIdsByProjectPrim = liveLocalIdsByProjectPrim,
+            expectedIds = expectedIds,
+            syncedRecordsByProjectPrim = syncedRecordsByProjectPrim,
+        )
         val delinkIds = ArrayList<Long>()
         for (prim in prims) {
             val liveId = liveLocalIdsByProjectPrim[prim.localId] ?: continue
@@ -82,10 +147,69 @@ internal class StudioPlanLinksetReconciler(
                 if (targetRootLiveId == null || liveObj.parentId != targetRootLiveId) {
                     // Re-parented to a different linkset root: must delink before re-linking.
                     delinkIds += liveId
+                } else if (targetRootProjectId in orderDivergentRoots) {
+                    // Child link order diverged from last-synced manifest order: delink before re-linking.
+                    delinkIds += liveId
                 }
             }
         }
         return delinkIds
+    }
+
+    fun hasPlannedPhase4LinkWork(
+        prims: List<LocalScenePrim>,
+        initialPlan: StudioBuildReconcilePlan,
+        syncedRecordsByProjectPrim: Map<Long, StudioBuildSyncPrimRecord>,
+    ): Boolean {
+        if (prims.isEmpty()) return false
+        val liveLocalIdsByProjectPrim = HashMap<Long, Long>(initialPlan.items.size)
+        val expectedIds = HashMap<Long, UUID>(initialPlan.items.size)
+        val newProjectPrimIds = HashSet<Long>()
+        for (item in initialPlan.items) {
+            if (item.kind == StudioBuildReconcileActionKind.REZ_NEW) {
+                val _ = newProjectPrimIds.add(item.prim.localId)
+            } else {
+                val liveId = item.existingLocalId
+                val fullId = item.existingFullId
+                if (liveId != null) {
+                    liveLocalIdsByProjectPrim[item.prim.localId] = liveId
+                    if (fullId != null) {
+                        expectedIds[liveId] = fullId
+                    }
+                }
+            }
+        }
+        if (collectDelinkIds(
+                prims = prims,
+                liveLocalIdsByProjectPrim = liveLocalIdsByProjectPrim,
+                expectedIds = expectedIds,
+                syncedRecordsByProjectPrim = syncedRecordsByProjectPrim,
+            ).isNotEmpty()
+        ) {
+            return true
+        }
+        val orderDivergentRoots = findOrderDivergentLinksetRoots(
+            prims = prims,
+            liveLocalIdsByProjectPrim = liveLocalIdsByProjectPrim,
+            expectedIds = expectedIds,
+            syncedRecordsByProjectPrim = syncedRecordsByProjectPrim,
+        )
+        val linksetsByRoot = LinksetRules.groupProjectPrimsByLinksetRoot(prims)
+        for ((rootProjectId, members) in linksetsByRoot) {
+            if (members.size < 2) continue
+            if (rootProjectId in orderDivergentRoots) return true
+            if (members.any { it.localId in newProjectPrimIds }) return true
+            val rootLiveId = liveLocalIdsByProjectPrim[rootProjectId] ?: return true
+            val liveRoot = session.scene.get(rootLiveId)
+            if (liveRoot == null || liveRoot.parentId != 0L) return true
+            for (member in members) {
+                if (member.localId == rootProjectId) continue
+                val childLiveId = liveLocalIdsByProjectPrim[member.localId] ?: return true
+                val liveChild = session.scene.get(childLiveId)
+                if (liveChild == null || liveChild.parentId != rootLiveId) return true
+            }
+        }
+        return false
     }
 
     fun buildLinksetGroups(

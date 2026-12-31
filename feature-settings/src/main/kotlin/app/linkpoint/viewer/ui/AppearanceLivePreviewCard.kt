@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.ui.components.LocalThemedSurfaceBackdropColor
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedFrostedGlassHost
@@ -164,8 +165,27 @@ fun previewCardUsesEditorialInkRules(
 fun previewCardUsesHairlineInnerFrame(
     previewCardChrome: PreviewCardChrome,
     navChrome: NavChrome,
-): Boolean = previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE &&
-    (navChrome == NavChrome.SWISS_GRID || navChrome == NavChrome.BOTTOM_EDITORIAL)
+): Boolean = (
+    previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE &&
+        (navChrome == NavChrome.SWISS_GRID || navChrome == NavChrome.BOTTOM_EDITORIAL)
+    ) ||
+    (previewCardChrome == PreviewCardChrome.ART_DECO_STEPPED && navChrome == NavChrome.LEFT_RAIL)
+
+fun previewCardInnerUseDefaultBorder(
+    outerCardIsFrostedHost: Boolean,
+    useHairlineInnerFrame: Boolean,
+    cardStyle: CardStyle,
+): Boolean = (outerCardIsFrostedHost && !useHairlineInnerFrame) ||
+    (useHairlineInnerFrame && cardStyle == CardStyle.RULE)
+
+fun resolveArtDecoPreviewSurfaceBackground(
+    hostBackdropColor: Color?,
+    cardColor: Color,
+    fallbackBackground: Color,
+): Color = hostBackdropColor
+    ?.takeIf { it != Color.Unspecified && it != Color.Transparent && it.alpha > 0f }
+    ?: cardColor.takeIf { it != Color.Unspecified && it != Color.Transparent && it.alpha > 0f }
+    ?: fallbackBackground
 
 fun previewCardInnerContainerColor(
     useEditorialInkRules: Boolean,
@@ -291,14 +311,20 @@ fun LiveDesignPreviewCard(
             Modifier.fillMaxWidth()
         }
 
-        PreviewCardChrome.ART_DECO_STEPPED ->
+        PreviewCardChrome.ART_DECO_STEPPED -> {
+            val hostBackdropColor = LocalThemedSurfaceBackdropColor.current
             Modifier
                 .fillMaxWidth()
                 .artDecoSteppedFrame(
                     metallic = activePalette.effects?.metallic,
                     fallbackAccent = cs.primary,
-                    surfaceBackground = cardColor.takeIf { it.alpha > 0f } ?: cs.background,
+                    surfaceBackground = resolveArtDecoPreviewSurfaceBackground(
+                        hostBackdropColor = hostBackdropColor,
+                        cardColor = cardColor,
+                        fallbackBackground = cs.background,
+                    ),
                 )
+        }
 
         PreviewCardChrome.SWISS_HAIRLINE -> if (useEditorialInkRules) {
             Modifier
@@ -481,7 +507,11 @@ fun LiveDesignPreviewCard(
                                         colorScheme = cs,
                                         glassEnabled = effectiveGlassEnabled,
                                     ),
-                                    useDefaultBorder = outerCardIsFrostedHost && !useHairlineInnerFrame,
+                                    useDefaultBorder = previewCardInnerUseDefaultBorder(
+                                        outerCardIsFrostedHost = outerCardIsFrostedHost,
+                                        useHairlineInnerFrame = useHairlineInnerFrame,
+                                        cardStyle = previewLook.look.card,
+                                    ),
                                     applySurfaceTreatment = !useHairlineInnerFrame,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -489,7 +519,13 @@ fun LiveDesignPreviewCard(
                                             when {
                                                 useEditorialInkRules -> Modifier.testTag("appearance_live_preview_editorial_frame")
 
-                                                useHairlineInnerFrame -> Modifier.testTag("appearance_live_preview_swiss_frame")
+                                                previewLook.previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE &&
+                                                    useHairlineInnerFrame ->
+                                                    Modifier.testTag("appearance_live_preview_swiss_frame")
+
+                                                previewLook.previewCardChrome == PreviewCardChrome.ART_DECO_STEPPED &&
+                                                    useHairlineInnerFrame ->
+                                                    Modifier.testTag("appearance_live_preview_art_deco_frame")
 
                                                 previewLook.previewCardChrome == PreviewCardChrome.BRUTALIST_FRAME ->
                                                     Modifier.testTag("appearance_live_preview_brutalist_frame")

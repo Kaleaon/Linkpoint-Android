@@ -210,6 +210,92 @@ fun computeOrbitalHudWireframeGeometry(
     )
 }
 
+data class LeftRailWireframeColors(
+    val rail: Color,
+    val divider: Color,
+)
+
+fun leftRailWireframeColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+    frameBg: Color = colorScheme.background,
+    highContrast: Boolean = false,
+): LeftRailWireframeColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val rawRail = if (selected) colorScheme.primary else colorScheme.secondary
+    return LeftRailWireframeColors(
+        rail = ColorContrast.ensureMinContrast(
+            rawRail,
+            frameBg,
+            chromeFloor,
+        ),
+        divider = ColorContrast.ensureMinContrast(
+            colorScheme.outlineVariant,
+            frameBg,
+            chromeFloor,
+        ),
+    )
+}
+
+data class LeftRailWireframeGeometry(
+    val railTopLeft: Offset,
+    val railSize: Size,
+    val dividerX: Float,
+    val dividerTopY: Float,
+    val dividerBottomY: Float,
+    val dividerStrokeWidth: Float,
+    val contentTopLeft: Offset,
+    val contentSize: Size,
+)
+
+/**
+ * Computes density-scaled start-rail, hairline rule divider, and content pane wireframe geometry
+ * for [NavChrome.LEFT_RAIL], mirrored horizontally when [isRtl] is true and thickened when
+ * [highContrast] is enabled.
+ */
+fun computeLeftRailWireframeGeometry(
+    widthPx: Float,
+    heightPx: Float,
+    density: Float = 1f,
+    isRtl: Boolean = false,
+    highContrast: Boolean = false,
+): LeftRailWireframeGeometry {
+    val safeWidth = widthPx.coerceAtLeast(0f)
+    val safeHeight = heightPx.coerceAtLeast(0f)
+    val safeDensity = density.coerceAtLeast(0f)
+    val padX = (2f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val padY = (2f * safeDensity).coerceAtMost(safeHeight * 0.5f)
+    val dividerGap = 2f * safeDensity
+    val railWidth = minOf(10f * safeDensity, (safeWidth - padX * 2f).coerceAtLeast(0f))
+    val railHeight = (safeHeight - padY * 2f).coerceAtLeast(0f)
+    val dividerStrokeWidth = resolveHighContrastHairlineWidth(highContrast = highContrast).value * safeDensity
+    val contentWidth = (safeWidth - padX * 2f - railWidth - dividerGap * 2f).coerceAtLeast(0f)
+    val dividerBottomY = (padY + railHeight).coerceIn(0f, safeHeight)
+
+    val railLeft = if (isRtl) (safeWidth - padX - railWidth).coerceAtLeast(0f) else padX
+    val dividerX = if (isRtl) {
+        (railLeft - dividerGap).coerceIn(0f, safeWidth)
+    } else {
+        (railLeft + railWidth + dividerGap).coerceIn(0f, safeWidth)
+    }
+    val contentLeft = if (isRtl) {
+        padX
+    } else {
+        (dividerX + dividerGap).coerceIn(0f, safeWidth)
+    }
+
+    return LeftRailWireframeGeometry(
+        railTopLeft = Offset(railLeft, padY),
+        railSize = Size(railWidth, railHeight),
+        dividerX = dividerX,
+        dividerTopY = padY,
+        dividerBottomY = dividerBottomY,
+        dividerStrokeWidth = dividerStrokeWidth,
+        contentTopLeft = Offset(contentLeft, padY),
+        contentSize = Size(contentWidth, railHeight),
+    )
+}
+
 fun swissGridWireframeDividerColor(
     colorScheme: ColorScheme,
     frameBg: Color = colorScheme.background,
@@ -1072,9 +1158,40 @@ fun LayoutWireframePreview(
             }
 
             NavChrome.LEFT_RAIL -> {
-                drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(10f, h - 4f))
-                drawLine(color = muted, start = Offset(14f, 2f), end = Offset(14f, h - 2f), strokeWidth = 1.5f)
-                drawRect(color = surface, topLeft = Offset(16f, 2f), size = Size(w - 18f, h - 4f))
+                val isRtl = layoutDirection == LayoutDirection.Rtl
+                val layout = computeLeftRailWireframeGeometry(
+                    widthPx = w,
+                    heightPx = h,
+                    density = density,
+                    isRtl = isRtl,
+                    highContrast = highContrast,
+                )
+                val colors = leftRailWireframeColors(
+                    colorScheme = cs,
+                    selected = selected,
+                    frameBg = frameBg,
+                    highContrast = highContrast,
+                )
+                if (layout.railSize.width > 0f && layout.railSize.height > 0f) {
+                    drawRect(
+                        color = colors.rail,
+                        topLeft = layout.railTopLeft,
+                        size = layout.railSize,
+                    )
+                }
+                if (layout.contentSize.width > 0f && layout.contentSize.height > 0f) {
+                    drawLine(
+                        color = colors.divider,
+                        start = Offset(layout.dividerX, layout.dividerTopY),
+                        end = Offset(layout.dividerX, layout.dividerBottomY),
+                        strokeWidth = layout.dividerStrokeWidth,
+                    )
+                    drawRect(
+                        color = surface,
+                        topLeft = layout.contentTopLeft,
+                        size = layout.contentSize,
+                    )
+                }
             }
 
             NavChrome.BOTTOM_EDITORIAL -> {
