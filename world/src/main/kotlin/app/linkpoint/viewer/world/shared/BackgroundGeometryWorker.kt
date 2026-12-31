@@ -157,6 +157,7 @@ class BackgroundGeometryWorker(
     private val riggedFacePacker: (MeshFace, Int, FloatArray?, FloatArray?, FilamentVertexLayout?) -> PackedFilamentMeshFace =
         DEFAULT_RIGGED_FACE_PACKER,
     workerCount: Int = DEFAULT_WORKER_THREADS,
+    private val maxFailedRiggedMeshKeys: Int = DEFAULT_MAX_FAILED_RIGGED_MESH_KEYS,
 ) {
     data class DrainResult(
         val uploadedCount: Int,
@@ -233,6 +234,8 @@ class BackgroundGeometryWorker(
     private val queuedByKey = LinkedHashMap<SharedGeometryKey, QueuedRequest>()
     private val readyByKey = LinkedHashMap<SharedGeometryKey, ReadyPackedGeometry>()
     private val inFlightByKey = HashMap<SharedGeometryKey, InFlightJob>()
+    private val failedRiggedMeshKeys = LinkedHashSet<SharedGeometryKey.RiggedMesh>()
+    private val unnotifiedFailedRiggedMeshKeys = LinkedHashSet<SharedGeometryKey.RiggedMesh>()
     private var activeWorkers: Int = 0
     private var nextSequence: Long = 0L
     private var epoch: Long = 0L
@@ -265,6 +268,7 @@ class BackgroundGeometryWorker(
         val safeDistSq = sanitizeDistanceSq(distanceSq)
         synchronized(lock) {
             if (closed || maxQueuedRequests <= 0) return false
+            if (key is SharedGeometryKey.RiggedMesh && key in failedRiggedMeshKeys) return false
 
             val existingReady = readyByKey[key]
             if (existingReady != null) {
@@ -334,6 +338,28 @@ class BackgroundGeometryWorker(
     /** True when any request is queued, currently building, or ready to drain. */
     fun hasPendingWork(): Boolean = synchronized(lock) {
         queuedByKey.isNotEmpty() || inFlightByKey.isNotEmpty() || readyByKey.isNotEmpty()
+    }
+
+    /** True when GPU rigged-mesh preparation previously failed for [key] in the current epoch. */
+    fun hasFailedRiggedMesh(key: SharedGeometryKey.RiggedMesh): Boolean = synchronized(lock) {
+        key in failedRiggedMeshKeys
+    }
+
+    /** True when one or more newly failed rigged-mesh builds have not been drained yet. */
+    fun hasPendingRiggedMeshFailures(): Boolean = synchronized(lock) {
+        unnotifiedFailedRiggedMeshKeys.isNotEmpty()
+    }
+
+    /**
+     * Drain newly failed [SharedGeometryKey.RiggedMesh] keys since the last drain so the render
+     * thread can trigger a single follow-up sync onto CPU skinning. Drained keys remain recorded
+     * in [hasFailedRiggedMesh] until [invalidate] or [shutdown].
+     */
+    fun drainFailedRiggedMeshes(): List<SharedGeometryKey.RiggedMesh> = synchronized(lock) {
+        if (unnotifiedFailedRiggedMeshKeys.isEmpty()) return emptyList()
+        val drained = ArrayList(unnotifiedFailedRiggedMeshKeys)
+        unnotifiedFailedRiggedMeshKeys.clear()
+        drained
     }
 
     /** Pop the closest [ReadyPackedGeometry] entry (lowest `distanceSq`), or `null` if empty. */
@@ -483,6 +509,8 @@ class BackgroundGeometryWorker(
             queuedByKey.clear()
             readyByKey.clear()
             readyBytes = 0L
+            failedRiggedMeshKeys.clear()
+            unnotifiedFailedRiggedMeshKeys.clear()
             scratchReleaseGeneration++
         }
     }
@@ -496,6 +524,8 @@ class BackgroundGeometryWorker(
             readyByKey.clear()
             readyBytes = 0L
             inFlightByKey.clear()
+            failedRiggedMeshKeys.clear()
+            unnotifiedFailedRiggedMeshKeys.clear()
             scratchReleaseGeneration++
         }
         if (ownsExecutor) {
@@ -632,20 +662,24 @@ class BackgroundGeometryWorker(
                             val _ = inFlightByKey.remove(job.key)
                         }
                         currentInFlight = null
-                        if (!closed && epoch == jobEpoch && prepared != null && !packedFaces.isNullOrEmpty()) {
-                            val ready = ReadyPackedGeometry(
-                                key = job.key,
-                                packedFaces = packedFaces,
-                                cpuFaces = if (keepCpuFaces) optimizedFaces else null,
-                                distanceSq = finalDistanceSq,
-                                epoch = jobEpoch,
-                                activeJointIndices = prepared.activeJointIndices,
-                                jointBounds = prepared.jointBounds,
-                                boneCount = prepared.boneCount,
-                                meshLevelCompacted = prepared.meshLevelCompacted,
-                            )
-                            publishReadyLocked(ready)
-                            completedCount++
+                        if (!closed && epoch == jobEpoch) {
+                            if (prepared != null && !packedFaces.isNullOrEmpty()) {
+                                val ready = ReadyPackedGeometry(
+                                    key = job.key,
+                                    packedFaces = packedFaces,
+                                    cpuFaces = if (keepCpuFaces) optimizedFaces else null,
+                                    distanceSq = finalDistanceSq,
+                                    epoch = jobEpoch,
+                                    activeJointIndices = prepared.activeJointIndices,
+                                    jointBounds = prepared.jointBounds,
+                                    boneCount = prepared.boneCount,
+                                    meshLevelCompacted = prepared.meshLevelCompacted,
+                                )
+                                publishReadyLocked(ready)
+                                completedCount++
+                            } else if (job.key is SharedGeometryKey.RiggedMesh) {
+                                recordFailedRiggedMeshLocked(job.key)
+                            }
                         }
                     }
                     continue
@@ -772,6 +806,27 @@ class BackgroundGeometryWorker(
         return out
     }
 
+    private fun recordFailedRiggedMeshLocked(key: SharedGeometryKey.RiggedMesh) {
+        if (maxFailedRiggedMeshKeys <= 0) return
+        val _ = failedRiggedMeshKeys.remove(key)
+        while (failedRiggedMeshKeys.size >= maxFailedRiggedMeshKeys) {
+            val it = failedRiggedMeshKeys.iterator()
+            if (!it.hasNext()) break
+            val _ = it.next()
+            it.remove()
+        }
+        val _ = failedRiggedMeshKeys.add(key)
+
+        val _ = unnotifiedFailedRiggedMeshKeys.remove(key)
+        while (unnotifiedFailedRiggedMeshKeys.size >= maxFailedRiggedMeshKeys) {
+            val it = unnotifiedFailedRiggedMeshKeys.iterator()
+            if (!it.hasNext()) break
+            val _ = it.next()
+            it.remove()
+        }
+        val _ = unnotifiedFailedRiggedMeshKeys.add(key)
+    }
+
     private fun publishReadyLocked(ready: ReadyPackedGeometry) {
         if (maxReadyEntries <= 0 || ready.estimatedBytes > maxReadyBytesLimit) {
             evictedReadyCount++
@@ -866,6 +921,7 @@ class BackgroundGeometryWorker(
             }
         const val DEFAULT_MAX_QUEUED_REQUESTS: Int = 128
         const val DEFAULT_MAX_READY_ENTRIES: Int = 64
+        const val DEFAULT_MAX_FAILED_RIGGED_MESH_KEYS: Int = 256
         const val DEFAULT_MAX_READY_BYTES: Long = 16L * 1024L * 1024L
         const val MIN_READY_BYTES: Long = 256L * 1024L
         const val DEFAULT_MAX_SCRATCH_FLOATS: Int = 262_144

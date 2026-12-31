@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.ColorSpace
 import androidx.core.graphics.createBitmap
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
@@ -18,6 +19,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Unit tests for offscreen high-resolution Filament snapshot capture policy, resolution clamping,
@@ -297,6 +301,130 @@ class OffscreenHiResSnapshotCaptureTest {
         )
     }
 
+    @Test
+    fun `render state eligibility rejects constrained tier, battery saver, and thermal throttling and falls back to PixelCopy`() = runTest {
+        val constrainedEligible = OffscreenHiResSnapshotPolicy.isRenderStateEligible(
+            started = true,
+            destroyed = false,
+            teardownAbandoned = false,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            stereoPreviewEnabled = false,
+            cubemapCaptureActive = false,
+            externalDisplayOnlyMode = false,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertFalse(constrainedEligible)
+
+        val batterySaverEligible = OffscreenHiResSnapshotPolicy.isRenderStateEligible(
+            started = true,
+            destroyed = false,
+            teardownAbandoned = false,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            stereoPreviewEnabled = false,
+            cubemapCaptureActive = false,
+            externalDisplayOnlyMode = false,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverActive = true,
+        )
+        assertFalse(batterySaverEligible)
+
+        val thermalEligible = OffscreenHiResSnapshotPolicy.isRenderStateEligible(
+            started = true,
+            destroyed = false,
+            teardownAbandoned = false,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            stereoPreviewEnabled = false,
+            cubemapCaptureActive = false,
+            externalDisplayOnlyMode = false,
+            deviceTier = DeviceTier.STANDARD,
+            thermalProtectionActive = true,
+        )
+        assertFalse(thermalEligible)
+
+        val fallbackBmp = createBitmap(64, 48, Bitmap.Config.ARGB_8888)
+        for (eligible in listOf(constrainedEligible, batterySaverEligible, thermalEligible)) {
+            var pixelCopyCalled = false
+            val resolved = SnapshotCapture.resolve2dSnapshotSource(
+                liveViewportWidth = 64,
+                liveViewportHeight = 48,
+                resolution = SnapshotResolution.HI_RES_2K,
+                framingMode = SnapshotFramingMode.CROP,
+                deviceTier = DeviceTier.STANDARD,
+                customSize = null,
+                showUiInSnapshot = false,
+                offscreenCaptureProvider = if (eligible) {
+                    { _, _ -> error("Ineligible gate must not invoke offscreen capture") }
+                } else {
+                    null
+                },
+                fallbackPixelCopy = {
+                    pixelCopyCalled = true
+                    fallbackBmp
+                },
+            )
+            assertNotNull(resolved)
+            assertTrue(pixelCopyCalled)
+            assertFalse(resolved!!.usedOffscreenCapture)
+            assertSame(fallbackBmp, resolved.bitmap)
+        }
+        fallbackBmp.recycle()
+    }
+
+    @Test
+    fun `shouldStripHeavyPostProcessingForOffscreenView strips on constrained devices or above 1080p`() {
+        val threeGib = 3L * 1024L * 1024L * 1024L
+        val eightGib = 8L * 1024L * 1024L * 1024L
+
+        assertFalse(
+            OffscreenHiResSnapshotPolicy.shouldStripHeavyPostProcessingForOffscreenView(
+                width = 1920,
+                height = 1080,
+                deviceTier = DeviceTier.STANDARD,
+                totalPhysicalRamBytes = eightGib,
+                isLowRamDevice = false,
+            ),
+        )
+        assertTrue(
+            OffscreenHiResSnapshotPolicy.shouldStripHeavyPostProcessingForOffscreenView(
+                width = 2048,
+                height = 2048,
+                deviceTier = DeviceTier.STANDARD,
+                totalPhysicalRamBytes = eightGib,
+                isLowRamDevice = false,
+            ),
+        )
+        assertTrue(
+            OffscreenHiResSnapshotPolicy.shouldStripHeavyPostProcessingForOffscreenView(
+                width = 1280,
+                height = 720,
+                deviceTier = DeviceTier.STANDARD,
+                totalPhysicalRamBytes = threeGib,
+                isLowRamDevice = false,
+            ),
+        )
+        assertTrue(
+            OffscreenHiResSnapshotPolicy.shouldStripHeavyPostProcessingForOffscreenView(
+                width = 1280,
+                height = 720,
+                deviceTier = DeviceTier.STANDARD,
+                totalPhysicalRamBytes = eightGib,
+                isLowRamDevice = true,
+            ),
+        )
+        assertTrue(
+            OffscreenHiResSnapshotPolicy.shouldStripHeavyPostProcessingForOffscreenView(
+                width = 1280,
+                height = 720,
+                deviceTier = DeviceTier.CONSTRAINED,
+                totalPhysicalRamBytes = eightGib,
+                isLowRamDevice = false,
+            ),
+        )
+    }
+
     // ---- DoF focus distance transfer ------------------------------------------------------------
 
     @Test
@@ -493,6 +621,126 @@ class OffscreenHiResSnapshotCaptureTest {
     }
 
     @Test
+    fun `decodeRgba8ToBitmap from direct ByteBuffer matches ARGB_8888 output for bottom-up and top-down inputs`() {
+        // 3x3 RGBA8 test pattern with distinct opaque & premultiplied pixels across odd height
+        val width = 3
+        val height = 3
+        val rgbaBytes = byteArrayOf(
+            // Row 0
+            255.toByte(), 0, 0, 255.toByte(),
+            0, 255.toByte(), 0, 255.toByte(),
+            0, 0, 255.toByte(), 255.toByte(),
+            // Row 1 (middle row — must stay untouched on vertical flip)
+            128.toByte(), 64, 32, 255.toByte(),
+            10, 20, 30, 255.toByte(),
+            200.toByte(), 150.toByte(), 100.toByte(), 255.toByte(),
+            // Row 2
+            12, 34, 56, 255.toByte(),
+            78, 90, 123, 255.toByte(),
+            240.toByte(), 220.toByte(), 200.toByte(), 255.toByte(),
+        )
+
+        for (isBottomUp in listOf(true, false)) {
+            val expectedBitmap = OffscreenHiResSnapshotPolicy.decodeRgba8ToBitmap(
+                rgbaBytes = rgbaBytes,
+                width = width,
+                height = height,
+                preferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB),
+                isBottomUp = isBottomUp,
+            )
+            val directBuf = ByteBuffer.allocateDirect(rgbaBytes.size).order(ByteOrder.nativeOrder())
+            directBuf.put(rgbaBytes)
+            directBuf.rewind()
+
+            val directBitmap = OffscreenHiResSnapshotPolicy.decodeRgba8ToBitmap(
+                rgbaBuffer = directBuf,
+                width = width,
+                height = height,
+                preferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB),
+                isBottomUp = isBottomUp,
+            )
+
+            assertEquals(width, directBitmap.width)
+            assertEquals(height, directBitmap.height)
+            assertEquals(Bitmap.Config.ARGB_8888, directBitmap.config)
+            assertEquals(ColorSpace.get(ColorSpace.Named.SRGB), directBitmap.colorSpace)
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    assertEquals(
+                        "Pixel mismatch at ($x, $y) for isBottomUp=$isBottomUp",
+                        expectedBitmap.getPixel(x, y),
+                        directBitmap.getPixel(x, y),
+                    )
+                }
+            }
+            expectedBitmap.recycle()
+            directBitmap.recycle()
+        }
+    }
+
+    @Test
+    fun `decodeRgba8ToBitmap handles read-only ByteBuffer for bottom-up and top-down inputs`() {
+        val rgbaBytes = byteArrayOf(
+            255.toByte(), 0, 0, 255.toByte(),
+            0, 255.toByte(), 0, 255.toByte(),
+            0, 0, 255.toByte(), 255.toByte(),
+            255.toByte(), 255.toByte(), 0, 255.toByte(),
+        )
+        val readOnlyBuf = ByteBuffer.wrap(rgbaBytes).asReadOnlyBuffer()
+        val bmp = OffscreenHiResSnapshotPolicy.decodeRgba8ToBitmap(
+            rgbaBuffer = readOnlyBuf,
+            width = 2,
+            height = 2,
+            isBottomUp = true,
+        )
+        assertEquals(Color.argb(255, 0, 0, 255), bmp.getPixel(0, 0))
+        assertEquals(Color.argb(255, 255, 255, 0), bmp.getPixel(1, 0))
+        assertEquals(Color.argb(255, 255, 0, 0), bmp.getPixel(0, 1))
+        assertEquals(Color.argb(255, 0, 255, 0), bmp.getPixel(1, 1))
+        bmp.recycle()
+    }
+
+    @Test
+    fun `aggressive trim teardown cancels queued PendingHiResSnapshotRequest and completes it with null`() {
+        val pending = AtomicReference<PendingHiResSnapshotRequest?>(null)
+        var completionCalls = 0
+        var deliveredBitmap: Bitmap? = createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        val request = PendingHiResSnapshotRequest(
+            width = 2048,
+            height = 2048,
+            preferredColorSpace = null,
+            onComplete = { bmp ->
+                completionCalls++
+                deliveredBitmap = bmp
+            },
+        )
+        pending.set(request)
+
+        runAggressiveOffscreenPassTeardown(
+            unbindAndReleaseProjectorShadow = {},
+            unbindAndReleaseRefraction = {},
+            unbindPlanarMirror = {},
+            releasePlanarMirrorTarget = {},
+            hasActiveLocalProbe = false,
+            restoreOutdoorReflections = {},
+            hasAllocatedLocalProbeTargets = false,
+            releaseLocalProbeTargets = {},
+            cancelPendingHiResSnapshot = {
+                val _ = cancelPendingHiResSnapshotRequest(pending)
+            },
+        )
+
+        assertNull(pending.get())
+        assertTrue(request.cancelled.get())
+        assertEquals(1, completionCalls)
+        assertNull(deliveredBitmap)
+
+        // Calling cancel a second time is a safe no-op.
+        assertFalse(cancelPendingHiResSnapshotRequest(pending))
+        assertEquals(1, completionCalls)
+    }
+
+    @Test
     fun `readback callback clears buffer, schedules native release once, and skips native destroy when abandoned`() {
         val tracker = HdrCaptureResourceTracker<FakeOffscreenGpuResources>()
         val normalHandle = FakeOffscreenGpuResources()
@@ -500,6 +748,7 @@ class OffscreenHiResSnapshotCaptureTest {
 
         var directBuffer: ByteArray? = ByteArray(16)
         var delivered: String? = null
+        var bufferClearedBeforeFinishRequest = false
         var scheduledCleanups = 0
 
         finishOffscreenSnapshotReadbackCallback(
@@ -508,7 +757,10 @@ class OffscreenHiResSnapshotCaptureTest {
             teardownAbandoned = { false },
             hasBuffer = directBuffer != null,
             decodeBitmap = { "decoded-4k-bitmap" },
-            finishRequest = { delivered = it },
+            finishRequest = {
+                bufferClearedBeforeFinishRequest = (directBuffer == null)
+                delivered = it
+            },
             clearBuffer = { directBuffer = null },
             tracker = tracker,
             handle = normalHandle,
@@ -520,6 +772,10 @@ class OffscreenHiResSnapshotCaptureTest {
         )
 
         assertEquals("decoded-4k-bitmap", delivered)
+        assertTrue(
+            "Direct readback buffer must be cleared before finishRequest delivers to downstream callbacks",
+            bufferClearedBeforeFinishRequest,
+        )
         assertNull(directBuffer)
         assertEquals(1, scheduledCleanups)
         assertEquals(0, tracker.activeCount)

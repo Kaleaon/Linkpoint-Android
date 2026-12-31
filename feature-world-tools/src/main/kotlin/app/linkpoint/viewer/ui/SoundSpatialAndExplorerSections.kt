@@ -115,27 +115,31 @@ fun LiveSpatialMixerSection(
             .testTag("live_spatial_mixer_section"),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = stringResource(FeatureWorldToolsR.string.world_sound_live_mixer_title),
-                style = MaterialTheme.typography.labelLarge,
-            )
+        AdaptiveCompactEntityHeader(
+            title = {
+                Text(
+                    text = stringResource(FeatureWorldToolsR.string.world_sound_live_mixer_title),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            },
+            trailing =
             if (overrides.hasOverrides) {
-                ThemedButton(
-                    onClick = onResetAllOverrides,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("live_spatial_mixer_reset_all"),
-                ) {
-                    Text(stringResource(FeatureWorldToolsR.string.world_sound_live_mixer_reset_all))
+                {
+                    ThemedButton(
+                        onClick = onResetAllOverrides,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("live_spatial_mixer_reset_all"),
+                    ) {
+                        Text(stringResource(FeatureWorldToolsR.string.world_sound_live_mixer_reset_all))
+                    }
                 }
-            }
-        }
+            } else {
+                null
+            },
+        )
 
         Text(
             text = stringResource(FeatureWorldToolsR.string.world_sound_live_mixer_session_note),
