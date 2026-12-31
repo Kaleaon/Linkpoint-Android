@@ -195,6 +195,7 @@ object SharedEffectsBudgetResolver {
         val effectiveDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
             userDrawDistanceMeters = clampedDrawDistance,
             drawDistanceScale = governorBudget.drawDistanceScale,
+            deviceTier = deviceTier,
         )
         val maxLightRangeMeters = effectiveDrawDistance
             .coerceAtMost(clampedDrawDistance)

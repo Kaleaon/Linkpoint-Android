@@ -29,6 +29,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -38,9 +39,11 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
@@ -1798,5 +1801,237 @@ class CameraMicLocalTextureComposeRobolectricTest {
                 maxTotalBytes = standardBudget.maxTotalBytes,
             )
         }
+    }
+
+    @Test
+    fun cameraCaptureDialogAccessibilitySemanticsLiveRegionsAndFocusPreservation() {
+        val bindCalls = AtomicInteger(0)
+        var pendingSnapSuccess: ((Bitmap) -> Unit)? = null
+        val captured = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CameraTextureCaptureDialog(
+                        onCaptured = { _, _ -> },
+                        onDismiss = {},
+                        cameraBinder = { _, _, _, onBound, onError ->
+                            val attempt = bindCalls.incrementAndGet()
+                            if (attempt == 1) {
+                                onError("Simulated camera bind failure")
+                            } else {
+                                onBound(ImageCapture.Builder().build())
+                            }
+                        },
+                        onSnapAction = { _, onSuccess, _ ->
+                            pendingSnapSuccess = onSuccess
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Assertive live region on camera error banner (WCAG 2.2 SC 4.1.3 / 3.3.1).
+            composeRule.onNodeWithTag("camera_capture_error")
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+
+            // High-contrast framing guide canvas is mounted.
+            composeRule.onNodeWithTag("camera_capture_framing_guide").assertIsDisplayed()
+
+            // Flip Camera exposes active lens stateDescription and announces switch politely.
+            composeRule.onNodeWithTag("camera_capture_flip_btn")
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Back camera active"))
+                .performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("camera_capture_flip_btn")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Front camera active"))
+            composeRule.onNodeWithTag("camera_capture_status_announcer")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+                .assertContentDescriptionEquals("Switched to front camera.")
+
+            // After successful bind, focus Snap, trigger capture, and verify focus stays on the persistent Use Photo button.
+            composeRule.onNodeWithTag("camera_capture_snap_btn")
+                .assertIsEnabled()
+                .requestFocus()
+                .assertIsFocused()
+                .performClick()
+            composeRule.waitForIdle()
+
+            composeRule.runOnUiThread {
+                pendingSnapSuccess?.invoke(captured)
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("camera_capture_use_btn")
+                .assertIsDisplayed()
+                .assertIsFocused()
+            composeRule.onNodeWithTag("camera_capture_status_announcer")
+                .assertContentDescriptionEquals("Photo captured. Preview ready.")
+
+            // Single preview exposes non-null localized contentDescription.
+            composeRule.onNodeWithTag("camera_capture_single_preview")
+                .assertIsDisplayed()
+                .assertContentDescriptionEquals("Captured texture photo preview")
+
+            // Toggling 2x2 tile preview exposes selected state, polite announcement, and ONE merged stop for the 2x2 grid.
+            composeRule.onNodeWithTag("camera_capture_tile_toggle")
+                .performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("camera_capture_tile_toggle").assertIsSelected()
+            composeRule.onNodeWithTag("camera_capture_status_announcer")
+                .assertContentDescriptionEquals("2×2 tile preview enabled.")
+            composeRule.onNodeWithTag("camera_capture_tile_grid")
+                .assertIsDisplayed()
+                .assertContentDescriptionEquals("2×2 tiled preview of captured texture photo")
+            val tileGridChildrenWithDescription = composeRule
+                .onNodeWithTag("camera_capture_tile_grid", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .children
+                .flatMap { row -> row.children }
+                .count { cell ->
+                    SemanticsProperties.ContentDescription in cell.config
+                }
+            assertEquals(
+                "Inner 2x2 tile images should remain decorative so TalkBack visits the grid in one stop",
+                0,
+                tileGridChildrenWithDescription,
+            )
+
+            // Retake restores focus to the persistent Snap button and announces politely.
+            composeRule.onNodeWithTag("camera_capture_retake_btn").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("camera_capture_snap_btn")
+                .assertIsDisplayed()
+                .assertIsFocused()
+            composeRule.onNodeWithTag("camera_capture_status_announcer")
+                .assertContentDescriptionEquals("Returned to camera viewfinder.")
+        } finally {
+            if (!captured.isRecycled) captured.recycle()
+        }
+    }
+
+    @Test
+    fun micSoundRecorderDialogAccessibilitySemanticsLiveRegionsBadgeAndFocusPreservation() {
+        val recordingStarted = CountDownLatch(1)
+        val playbackStarted = CountDownLatch(1)
+        val allowPlaybackEnd = CountDownLatch(1)
+        val samplePcm = ShortArray(4410) { 1200 }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                MicSoundRecorderDialog(
+                    onRecorded = { _, _ -> },
+                    onDismiss = {},
+                    captureRunner = { _, isActive, onProgress ->
+                        onProgress(1.5f, 28.5f, 0.45f)
+                        recordingStarted.countDown()
+                        while (isActive()) {
+                            Thread.sleep(10L)
+                        }
+                        Result.success(samplePcm)
+                    },
+                    playbackRunner = { _, isActive, onProgress ->
+                        onProgress(0.5f)
+                        playbackStarted.countDown()
+                        val _ = allowPlaybackEnd.await(5, TimeUnit.SECONDS)
+                        if (!isActive()) {
+                            Result.success(Unit)
+                        } else {
+                            Result.failure(IllegalStateException("AudioTrack unavailable"))
+                        }
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Ready state: status badge shows Ready, countdown uses spoken seconds without literal '-',
+        // continuous readouts have no LiveRegion, and Input Level has a single TalkBack stop.
+        composeRule.onNodeWithTag("mic_record_status_badge")
+            .assertIsDisplayed()
+            .assertTextEquals("Ready")
+        composeRule.onNodeWithTag("mic_record_countdown")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("30.0 seconds remaining")
+
+        val noLiveRegion = SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion)
+        composeRule.onNodeWithTag("mic_record_elapsed").assert(noLiveRegion)
+        composeRule.onNodeWithTag("mic_record_countdown").assert(noLiveRegion)
+        composeRule.onNodeWithTag("mic_record_level_meter")
+            .assert(noLiveRegion)
+            .assertContentDescriptionEquals("Input Level")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+        assertEquals(
+            "Input Level visual label should be suppressed from TalkBack so only the progress bar stops",
+            0,
+            composeRule.onAllNodesWithText("Input Level").fetchSemanticsNodes().size,
+        )
+
+        // Focus Start Recording and activate it -> persistent button transitions to Stop while retaining focus.
+        composeRule.onNodeWithTag("mic_record_start_btn")
+            .requestFocus()
+            .assertIsFocused()
+            .performClick()
+        assertTrue("Recording did not start", recordingStarted.await(5, TimeUnit.SECONDS))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("mic_record_stop_btn")
+            .assertIsDisplayed()
+            .assertIsFocused()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Recording"))
+        composeRule.onNodeWithTag("mic_record_status_badge")
+            .assertTextEquals("Recording")
+        composeRule.onNodeWithTag("mic_record_status_announcer")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assertContentDescriptionEquals("Recording started.")
+
+        // Activate Stop -> persistent button transitions to Retake while retaining focus.
+        composeRule.onNodeWithTag("mic_record_stop_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("mic_record_start_btn").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("mic_record_start_btn")
+            .assertIsDisplayed()
+            .assertIsFocused()
+            .assertTextEquals("Retake")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Recorded"))
+        composeRule.onNodeWithTag("mic_record_status_badge")
+            .assertTextEquals("Recorded")
+        composeRule.onNodeWithTag("mic_record_status_announcer")
+            .assertContentDescriptionEquals("Recording stopped. Clip ready.")
+
+        // Activate Play Preview -> status badge shows Playing, polite announcement fires, single Playback Progress stop.
+        composeRule.onNodeWithTag("mic_record_play_btn").performClick()
+        assertTrue("Playback did not start", playbackStarted.await(5, TimeUnit.SECONDS))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("mic_record_status_badge")
+            .assertTextEquals("Playing")
+        composeRule.onNodeWithTag("mic_record_status_announcer")
+            .assertContentDescriptionEquals("Playing recording preview.")
+        composeRule.onNodeWithTag("mic_record_playback_progress")
+            .assert(noLiveRegion)
+            .assertContentDescriptionEquals("Playback Progress")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+        assertEquals(
+            "Playback Progress visual label should be suppressed from TalkBack so only the progress bar stops",
+            0,
+            composeRule.onAllNodesWithText("Playback Progress").fetchSemanticsNodes().size,
+        )
+
+        // Allow playback to fail -> error banner exposes LiveRegionMode.Assertive.
+        allowPlaybackEnd.countDown()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("mic_record_error").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("mic_record_error")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
     }
 }
