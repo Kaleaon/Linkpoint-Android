@@ -304,20 +304,10 @@ internal class WorldRendererEnvironmentDelegate(
             val activeMonoRefractionDepth = if (refractionPassActiveNow) refractionPass.depthTexture else null
             bindWaterRefractionMap(activeMonoRefraction, activeMonoRefractionDepth)
             stats = stats.copy(dynamicSkyIbl = effectiveDynamicSkyIbl)
-            // Apply tinted ambient for unlit materials (uAmbientColor) and update
-            // dynamic adaptive exposure directly on the Filament Camera so lighting
-            // transitions never rebuild the 3D ColorGrading LUT.
+            // Apply tinted ambient for unlit materials (uAmbientColor). Adaptive exposure
+            // runs every frame in syncAdaptiveExposure(dt, pose) so local probe SH and
+            // nearby local lights smooth at frame cadence without rebuilding ColorGrading.
             lighting.ambient = tintedAmbient
-            val effectiveAdaptiveExposure = resolveEffectiveAdaptiveExposure(envPowerPolicy)
-            adaptiveExposureEv = updateAdaptiveExposureForSky(
-                adaptiveExposure,
-                effectiveAdaptiveExposure,
-                lighting,
-                interiorDt,
-                sample.sky,
-                cinematicLook,
-            )
-            syncCameraExposure(envPowerPolicy)
             materials.relight(lighting)
             materials.refog(lighting)
             // Analytic amblit term (design §6, E-6 remainder, session 262): the
@@ -979,6 +969,53 @@ internal class WorldRendererEnvironmentDelegate(
         deviceTier = host.deviceTier,
         powerPolicy = powerPolicy,
     )
+
+    /**
+     * Advance [AdaptiveExposure] every frame from camera-enclosing local reflection probe SH
+     * irradiance, budgeted nearby local lights, and the global EEP sky baseline, then push
+     * `Camera.setExposure` only when the quantized exposure plan moves.
+     */
+    fun syncAdaptiveExposure(
+        dt: Float,
+        pose: CameraPose,
+        powerPolicy: FilamentPowerLoadPolicy = host.currentPowerLoadPolicy(),
+    ) {
+        with(host) {
+            val effectiveAdaptiveExposure = resolveEffectiveAdaptiveExposure(powerPolicy)
+            val luminanceProxy = if (effectiveAdaptiveExposure) {
+                val eye = pose.eye
+                val center = pose.center
+                val localLightLum = localLightsExposureLuminance(
+                    lights = lightSpecsScratch,
+                    camX = eye.x,
+                    camY = eye.y,
+                    camZ = eye.z,
+                    fwdX = center.x - eye.x,
+                    fwdY = center.y - eye.y,
+                    fwdZ = center.z - eye.z,
+                )
+                localExposureLuminanceProxy(
+                    ambient = lighting.ambient,
+                    lightColor = lighting.lightColor,
+                    probeSh = activeLocalProbeSh,
+                    localProbeAmbiance = localProbeAmbiance.currentAmbiance,
+                    localLightLuminance = localLightLum,
+                )
+            } else {
+                null
+            }
+            adaptiveExposureEv = updateAdaptiveExposureForSky(
+                adaptiveExposure = adaptiveExposure,
+                enabled = effectiveAdaptiveExposure,
+                lighting = lighting,
+                dtSeconds = dt,
+                sky = latestEnvSample.sky,
+                look = cinematicLook,
+                luminanceProxyOverride = luminanceProxy,
+            )
+            syncCameraExposure(powerPolicy)
+        }
+    }
 
     /** Synchronize Filament camera exposure via [applyCameraExposureForSky]. */
     fun syncCameraExposure(

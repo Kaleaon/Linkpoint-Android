@@ -380,13 +380,14 @@ internal fun ParcelEditDetailsCard(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(R.string.parcel_edit_details_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
                     )
                     Icon(
                         imageVector = if (showEditDetails) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,

@@ -12,10 +12,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.GroupTitle
+import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -30,6 +33,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
 
@@ -176,6 +181,58 @@ fun GroupsActiveTitleBanner(
     }
 }
 
+/**
+ * Resolves a group's display role title from the selected entry in [titlesMap], falling back to
+ * [GroupProfile.memberTitle] in [profiles], or `null` when neither has non-blank text.
+ */
+fun resolveGroupRoleTitle(
+    groupId: UUID,
+    titlesMap: Map<UUID, List<GroupTitle>>,
+    profiles: Map<UUID, GroupProfile>,
+): String? = titlesMap[groupId]?.firstOrNull { it.selected }?.title?.trim()?.takeIf { it.isNotEmpty() }
+    ?: profiles[groupId]?.memberTitle?.trim()?.takeIf { it.isNotEmpty() }
+
+/**
+ * Hydrates missing [GroupProfile] records for [groups] when connected, deduplicating requests per
+ * [sessionKey] and pacing consecutive UDP requests by [requestDelayMs].
+ */
+@Composable
+fun HydrateMissingGroupProfilesEffect(
+    groups: List<GroupInfo>,
+    profiles: Map<UUID, GroupProfile>,
+    isConnected: Boolean,
+    enabled: Boolean = true,
+    sessionKey: Any = Unit,
+    requestDelayMs: Long = ViewerSession.UDP_BULK_THROTTLE_MS,
+    onRequestProfile: (UUID) -> Unit,
+) {
+    val requestedGroupIds = remember(sessionKey) { mutableSetOf<UUID>() }
+    val latestProfiles by rememberUpdatedState(profiles)
+    val latestOnRequestProfile by rememberUpdatedState(onRequestProfile)
+    val groupIds = remember(groups) { groups.map { it.id } }
+
+    LaunchedEffect(groupIds, isConnected, enabled, sessionKey) {
+        if (!enabled || !isConnected) return@LaunchedEffect
+        var sentAny = false
+        for (groupId in groupIds) {
+            if (groupId == Messages.NULL_UUID) continue
+            if (latestProfiles.containsKey(groupId) || groupId in requestedGroupIds) continue
+            if (sentAny && requestDelayMs > 0L) {
+                delay(requestDelayMs)
+            }
+            if (latestProfiles.containsKey(groupId) || !requestedGroupIds.add(groupId)) continue
+            val result = runCatching { latestOnRequestProfile(groupId) }
+            if (result.isFailure) {
+                val err = result.exceptionOrNull()
+                if (err is CancellationException) throw err
+                val _ = requestedGroupIds.remove(groupId)
+            } else {
+                sentAny = true
+            }
+        }
+    }
+}
+
 @Composable
 fun GroupListCard(
     group: GroupInfo,
@@ -188,13 +245,22 @@ fun GroupListCard(
     onOpenRoles: () -> Unit,
     onToggleNotices: () -> Unit,
     memberCount: Int? = null,
+    charter: String? = null,
+    roleTitle: String? = null,
+    unreadNoticeCount: Int = 0,
     canSetGroup: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
-    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val look = LocalLinkpointLook.current
+    val spacing = look.densityTokens.listSpacing
+    val compactSpacing = look.densityTokens.compactSpacing
+    val microSpacing = look.densityTokens.microSpacing
+    val normalizedCharter = charter?.trim()?.takeIf { it.isNotEmpty() }
+    val normalizedRoleTitle = roleTitle?.trim()?.takeIf { it.isNotEmpty() }
+    val normalizedUnreadCount = unreadNoticeCount.coerceAtLeast(0)
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = LocalLinkpointLook.current.tileShape,
+        shape = look.tileShape,
         containerColor = if (isTagActive) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
         borderColor = if (isTagActive) cs.primary else null,
         modifier = Modifier
@@ -203,71 +269,183 @@ fun GroupListCard(
             .testTagForGroupId("group_row", group.id),
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val activeTagPrefix = stringResource(FeatureSocialR.string.social_info_group_active_tag_prefix)
+        val noticesStatus = stringResource(
+            if (group.acceptNotices) {
+                FeatureSocialR.string.social_info_group_receives_notices
+            } else {
+                FeatureSocialR.string.social_info_group_notices_off
+            },
+        )
+        val chatActiveSuffix = stringResource(FeatureSocialR.string.social_info_group_chat_active_suffix)
+        val noticeCountText = if (normalizedUnreadCount == 0 && groupNoticeCount > 0) {
+            stringResource(
+                ViewerResourceBridge.stringResByName("social_info_group_notice_suffix", "· %1\$s"),
+                pluralStringResource(
+                    FeatureSocialR.plurals.social_info_group_notice_count,
+                    groupNoticeCount,
+                    groupNoticeCount,
+                ),
+            )
+        } else {
+            ""
+        }
+        val memberCountText = memberCount?.takeIf { it > 0 }?.let { count ->
+            pluralStringResource(
+                ViewerResourceBridge.pluralResByName("social_profile_group_members", "%1\$d member", "%1\$d members"),
+                count,
+                count,
+            )
+        }
+        val hasMetadataChips = normalizedRoleTitle != null || memberCountText != null || normalizedUnreadCount > 0
+        val sub = buildString {
+            if (isTagActive) append(activeTagPrefix)
+            append(noticesStatus)
+            if (isChatActive) append(chatActiveSuffix)
+            append(noticeCountText)
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .audioClickable(role = Role.Button) { onSelectGroup() }
                     .testTagForGroupId("group_name", group.id),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing),
+                verticalArrangement = Arrangement.spacedBy(compactSpacing),
             ) {
-                Icon(
-                    imageVector = LinkpointIcons.Avatar.NearbyGroup,
-                    contentDescription = null,
-                    tint = if (isTagActive) contentCs.primary else contentCs.onSurfaceVariant,
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = if (normalizedCharter != null) Alignment.Top else Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
                 ) {
-                    Text(
-                        text = group.name.ifBlank { "—" },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = if (isTagActive) FontWeight.Bold else FontWeight.SemiBold,
-                        modifier = Modifier.fillMaxWidth(),
+                    Icon(
+                        imageVector = LinkpointIcons.Avatar.NearbyGroup,
+                        contentDescription = null,
+                        tint = if (isTagActive) contentCs.primary else contentCs.onSurfaceVariant,
+                        modifier = if (normalizedCharter != null) Modifier.padding(top = microSpacing) else Modifier,
                     )
-                    val activeTagPrefix = stringResource(FeatureSocialR.string.social_info_group_active_tag_prefix)
-                    val noticesStatus = stringResource(
-                        if (group.acceptNotices) {
-                            FeatureSocialR.string.social_info_group_receives_notices
-                        } else {
-                            FeatureSocialR.string.social_info_group_notices_off
-                        },
-                    )
-                    val chatActiveSuffix = stringResource(FeatureSocialR.string.social_info_group_chat_active_suffix)
-                    val noticeCountText = if (groupNoticeCount > 0) {
-                        stringResource(
-                            ViewerResourceBridge.stringResByName("social_info_group_notice_suffix", "· %1\$s"),
-                            pluralStringResource(
-                                FeatureSocialR.plurals.social_info_group_notice_count,
-                                groupNoticeCount,
-                                groupNoticeCount,
-                            ),
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(microSpacing),
+                    ) {
+                        Text(
+                            text = group.name.ifBlank { "—" },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = if (isTagActive) FontWeight.Bold else FontWeight.SemiBold,
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                    } else {
-                        ""
-                    }
-                    val memberCountText = memberCount?.takeIf { it > 0 }?.let { count ->
-                        pluralStringResource(ViewerResourceBridge.pluralResByName("social_profile_group_members", "%1\$d member", "%1\$d members"), count, count)
-                    }
-                    val sub = buildString {
-                        if (isTagActive) append(activeTagPrefix)
-                        if (memberCountText != null) {
-                            append(memberCountText)
-                            append(" · ")
+                        if (normalizedCharter != null) {
+                            Text(
+                                text = normalizedCharter,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = contentCs.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTagForGroupId("group_charter", group.id),
+                            )
                         }
-                        append(noticesStatus)
-                        if (isChatActive) append(chatActiveSuffix)
-                        append(noticeCountText)
+                        if (!hasMetadataChips) {
+                            Text(
+                                text = sub,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = contentCs.onSurfaceVariant,
+                                modifier = Modifier.testTagForGroupId("group_status", group.id),
+                            )
+                        }
                     }
-                    Text(sub, style = MaterialTheme.typography.labelSmall, color = contentCs.onSurfaceVariant)
+                }
+                if (hasMetadataChips) {
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTagForGroupId("group_metadata", group.id),
+                        horizontalArrangement = Arrangement.spacedBy(compactSpacing),
+                        verticalArrangement = Arrangement.spacedBy(compactSpacing),
+                    ) {
+                        if (normalizedRoleTitle != null) {
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.BADGE,
+                                shape = look.badgeShape,
+                                containerColor = contentCs.surfaceContainerHigh,
+                                useDefaultBorder = true,
+                                modifier = Modifier.testTagForGroupId("group_role_chip", group.id),
+                            ) {
+                                Text(
+                                    text = stringResource(FeatureSocialR.string.social_info_group_role_chip, normalizedRoleTitle),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = contentCs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = spacing, vertical = microSpacing),
+                                )
+                            }
+                        }
+                        if (memberCountText != null) {
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.BADGE,
+                                shape = look.badgeShape,
+                                containerColor = contentCs.surfaceContainerHigh,
+                                useDefaultBorder = true,
+                                modifier = Modifier.testTagForGroupId("group_member_count_chip", group.id),
+                            ) {
+                                Text(
+                                    text = memberCountText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = contentCs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = spacing, vertical = microSpacing),
+                                )
+                            }
+                        }
+                        if (normalizedUnreadCount > 0) {
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.BADGE,
+                                shape = look.badgeShape,
+                                containerColor = contentCs.primary,
+                                contentColor = contentCs.onPrimary,
+                                modifier = Modifier.testTagForGroupId("group_unread_notices_badge", group.id),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = spacing, vertical = microSpacing),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(microSpacing),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Comms.Notifications,
+                                        contentDescription = null,
+                                        tint = contentCs.onPrimary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = pluralStringResource(
+                                            FeatureSocialR.plurals.social_info_group_unread_notice_count,
+                                            normalizedUnreadCount,
+                                            normalizedUnreadCount,
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = contentCs.onPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        text = sub,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentCs.onSurfaceVariant,
+                        modifier = Modifier.testTagForGroupId("group_status", group.id),
+                    )
                 }
             }
             ThemedHorizontalDivider()

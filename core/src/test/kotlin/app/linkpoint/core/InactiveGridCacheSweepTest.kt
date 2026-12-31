@@ -915,6 +915,222 @@ class InactiveGridCacheSweepTest {
         assertEquals(512L, summary.bytesFreed)
     }
 
+    @Test
+    fun switchGridAndClearBucketCompleteImmediatelyWhileInactiveDirectoryScanIsInProgress() {
+        val baseDir = File(tempRoot, "mid-walk-switch-grid")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val now = 60_000_000L
+
+        // Total limit = 100 KB, highWater = 80 KB, lowWater = 50 KB.
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 100_000L,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 1024L,
+                highWaterRatio = 0.80f,
+                lowWaterRatio = 0.50f,
+                maxAssetAgeMs = 0L,
+                autoPurgeEnabled = true,
+            ),
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+        )
+        manager.setBucketEnabled(CacheBucket.STREAMING, false)
+
+        // Seed inactive Aditi with managed bucket files and an atomic auxiliary directory.
+        val aditiDir = manager.gridDirectory(aditiKey)
+        val aditiTex = writeFile(File(aditiDir, "${CacheBucket.TEXTURES.dirName}/tex_stale.dat"), 18_000, now - 80_000L)
+        val aditiDl = writeFile(File(aditiDir, "${CacheBucket.DOWNLOADS.dirName}/dl_stale.dat"), 2_000, now - 100_000L)
+        val aditiHttpDir = File(aditiDir, "downloads_http")
+        val aditiHttpJournal = writeFile(File(aditiHttpDir, "journal"), 20_000, now - 90_000L)
+
+        // Seed inactive OSgrid with enough downloads to satisfy the high-water overflow (40 KB)
+        // once Aditi becomes active mid-walk.
+        val osgridDir = manager.gridDirectory(osgridKey)
+        val osgridDl = writeFile(File(osgridDir, "${CacheBucket.DOWNLOADS.dirName}/os_dl.dat"), 50_000, now - 50_000L)
+
+        val walkEntered = CountDownLatch(1)
+        val walkRelease = CountDownLatch(1)
+        val pausedOnce = AtomicBoolean(false)
+        manager.onCollectInactiveFileHook = { gridKey, _ ->
+            if (gridKey == aditiKey && pausedOnce.compareAndSet(false, true)) {
+                walkEntered.countDown()
+                val _ = walkRelease.await(5, TimeUnit.SECONDS)
+            }
+        }
+
+        val purgeError = AtomicReference<Throwable?>(null)
+        val purgeFinished = AtomicBoolean(false)
+        val purgeThread = Thread {
+            try {
+                val _ = manager.autoPurgeIfNeeded(nowMs = now)
+            } catch (t: Throwable) {
+                purgeError.set(t)
+            } finally {
+                purgeFinished.set(true)
+            }
+        }
+        purgeThread.start()
+        assertTrue(
+            "autoPurgeIfNeeded should pause mid-walk inside onCollectInactiveFileHook",
+            walkEntered.await(5, TimeUnit.SECONDS),
+        )
+
+        try {
+            // While the inactive directory walk is paused mid-flight, switchGrid and clearBucket
+            // must acquire mutationLock and complete BEFORE the scan finishes.
+            assertTrue("switchGrid must succeed while inactive scan is mid-walk", manager.switchGrid(aditiKey))
+            assertFalse("Inactive scan must still be paused when switchGrid completes", purgeFinished.get())
+            assertEquals(aditiKey, manager.activeGridKey())
+
+            manager.clearBucket(CacheBucket.SOUNDS)
+            assertFalse("Inactive scan must still be paused when clearBucket completes", purgeFinished.get())
+        } finally {
+            walkRelease.countDown()
+            manager.onCollectInactiveFileHook = null
+        }
+
+        purgeThread.join(5_000L)
+        assertNull("Purge thread must not throw", purgeError.get())
+
+        // Newly active grid (Aditi) must be completely protected from eviction.
+        assertTrue("Newly active grid texture must survive mid-walk switchGrid", aditiTex.exists())
+        assertTrue("Newly active grid download must survive mid-walk switchGrid", aditiDl.exists())
+        assertTrue("Newly active grid atomic HTTP dir must survive mid-walk switchGrid", aditiHttpJournal.exists())
+        assertFalse("Remaining inactive grid (OSgrid) download should be trimmed instead", osgridDl.exists())
+    }
+
+    @Test
+    fun enforceGlobalBudgetAndDirectReclaimBytesAbortStaleScansOnConcurrentMutations() {
+        val baseDir = File(tempRoot, "mutation-gen-abort")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val now = 70_000_000L
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 200_000L,
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+        )
+        manager.setBucketEnabled(CacheBucket.STREAMING, false)
+
+        val aditiDir = manager.gridDirectory(aditiKey)
+        val aditiFile = writeFile(File(aditiDir, "${CacheBucket.DOWNLOADS.dirName}/dl.dat"), 40_000, now - 10_000L)
+
+        // 1. Direct reclaimBytes aborts stale scan when switchGrid runs (even to a third grid).
+        run {
+            val walkEntered = CountDownLatch(1)
+            val walkRelease = CountDownLatch(1)
+            val pausedOnce = AtomicBoolean(false)
+            manager.onCollectInactiveFileHook = { gridKey, _ ->
+                if (gridKey == aditiKey && pausedOnce.compareAndSet(false, true)) {
+                    walkEntered.countDown()
+                    val _ = walkRelease.await(5, TimeUnit.SECONDS)
+                }
+            }
+            val resultRef = AtomicReference<PurgeResult?>(null)
+            val errorRef = AtomicReference<Throwable?>(null)
+            val reclaimThread = Thread {
+                try {
+                    resultRef.set(manager.reclaimBytes(bytesToFree = 20_000L))
+                } catch (t: Throwable) {
+                    errorRef.set(t)
+                }
+            }
+            reclaimThread.start()
+            assertTrue("reclaimBytes should pause mid-walk", walkEntered.await(5, TimeUnit.SECONDS))
+            try {
+                assertTrue(manager.switchGrid(osgridKey))
+            } finally {
+                walkRelease.countDown()
+                manager.onCollectInactiveFileHook = null
+            }
+            reclaimThread.join(5_000L)
+            assertNull(errorRef.get())
+            assertEquals("Stale reclaimBytes must abort with 0 files removed after switchGrid", 0, resultRef.get()?.filesRemoved)
+            assertTrue("Inactive grid file must survive aborted reclaimBytes", aditiFile.exists())
+        }
+
+        // 2. enforceGlobalBudget aborts stale scan when clearBucket runs concurrently.
+        run {
+            manager.setTotalLimitBytes(10_000L)
+            val walkEntered = CountDownLatch(1)
+            val walkRelease = CountDownLatch(1)
+            val pausedOnce = AtomicBoolean(false)
+            manager.onCollectInactiveFileHook = { gridKey, _ ->
+                if (gridKey == aditiKey && pausedOnce.compareAndSet(false, true)) {
+                    walkEntered.countDown()
+                    val _ = walkRelease.await(5, TimeUnit.SECONDS)
+                }
+            }
+            val errorRef = AtomicReference<Throwable?>(null)
+            val enforceThread = Thread {
+                try {
+                    manager.enforceGlobalBudget()
+                } catch (t: Throwable) {
+                    errorRef.set(t)
+                }
+            }
+            enforceThread.start()
+            assertTrue("enforceGlobalBudget should pause mid-walk", walkEntered.await(5, TimeUnit.SECONDS))
+            try {
+                manager.clearBucket(CacheBucket.SOUNDS)
+            } finally {
+                walkRelease.countDown()
+                manager.onCollectInactiveFileHook = null
+            }
+            enforceThread.join(5_000L)
+            assertNull(errorRef.get())
+            assertTrue("Inactive grid file must survive aborted enforceGlobalBudget", aditiFile.exists())
+        }
+    }
+
+    @Test
+    fun unlockedInactiveWalkAndEmptyDirCleanupHandleConcurrentFileDisappearanceGracefully() {
+        val baseDir = File(tempRoot, "concurrent-vanish")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
+        val now = 80_000_000L
+        val staleTime = now - 120_000L
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 1024L,
+                highWaterRatio = 0.90f,
+                lowWaterRatio = 0.75f,
+                maxAssetAgeMs = 60_000L,
+                autoPurgeEnabled = true,
+            ),
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+        )
+
+        val aditiDir = manager.gridDirectory(aditiKey)
+        val vanishingFile = writeFile(File(aditiDir, "${CacheBucket.DOWNLOADS.dirName}/vanish.dat"), 2048, staleTime)
+        val survivingStale = writeFile(File(aditiDir, "${CacheBucket.TEXTURES.dirName}/stale.dat"), 4096, staleTime)
+
+        manager.onCollectInactiveFileHook = { _, file ->
+            if (file.absolutePath == vanishingFile.absolutePath) {
+                val _ = file.delete()
+            }
+        }
+        try {
+            val summary = manager.autoPurgeIfNeeded(nowMs = now)
+            assertEquals(PurgeReason.STALE_AGE, summary.reason)
+            assertFalse(vanishingFile.exists())
+            assertFalse(survivingStale.exists())
+            assertFalse("Empty inactive grid dir should be cleaned up", aditiDir.exists())
+        } finally {
+            manager.onCollectInactiveFileHook = null
+        }
+    }
+
     private fun writeFile(file: File, sizeBytes: Int, lastModifiedMs: Long): File {
         file.parentFile?.mkdirs()
         file.writeBytes(ByteArray(sizeBytes) { 0x33 })

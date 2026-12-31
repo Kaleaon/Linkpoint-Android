@@ -17,6 +17,7 @@ import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotFramingMode
 import app.linkpoint.viewer.world.SnapshotJ2kPayload
 import app.linkpoint.viewer.world.SnapshotMetadata
+import app.linkpoint.viewer.world.SnapshotOutfitCredit
 import app.linkpoint.viewer.world.SnapshotResolution
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +57,7 @@ internal fun sanitizeSnapshotName(raw: String): String = raw.take(SNAPSHOT_MAX_N
 
 internal fun sanitizeSnapshotDescription(raw: String): String = raw.take(SNAPSHOT_MAX_DESCRIPTION_LENGTH)
 
-/** Frozen capture-time location and timestamp anchor captured once per snapshot frame. */
+/** Frozen capture-time location, outfit credits, and timestamp anchor captured once per snapshot frame. */
 internal data class SnapshotCaptureAnchor(
     val regionName: String?,
     val parcelName: String?,
@@ -66,6 +67,7 @@ internal data class SnapshotCaptureAnchor(
     val gridX: Int? = null,
     val gridY: Int? = null,
     val capturedAt: Instant,
+    val outfitCredits: List<SnapshotOutfitCredit> = emptyList(),
 )
 
 internal fun captureSnapshotAnchor(
@@ -83,6 +85,7 @@ internal fun captureSnapshotAnchor(
         gridX = region?.gridX,
         gridY = region?.gridY,
         capturedAt = now(),
+        outfitCredits = captureSnapshotOutfitCredits(session),
     )
 }
 

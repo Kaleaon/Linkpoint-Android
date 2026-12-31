@@ -4,8 +4,10 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -25,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,7 +36,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -53,6 +62,7 @@ import app.linkpoint.viewer.QuickReplySendResult
 import app.linkpoint.viewer.QuickReplyToastController
 import app.linkpoint.viewer.QuickReplyToastItem
 import app.linkpoint.viewer.QuickReplyToastKind
+import app.linkpoint.viewer.QuickReplyToastPolicy
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
@@ -60,8 +70,6 @@ import app.linkpoint.viewer.ui.ChatDraftRecompositionHooks
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.delay
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-
-private val QUICK_REPLY_COMPACT_STACK_THRESHOLD = 360.dp
 
 /** A quick reply can only be sent when sending is available and the resident typed something real. */
 fun canSendQuickReply(
@@ -159,16 +167,48 @@ fun QuickReplyToastHost(
     draftStore: ChatDraftStore? = null,
     sendUnavailableReason: (QuickReplyToastItem) -> QuickReplySendFailure? = { null },
     applyTopInsetPadding: Boolean = true,
+    applyHorizontalPadding: Boolean = applyTopInsetPadding,
+    nowMsProvider: () -> Long = { System.currentTimeMillis() },
 ) {
     ChatDraftRecompositionHooks.onQuickReplyToastHostComposed?.invoke()
     val items by controller.items.collectAsStateWithLifecycle()
-    LaunchedEffect(items) {
+    val accessibilityManager = LocalAccessibilityManager.current
+    val resolvedToastTtlMs = resolveAccessibleTimeoutMs(
+        baseTimeoutMs = QuickReplyToastPolicy.TOAST_TTL_MS,
+        accessibilityManager = accessibilityManager,
+        containsIcons = true,
+        containsText = true,
+        containsControls = true,
+    )
+    val resolvedUnfocusGraceMs = resolveAccessibleTimeoutMs(
+        baseTimeoutMs = QuickReplyToastController.UNFOCUS_GRACE_MS,
+        accessibilityManager = accessibilityManager,
+        containsIcons = true,
+        containsText = true,
+        containsControls = true,
+    )
+    val currentNowMsProvider by rememberUpdatedState(nowMsProvider)
+    LaunchedEffect(items, resolvedToastTtlMs, resolvedUnfocusGraceMs) {
+        controller.setTimeouts(
+            toastTtlMs = resolvedToastTtlMs,
+            unfocusGraceMs = resolvedUnfocusGraceMs,
+        )
+        if (resolvedToastTtlMs == Long.MAX_VALUE) return@LaunchedEffect
         val nextExpiry = controller.nextExpiryMs() ?: return@LaunchedEffect
-        delay((nextExpiry - System.currentTimeMillis()).coerceAtLeast(0L))
-        val _ = controller.pruneExpired(System.currentTimeMillis())
+        if (nextExpiry == Long.MAX_VALUE) return@LaunchedEffect
+        delay((nextExpiry - currentNowMsProvider()).coerceAtLeast(0L))
+        val _ = controller.pruneExpired(currentNowMsProvider())
     }
     if (items.isEmpty()) return
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val layoutDirection = LocalLayoutDirection.current
+    val screenPadding = densityTokens.screenContentPadding
+    val outerPadding = PaddingValues(
+        start = if (applyHorizontalPadding) screenPadding.calculateStartPadding(layoutDirection) else 0.dp,
+        top = if (applyTopInsetPadding) screenPadding.calculateTopPadding() else 0.dp,
+        end = if (applyHorizontalPadding) screenPadding.calculateEndPadding(layoutDirection) else 0.dp,
+        bottom = if (applyTopInsetPadding) screenPadding.calculateBottomPadding() else 0.dp,
+    )
     Column(
         modifier = modifier
             .then(
@@ -184,9 +224,14 @@ fun QuickReplyToastHost(
             .fillMaxWidth()
             .then(
                 if (applyTopInsetPadding) {
+                    Modifier.verticalScroll(rememberScrollState())
+                } else {
                     Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(densityTokens.screenContentPadding)
+                },
+            )
+            .then(
+                if (applyHorizontalPadding || applyTopInsetPadding) {
+                    Modifier.padding(outerPadding)
                 } else {
                     Modifier
                 },
@@ -210,9 +255,10 @@ fun QuickReplyToastHost(
                     onDraftChange = { controller.setDraft(item.coalesceKey, it) },
                     onFocusChange = { focused ->
                         controller.setReplyFocused(
-                            item.coalesceKey,
-                            focused,
-                            System.currentTimeMillis(),
+                            coalesceKey = item.coalesceKey,
+                            focused = focused,
+                            nowMs = currentNowMsProvider(),
+                            unfocusGraceMs = resolvedUnfocusGraceMs,
                         )
                     },
                     onSend = {
@@ -272,8 +318,22 @@ private fun QuickReplyToastCard(
     var replyExpanded by remember(item.coalesceKey) {
         mutableStateOf(item.draft.isNotBlank() || item.sendError != null)
     }
-    var fieldFocused by remember(item.coalesceKey) { mutableStateOf(false) }
+    var cardHasFocus by remember(item.coalesceKey) { mutableStateOf(false) }
+    var wasFocused by remember(item.coalesceKey) { mutableStateOf(false) }
+    val currentOnFocusChange by rememberUpdatedState(onFocusChange)
     val replyFocusRequester = remember(item.coalesceKey) { FocusRequester() }
+    val openLabel = stringResource(UiComponentsR.string.quick_reply_open)
+    val openEntityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+        action = openLabel,
+        entity = item.title,
+    )
+    val replyHintLabel = stringResource(UiComponentsR.string.quick_reply_hint)
+    val replyFieldEntityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+        action = replyHintLabel,
+        entity = item.title,
+    )
+    val dismissLabel = stringResource(UiComponentsR.string.quick_reply_dismiss)
+    val sendLabel = stringResource(UiComponentsR.string.quick_reply_send)
 
     LaunchedEffect(item.sendError) {
         if (item.sendError != null) {
@@ -281,8 +341,12 @@ private fun QuickReplyToastCard(
         }
     }
 
-    LaunchedEffect(replyExpanded, fieldFocused) {
-        onFocusChange(replyExpanded || fieldFocused)
+    val effectiveFocused = replyExpanded || cardHasFocus
+    LaunchedEffect(effectiveFocused) {
+        if (effectiveFocused != wasFocused) {
+            wasFocused = effectiveFocused
+            currentOnFocusChange(effectiveFocused)
+        }
     }
 
     LaunchedEffect(replyExpanded) {
@@ -293,7 +357,9 @@ private fun QuickReplyToastCard(
 
     DisposableEffect(item.coalesceKey) {
         onDispose {
-            onFocusChange(false)
+            if (wasFocused) {
+                currentOnFocusChange(false)
+            }
         }
     }
 
@@ -301,6 +367,17 @@ private fun QuickReplyToastCard(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         modifier = Modifier
             .fillMaxWidth()
+            .onFocusChanged { focusState ->
+                cardHasFocus = focusState.hasFocus
+            }
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
+                    onDismiss()
+                    true
+                } else {
+                    false
+                }
+            }
             .toastSwipeDismissVisuals(swipeState)
             .testTag("quick_reply_toast_${item.conversationKey}"),
     ) {
@@ -340,7 +417,7 @@ private fun QuickReplyToastCard(
                             interactionSource = openInteractionSource,
                             indication = LocalIndication.current,
                             role = Role.Button,
-                            onClickLabel = stringResource(UiComponentsR.string.quick_reply_open),
+                            onClickLabel = openEntityLabel,
                             onClick = onOpen,
                         )
                         .testTag("quick_reply_open_${item.conversationKey}"),
@@ -418,98 +495,68 @@ private fun QuickReplyToastCard(
                         )
                     }
                 }
-                ThemedIconButton(
+                ThemedEntityIconButton(
+                    icon = if (replyExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Comms.Chat,
+                    actionLabel = replyHintLabel,
+                    entityName = item.title,
                     onClick = { replyExpanded = !replyExpanded },
-                    modifier = Modifier
-                        .defaultMinSize(
-                            minWidth = densityTokens.minTouchTarget,
-                            minHeight = densityTokens.minTouchTarget,
-                        )
-                        .testTag("quick_reply_toggle_${item.conversationKey}"),
-                ) {
-                    Icon(
-                        imageVector = if (replyExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Comms.Chat,
-                        contentDescription = stringResource(UiComponentsR.string.quick_reply_hint),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                ThemedIconButton(
+                    tint = MaterialTheme.colorScheme.primary,
+                    iconSize = 24.dp,
+                    modifier = Modifier.testTag("quick_reply_toggle_${item.conversationKey}"),
+                )
+                ThemedEntityIconButton(
+                    icon = LinkpointIcons.Action.Close,
+                    actionLabel = dismissLabel,
+                    entityName = item.title,
                     onClick = onDismiss,
-                    modifier = Modifier
-                        .defaultMinSize(
-                            minWidth = densityTokens.minTouchTarget,
-                            minHeight = densityTokens.minTouchTarget,
-                        )
-                        .testTag("quick_reply_dismiss_${item.conversationKey}"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(UiComponentsR.string.quick_reply_dismiss),
-                    )
-                }
+                    iconSize = 24.dp,
+                    modifier = Modifier.testTag("quick_reply_dismiss_${item.conversationKey}"),
+                )
             }
             if (replyExpanded) {
-                Layout(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = densityTokens.listSpacing / 2, end = densityTokens.listSpacing),
-                    content = {
-                        ThemedTextField(
-                            value = item.draft,
-                            onValueChange = onDraftChange,
-                            placeholder = { Text(stringResource(UiComponentsR.string.quick_reply_hint)) },
-                            accessibilityLabel = stringResource(UiComponentsR.string.quick_reply_hint),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            keyboardActions = KeyboardActions(
-                                onSend = { if (sendEnabled) onSend() },
-                            ),
-                            modifier = Modifier
-                                .focusRequester(replyFocusRequester)
-                                .onFocusChanged { fieldFocused = it.isFocused }
-                                .testTag("quick_reply_field_${item.conversationKey}"),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                ) {
+                    ThemedTextField(
+                        value = item.draft,
+                        onValueChange = onDraftChange,
+                        placeholder = { Text(replyHintLabel) },
+                        accessibilityLabel = replyFieldEntityLabel,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(
+                            onSend = { if (sendEnabled) onSend() },
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(replyFocusRequester)
+                            .testTag("quick_reply_field_${item.conversationKey}"),
+                    )
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = densityTokens.listSpacing,
+                        verticalSpacing = densityTokens.compactSpacing,
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing, Alignment.End),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedEntityActionButton(
+                            actionLabel = openLabel,
+                            entityName = item.title,
+                            onClick = onOpen,
+                            style = EntityActionButtonStyle.OUTLINED,
+                            modifier = Modifier.testTag("quick_reply_open_action_${item.conversationKey}"),
                         )
-                        ThemedButton(
+                        ThemedEntityActionButton(
+                            actionLabel = sendLabel,
+                            entityName = item.title,
                             onClick = onSend,
+                            style = EntityActionButtonStyle.FILLED,
                             enabled = sendEnabled,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = densityTokens.minTouchTarget)
-                                .testTag("quick_reply_send_${item.conversationKey}"),
-                        ) {
-                            Text(stringResource(UiComponentsR.string.quick_reply_send))
-                        }
-                    },
-                ) { measurables, constraints ->
-                    val maxW = constraints.maxWidth
-                    val spacingPx = densityTokens.listSpacing.roundToPx()
-                    val stackActions = maxW < QUICK_REPLY_COMPACT_STACK_THRESHOLD.roundToPx()
-                    val loose = constraints.copy(minWidth = 0, minHeight = 0)
-                    if (stackActions) {
-                        val fieldPlaceable = measurables[0].measure(loose.copy(minWidth = maxW, maxWidth = maxW))
-                        val sendPlaceable = measurables[1].measure(loose)
-                        val totalHeight = fieldPlaceable.height + spacingPx + sendPlaceable.height
-                        layout(maxW, totalHeight) {
-                            fieldPlaceable.placeRelative(0, 0)
-                            sendPlaceable.placeRelative(
-                                x = (maxW - sendPlaceable.width).coerceAtLeast(0),
-                                y = fieldPlaceable.height + spacingPx,
-                            )
-                        }
-                    } else {
-                        val sendPlaceable = measurables[1].measure(loose)
-                        val fieldWidth = (maxW - sendPlaceable.width - spacingPx)
-                            .coerceAtLeast(0)
-                        val fieldPlaceable = measurables[0].measure(
-                            loose.copy(minWidth = fieldWidth, maxWidth = fieldWidth),
+                            modifier = Modifier.testTag("quick_reply_send_${item.conversationKey}"),
                         )
-                        val rowHeight = maxOf(fieldPlaceable.height, sendPlaceable.height)
-                        layout(maxW, rowHeight) {
-                            fieldPlaceable.placeRelative(0, (rowHeight - fieldPlaceable.height) / 2)
-                            sendPlaceable.placeRelative(
-                                fieldPlaceable.width + spacingPx,
-                                (rowHeight - sendPlaceable.height) / 2,
-                            )
-                        }
                     }
                 }
             }

@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -77,6 +78,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 enum class LinkBulkAttemptMode {
     DELETE,
@@ -600,6 +602,8 @@ fun InventoryLinkManagerSheetContent(
         }
     }
 
+    val context = LocalContext.current
+
     fun launchDelete(links: List<InventoryItem>) {
         if (isRunning || links.isEmpty()) return
         lastAttempt = LinkBulkAttempt(
@@ -640,7 +644,11 @@ fun InventoryLinkManagerSheetContent(
                     errors = listOf(
                         LinkBulkOperationError(
                             kind = LinkBulkFailureKind.UNEXPECTED_DELETE_FAILED,
-                            detail = e.message?.takeIf { it.isNotBlank() },
+                            detail = e.toUserFacingError(
+                                context = context,
+                                fallbackResId = UiComponentsR.string.link_manager_error_unexpected_delete,
+                                logTag = "InventoryLinkManagerSheet",
+                            ),
                         ),
                     ),
                 )
@@ -692,7 +700,11 @@ fun InventoryLinkManagerSheetContent(
                     errors = listOf(
                         LinkBulkOperationError(
                             kind = LinkBulkFailureKind.UNEXPECTED_REPLACE_FAILED,
-                            detail = e.message?.takeIf { it.isNotBlank() },
+                            detail = e.toUserFacingError(
+                                context = context,
+                                fallbackResId = UiComponentsR.string.link_manager_error_unexpected_replace,
+                                logTag = "InventoryLinkManagerSheet",
+                            ),
                         ),
                     ),
                 )

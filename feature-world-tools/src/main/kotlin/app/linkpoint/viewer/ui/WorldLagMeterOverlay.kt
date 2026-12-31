@@ -614,11 +614,16 @@ private fun LagStatusIndicator(
                 .clip(badgeShape)
                 .background(lampColor),
         )
+        val highFontScale = currentEffectiveFontScale() >= 1.5f
         Text(
             text = text,
             style = textStyle,
             color = textColor,
-            maxLines = if (allowWrap) Int.MAX_VALUE else 1,
+            maxLines = when {
+                allowWrap -> Int.MAX_VALUE
+                highFontScale -> 2
+                else -> 1
+            },
             overflow = TextOverflow.Ellipsis,
         )
     }

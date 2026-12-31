@@ -6,8 +6,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -49,9 +49,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
-import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
-import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -63,6 +61,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -74,12 +74,14 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -96,6 +98,79 @@ private enum class EepTextureSlot(
     CLOUD(FeatureWorldToolsR.string.world_eep_texture_cloud_noise, "eep_tex_cloud"),
     WATER_NORMAL(FeatureWorldToolsR.string.world_eep_texture_water_normal, "eep_tex_water_normal"),
 }
+
+private const val EEP_OVERRIDE_EPSILON = 1e-3f
+
+private val EEP_DEFAULT_EXPANDED_GROUPS = setOf(
+    "sun_moon_geometry",
+    "water_absorption_fog",
+)
+
+private fun Float.differsFrom(other: Float): Boolean = abs(this - other) > EEP_OVERRIDE_EPSILON
+
+private data class EepGroupOverrides(
+    val sunMoonGeometry: Boolean,
+    val sunlightHorizon: Boolean,
+    val atmosphereCloudsIbl: Boolean,
+    val waterAbsorptionFog: Boolean,
+    val surfaceReflections: Boolean,
+)
+
+private fun computeEepGroupOverrides(
+    draft: EepDraftState,
+    baseline: EepDraftState,
+): EepGroupOverrides = EepGroupOverrides(
+    sunMoonGeometry = draft.sunId != baseline.sunId ||
+        draft.moonId != baseline.moonId ||
+        draft.sunAzimuth.differsFrom(baseline.sunAzimuth) ||
+        draft.sunElevation.differsFrom(baseline.sunElevation) ||
+        draft.sunScale.differsFrom(baseline.sunScale) ||
+        draft.moonScale.differsFrom(baseline.moonScale) ||
+        draft.glowSize.differsFrom(baseline.glowSize) ||
+        draft.glowFocus.differsFrom(baseline.glowFocus) ||
+        draft.moonBrightness.differsFrom(baseline.moonBrightness) ||
+        draft.starBrightness.differsFrom(baseline.starBrightness) ||
+        draft.moonAzimuth.differsFrom(baseline.moonAzimuth) ||
+        draft.moonElevation.differsFrom(baseline.moonElevation),
+    sunlightHorizon = draft.sunlightR.differsFrom(baseline.sunlightR) ||
+        draft.sunlightG.differsFrom(baseline.sunlightG) ||
+        draft.sunlightB.differsFrom(baseline.sunlightB) ||
+        draft.ambientLevel.differsFrom(baseline.ambientLevel) ||
+        draft.blueHorizonR.differsFrom(baseline.blueHorizonR) ||
+        draft.blueHorizonG.differsFrom(baseline.blueHorizonG) ||
+        draft.blueHorizonB.differsFrom(baseline.blueHorizonB),
+    atmosphereCloudsIbl = draft.cloudId != baseline.cloudId ||
+        draft.hazeHorizon.differsFrom(baseline.hazeHorizon) ||
+        draft.hazeDensity.differsFrom(baseline.hazeDensity) ||
+        draft.cloudShadow.differsFrom(baseline.cloudShadow) ||
+        draft.cloudScale.differsFrom(baseline.cloudScale) ||
+        draft.cloudColorR.differsFrom(baseline.cloudColorR) ||
+        draft.cloudColorG.differsFrom(baseline.cloudColorG) ||
+        draft.cloudColorB.differsFrom(baseline.cloudColorB) ||
+        draft.cloudScrollX.differsFrom(baseline.cloudScrollX) ||
+        draft.cloudScrollY.differsFrom(baseline.cloudScrollY) ||
+        draft.cloudVariance.differsFrom(baseline.cloudVariance) ||
+        draft.gamma.differsFrom(baseline.gamma) ||
+        draft.probeAmbiance.differsFrom(baseline.probeAmbiance),
+    waterAbsorptionFog = draft.fogR.differsFrom(baseline.fogR) ||
+        draft.fogG.differsFrom(baseline.fogG) ||
+        draft.fogB.differsFrom(baseline.fogB) ||
+        draft.waterFogDensity.differsFrom(baseline.waterFogDensity) ||
+        draft.underwaterFogMod.differsFrom(baseline.underwaterFogMod),
+    surfaceReflections = draft.waterNormalMap != baseline.waterNormalMap ||
+        draft.fresnelScale.differsFrom(baseline.fresnelScale) ||
+        draft.fresnelOffset.differsFrom(baseline.fresnelOffset) ||
+        draft.blurMultiplier.differsFrom(baseline.blurMultiplier) ||
+        draft.wave1DirectionX.differsFrom(baseline.wave1DirectionX) ||
+        draft.wave1DirectionY.differsFrom(baseline.wave1DirectionY) ||
+        draft.wave2DirectionX.differsFrom(baseline.wave2DirectionX) ||
+        draft.wave2DirectionY.differsFrom(baseline.wave2DirectionY) ||
+        draft.normalScaleX.differsFrom(baseline.normalScaleX) ||
+        draft.normalScaleY.differsFrom(baseline.normalScaleY) ||
+        draft.normalScaleZ.differsFrom(baseline.normalScaleZ) ||
+        draft.scaleAbove.differsFrom(baseline.scaleAbove) ||
+        draft.scaleBelow.differsFrom(baseline.scaleBelow),
+)
 
 /**
  * Non-blocking EEP Environment Studio side drawer supporting live Sky, Water, and Day Cycle tuning
@@ -149,6 +224,17 @@ fun EepEditorDialog(
     val initialDraft = remember { EepDraftState.fromEnvironment(host.session.environment.value) }
     var draft by remember { mutableStateOf(initialDraft) }
     var baselineDraft by remember { mutableStateOf(initialDraft) }
+    var expandedGroups by remember { mutableStateOf(EEP_DEFAULT_EXPANDED_GROUPS) }
+    val onToggleGroup: (String) -> Unit = { groupId ->
+        expandedGroups = if (groupId in expandedGroups) {
+            expandedGroups - groupId
+        } else {
+            expandedGroups + groupId
+        }
+    }
+    val groupOverrides = remember(draft, baselineDraft) {
+        computeEepGroupOverrides(draft = draft, baseline = baselineDraft)
+    }
     var showDiscardConfirm by remember { mutableStateOf(false) }
     val isDirty = draft != baselineDraft
 
@@ -440,7 +526,7 @@ fun EepEditorDialog(
             )
         },
         scrollableBody = false,
-        compactBodyHeaderReserve = 320.dp,
+        compactBodyHeaderReserve = 200.dp,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("eep_editor_dialog"),
     ) {
@@ -498,6 +584,9 @@ fun EepEditorDialog(
                             }
                         }
                     },
+                    expandedGroups = expandedGroups,
+                    overrides = groupOverrides,
+                    onToggleGroup = onToggleGroup,
                     onMatchFromPhoto = {
                         if (working || envLockedByRlva) return@EepSkyTabContent
                         errorText = null
@@ -539,6 +628,9 @@ fun EepEditorDialog(
                             }
                         }
                     },
+                    expandedGroups = expandedGroups,
+                    overrides = groupOverrides,
+                    onToggleGroup = onToggleGroup,
                     onUpdateDraftAndPreview = ::updateDraftAndPreview,
                 )
 
@@ -748,6 +840,9 @@ private fun EepSkyTabContent(
     textureNames: Map<UUID, String>,
     onPickTexture: (EepTextureSlot) -> Unit,
     onResetTexture: (EepTextureSlot) -> Unit,
+    expandedGroups: Set<String>,
+    overrides: EepGroupOverrides,
+    onToggleGroup: (String) -> Unit,
     onMatchFromPhoto: () -> Unit,
     onMatchFromCamera: () -> Unit,
     onUpdateDraftAndPreview: ((EepDraftState) -> EepDraftState) -> Unit,
@@ -791,161 +886,189 @@ private fun EepSkyTabContent(
     }
     ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
 
-    ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.world_eep_section_sun_moon_geometry))
-    EepTexturePickerRow(
-        slotLabel = stringResource(EepTextureSlot.SUN.labelRes),
-        currentLabel = resolveTextureSlotLabel(
-            assetId = draft.sunId,
-            defaultId = null,
-            textureNames = textureNames,
-            defaultLabel = stringResource(FeatureWorldToolsR.string.world_eep_texture_default_none),
-            customFallback = stringResource(FeatureWorldToolsR.string.world_eep_texture_custom),
-        ),
+    ThemedAccordionSection(
+        title = stringResource(FeatureWorldToolsR.string.world_eep_section_sun_moon_geometry),
         icon = LinkpointIcons.World.EnvironmentSun,
-        tagPrefix = EepTextureSlot.SUN.tagPrefix,
-        enabled = controlsEnabled,
-        onPick = { onPickTexture(EepTextureSlot.SUN) },
-        onReset = { onResetTexture(EepTextureSlot.SUN) },
-    )
-    EepTexturePickerRow(
-        slotLabel = stringResource(EepTextureSlot.MOON.labelRes),
-        currentLabel = resolveTextureSlotLabel(
-            assetId = draft.moonId,
-            defaultId = Env.DEFAULT_MOON,
-            textureNames = textureNames,
-            defaultLabel = stringResource(FeatureWorldToolsR.string.world_eep_texture_default),
-            customFallback = stringResource(FeatureWorldToolsR.string.world_eep_texture_custom),
-        ),
-        icon = LinkpointIcons.System.DarkMode,
-        tagPrefix = EepTextureSlot.MOON.tagPrefix,
-        enabled = controlsEnabled,
-        onPick = { onPickTexture(EepTextureSlot.MOON) },
-        onReset = { onResetTexture(EepTextureSlot.MOON) },
-    )
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_sun_azimuth), draft.sunAzimuth, 0f..360f, "${draft.sunAzimuth.roundToInt()}°", "eep_sun_az") {
-        onUpdateDraftAndPreview { d -> d.copy(sunAzimuth = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_sun_elevation), draft.sunElevation, -45f..88f, "${draft.sunElevation.roundToInt()}°", "eep_sun_el") {
-        onUpdateDraftAndPreview { d -> d.copy(sunElevation = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_sun_scale), draft.sunScale, 0.2f..10f, fmt2(draft.sunScale), "eep_sun_scale") {
-        onUpdateDraftAndPreview { d -> d.copy(sunScale = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_moon_scale), draft.moonScale, 0.2f..10f, fmt2(draft.moonScale), "eep_moon_scale") {
-        onUpdateDraftAndPreview { d -> d.copy(moonScale = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_glow_size), draft.glowSize, 0f..40f, fmt2(draft.glowSize), "eep_glow_size") {
-        onUpdateDraftAndPreview { d -> d.copy(glowSize = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_glow_focus), draft.glowFocus, -10f..0f, fmt2(draft.glowFocus), "eep_glow_focus") {
-        onUpdateDraftAndPreview { d -> d.copy(glowFocus = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_moon_brightness), draft.moonBrightness, 0f..2f, fmt2(draft.moonBrightness), "eep_moon_bright") {
-        onUpdateDraftAndPreview { d -> d.copy(moonBrightness = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_star_brightness), draft.starBrightness, 0f..500f, "${draft.starBrightness.roundToInt()}", "eep_star_bright") {
-        onUpdateDraftAndPreview { d -> d.copy(starBrightness = it) }
-    }
-    ThemedAccordionSection(
-        title = stringResource(FeatureWorldToolsR.string.world_eep_section_moon_position),
-        expanded = moonPositionExpanded,
-        onToggle = { moonPositionExpanded = !moonPositionExpanded },
-        modifier = Modifier.testTag("eep_section_moon_position"),
+        expanded = "sun_moon_geometry" in expandedGroups,
+        onToggle = { onToggleGroup("sun_moon_geometry") },
+        count = 12,
+        hasActiveOverride = overrides.sunMoonGeometry,
+        activeBadgeTestTag = "eep_accordion_active_sun_moon_geometry",
+        countBadgeTestTag = "eep_accordion_count_sun_moon_geometry",
+        modifier = Modifier.testTag("eep_accordion_sun_moon_geometry"),
     ) {
-        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_moon_azimuth), draft.moonAzimuth, 0f..360f, "${draft.moonAzimuth.roundToInt()}°", "eep_moon_az") {
-            onUpdateDraftAndPreview { d -> d.copy(moonAzimuth = it) }
+        EepTexturePickerRow(
+            slotLabel = stringResource(EepTextureSlot.SUN.labelRes),
+            currentLabel = resolveTextureSlotLabel(
+                assetId = draft.sunId,
+                defaultId = null,
+                textureNames = textureNames,
+                defaultLabel = stringResource(FeatureWorldToolsR.string.world_eep_texture_default_none),
+                customFallback = stringResource(FeatureWorldToolsR.string.world_eep_texture_custom),
+            ),
+            icon = LinkpointIcons.World.EnvironmentSun,
+            tagPrefix = EepTextureSlot.SUN.tagPrefix,
+            enabled = controlsEnabled,
+            onPick = { onPickTexture(EepTextureSlot.SUN) },
+            onReset = { onResetTexture(EepTextureSlot.SUN) },
+        )
+        EepTexturePickerRow(
+            slotLabel = stringResource(EepTextureSlot.MOON.labelRes),
+            currentLabel = resolveTextureSlotLabel(
+                assetId = draft.moonId,
+                defaultId = Env.DEFAULT_MOON,
+                textureNames = textureNames,
+                defaultLabel = stringResource(FeatureWorldToolsR.string.world_eep_texture_default),
+                customFallback = stringResource(FeatureWorldToolsR.string.world_eep_texture_custom),
+            ),
+            icon = LinkpointIcons.System.DarkMode,
+            tagPrefix = EepTextureSlot.MOON.tagPrefix,
+            enabled = controlsEnabled,
+            onPick = { onPickTexture(EepTextureSlot.MOON) },
+            onReset = { onResetTexture(EepTextureSlot.MOON) },
+        )
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_sun_azimuth), draft.sunAzimuth, 0f..360f, "${draft.sunAzimuth.roundToInt()}°", "eep_sun_az") {
+            onUpdateDraftAndPreview { d -> d.copy(sunAzimuth = it) }
         }
-        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_moon_elevation), draft.moonElevation, -90f..90f, "${draft.moonElevation.roundToInt()}°", "eep_moon_el") {
-            onUpdateDraftAndPreview { d -> d.copy(moonElevation = it) }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_sun_elevation), draft.sunElevation, -45f..88f, "${draft.sunElevation.roundToInt()}°", "eep_sun_el") {
+            onUpdateDraftAndPreview { d -> d.copy(sunElevation = it) }
+        }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_sun_scale), draft.sunScale, 0.2f..10f, fmt2(draft.sunScale), "eep_sun_scale") {
+            onUpdateDraftAndPreview { d -> d.copy(sunScale = it) }
+        }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_moon_scale), draft.moonScale, 0.2f..10f, fmt2(draft.moonScale), "eep_moon_scale") {
+            onUpdateDraftAndPreview { d -> d.copy(moonScale = it) }
+        }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_glow_size), draft.glowSize, 0f..40f, fmt2(draft.glowSize), "eep_glow_size") {
+            onUpdateDraftAndPreview { d -> d.copy(glowSize = it) }
+        }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_glow_focus), draft.glowFocus, -10f..0f, fmt2(draft.glowFocus), "eep_glow_focus") {
+            onUpdateDraftAndPreview { d -> d.copy(glowFocus = it) }
+        }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_moon_brightness), draft.moonBrightness, 0f..2f, fmt2(draft.moonBrightness), "eep_moon_bright") {
+            onUpdateDraftAndPreview { d -> d.copy(moonBrightness = it) }
+        }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_star_brightness), draft.starBrightness, 0f..500f, "${draft.starBrightness.roundToInt()}", "eep_star_bright") {
+            onUpdateDraftAndPreview { d -> d.copy(starBrightness = it) }
+        }
+        ThemedAccordionSection(
+            title = stringResource(FeatureWorldToolsR.string.world_eep_section_moon_position),
+            expanded = moonPositionExpanded,
+            onToggle = { moonPositionExpanded = !moonPositionExpanded },
+            modifier = Modifier.testTag("eep_section_moon_position"),
+        ) {
+            EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_moon_azimuth), draft.moonAzimuth, 0f..360f, "${draft.moonAzimuth.roundToInt()}°", "eep_moon_az") {
+                onUpdateDraftAndPreview { d -> d.copy(moonAzimuth = it) }
+            }
+            EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_moon_elevation), draft.moonElevation, -90f..90f, "${draft.moonElevation.roundToInt()}°", "eep_moon_el") {
+                onUpdateDraftAndPreview { d -> d.copy(moonElevation = it) }
+            }
         }
     }
 
-    ThemedHorizontalDivider(Modifier.padding(vertical = LocalLinkpointDensity.current.compactSpacing))
-    ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.world_eep_section_clouds))
-    EepTexturePickerRow(
-        slotLabel = stringResource(EepTextureSlot.CLOUD.labelRes),
-        currentLabel = resolveTextureSlotLabel(
-            assetId = draft.cloudId,
-            defaultId = Env.DEFAULT_CLOUD_NOISE,
-            textureNames = textureNames,
-            defaultLabel = stringResource(FeatureWorldToolsR.string.world_eep_texture_default),
-            customFallback = stringResource(FeatureWorldToolsR.string.world_eep_texture_custom),
-        ),
-        icon = LinkpointIcons.System.Cloud,
-        tagPrefix = EepTextureSlot.CLOUD.tagPrefix,
-        enabled = controlsEnabled,
-        onPick = { onPickTexture(EepTextureSlot.CLOUD) },
-        onReset = { onResetTexture(EepTextureSlot.CLOUD) },
-    )
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_cloud_coverage), draft.cloudShadow, 0f..1f, fmt2(draft.cloudShadow), "eep_cloud_cov") {
-        onUpdateDraftAndPreview { d -> d.copy(cloudShadow = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_cloud_scale), draft.cloudScale, 0.1f..3f, fmt2(draft.cloudScale), "eep_cloud_scale") {
-        onUpdateDraftAndPreview { d -> d.copy(cloudScale = it) }
-    }
     ThemedAccordionSection(
-        title = stringResource(FeatureWorldToolsR.string.world_eep_section_cloud_advanced),
-        expanded = cloudAdvancedExpanded,
-        onToggle = { cloudAdvancedExpanded = !cloudAdvancedExpanded },
-        modifier = Modifier.testTag("eep_section_cloud_advanced"),
+        title = stringResource(FeatureWorldToolsR.string.world_eep_section_sunlight_horizon),
+        icon = LinkpointIcons.System.EffectsSparkle,
+        expanded = "sunlight_horizon" in expandedGroups,
+        onToggle = { onToggleGroup("sunlight_horizon") },
+        count = 7,
+        hasActiveOverride = overrides.sunlightHorizon,
+        activeBadgeTestTag = "eep_accordion_active_sunlight_horizon",
+        countBadgeTestTag = "eep_accordion_count_sunlight_horizon",
+        modifier = Modifier.testTag("eep_accordion_sunlight_horizon"),
     ) {
-        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_cloud_color_red), draft.cloudColorR, 0f..1f, fmt2(draft.cloudColorR), "eep_cloud_r") {
-            onUpdateDraftAndPreview { d -> d.copy(cloudColorR = it) }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_sunlight_red), draft.sunlightR, 0f..1.5f, fmt2(draft.sunlightR), "eep_sun_r") {
+            onUpdateDraftAndPreview { d -> d.copy(sunlightR = it) }
         }
-        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_cloud_color_green), draft.cloudColorG, 0f..1f, fmt2(draft.cloudColorG), "eep_cloud_g") {
-            onUpdateDraftAndPreview { d -> d.copy(cloudColorG = it) }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_sunlight_green), draft.sunlightG, 0f..1.5f, fmt2(draft.sunlightG), "eep_sun_g") {
+            onUpdateDraftAndPreview { d -> d.copy(sunlightG = it) }
         }
-        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_cloud_color_blue), draft.cloudColorB, 0f..1f, fmt2(draft.cloudColorB), "eep_cloud_b") {
-            onUpdateDraftAndPreview { d -> d.copy(cloudColorB = it) }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_sunlight_blue), draft.sunlightB, 0f..1.5f, fmt2(draft.sunlightB), "eep_sun_b") {
+            onUpdateDraftAndPreview { d -> d.copy(sunlightB = it) }
         }
-        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_cloud_scroll_x), draft.cloudScrollX, -10f..10f, fmt2(draft.cloudScrollX), "eep_cloud_scroll_x") {
-            onUpdateDraftAndPreview { d -> d.copy(cloudScrollX = it) }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_ambient_light), draft.ambientLevel, 0f..1f, fmt2(draft.ambientLevel), "eep_ambient") {
+            onUpdateDraftAndPreview { d -> d.copy(ambientLevel = it) }
         }
-        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_cloud_scroll_y), draft.cloudScrollY, -10f..10f, fmt2(draft.cloudScrollY), "eep_cloud_scroll_y") {
-            onUpdateDraftAndPreview { d -> d.copy(cloudScrollY = it) }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_horizon_red), draft.blueHorizonR, 0f..1.2f, fmt2(draft.blueHorizonR), "eep_hor_r") {
+            onUpdateDraftAndPreview { d -> d.copy(blueHorizonR = it) }
         }
-        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_cloud_variance), draft.cloudVariance, 0f..1f, fmt2(draft.cloudVariance), "eep_cloud_variance") {
-            onUpdateDraftAndPreview { d -> d.copy(cloudVariance = it) }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_horizon_green), draft.blueHorizonG, 0f..1.2f, fmt2(draft.blueHorizonG), "eep_hor_g") {
+            onUpdateDraftAndPreview { d -> d.copy(blueHorizonG = it) }
+        }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_horizon_blue), draft.blueHorizonB, 0f..1.2f, fmt2(draft.blueHorizonB), "eep_hor_b") {
+            onUpdateDraftAndPreview { d -> d.copy(blueHorizonB = it) }
         }
     }
 
-    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
-    ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.world_eep_section_sunlight_horizon))
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_sunlight_red), draft.sunlightR, 0f..1.5f, fmt2(draft.sunlightR), "eep_sun_r") {
-        onUpdateDraftAndPreview { d -> d.copy(sunlightR = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_sunlight_green), draft.sunlightG, 0f..1.5f, fmt2(draft.sunlightG), "eep_sun_g") {
-        onUpdateDraftAndPreview { d -> d.copy(sunlightG = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_sunlight_blue), draft.sunlightB, 0f..1.5f, fmt2(draft.sunlightB), "eep_sun_b") {
-        onUpdateDraftAndPreview { d -> d.copy(sunlightB = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_ambient_light), draft.ambientLevel, 0f..1f, fmt2(draft.ambientLevel), "eep_ambient") {
-        onUpdateDraftAndPreview { d -> d.copy(ambientLevel = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_horizon_red), draft.blueHorizonR, 0f..1.2f, fmt2(draft.blueHorizonR), "eep_hor_r") {
-        onUpdateDraftAndPreview { d -> d.copy(blueHorizonR = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_horizon_green), draft.blueHorizonG, 0f..1.2f, fmt2(draft.blueHorizonG), "eep_hor_g") {
-        onUpdateDraftAndPreview { d -> d.copy(blueHorizonG = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_horizon_blue), draft.blueHorizonB, 0f..1.2f, fmt2(draft.blueHorizonB), "eep_hor_b") {
-        onUpdateDraftAndPreview { d -> d.copy(blueHorizonB = it) }
-    }
-
-    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
-    ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.world_eep_section_atmosphere_ibl))
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_haze_horizon), draft.hazeHorizon, 0f..2f, fmt2(draft.hazeHorizon), "eep_haze_hor") {
-        onUpdateDraftAndPreview { d -> d.copy(hazeHorizon = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_haze_density), draft.hazeDensity, 0f..3f, fmt2(draft.hazeDensity), "eep_haze_den") {
-        onUpdateDraftAndPreview { d -> d.copy(hazeDensity = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_sky_gamma), draft.gamma, 0.4f..3f, fmt2(draft.gamma), "eep_gamma") {
-        onUpdateDraftAndPreview { d -> d.copy(gamma = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_probe_ambiance), draft.probeAmbiance, 0f..2f, fmt2(draft.probeAmbiance), "eep_probe_amb") {
-        onUpdateDraftAndPreview { d -> d.copy(probeAmbiance = it) }
+    ThemedAccordionSection(
+        title = stringResource(FeatureWorldToolsR.string.world_eep_section_atmosphere_clouds_ibl),
+        icon = LinkpointIcons.World.Compass,
+        expanded = "atmosphere_clouds_ibl" in expandedGroups,
+        onToggle = { onToggleGroup("atmosphere_clouds_ibl") },
+        count = 13,
+        hasActiveOverride = overrides.atmosphereCloudsIbl,
+        activeBadgeTestTag = "eep_accordion_active_atmosphere_clouds_ibl",
+        countBadgeTestTag = "eep_accordion_count_atmosphere_clouds_ibl",
+        modifier = Modifier.testTag("eep_accordion_atmosphere_clouds_ibl"),
+    ) {
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_haze_horizon), draft.hazeHorizon, 0f..2f, fmt2(draft.hazeHorizon), "eep_haze_hor") {
+            onUpdateDraftAndPreview { d -> d.copy(hazeHorizon = it) }
+        }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_haze_density), draft.hazeDensity, 0f..3f, fmt2(draft.hazeDensity), "eep_haze_den") {
+            onUpdateDraftAndPreview { d -> d.copy(hazeDensity = it) }
+        }
+        EepTexturePickerRow(
+            slotLabel = stringResource(EepTextureSlot.CLOUD.labelRes),
+            currentLabel = resolveTextureSlotLabel(
+                assetId = draft.cloudId,
+                defaultId = Env.DEFAULT_CLOUD_NOISE,
+                textureNames = textureNames,
+                defaultLabel = stringResource(FeatureWorldToolsR.string.world_eep_texture_default),
+                customFallback = stringResource(FeatureWorldToolsR.string.world_eep_texture_custom),
+            ),
+            icon = LinkpointIcons.System.Cloud,
+            tagPrefix = EepTextureSlot.CLOUD.tagPrefix,
+            enabled = controlsEnabled,
+            onPick = { onPickTexture(EepTextureSlot.CLOUD) },
+            onReset = { onResetTexture(EepTextureSlot.CLOUD) },
+        )
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_cloud_coverage), draft.cloudShadow, 0f..1f, fmt2(draft.cloudShadow), "eep_cloud_cov") {
+            onUpdateDraftAndPreview { d -> d.copy(cloudShadow = it) }
+        }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_cloud_scale), draft.cloudScale, 0.1f..3f, fmt2(draft.cloudScale), "eep_cloud_scale") {
+            onUpdateDraftAndPreview { d -> d.copy(cloudScale = it) }
+        }
+        ThemedAccordionSection(
+            title = stringResource(FeatureWorldToolsR.string.world_eep_section_cloud_advanced),
+            expanded = cloudAdvancedExpanded,
+            onToggle = { cloudAdvancedExpanded = !cloudAdvancedExpanded },
+            modifier = Modifier.testTag("eep_section_cloud_advanced"),
+        ) {
+            EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_cloud_color_red), draft.cloudColorR, 0f..1f, fmt2(draft.cloudColorR), "eep_cloud_r") {
+                onUpdateDraftAndPreview { d -> d.copy(cloudColorR = it) }
+            }
+            EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_cloud_color_green), draft.cloudColorG, 0f..1f, fmt2(draft.cloudColorG), "eep_cloud_g") {
+                onUpdateDraftAndPreview { d -> d.copy(cloudColorG = it) }
+            }
+            EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_cloud_color_blue), draft.cloudColorB, 0f..1f, fmt2(draft.cloudColorB), "eep_cloud_b") {
+                onUpdateDraftAndPreview { d -> d.copy(cloudColorB = it) }
+            }
+            EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_cloud_scroll_x), draft.cloudScrollX, -10f..10f, fmt2(draft.cloudScrollX), "eep_cloud_scroll_x") {
+                onUpdateDraftAndPreview { d -> d.copy(cloudScrollX = it) }
+            }
+            EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_cloud_scroll_y), draft.cloudScrollY, -10f..10f, fmt2(draft.cloudScrollY), "eep_cloud_scroll_y") {
+                onUpdateDraftAndPreview { d -> d.copy(cloudScrollY = it) }
+            }
+            EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_cloud_variance), draft.cloudVariance, 0f..1f, fmt2(draft.cloudVariance), "eep_cloud_variance") {
+                onUpdateDraftAndPreview { d -> d.copy(cloudVariance = it) }
+            }
+        }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_sky_gamma), draft.gamma, 0.4f..3f, fmt2(draft.gamma), "eep_gamma") {
+            onUpdateDraftAndPreview { d -> d.copy(gamma = it) }
+        }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_probe_ambiance), draft.probeAmbiance, 0f..2f, fmt2(draft.probeAmbiance), "eep_probe_amb") {
+            onUpdateDraftAndPreview { d -> d.copy(probeAmbiance = it) }
+        }
     }
 }
 
@@ -957,87 +1080,111 @@ private fun EepWaterTabContent(
     textureNames: Map<UUID, String>,
     onPickTexture: (EepTextureSlot) -> Unit,
     onResetTexture: (EepTextureSlot) -> Unit,
+    expandedGroups: Set<String>,
+    overrides: EepGroupOverrides,
+    onToggleGroup: (String) -> Unit,
     onUpdateDraftAndPreview: ((EepDraftState) -> EepDraftState) -> Unit,
 ) {
     val controlsEnabled = !working && !envLockedByRlva
     var waterAdvancedExpanded by remember { mutableStateOf(false) }
 
-    ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.world_eep_section_surface_reflections))
-    EepTexturePickerRow(
-        slotLabel = stringResource(EepTextureSlot.WATER_NORMAL.labelRes),
-        currentLabel = resolveTextureSlotLabel(
-            assetId = draft.waterNormalMap,
-            defaultId = Env.DEFAULT_WATER_NORMAL,
-            textureNames = textureNames,
-            defaultLabel = stringResource(FeatureWorldToolsR.string.world_eep_texture_default),
-            customFallback = stringResource(FeatureWorldToolsR.string.world_eep_texture_custom),
-        ),
-        icon = LinkpointIcons.World.Water,
-        tagPrefix = EepTextureSlot.WATER_NORMAL.tagPrefix,
-        enabled = controlsEnabled,
-        onPick = { onPickTexture(EepTextureSlot.WATER_NORMAL) },
-        onReset = { onResetTexture(EepTextureSlot.WATER_NORMAL) },
-    )
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_fresnel_scale), draft.fresnelScale, 0f..1f, fmt2(draft.fresnelScale), "eep_fresnel_scale") {
-        onUpdateDraftAndPreview { d -> d.copy(fresnelScale = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_fresnel_offset), draft.fresnelOffset, 0f..1f, fmt2(draft.fresnelOffset), "eep_fresnel_off") {
-        onUpdateDraftAndPreview { d -> d.copy(fresnelOffset = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_blur_multiplier), draft.blurMultiplier, 0f..0.25f, fmt2(draft.blurMultiplier), "eep_blur_mult") {
-        onUpdateDraftAndPreview { d -> d.copy(blurMultiplier = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_wave1_x), draft.wave1DirectionX, -10f..10f, fmt2(draft.wave1DirectionX), "eep_wave1_x") {
-        onUpdateDraftAndPreview { d -> d.copy(wave1DirectionX = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_wave1_y), draft.wave1DirectionY, -10f..10f, fmt2(draft.wave1DirectionY), "eep_wave1_y") {
-        onUpdateDraftAndPreview { d -> d.copy(wave1DirectionY = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_wave2_x), draft.wave2DirectionX, -10f..10f, fmt2(draft.wave2DirectionX), "eep_wave2_x") {
-        onUpdateDraftAndPreview { d -> d.copy(wave2DirectionX = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_wave2_y), draft.wave2DirectionY, -10f..10f, fmt2(draft.wave2DirectionY), "eep_wave2_y") {
-        onUpdateDraftAndPreview { d -> d.copy(wave2DirectionY = it) }
-    }
     ThemedAccordionSection(
-        title = stringResource(FeatureWorldToolsR.string.world_eep_section_water_advanced),
-        expanded = waterAdvancedExpanded,
-        onToggle = { waterAdvancedExpanded = !waterAdvancedExpanded },
-        modifier = Modifier.testTag("eep_section_water_advanced"),
+        title = stringResource(FeatureWorldToolsR.string.world_eep_section_water_absorption_fog),
+        icon = LinkpointIcons.World.Water,
+        expanded = "water_absorption_fog" in expandedGroups,
+        onToggle = { onToggleGroup("water_absorption_fog") },
+        count = 5,
+        hasActiveOverride = overrides.waterAbsorptionFog,
+        activeBadgeTestTag = "eep_accordion_active_water_absorption_fog",
+        countBadgeTestTag = "eep_accordion_count_water_absorption_fog",
+        modifier = Modifier.testTag("eep_accordion_water_absorption_fog"),
     ) {
-        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_normal_scale_x), draft.normalScaleX, 0f..10f, fmt2(draft.normalScaleX), "eep_normal_scale_x") {
-            onUpdateDraftAndPreview { d -> d.copy(normalScaleX = it) }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_water_fog_red), draft.fogR, 0f..1f, fmt2(draft.fogR), "eep_water_r") {
+            onUpdateDraftAndPreview { d -> d.copy(fogR = it) }
         }
-        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_normal_scale_y), draft.normalScaleY, 0f..10f, fmt2(draft.normalScaleY), "eep_normal_scale_y") {
-            onUpdateDraftAndPreview { d -> d.copy(normalScaleY = it) }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_water_fog_green), draft.fogG, 0f..1f, fmt2(draft.fogG), "eep_water_g") {
+            onUpdateDraftAndPreview { d -> d.copy(fogG = it) }
         }
-        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_normal_scale_z), draft.normalScaleZ, 0f..10f, fmt2(draft.normalScaleZ), "eep_normal_scale_z") {
-            onUpdateDraftAndPreview { d -> d.copy(normalScaleZ = it) }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_water_fog_blue), draft.fogB, 0f..1f, fmt2(draft.fogB), "eep_water_b") {
+            onUpdateDraftAndPreview { d -> d.copy(fogB = it) }
         }
-        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_scale_above), draft.scaleAbove, 0f..3f, fmt2(draft.scaleAbove), "eep_scale_above") {
-            onUpdateDraftAndPreview { d -> d.copy(scaleAbove = it) }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_fog_density), draft.waterFogDensity, 0f..10f, fmt2(draft.waterFogDensity), "eep_water_den") {
+            onUpdateDraftAndPreview { d -> d.copy(waterFogDensity = it) }
         }
-        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_scale_below), draft.scaleBelow, 0f..3f, fmt2(draft.scaleBelow), "eep_scale_below") {
-            onUpdateDraftAndPreview { d -> d.copy(scaleBelow = it) }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_underwater_fog_mod), draft.underwaterFogMod, 0.05f..2f, fmt2(draft.underwaterFogMod), "eep_underwater_mod") {
+            onUpdateDraftAndPreview { d -> d.copy(underwaterFogMod = it) }
         }
     }
 
-    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
-    ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.world_eep_section_water_absorption_fog))
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_water_fog_red), draft.fogR, 0f..1f, fmt2(draft.fogR), "eep_water_r") {
-        onUpdateDraftAndPreview { d -> d.copy(fogR = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_water_fog_green), draft.fogG, 0f..1f, fmt2(draft.fogG), "eep_water_g") {
-        onUpdateDraftAndPreview { d -> d.copy(fogG = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_water_fog_blue), draft.fogB, 0f..1f, fmt2(draft.fogB), "eep_water_b") {
-        onUpdateDraftAndPreview { d -> d.copy(fogB = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_fog_density), draft.waterFogDensity, 0f..10f, fmt2(draft.waterFogDensity), "eep_water_den") {
-        onUpdateDraftAndPreview { d -> d.copy(waterFogDensity = it) }
-    }
-    EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_underwater_fog_mod), draft.underwaterFogMod, 0.05f..2f, fmt2(draft.underwaterFogMod), "eep_underwater_mod") {
-        onUpdateDraftAndPreview { d -> d.copy(underwaterFogMod = it) }
+    ThemedAccordionSection(
+        title = stringResource(FeatureWorldToolsR.string.world_eep_section_surface_reflections),
+        icon = LinkpointIcons.World.Compass,
+        expanded = "surface_reflections" in expandedGroups,
+        onToggle = { onToggleGroup("surface_reflections") },
+        count = 13,
+        hasActiveOverride = overrides.surfaceReflections,
+        activeBadgeTestTag = "eep_accordion_active_surface_reflections",
+        countBadgeTestTag = "eep_accordion_count_surface_reflections",
+        modifier = Modifier.testTag("eep_accordion_surface_reflections"),
+    ) {
+        EepTexturePickerRow(
+            slotLabel = stringResource(EepTextureSlot.WATER_NORMAL.labelRes),
+            currentLabel = resolveTextureSlotLabel(
+                assetId = draft.waterNormalMap,
+                defaultId = Env.DEFAULT_WATER_NORMAL,
+                textureNames = textureNames,
+                defaultLabel = stringResource(FeatureWorldToolsR.string.world_eep_texture_default),
+                customFallback = stringResource(FeatureWorldToolsR.string.world_eep_texture_custom),
+            ),
+            icon = LinkpointIcons.World.Water,
+            tagPrefix = EepTextureSlot.WATER_NORMAL.tagPrefix,
+            enabled = controlsEnabled,
+            onPick = { onPickTexture(EepTextureSlot.WATER_NORMAL) },
+            onReset = { onResetTexture(EepTextureSlot.WATER_NORMAL) },
+        )
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_fresnel_scale), draft.fresnelScale, 0f..1f, fmt2(draft.fresnelScale), "eep_fresnel_scale") {
+            onUpdateDraftAndPreview { d -> d.copy(fresnelScale = it) }
+        }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_fresnel_offset), draft.fresnelOffset, 0f..1f, fmt2(draft.fresnelOffset), "eep_fresnel_off") {
+            onUpdateDraftAndPreview { d -> d.copy(fresnelOffset = it) }
+        }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_blur_multiplier), draft.blurMultiplier, 0f..0.25f, fmt2(draft.blurMultiplier), "eep_blur_mult") {
+            onUpdateDraftAndPreview { d -> d.copy(blurMultiplier = it) }
+        }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_wave1_x), draft.wave1DirectionX, -10f..10f, fmt2(draft.wave1DirectionX), "eep_wave1_x") {
+            onUpdateDraftAndPreview { d -> d.copy(wave1DirectionX = it) }
+        }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_wave1_y), draft.wave1DirectionY, -10f..10f, fmt2(draft.wave1DirectionY), "eep_wave1_y") {
+            onUpdateDraftAndPreview { d -> d.copy(wave1DirectionY = it) }
+        }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_wave2_x), draft.wave2DirectionX, -10f..10f, fmt2(draft.wave2DirectionX), "eep_wave2_x") {
+            onUpdateDraftAndPreview { d -> d.copy(wave2DirectionX = it) }
+        }
+        EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_wave2_y), draft.wave2DirectionY, -10f..10f, fmt2(draft.wave2DirectionY), "eep_wave2_y") {
+            onUpdateDraftAndPreview { d -> d.copy(wave2DirectionY = it) }
+        }
+        ThemedAccordionSection(
+            title = stringResource(FeatureWorldToolsR.string.world_eep_section_water_advanced),
+            expanded = waterAdvancedExpanded,
+            onToggle = { waterAdvancedExpanded = !waterAdvancedExpanded },
+            modifier = Modifier.testTag("eep_section_water_advanced"),
+        ) {
+            EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_normal_scale_x), draft.normalScaleX, 0f..10f, fmt2(draft.normalScaleX), "eep_normal_scale_x") {
+                onUpdateDraftAndPreview { d -> d.copy(normalScaleX = it) }
+            }
+            EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_normal_scale_y), draft.normalScaleY, 0f..10f, fmt2(draft.normalScaleY), "eep_normal_scale_y") {
+                onUpdateDraftAndPreview { d -> d.copy(normalScaleY = it) }
+            }
+            EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_normal_scale_z), draft.normalScaleZ, 0f..10f, fmt2(draft.normalScaleZ), "eep_normal_scale_z") {
+                onUpdateDraftAndPreview { d -> d.copy(normalScaleZ = it) }
+            }
+            EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_scale_above), draft.scaleAbove, 0f..3f, fmt2(draft.scaleAbove), "eep_scale_above") {
+                onUpdateDraftAndPreview { d -> d.copy(scaleAbove = it) }
+            }
+            EepSliderRow(stringResource(FeatureWorldToolsR.string.world_eep_slider_scale_below), draft.scaleBelow, 0f..3f, fmt2(draft.scaleBelow), "eep_scale_below") {
+                onUpdateDraftAndPreview { d -> d.copy(scaleBelow = it) }
+            }
+        }
     }
 }
 
@@ -1205,90 +1352,181 @@ private fun EepEditorPinnedFooter(
     onOpenSaveDialog: () -> Unit,
     onRevert: () -> Unit,
 ) {
-    Column(
+    var overflowExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(working) {
+        if (working) {
+            overflowExpanded = false
+        }
+    }
+    val spacing = LocalLinkpointLook.current.densityTokens.compactSpacing
+    val overflowTrigger: @Composable () -> Unit = {
+        Box {
+            ThemedIconButton(
+                onClick = { overflowExpanded = true },
+                enabled = !working,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("eep_footer_overflow_button"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.MoreVertical,
+                    contentDescription = stringResource(FeatureWorldToolsR.string.region_tracker_more_options),
+                )
+            }
+            ThemedDropdownMenu(
+                expanded = overflowExpanded,
+                onDismissRequest = { overflowExpanded = false },
+                modifier = Modifier.testTag("eep_footer_overflow_menu"),
+            ) {
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(FeatureWorldToolsR.string.world_eep_editor_apply_to_parcel)) },
+                    leadingIcon = { Icon(LinkpointIcons.World.LandmarkPin, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    enabled = !working && canApplyParcel,
+                    onClick = {
+                        overflowExpanded = false
+                        onRequestApplyParcel()
+                    },
+                    modifier = Modifier.testTag("eep_apply_parcel"),
+                )
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(FeatureWorldToolsR.string.world_eep_editor_apply_to_region)) },
+                    leadingIcon = { Icon(LinkpointIcons.World.PublicGlobe, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    enabled = !working,
+                    onClick = {
+                        overflowExpanded = false
+                        onRequestApplyRegion()
+                    },
+                    modifier = Modifier.testTag("eep_apply_region"),
+                )
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(FeatureWorldToolsR.string.world_eep_editor_load_from_inventory)) },
+                    leadingIcon = { Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    enabled = !working,
+                    onClick = {
+                        overflowExpanded = false
+                        onLoadInventory()
+                    },
+                    modifier = Modifier.testTag("eep_load_inventory_button"),
+                )
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(FeatureWorldToolsR.string.world_eep_editor_revert)) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    enabled = !working,
+                    onClick = {
+                        overflowExpanded = false
+                        onRevert()
+                    },
+                    modifier = Modifier.testTag("eep_revert_local"),
+                )
+            }
+        }
+    }
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("eep_pinned_footer"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
-        AdaptiveCardActionBar(
-            actions = listOf(
-                AdaptiveCardButtonAction(
-                    label = stringResource(FeatureWorldToolsR.string.world_eep_editor_apply_to_parcel),
-                    onClick = onRequestApplyParcel,
-                    enabled = !working && canApplyParcel,
-                    variant = ThemedButtonVariant.TONAL,
-                    icon = LinkpointIcons.World.LandmarkPin,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                    testTag = "eep_apply_parcel",
-                ),
-                AdaptiveCardButtonAction(
-                    label = stringResource(FeatureWorldToolsR.string.world_eep_editor_apply_to_region),
-                    onClick = onRequestApplyRegion,
-                    enabled = !working,
-                    variant = ThemedButtonVariant.TONAL,
-                    icon = LinkpointIcons.World.PublicGlobe,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                    testTag = "eep_apply_region",
-                ),
-            ),
-            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
-            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        val isCompact = isCompactActionBarSpace(
+            maxWidth = maxWidth,
+            fontScale = currentEffectiveFontScale(),
+            compactWidthThreshold = 280.dp,
         )
-        ThemedFlowActionRow(
-            horizontalSpacing = 6.dp,
-        ) {
-            ThemedButton(
-                onClick = onLoadInventory,
-                enabled = !working,
-                variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("eep_load_inventory_button"),
+        if (!isCompact) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(FeatureWorldToolsR.string.world_eep_editor_load_from_inventory),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                ThemedButton(
+                    onClick = if (canApplyParcel) onRequestApplyParcel else onRequestApplyRegion,
+                    enabled = !working,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("eep_apply_primary"),
+                ) {
+                    Icon(
+                        imageVector = if (canApplyParcel) LinkpointIcons.World.LandmarkPin else LinkpointIcons.World.PublicGlobe,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(spacing))
+                    Text(
+                        text = stringResource(ViewerResourceBridge.stringResByName("world_eep_editor_confirm_apply", "Apply")),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = onOpenSaveDialog,
+                    enabled = !working,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("eep_open_save_dialog_button"),
+                ) {
+                    Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(spacing))
+                    Text(
+                        text = stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_action_save", "Save")),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                overflowTrigger()
             }
-            ThemedButton(
-                onClick = onOpenSaveDialog,
-                enabled = !working,
-                variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("eep_open_save_dialog_button"),
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing),
             ) {
-                Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_action_save", "Save")),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                onClick = onRevert,
-                enabled = !working,
-                variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("eep_revert_local"),
-            ) {
-                Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(FeatureWorldToolsR.string.world_eep_editor_revert),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                ThemedButton(
+                    onClick = if (canApplyParcel) onRequestApplyParcel else onRequestApplyRegion,
+                    enabled = !working,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("eep_apply_primary"),
+                ) {
+                    Icon(
+                        imageVector = if (canApplyParcel) LinkpointIcons.World.LandmarkPin else LinkpointIcons.World.PublicGlobe,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(spacing))
+                    Text(
+                        text = stringResource(ViewerResourceBridge.stringResByName("world_eep_editor_confirm_apply", "Apply")),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedButton(
+                        onClick = onOpenSaveDialog,
+                        enabled = !working,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("eep_open_save_dialog_button"),
+                    ) {
+                        Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(spacing))
+                        Text(
+                            text = stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_action_save", "Save")),
+                        )
+                    }
+                    overflowTrigger()
+                }
             }
         }
     }
