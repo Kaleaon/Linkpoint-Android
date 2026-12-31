@@ -850,23 +850,6 @@ fun ScriptDebugConsoleSheet(
                             Icon(
                                 imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = macroDeleteActionLabel,
-                                tint = if (canSendCommands) cs.onSurfaceVariant else cs.onSurface.copy(alpha = 0.38f),
-                                modifier = Modifier.size(16.dp),
-
-                        }
-                        ThemedIconButton(
-                            onClick = {
-                                onRemoveMacro(macro.id)
-                                macroDeletedFeedback = true
-                            },
-                            enabled = canSendCommands,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("script_debug_macro_remove_${macro.id}"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = macroDeleteActionLabel,
                                 tint = cs.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )

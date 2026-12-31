@@ -183,8 +183,49 @@ fun Modifier.audioCombinedClickable(
     interactionSource: MutableInteractionSource? = null,
     indication: Indication? = null,
     enableLongClickKeypadShortcut: Boolean = true,
-
-    val withKeypadShortcut = if (enabled && keypadLongClickShortcutEnabled && wrappedLongClick != null) {
+    keypadLongClickShortcutEnabled: Boolean = true,
+    onClick: () -> Unit,
+): Modifier {
+    require(onClickLabel.isNotBlank()) {
+        "Modifier.audioCombinedClickable requires a non-blank onClickLabel."
+    }
+    if (onLongClick != null) {
+        require(!onLongClickLabel.isNullOrBlank()) {
+            "Modifier.audioCombinedClickable requires a non-blank onLongClickLabel when onLongClick is provided."
+        }
+    }
+    val performUiAudio = LocalUiAudioFeedback.current
+    val performHaptic = rememberHapticPerformer()
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val wrappedLongClick: (() -> Unit)? = onLongClick?.let { handler ->
+        {
+            if (longClickSound != null) {
+                performUiAudio(longClickSound)
+            }
+            handler()
+        }
+    }
+    val wrappedDoubleClick: (() -> Unit)? = onDoubleClick?.let { handler ->
+        {
+            if (sound != null) {
+                performUiAudio(sound)
+            }
+            if (hapticEffect != null) {
+                performHaptic(hapticEffect)
+            }
+            handler()
+        }
+    }
+    val wrappedOnClick: () -> Unit = {
+        if (sound != null) {
+            performUiAudio(sound)
+        }
+        if (hapticEffect != null) {
+            performHaptic(hapticEffect)
+        }
+        onClick()
+    }
+    val withKeypadShortcut = if (enabled && enableLongClickKeypadShortcut && keypadLongClickShortcutEnabled && wrappedLongClick != null) {
         // ui-audio-primitive: Modifier.audioCombinedClickable delegates Key.Menu/Key.SoftLeft to wrappedLongClick with longClickSound
         this.onKeyEvent { event ->
             if (event.type == KeyEventType.KeyDown &&
@@ -205,8 +246,6 @@ fun Modifier.audioCombinedClickable(
     }
     val base = if (interactionSource != null || indication != null) {
         // ui-audio-primitive: Modifier.audioCombinedClickable delegates to Compose combinedClickable with UI audio
-        keyHandled.combinedClickable(
-
         withKeypadShortcut.combinedClickable(
             interactionSource = interactionSource,
             indication = indication,
@@ -221,8 +260,6 @@ fun Modifier.audioCombinedClickable(
         )
     } else {
         // ui-audio-primitive: Modifier.audioCombinedClickable delegates to Compose combinedClickable with UI audio
-        keyHandled.combinedClickable(
-
         withKeypadShortcut.combinedClickable(
             enabled = enabled,
             onClickLabel = onClickLabel,
