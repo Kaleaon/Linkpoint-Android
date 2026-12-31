@@ -1095,6 +1095,8 @@ internal fun ShellHeaderRow(
     subtitleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelSmall,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     subtitleFontWeight: FontWeight? = null,
+    subtitleMaxLines: Int = 1,
+    subtitleMaxWidth: Dp = Dp.Unspecified,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
@@ -1197,13 +1199,19 @@ internal fun ShellHeaderRow(
                 semanticText = if (subscreenHeader != null) null else titleSemanticText,
             )
             if (!compactHeight && effectiveSubtitleText.isNotBlank()) {
+                val resolvedSubtitleMaxLines = subtitleMaxLines.coerceAtLeast(1)
                 Text(
                     text = effectiveSubtitleText,
+                    modifier = if (subtitleMaxWidth != Dp.Unspecified) {
+                        Modifier.widthIn(max = subtitleMaxWidth)
+                    } else {
+                        Modifier
+                    },
                     style = subtitleStyle,
                     color = subtitleColor,
                     fontWeight = subtitleFontWeight,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = resolvedSubtitleMaxLines,
+                    overflow = if (resolvedSubtitleMaxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
                 )
             }
         }
