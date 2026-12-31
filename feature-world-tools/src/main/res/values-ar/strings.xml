@@ -1479,6 +1479,11 @@
     <string name="upload_choose_file">اختر ملف %1$s…</string>
     <string name="upload_grid_offline">غير متصل بشبكة — لا يزال بإمكانك تحويل .dae إلى glTF 2.0 وحفظ .glb محلياً.</string>
     <string name="upload_grid_ready">الشبكة جاهزة · الرفع نشط · الهدف: %1$s</string>
+    <string name="upload_mic_announce_playback_started">جارٍ تشغيل معاينة التسجيل.</string>
+    <string name="upload_mic_announce_playback_stopped">توقف التشغيل.</string>
+    <string name="upload_mic_announce_recording_started">بدأ التسجيل.</string>
+    <string name="upload_mic_announce_recording_stopped">توقف التسجيل. المقطع جاهز.</string>
+    <string name="upload_mic_countdown_a11y">متبقي %1$.1f ثانية</string>
     <string name="upload_mic_dialog_title">تسجيل مقطع صوتي</string>
     <string name="upload_mic_discard_body">سيؤدي الإغلاق الآن إلى تجاهل المقطع الصوتي غير المحفوظ.</string>
     <string name="upload_mic_discard_confirm">تجاهل</string>
@@ -1495,6 +1500,10 @@
     <string name="upload_mic_read_failed">فشلت قراءة الميكروفون (خطأ %1$d).</string>
     <string name="upload_mic_retake">إعادة التسجيل</string>
     <string name="upload_mic_start">بدء التسجيل</string>
+    <string name="upload_mic_status_playing">قيد التشغيل</string>
+    <string name="upload_mic_status_ready">جاهز</string>
+    <string name="upload_mic_status_recorded">تم التسجيل</string>
+    <string name="upload_mic_status_recording">جارٍ التسجيل</string>
     <string name="upload_mic_stop">إيقاف</string>
     <string name="upload_mic_stop_play">إيقاف المعاينة</string>
     <string name="upload_mic_use_clip">استخدام التسجيل</string>

@@ -1309,6 +1309,11 @@
     <string name="upload_choose_file">选择 %1$s 文件…</string>
     <string name="upload_grid_offline">不连接到网格——仍然可以转换.dae → glTF 2.0,并在当地保存.glb.</string>
     <string name="upload_grid_ready">正在上传 目标: %1$s</string>
+    <string name="upload_mic_announce_playback_started">正在播放录音预览。</string>
+    <string name="upload_mic_announce_playback_stopped">播放已停止。</string>
+    <string name="upload_mic_announce_recording_started">录音已开始。</string>
+    <string name="upload_mic_announce_recording_stopped">录音已停止，片段已就绪。</string>
+    <string name="upload_mic_countdown_a11y">剩余 %1$.1f 秒</string>
     <string name="upload_mic_dialog_title">录制声音片段</string>
     <string name="upload_mic_discard_body">现在关闭将丢弃未保存的音频片段。</string>
     <string name="upload_mic_discard_confirm">丢弃</string>
@@ -1325,6 +1330,10 @@
     <string name="upload_mic_read_failed">麦克风读取失败（错误 %1$d）。</string>
     <string name="upload_mic_retake">重录</string>
     <string name="upload_mic_start">开始录制</string>
+    <string name="upload_mic_status_playing">播放中</string>
+    <string name="upload_mic_status_ready">就绪</string>
+    <string name="upload_mic_status_recorded">已录制</string>
+    <string name="upload_mic_status_recording">录音中</string>
     <string name="upload_mic_stop">停止</string>
     <string name="upload_mic_stop_play">停止预览</string>
     <string name="upload_mic_use_clip">使用录音</string>

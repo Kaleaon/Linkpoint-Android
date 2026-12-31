@@ -1349,6 +1349,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_choose_file">Choose %1$s File…</string>
     <string name="upload_grid_offline">Not connected to a grid — you can still convert .dae → glTF 2.0 and save .glb locally.</string>
     <string name="upload_grid_ready">Grid Ready · Upload active · Target: %1$s</string>
+    <string name="upload_mic_announce_playback_started">Playing recording preview.</string>
+    <string name="upload_mic_announce_playback_stopped">Playback stopped.</string>
+    <string name="upload_mic_announce_recording_started">Recording started.</string>
+    <string name="upload_mic_announce_recording_stopped">Recording stopped. Clip ready.</string>
+    <string name="upload_mic_countdown_a11y">%1$.1f seconds remaining</string>
     <string name="upload_mic_dialog_title">Record Sound Clip</string>
     <string name="upload_mic_discard_body">Closing now will discard your unsaved sound clip.</string>
     <string name="upload_mic_discard_confirm">Discard</string>
@@ -1365,6 +1370,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_mic_read_failed">Microphone read failed (error %1$d).</string>
     <string name="upload_mic_retake">Retake</string>
     <string name="upload_mic_start">Start Recording</string>
+    <string name="upload_mic_status_playing">Playing</string>
+    <string name="upload_mic_status_ready">Ready</string>
+    <string name="upload_mic_status_recorded">Recorded</string>
+    <string name="upload_mic_status_recording">Recording</string>
     <string name="upload_mic_stop">Stop</string>
     <string name="upload_mic_stop_play">Stop Preview</string>
     <string name="upload_mic_use_clip">Use Recording</string>

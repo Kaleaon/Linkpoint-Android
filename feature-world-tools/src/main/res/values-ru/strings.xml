@@ -1411,6 +1411,11 @@
     <string name="upload_choose_file">Выбрать файл %1$s…</string>
     <string name="upload_grid_offline">Нет подключения к сети — вы всё ещё можете конвертировать .dae → glTF 2.0 и сохранить .glb локально.</string>
     <string name="upload_grid_ready">Сеть готова · Загрузка активна · Цель: %1$s</string>
+    <string name="upload_mic_announce_playback_started">Воспроизведение предпросмотра записи.</string>
+    <string name="upload_mic_announce_playback_stopped">Воспроизведение остановлено.</string>
+    <string name="upload_mic_announce_recording_started">Запись начата.</string>
+    <string name="upload_mic_announce_recording_stopped">Запись остановлена. Клип готов.</string>
+    <string name="upload_mic_countdown_a11y">Осталось %1$.1f с</string>
     <string name="upload_mic_dialog_title">Записать звуковой клип</string>
     <string name="upload_mic_discard_body">Закрытие удалит несохранённую аудиозапись.</string>
     <string name="upload_mic_discard_confirm">Удалить</string>
@@ -1427,6 +1432,10 @@
     <string name="upload_mic_read_failed">Ошибка чтения микрофона (код %1$d).</string>
     <string name="upload_mic_retake">Перезаписать</string>
     <string name="upload_mic_start">Начать запись</string>
+    <string name="upload_mic_status_playing">Воспроизведение</string>
+    <string name="upload_mic_status_ready">Готово</string>
+    <string name="upload_mic_status_recorded">Записано</string>
+    <string name="upload_mic_status_recording">Запись</string>
     <string name="upload_mic_stop">Стоп</string>
     <string name="upload_mic_stop_play">Остановить предпросмотр</string>
     <string name="upload_mic_use_clip">Использовать запись</string>
