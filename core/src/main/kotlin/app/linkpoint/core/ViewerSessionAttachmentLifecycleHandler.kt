@@ -74,9 +74,11 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
                 return OutfitActionResult.Failed(msg)
             }
             if (!inFlightLinkTargetFetches.add(linkResolution.targetId)) {
+                val reason = SystemChatReason.AlreadyLoadingLinkedItem(item.name)
                 return OutfitActionResult.Success(
                     itemCount = 1,
-                    detail = "Already loading linked item \"${item.name}\"…",
+                    detail = reason.toDiagnosticEnglish(),
+                    systemReason = reason,
                 )
             }
             scope.launch {
@@ -118,8 +120,12 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
                     val _ = inFlightLinkTargetFetches.remove(linkResolution.targetId)
                 }
             }
-            val statusText = "Loading linked item \"${item.name}\"…"
-            return OutfitActionResult.Success(itemCount = 1, detail = statusText)
+            val loadReason = SystemChatReason.LoadingLinkedItem(item.name)
+            return OutfitActionResult.Success(
+                itemCount = 1,
+                detail = loadReason.toDiagnosticEnglish(),
+                systemReason = loadReason,
+            )
         }
 
         is WearingLinkResolution.Resolved -> linkResolution.targetItem to linkResolution.targetId
@@ -232,9 +238,13 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
             attachmentStateReconciler.clearPendingOptimisticCofAdd(targetId)
         }
     }
-    val statusText = if (add) "Adding ${resolved.name}…" else "Attaching ${resolved.name}…"
-    system(statusText)
-    return OutfitActionResult.Success(itemCount = 1, detail = statusText)
+    val attachReason = SystemChatReason.AttachingItem(resolved.name, add = add)
+    system(attachReason)
+    return OutfitActionResult.Success(
+        itemCount = 1,
+        detail = attachReason.toDiagnosticEnglish(),
+        systemReason = attachReason,
+    )
 }
 
 /**
@@ -335,7 +345,12 @@ internal fun ViewerSession.detachInventoryItemInternal(
     )
     val releaseEffects = attachmentRlvaGate.releaseDetachedItem(itemId, targetId)
     dispatchRlvaReleaseEffects(releaseEffects, publishOnlyWhenEnabled = true)
-    return OutfitActionResult.Success(itemCount = 1, detail = "Detached attachment")
+    val detachReason = SystemChatReason.DetachedAttachment
+    return OutfitActionResult.Success(
+        itemCount = 1,
+        detail = detachReason.toDiagnosticEnglish(),
+        systemReason = detachReason,
+    )
 }
 
 internal fun ViewerSession.detachAttachmentsBatchResult(
@@ -648,31 +663,21 @@ internal fun ViewerSession.detachAttachmentsBatchResult(
         publishRlvaRestrictionsState()
     }
 
-    val itemWord = if (hudOnly) {
-        if (detachedCount == 1) "HUD" else "HUDs"
-    } else {
-        if (detachedCount == 1) "attachment" else "attachments"
-    }
-    val notes = buildList {
-        if (skippedRlvaCount > 0) add("$skippedRlvaCount locked by RLVa")
-        if (skippedUnknownCount > 0) {
-            val unresolvedWord = if (skippedUnknownCount == 1) "unresolved attachment" else "unresolved attachments"
-            add("$skippedUnknownCount $unresolvedWord skipped")
-        }
-    }
-    val detail =
-        if (notes.isNotEmpty()) {
-            "Detached $detachedCount $itemWord (${notes.joinToString(", ")})"
-        } else {
-            "Detached $detachedCount $itemWord"
-        }
-    system(detail)
+    val detachBatchReason = SystemChatReason.DetachedBatch(
+        detachedCount = detachedCount,
+        scope = if (hudOnly) DetachBatchKind.HUDS else DetachBatchKind.ALL_ATTACHMENTS,
+        skippedRlvaCount = skippedRlvaCount,
+        skippedUnknownCount = skippedUnknownCount,
+    )
+    val detail = detachBatchReason.toDiagnosticEnglish()
+    system(detachBatchReason)
     val detachedLocalIds = sceneLocalIdsToDetach.toSet()
     val detachedItemIds = (detachedTargetIds + tempSceneItemIds)
         .filterTo(LinkedHashSet()) { it != Messages.NULL_UUID }
     return OutfitActionResult.Success(
         itemCount = detachedCount,
         detail = detail,
+        systemReason = detachBatchReason,
         detachedLocalIds = detachedLocalIds,
         detachedItemIds = detachedItemIds,
     )
@@ -744,7 +749,7 @@ internal fun ViewerSession.attachWorldObjectImpl(
             )
         }
     }
-    system("Attaching world object #$targetLocalId…")
+    system(SystemChatReason.AttachingWorldObject(targetLocalId))
     return true
 }
 
@@ -907,8 +912,13 @@ private fun ViewerSession.dropSceneObjectInternal(localId: Long, attachmentPoint
         return OutfitActionResult.BlockedByRlva(msg)
     }
     circuit!!.send(Messages.objectDrop(agentId, sessionId, listOf(targetLocalId)))
-    system("Dropping scene object #$targetLocalId…")
-    return OutfitActionResult.Success(itemCount = 1, detail = "Drop requested for worn object #$targetLocalId")
+    system(SystemChatReason.DroppingSceneObject(targetLocalId))
+    val dropReason = SystemChatReason.DropRequestedForWornObject(targetLocalId)
+    return OutfitActionResult.Success(
+        itemCount = 1,
+        detail = dropReason.toDiagnosticEnglish(),
+        systemReason = dropReason,
+    )
 }
 
 internal fun ViewerSession.detachSceneObjectInternal(localId: Long, attachmentPointName: String): OutfitActionResult {
@@ -940,8 +950,13 @@ internal fun ViewerSession.detachSceneObjectInternal(localId: Long, attachmentPo
     } else if (rlva.enabled) {
         publishRlvaRestrictionsState()
     }
-    system("Detaching scene object #$targetLocalId…")
-    return OutfitActionResult.Success(itemCount = 1, detail = "Detached worn object #$targetLocalId")
+    system(SystemChatReason.DetachingSceneObject(targetLocalId))
+    val detachedReason = SystemChatReason.DetachedWornObject(targetLocalId)
+    return OutfitActionResult.Success(
+        itemCount = 1,
+        detail = detachedReason.toDiagnosticEnglish(),
+        systemReason = detachedReason,
+    )
 }
 
 internal fun ViewerSession.recordDetachAndSyncCof(

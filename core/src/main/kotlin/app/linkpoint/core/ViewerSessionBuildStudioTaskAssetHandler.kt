@@ -89,7 +89,7 @@ internal fun ViewerSession.createTaskScriptImpl(
         reqAgentId = reqAgentId,
         reqSessionId = reqSessionId,
     )
-    system("Created script \"$name\" in object #$localId")
+    system(SystemChatReason.CreatedScriptInObject(name, localId))
 }
 
 private fun ViewerSession.scheduleTaskDropFolderRefresh(
@@ -212,11 +212,11 @@ internal fun ViewerSession.copyInventoryToTaskImpl(localId: Long, item: Inventor
         )
     }
     system(
-        if (currentItem.canOwnerCopy) {
-            "Added \"${currentItem.name}\" to object #$localId"
-        } else {
-            "Moved \"${currentItem.name}\" to object #$localId"
-        },
+        SystemChatReason.DroppedItemIntoObject(
+            itemName = currentItem.name,
+            localId = localId,
+            copied = currentItem.canOwnerCopy,
+        ),
     )
 }
 
@@ -286,7 +286,7 @@ internal fun ViewerSession.updateTaskInventoryItemPermissionsImpl(
         reqAgentId = reqAgentId,
         reqSessionId = reqSessionId,
     )
-    system("Requested permission update for \"${item.name}\" in object #$localId; verify refreshed contents")
+    system(SystemChatReason.RequestedObjectItemPermissionUpdate(item.name, localId))
 }
 
 internal suspend fun ViewerSession.bulkUpdateTaskInventoryPermissionsImpl(
@@ -367,7 +367,7 @@ internal fun ViewerSession.resetScriptImpl(objectId: UUID, itemId: UUID): Boolea
     if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = objectId)) return false
     requireCanModifyTaskObject(objectId = objectId)
     circuit!!.send(Messages.scriptReset(agentId, sessionId, objectId, itemId))
-    system("Reset script")
+    system(SystemChatReason.ResetScript)
     return true
 }
 

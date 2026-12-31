@@ -498,7 +498,7 @@ internal fun ViewerSession.clearRetainedChatImpl() {
 /** Append a user-visible local system message to the chat transcript (e.g. slash command errors). */
 internal fun ViewerSession.appendSystemMessageImpl(text: String) {
     val clean = text.trim()
-    if (clean.isNotEmpty()) system(clean)
+    if (clean.isNotEmpty()) systemRaw(clean)
 }
 
 internal fun <T> ViewerSession.pruneSessionMapLru(

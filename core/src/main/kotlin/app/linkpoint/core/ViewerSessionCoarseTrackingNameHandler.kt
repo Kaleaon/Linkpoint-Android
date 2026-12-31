@@ -130,7 +130,7 @@ internal fun ViewerSession.setHomeHereImpl(): Boolean {
             lookAt = lookAt,
         ),
     )
-    system("Home location set to $simName (${px.toInt()}, ${py.toInt()}, ${pz.toInt()})")
+    system(SystemChatReason.HomeLocationSet(simName, px.toInt(), py.toInt(), pz.toInt()))
     return true
 }
 
@@ -275,7 +275,7 @@ internal fun ViewerSession.createLandmarkHereImpl(
             ),
         )
     }
-    system(if (favItem != null) "Created landmark \"$lmName\" and pinned to Favorites" else "Created landmark \"$lmName\"")
+    system(SystemChatReason.CreatedLandmark(lmName, pinnedToFavorites = favItem != null))
     val resolvedEntry = ResolvedLandmark(
         itemId = txId,
         assetId = txId,

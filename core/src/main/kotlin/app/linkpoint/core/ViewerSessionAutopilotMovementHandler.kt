@@ -54,7 +54,7 @@ internal fun ViewerSession.startFollowAvatarImpl(targetId: UUID, targetName: Str
     )
     if (!admitted) return false
     wakeAgentUpdateOnIdleToActive(wasActive = wasActive)
-    system("Following $resolvedName")
+    system(SystemChatReason.FollowingResident(resolvedName))
     return true
 }
 
@@ -108,7 +108,7 @@ internal fun ViewerSession.startAutoPilotToImpl(
     if (!admitted) return false
     wakeAgentUpdateOnIdleToActive(wasActive = wasActive)
     if (announce && _autoPilot.value !is AutoPilotState.Idle) {
-        system("Auto-Pilot walking to $destLabel")
+        system(SystemChatReason.AutoPilotWalkingTo(destLabel))
     }
     return true
 }
@@ -138,7 +138,7 @@ internal fun ViewerSession.stopAutoPilotImpl(reason: String? = null) {
         }
     }
     if (stopped && !reason.isNullOrBlank()) {
-        system(reason)
+        systemRaw(reason)
     }
 }
 
@@ -180,7 +180,7 @@ private fun ViewerSession.stepAutoPilotAdmission(
 ): Boolean {
     var admitted = true
     var rejectedSeatedStart = false
-    var systemMessage: String? = null
+    var systemReason: SystemChatReason? = null
     var sitToConfirm: Incoming.AvatarSitResponse? = null
     var sitToReRequest: SitReRequest? = null
     var emitUnableToSitNotice = false
@@ -252,7 +252,7 @@ private fun ViewerSession.stepAutoPilotAdmission(
                         if (liveTargetPos == null) {
                             if (initialState != null) _autoPilot.value = initialState
                             stopAutoPilot()
-                            systemMessage = "${ap.label} is no longer nearby"
+                            systemReason = SystemChatReason.TargetNoLongerNearby(ap.label, isResident = false)
                             return@synchronized
                         }
                         val (regionSizeX, regionSizeY) = activeRegionBounds()
@@ -271,7 +271,7 @@ private fun ViewerSession.stepAutoPilotAdmission(
                     if (targetPos == null) {
                         if (initialState != null) _autoPilot.value = initialState
                         stopAutoPilot()
-                        systemMessage = "${ap.targetName} is no longer nearby"
+                        systemReason = SystemChatReason.TargetNoLongerNearby(ap.targetName, isResident = true)
                         return@synchronized
                     }
                     tx = targetPos.x
@@ -406,7 +406,7 @@ private fun ViewerSession.stepAutoPilotAdmission(
                                 }
                             } else {
                                 stopAutoPilot()
-                                systemMessage = "Arrived at ${ap.label}"
+                                systemReason = SystemChatReason.AutoPilotArrivedAt(ap.label)
                             }
                             return@synchronized
                         }
@@ -420,7 +420,7 @@ private fun ViewerSession.stepAutoPilotAdmission(
                             if (initialState != null) _autoPilot.value = initialState
                             pendingSitRequest = null
                             stopAutoPilot()
-                            systemMessage = "Auto-Pilot stopped: unable to reach ${ap.label}"
+                            systemReason = SystemChatReason.AutoPilotUnableToReach(ap.label)
                             return@synchronized
                         }
                         ap.copy(
@@ -487,7 +487,7 @@ private fun ViewerSession.stepAutoPilotAdmission(
         _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
     }
     blockedSitReach?.let { emitRlvaSitReachNotice(it) }
-    systemMessage?.let { system(it) }
+    systemReason?.let { system(it) }
     if (rejectedSeatedStart) {
         _notices.tryEmit(ViewerNotice.Error("Stand up before moving", typedReason = SessionNoticeReason.StandUpBeforeMoving))
     }

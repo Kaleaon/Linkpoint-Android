@@ -404,7 +404,7 @@ private fun OutfitsAndWornTab(
                         status =
                             OutfitStatusMessage(
                                 text = InventoryActionLogic.formatOutfitActionResult(ctx, res) { ok ->
-                                    ok.detail?.takeIf { it.isNotBlank() } ?: updateInPlaceFallbackMsg
+                                    ok.formatLocalizedDetail(ctx, updateInPlaceFallbackMsg)
                                 },
                                 isError = !res.isSuccess,
                             )
@@ -570,7 +570,7 @@ private fun OutfitsAndWornTab(
                         status =
                             OutfitStatusMessage(
                                 text = InventoryActionLogic.formatOutfitActionResult(ctx, res) { ok ->
-                                    ok.detail?.takeIf { it.isNotBlank() } ?: fallback
+                                    ok.formatLocalizedDetail(ctx, fallback)
                                 },
                                 isError = !res.isSuccess,
                             )

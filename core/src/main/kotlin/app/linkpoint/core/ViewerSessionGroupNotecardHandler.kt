@@ -50,7 +50,7 @@ internal fun ViewerSession.activateGroupImpl(groupId: UUID?): Boolean {
     _activeGroupId.value = groupId
     circuit!!.send(Messages.activateGroup(agentId, sessionId, groupId ?: UUID(0L, 0L)))
     val label = _groups.value.firstOrNull { it.id == groupId }?.name ?: "None"
-    system("Active group: $label")
+    system(SystemChatReason.ActiveGroupChanged(label))
     return true
 }
 
@@ -359,7 +359,7 @@ internal fun ViewerSession.sendGroupNoticeImpl(
             fromGroup = false,
         ),
     )
-    system("Sent group notice: $cleanSubject")
+    system(SystemChatReason.SentGroupNotice(cleanSubject))
 }
 
 /** Request the paginated member roster of [groupId] (`GroupMembersRequest`, Low 366). */
@@ -414,7 +414,7 @@ internal fun ViewerSession.inviteGroupMemberImpl(groupId: UUID, inviteeId: UUID,
         ),
     )
     val targetName = names[inviteeId] ?: "resident"
-    system("Invited $targetName to group")
+    system(SystemChatReason.InvitedResidentToGroup(targetName))
 }
 
 /** Outcome of a batch member eject operation (`EjectGroupMemberRequest` -> `EjectGroupMemberReply`). */
@@ -504,9 +504,9 @@ internal suspend fun ViewerSession.ejectGroupMembersImpl(
 
     if (ejected.size == 1) {
         val targetName = names[ejected.first()] ?: "member"
-        system("Ejected $targetName from group")
+        system(SystemChatReason.EjectedResidentFromGroup(targetName))
     } else if (ejected.isNotEmpty()) {
-        system("Ejected ${ejected.size} member(s) from group")
+        system(SystemChatReason.EjectedMembersFromGroup(ejected.size))
     }
 
     return BatchEjectResult(
@@ -797,7 +797,8 @@ internal fun ViewerSession.createGroupAdmin(): GroupAdminController = run {
                 }
             }
         },
-        onSystemMessage = { msg -> system(msg) },
+        onSystemMessage = { msg -> systemRaw(msg) },
+        onTypedSystemMessage = ::system,
         onTypedErrorNotice = { reason, msg -> val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = reason)) },
         scope = scope,
         roleMembersFlushWindowMs = groupRosterFlushWindowMs,

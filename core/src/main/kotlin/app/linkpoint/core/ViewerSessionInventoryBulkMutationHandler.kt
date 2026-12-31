@@ -1368,7 +1368,7 @@ internal suspend fun ViewerSession.purgeInventoryFolderInternal(
     if (descendantFolderIds.isNotEmpty()) {
         reconcileCofFolderLinksForRemovedFolders(descendantFolderIds)
     }
-    system("Emptied folder")
+    system(SystemChatReason.EmptiedFolder)
 }
 
 internal suspend fun ViewerSession.fetchNotecardBytesByAssetId(

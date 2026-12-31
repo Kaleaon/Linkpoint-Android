@@ -7006,6 +7006,49 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             self.assertEqual(len(matching), 1)
             self.assertIn("@GraphicsMode(GraphicsMode.Mode.NATIVE)", matching[0])
 
+    def test_untyped_core_system_chat_literal_violations(self) -> None:
+        from check_kotlin_source_invariants import (
+            find_untyped_core_system_chat_literal_violations,
+        )
+
+        source = "\n".join(
+            [
+                'system("Hardcoded English message")',
+                'onSystemMessage("Hardcoded callback message")',
+                'logSystem("Hardcoded health log")',
+                '// system("Commented out")',
+                "system(SystemChatReason.TeleportCompleted)",
+                'systemRaw("Simulator text")',
+                'internal fun system(text: String) {}',
+            ]
+        )
+        violations = find_untyped_core_system_chat_literal_violations(
+            source, "core/src/main/kotlin/app/linkpoint/core/SampleHandler.kt"
+        )
+        self.assertEqual(len(violations), 3)
+        self.assertIn("SampleHandler.kt:1:", violations[0])
+        self.assertIn("SampleHandler.kt:2:", violations[1])
+        self.assertIn("SampleHandler.kt:3:", violations[2])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / UI_KOTLIN_REL_PATH).mkdir(parents=True, exist_ok=True)
+            core_file = (
+                root / "core/src/main/kotlin/app/linkpoint/core/SyntheticHandler.kt"
+            )
+            core_file.parent.mkdir(parents=True, exist_ok=True)
+            core_file.write_text(
+                'package app.linkpoint.core\nfun demo() { system("Leak") }\n',
+                encoding="utf-8",
+            )
+            repo_violations, _, _ = check_repo(
+                root,
+                raw_material_icons_allowlist={},
+            )
+            core_hits = [v for v in repo_violations if "SyntheticHandler.kt" in v]
+            self.assertEqual(len(core_hits), 1)
+            self.assertIn("SystemChatReason", core_hits[0])
+
 
 if __name__ == "__main__":
     unittest.main()
