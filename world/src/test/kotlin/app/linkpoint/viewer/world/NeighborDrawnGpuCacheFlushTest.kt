@@ -242,6 +242,14 @@ class NeighborDrawnGpuCacheFlushTest {
             ),
         )
         setField(renderer, "arrayGhostOverlayRenderer", FilamentArrayGhostOverlayRenderer())
+        setField(
+            renderer,
+            "parcelHighlightOverlayRenderer",
+            FilamentParcelHighlightOverlayRenderer(
+                unsafe.allocateInstance(ViewerSession::class.java) as ViewerSession,
+            ),
+        )
+        setField(renderer, "cubemapGgxPrefilterPass", CubemapGgxPrefilterPass(engine) { null })
         setField(renderer, "avatarSilhouetteOverlays", HashMap<Long, Any>())
         setField(renderer, "ownedDrawnGeometryTracker", OwnedDrawnGeometryTracker())
         setField(renderer, "meshCache", BoundedGpuGeometryCache<MeshCacheKey, GpuFace>(32, 4L * 1024L * 1024L) { it.estimatedGpuBytes() })
