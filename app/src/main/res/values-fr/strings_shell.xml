@@ -1840,7 +1840,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_linkpoint_95_grid_sign_in">Linkpoint 95 — Ouverture d\'une connexion par grille</string>
     <string name="shell_login_linkpoint_aqua_sign_in">Linkpoint Aqua — Ouverture de session</string>
     <string name="shell_login_linkpoint_is_an_open_source">Linkpoint est un visionneur tiers open-source. Il n\'est pas fabriqué par Linden Lab, affilié à celui-ci ou soutenu par celui-ci. Second Life est une marque de commerce de Linden Lab.</string>
-    <string name="shell_login_linkpoint_os_sign_in">[ RENCONTRE LIENS // S\'INSCRIRE ]</string>
+    <string name="shell_login_linkpoint_os_sign_in">[ LINKPOINT OS // CONNEXION ]</string>
     <string name="shell_login_liquid_glass_grid_access">Verre liquide · Accès au réseau</string>
     <string name="shell_login_local_sim_failed">Échec du simulateur local : %1$s</string>
     <string name="shell_login_local_sim_running_lan">Simulateur local : Actif (Wi-Fi/LAN)</string>

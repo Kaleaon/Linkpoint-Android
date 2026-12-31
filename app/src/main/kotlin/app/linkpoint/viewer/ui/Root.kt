@@ -484,7 +484,15 @@ internal fun Main(
     val initialDesktopTaskbarActive = !keypadActive &&
         windowClass.useWideRail &&
         initialSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
-    var destination by rememberSaveable { mutableStateOf(resolveInitialDestination(initialSplitMode)) }
+    val navLayout = rememberRootNavigationLayoutProjection(host)
+    var destination by rememberSaveable {
+        mutableStateOf(
+            resolveInitialDestination(
+                initialSplitMode = initialSplitMode,
+                navLayout = navLayout,
+            ),
+        )
+    }
     var returnDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(host.layoutState.value.zen) }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
@@ -973,7 +981,6 @@ internal fun Main(
         )
     }
 
-    val navLayout = rememberRootNavigationLayoutProjection(host)
     val destinationBadges = rememberShellDestinationBadges(session = session)
     val currentNavLayoutState = rememberUpdatedState(navLayout)
     val currentDestinationBadgesState = rememberUpdatedState(destinationBadges)
@@ -1073,6 +1080,7 @@ internal fun Main(
         )
 
         var shellTopOverlayInsetDp by remember { mutableStateOf(0.dp) }
+        var shellTopLeadingClearance by remember { mutableStateOf(ShellTopLeadingClearance.Zero) }
         val subscreenHeaderController = remember { ShellSubscreenHeaderController() }
 
         Box(
@@ -1084,7 +1092,9 @@ internal fun Main(
             if (isInPictureInPictureMode && destination == NavDestination.WORLD) {
                 // Chrome-free Picture-in-Picture 3D viewport preserving the live WorldSurfaceView
                 // and Filament WorldRenderEngine via movableContentOf.
-                worldViewport(true, true, { zenMode = false }) { destination = NavDestination.CHAT }
+                worldViewport(true, true, { zenMode = false }) {
+                    destination = resolveWorldViewportExitDestination(navLayout = navLayout)
+                }
             } else if (zenMode && destination == NavDestination.WORLD) {
                 RootMainZenShellHost(
                     host = host,
@@ -1126,6 +1136,7 @@ internal fun Main(
                     onSetDesktopTaskbarActive = { desktopTaskbarActive = it },
                     onSetDesktopShellActive = { desktopShellActive = it },
                     onSetShellTopOverlayInsetDp = { shellTopOverlayInsetDp = it },
+                    onSetShellTopLeadingClearance = { shellTopLeadingClearance = it },
                     onOpenBalanceDialog = { showBalanceDialog = true },
                     onOpenAppearanceSheet = { showAppearanceSheet = true },
                     onSelectDestination = handleSelectDestination,
@@ -1146,6 +1157,7 @@ internal fun Main(
                     privacyShield = privacyShield,
                     zenMode = zenMode,
                     shellTopOverlayInsetDp = shellTopOverlayInsetDp,
+                    shellTopLeadingClearance = shellTopLeadingClearance,
                 )
             }
         }
