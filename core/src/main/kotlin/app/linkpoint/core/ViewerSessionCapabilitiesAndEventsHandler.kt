@@ -175,6 +175,7 @@ internal fun ViewerSession.startCaps(seed: String, preserveEnvironment: Boolean 
                 if (lastEventQueueUrl != eq) {
                     lastEventQueueUrl = eq
                     lastEventQueueAck = null
+                    eventQueueTelemetry.reset()
                 }
                 eventQueueStartedAt = monotonicClock()
                 val eventQueue = EventQueue(

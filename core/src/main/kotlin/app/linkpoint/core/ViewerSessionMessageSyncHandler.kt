@@ -11,7 +11,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RlvaChatFilter
-import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaIncomingChatDecision
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -35,14 +34,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         onSceneObjectsUpdatedForPostRezPermissions()
         val killed = scene.drainKilledObjects()
         if (killed.nonAttachedFullIds.isNotEmpty()) {
-            val releaseEffects = ArrayList<RlvaEffect>()
-            for (fullId in killed.nonAttachedFullIds) {
-                releaseEffects += rlva.releaseObjectWithEffects(fullId)
-            }
-            publishRlvaRestrictionsState()
-            if (releaseEffects.isNotEmpty()) {
-                dispatchRlvaEffects(releaseEffects)
-            }
+            releaseRlvaObjectsAndDispatch(killed.nonAttachedFullIds)
         }
         clearFollowCamObjects(killed.allFullIds)
         reconcileAttachmentLifecycle()
@@ -1038,7 +1030,9 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
 
         is Incoming.ParcelMediaCommand -> applyMediaCommand(m)
 
-        is Incoming.GenericStreaming -> onGenericStreaming(m)
+        is Incoming.GenericStreaming -> {
+            val _ = onGenericStreaming(m)
+        }
 
         is Incoming.DirPlacesReply,
         is Incoming.DirLandReply,

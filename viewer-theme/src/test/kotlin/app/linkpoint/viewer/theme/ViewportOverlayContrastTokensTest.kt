@@ -334,4 +334,47 @@ class ViewportOverlayContrastTokensTest {
         assertEquals(Color.Unspecified, unspecified.stroke)
         assertEquals(Color.Transparent, unspecified.halo)
     }
+
+    @Test
+    fun hudOverlayBorderColorEnforcesOpaqueHighContrastWhenOverriddenOnStandardLook() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        for (pack in LayoutPacks.ALL) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+                val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = false)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = false)
+                val surface = cs.hudOverlaySurface(look)
+                val tag = "${pack.key}/${palette.key}"
+
+                val defaultBorder = cs.hudOverlayBorderColor(
+                    look = look,
+                    baseColor = cs.outlineVariant,
+                    surfaceBackground = surface,
+                )
+                val explicitFalseBorder = cs.hudOverlayBorderColor(
+                    look = look,
+                    baseColor = cs.outlineVariant,
+                    surfaceBackground = surface,
+                    highContrast = false,
+                )
+                assertEquals("$tag default highContrast must match look.highContrast", defaultBorder, explicitFalseBorder)
+
+                val overrideHcBorder = cs.hudOverlayBorderColor(
+                    look = look,
+                    baseColor = cs.outlineVariant,
+                    surfaceBackground = surface,
+                    highContrast = true,
+                )
+                assertEquals("$tag highContrast override must be opaque", 1f, overrideHcBorder.alpha, 0.0001f)
+                assertOverlayBorderContrast(
+                    "$tag hudOverlayBorderColor highContrast override",
+                    overrideHcBorder,
+                    surface,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+            }
+        }
+    }
 }
