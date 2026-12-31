@@ -6,6 +6,8 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SculptKind
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.MultiRegionRenderPolicy
 import app.linkpoint.viewer.world.shared.RegionObjectKey
@@ -236,13 +238,15 @@ internal fun WorldRendererSceneSyncDelegate.syncNeighborObjects(
                     if (faces == null) {
                         null
                     } else {
+                        val metadata = resolveNeighborNonAvatarGeometryMetadata(o)
                         buildDrawn(
                             o = o,
                             sig = sig,
                             faces = faces,
                             castShadows = false,
+                            meshAssetId = metadata.meshAssetId,
                             meshLod = meshLod,
-                            geometryKind = "NeighborPrim",
+                            geometryKind = metadata.geometryKind,
                             pendingSceneAdditions = sceneAddBatch,
                         )
                     }
@@ -348,4 +352,24 @@ internal fun WorldRenderer.destroyAllNeighborTerrains() {
 internal fun WorldRenderer.clearNeighborRenderablesCpuOnly() {
     neighborDrawn.clear()
     terrainCoordinator.clearNeighborsCpuOnly()
+}
+
+internal data class NeighborGeometryMetadata(
+    val geometryKind: String,
+    val meshAssetId: String?,
+)
+
+internal fun resolveNeighborNonAvatarGeometryMetadata(o: SimObject): NeighborGeometryMetadata {
+    if (PCode.isFoliage(o.pcode)) {
+        return NeighborGeometryMetadata(geometryKind = "Foliage", meshAssetId = null)
+    }
+    val sculpt = o.sculpt
+    if (sculpt != null) {
+        val kind = if (sculpt.kind == SculptKind.MESH) "LLMesh" else "Sculpt"
+        return NeighborGeometryMetadata(
+            geometryKind = kind,
+            meshAssetId = sculpt.assetId.toString(),
+        )
+    }
+    return NeighborGeometryMetadata(geometryKind = "Prim", meshAssetId = null)
 }
