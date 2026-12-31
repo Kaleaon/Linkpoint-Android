@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -123,6 +124,60 @@ fun resolveParcelAudioBarFrostedSurface(
         titleColor = surface.calibrateForeground(colorScheme.onSurface),
         secondaryIconColor = surface.calibrateForeground(colorScheme.onSurfaceVariant),
         liveIconColor = surface.calibrateForeground(colorScheme.primary),
+    )
+}
+
+/** Contrast-calibrated foreground colors for [ParcelAudioBar] on [SurfaceTreatment.AQUA_PORCELAIN]. */
+data class ParcelAudioBarPorcelainColors(
+    val titleColor: Color,
+    val secondaryIconColor: Color,
+    val liveIconColor: Color,
+)
+
+/**
+ * Calibrates [ParcelAudioBar] title, volume, and stream icon foregrounds against
+ * [ColorContrast.aquaPorcelainCompositeEnvelope] for [SurfaceTreatment.AQUA_PORCELAIN].
+ */
+fun resolveParcelAudioBarPorcelainColors(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    baseContainerColor: Color = colorScheme.surfaceContainerLow,
+): ParcelAudioBarPorcelainColors {
+    val isLightBackdrop = ColorContrast.isLightSurface(baseContainerColor)
+    val highlight = ColorContrast.aquaPorcelainHighlightFor(
+        colorScheme = colorScheme,
+        isLightBackdrop = isLightBackdrop,
+        specularHighlight = look.specularHighlight,
+    )
+    val shadow = colorScheme.scrim
+    return ParcelAudioBarPorcelainColors(
+        titleColor = ColorContrast.bestOnAquaPorcelainColor(
+            base = baseContainerColor,
+            highlight = highlight,
+            shadow = shadow,
+            preferred = colorScheme.onSurface,
+            alternate = colorScheme.onSurfaceVariant,
+            isLightBackdrop = isLightBackdrop,
+            minRatio = look.textFloor,
+        ),
+        secondaryIconColor = ColorContrast.bestOnAquaPorcelainColor(
+            base = baseContainerColor,
+            highlight = highlight,
+            shadow = shadow,
+            preferred = colorScheme.onSurfaceVariant,
+            alternate = colorScheme.onSurface,
+            isLightBackdrop = isLightBackdrop,
+            minRatio = look.textFloor,
+        ),
+        liveIconColor = ColorContrast.bestOnAquaPorcelainColor(
+            base = baseContainerColor,
+            highlight = highlight,
+            shadow = shadow,
+            preferred = colorScheme.primary,
+            alternate = colorScheme.onSurface,
+            isLightBackdrop = isLightBackdrop,
+            minRatio = look.textFloor,
+        ),
     )
 }
 
@@ -754,6 +809,19 @@ fun ParcelAudioBarContent(
         (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.surfaceTreatment == SurfaceTreatment.FROSTED)
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
+    val useAquaPorcelain = !look.retroControlBevel.enabled &&
+        !isSharpBevel &&
+        !isRoundedBevel &&
+        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
+    val porcelainBarColors = if (useAquaPorcelain) {
+        resolveParcelAudioBarPorcelainColors(
+            colorScheme = cs,
+            look = look,
+            baseContainerColor = baseContainerColor,
+        )
+    } else {
+        null
+    }
     val stargateChamferSize = layout.cornerSmall.coerceAtLeast(4.dp)
     val barShape = resolveParcelAudioBarShape(
         barCornerRadius = barCornerRadius,
@@ -790,8 +858,10 @@ fun ParcelAudioBarContent(
 
         look.surfaceTreatment == SurfaceTreatment.GLOSS -> Modifier
 
-        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> Modifier.macAquaPorcelainSurface(
-            cornerRadius = 0.dp,
+        useAquaPorcelain -> Modifier.macAquaPorcelainSurface(
+            cornerRadius = barCornerRadius,
+            containerColor = baseContainerColor,
+            paintBaseFill = true,
         )
 
         frostedBarSpec != null -> Modifier.liquidGlassSurface(
@@ -864,22 +934,31 @@ fun ParcelAudioBarContent(
     ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (useAquaPorcelain && barElevation > 0.dp) {
+                    Modifier.shadow(elevation = barElevation, shape = barShape, clip = false)
+                } else {
+                    Modifier
+                },
+            )
             .then(surfaceTreatmentModifier)
             .then(if (barCornerRadius > 0.dp) Modifier.clip(barShape) else Modifier)
             .testTag("parcel_audio_bar"),
         shape = barShape,
-        containerColor = if (useShaderBackdrop) Color.Transparent else baseContainerColor,
+        containerColor = if (useShaderBackdrop || useAquaPorcelain) Color.Transparent else baseContainerColor,
+        contentColor = porcelainBarColors?.titleColor,
         border = surfaceBorder,
         useDefaultBorder = false,
-        tonalElevation = barTonalElevation,
-        shadowElevation = barElevation,
+        tonalElevation = if (useAquaPorcelain) 0.dp else barTonalElevation,
+        shadowElevation = if (useAquaPorcelain) 0.dp else barElevation,
         applySurfaceTreatment = false,
+        backdropColor = if (useAquaPorcelain) baseContainerColor else null,
     ) {
         val contentCs = MaterialTheme.colorScheme
         FrostedBackdropScope(
             active = frostedBarSpec != null,
             containerTint = baseContainerColor,
-            rawContentColor = frostedBarSpec?.titleColor ?: contentCs.onSurface,
+            rawContentColor = frostedBarSpec?.titleColor ?: porcelainBarColors?.titleColor ?: contentCs.onSurface,
             glassAlpha = PARCEL_AUDIO_BAR_FROSTED_ALPHA,
             refractionStrength = PARCEL_AUDIO_BAR_FROSTED_REFRACTION,
         ) {
@@ -901,9 +980,9 @@ fun ParcelAudioBarContent(
                             imageVector = LinkpointIcons.Media.AudioStream,
                             contentDescription = null,
                             tint = if (badge == ParcelAudioBadge.LIVE) {
-                                frostedBarSpec?.liveIconColor ?: contentCs.primary
+                                frostedBarSpec?.liveIconColor ?: porcelainBarColors?.liveIconColor ?: contentCs.primary
                             } else {
-                                frostedBarSpec?.secondaryIconColor ?: contentCs.onSurfaceVariant
+                                frostedBarSpec?.secondaryIconColor ?: porcelainBarColors?.secondaryIconColor ?: contentCs.onSurfaceVariant
                             },
                             modifier = Modifier.size(18.dp),
                         )
@@ -911,7 +990,7 @@ fun ParcelAudioBarContent(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        color = frostedBarSpec?.titleColor ?: contentCs.onSurface,
+                        color = frostedBarSpec?.titleColor ?: porcelainBarColors?.titleColor ?: contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -1067,9 +1146,9 @@ fun ParcelAudioBarContent(
                             text = "$volumePercent%",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (audioSettings.effectiveMusicOn) {
-                                frostedBarSpec?.titleColor ?: contentCs.onSurface
+                                frostedBarSpec?.titleColor ?: porcelainBarColors?.titleColor ?: contentCs.onSurface
                             } else {
-                                frostedBarSpec?.secondaryIconColor ?: contentCs.onSurfaceVariant
+                                frostedBarSpec?.secondaryIconColor ?: porcelainBarColors?.secondaryIconColor ?: contentCs.onSurfaceVariant
                             },
                             modifier = Modifier.testTag("parcel_audio_bar_volume_percent"),
                         )

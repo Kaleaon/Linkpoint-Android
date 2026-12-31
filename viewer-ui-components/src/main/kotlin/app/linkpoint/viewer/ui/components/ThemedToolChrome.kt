@@ -328,22 +328,49 @@ fun ThemedToolPanel(
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
     )
-    val baseSurfaceModifier = modifier.semantics { paneTitle = title }
-    val surfaceModifier = baseSurfaceModifier.rememberThemedChromeSurfaceDecoration(
+    val effectiveContainerColor = resolveChromeSurfaceContainerColor(
         pack = pack,
-        accentColor = accentColor,
-        colorScheme = cs,
-        glassAlpha = 0.82f,
-        drawRim = effectiveBorder == null,
+        fallbackContainerColor = resolvedLook.panelSurface,
         glassEnabled = glassEnabled,
-        topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
-        frameContainerColor = resolvedLook.panelSurface,
-        frameSurfaceBackground = resolveChromeSurfaceContainerColor(
-            pack = pack,
-            fallbackContainerColor = resolvedLook.panelSurface,
-            glassEnabled = glassEnabled,
-        ),
+        highContrast = resolvedLook.highContrast,
     )
+    val elevation = chromeElevationFor(
+        shadowPolicy = style.shadowPolicy,
+        elevatedShadow = 8.dp,
+        bevelShadow = 2.dp,
+        isTransparentSurface = effectiveContainerColor == Color.Transparent,
+        flatOverlayChrome = style.flatOverlayChrome,
+        suppressTonalElevation = style.suppressTonalElevation,
+    )
+    val decorationKind = resolveChromeSurfaceDecorationKind(
+        pack = pack,
+        glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
+    )
+    val porcelainOwnsFill = decorationKind == ChromeSurfaceDecorationKind.AQUA_PORCELAIN &&
+        effectiveContainerColor != Color.Transparent
+    val baseSurfaceModifier = modifier.semantics { paneTitle = title }
+    val surfaceModifier = baseSurfaceModifier
+        .then(
+            if (porcelainOwnsFill && elevation.shadow > 0.dp) {
+                Modifier.shadow(elevation = elevation.shadow, shape = style.shape, clip = false)
+            } else {
+                Modifier
+            },
+        )
+        .rememberThemedChromeSurfaceDecoration(
+            pack = pack,
+            accentColor = accentColor,
+            colorScheme = cs,
+            glassAlpha = 0.82f,
+            containerColorOverride = effectiveContainerColor.takeIf { porcelainOwnsFill },
+            drawRim = effectiveBorder == null,
+            glassEnabled = glassEnabled,
+            topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
+            frameContainerColor = resolvedLook.panelSurface,
+            frameSurfaceBackground = effectiveContainerColor,
+            paintPorcelainBaseFill = porcelainOwnsFill,
+        )
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->
         val containerModifier = colModifier.then(
@@ -692,34 +719,20 @@ fun ThemedToolPanel(
             content = panelColumn,
         )
     } else {
-        val effectiveContainerColor = resolveChromeSurfaceContainerColor(
-            pack = pack,
-            fallbackContainerColor = resolvedLook.panelSurface,
-            glassEnabled = glassEnabled,
-            highContrast = resolvedLook.highContrast,
-        )
-        val elevation = chromeElevationFor(
-            shadowPolicy = style.shadowPolicy,
-            elevatedShadow = 8.dp,
-            bevelShadow = 2.dp,
-            isTransparentSurface = effectiveContainerColor == Color.Transparent,
-            flatOverlayChrome = style.flatOverlayChrome,
-            suppressTonalElevation = style.suppressTonalElevation,
-        )
-        val decorationKind = resolveChromeSurfaceDecorationKind(pack, glassEnabled = glassEnabled, highContrast = resolvedLook.highContrast)
         HingeSafeModalFrame(paneContentAlignment = Alignment.TopCenter, fillWindowWhenUnconstrained = false, paneTestTag = "hinge_safe_tool_panel_pane") {
             ThemedSurface(
                 modifier = surfaceModifier,
                 role = ThemedSurfaceRole.PANEL,
                 shape = style.shape,
-                containerColor = effectiveContainerColor,
+                containerColor = if (porcelainOwnsFill) Color.Transparent else effectiveContainerColor,
                 contentColor = style.bodyContentColor.takeIf { it != Color.Unspecified },
                 border = effectiveBorder,
                 useDefaultBorder = false,
-                tonalElevation = elevation.tonal,
-                shadowElevation = elevation.shadow,
+                tonalElevation = if (porcelainOwnsFill) 0.dp else elevation.tonal,
+                shadowElevation = if (porcelainOwnsFill) 0.dp else elevation.shadow,
                 applySurfaceTreatment = false,
                 allowSurfaceTreatment = false,
+                backdropColor = if (porcelainOwnsFill) effectiveContainerColor else null,
             ) {
                 val contentCs = MaterialTheme.colorScheme
                 CompositionLocalProvider(
