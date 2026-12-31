@@ -150,6 +150,112 @@ internal suspend fun ViewerSession.updateAccountMaturityImpl(target: MaturityRat
     }
 }
 
+/** Request the resident's server-backed privacy preferences (`UserInfoRequest`, Low 399). */
+internal fun ViewerSession.requestUserInfoImpl() {
+    if (tearingDown || _state.value != ConnectionState.CONNECTED) return
+    val identity = snapshotSessionIdentity() ?: return
+    val root = circuit ?: return
+    root.send(Messages.userInfoRequest(identity.agentId, identity.sessionId))
+}
+
+/**
+ * Update the resident's server-synced account privacy preferences (`IMViaEMail` and
+ * `DirectoryVisibility`) via `UpdateUserInfo` (Low 401), always sending both fields from the
+ * latest [UserInfoState] so toggling one never resets the other.
+ */
+internal suspend fun ViewerSession.updateUserInfoImpl(
+    imViaEmail: Boolean? = null,
+    onlyFriendsOnline: Boolean? = null,
+    timeoutMs: Long = 10_000L,
+): Result<UserInfoState> = userInfoUpdateMutex.withLock {
+    val previous = _userInfo.value
+    if (tearingDown || _state.value != ConnectionState.CONNECTED) {
+        val msg = "Connect to a grid before changing account privacy."
+        _userInfo.value = previous.copy(
+            updating = false,
+            lastError = msg,
+            lastErrorReason = UserInfoError.Disconnected,
+        )
+        return@withLock Result.failure(IllegalStateException(msg))
+    }
+    val identity = snapshotSessionIdentity()
+    val root = circuit
+    if (identity == null || root == null) {
+        val msg = "Connect to a grid before changing account privacy."
+        _userInfo.value = previous.copy(
+            updating = false,
+            lastError = msg,
+            lastErrorReason = UserInfoError.Disconnected,
+        )
+        return@withLock Result.failure(IllegalStateException(msg))
+    }
+
+    val targetImViaEmail = imViaEmail ?: previous.imViaEmail
+    val targetVisibility = onlyFriendsOnline?.let { UserInfoState.directoryVisibilityFor(it) }
+        ?: previous.directoryVisibility.ifBlank { UserInfoState.DIRECTORY_VISIBILITY_ALL }
+
+    val wait = CompletableDeferred<Incoming.UserInfoReply>()
+    userInfoReplyWait?.cancel()
+    userInfoReplyWait = wait
+    _userInfo.value = previous.copy(
+        imViaEmail = targetImViaEmail,
+        directoryVisibility = targetVisibility,
+        updating = true,
+        lastError = null,
+        lastErrorReason = null,
+    )
+
+    try {
+        root.send(
+            Messages.updateUserInfo(
+                agentId = identity.agentId,
+                sessionId = identity.sessionId,
+                imViaEmail = targetImViaEmail,
+                directoryVisibility = targetVisibility,
+            ),
+        )
+        val reply = withTimeoutOrNull(timeoutMs.coerceAtLeast(1L)) { wait.await() }
+        if (reply != null) {
+            val confirmed = UserInfoState(
+                imViaEmail = reply.imViaEmail,
+                directoryVisibility = reply.directoryVisibility.ifBlank { UserInfoState.DIRECTORY_VISIBILITY_ALL },
+                email = reply.email,
+                loaded = true,
+                updating = false,
+                lastError = null,
+                lastErrorReason = null,
+                lastConfirmedAtMs = clock(),
+            )
+            _userInfo.value = confirmed
+            Result.success(confirmed)
+        } else {
+            val msg = "Timed out waiting for simulator UserInfoReply."
+            _userInfo.value = previous.copy(
+                updating = false,
+                lastError = msg,
+                lastErrorReason = UserInfoError.Timeout,
+            )
+            Result.failure(java.io.IOException(msg))
+        }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        _userInfo.value = previous.copy(updating = false)
+        throw e
+    } catch (e: Exception) {
+        val detail = e.message?.trim()?.takeIf { it.isNotEmpty() }
+        val msg = detail ?: "Failed to update account privacy."
+        _userInfo.value = previous.copy(
+            updating = false,
+            lastError = msg,
+            lastErrorReason = UserInfoError.UpdateFailed(detail = detail),
+        )
+        Result.failure(e)
+    } finally {
+        if (userInfoReplyWait === wait) {
+            userInfoReplyWait = null
+        }
+    }
+}
+
 /** Start or stop one or more avatar animations via `AgentAnimation` (used by client-side AO & presence). */
 internal fun ViewerSession.sendAnimationsImpl(
     updates: List<Pair<UUID, Boolean>>,
@@ -346,7 +452,8 @@ internal fun ViewerSession.applyPresenceStatusTransition(
         if (anims.isNotEmpty()) sendAnimations(anims)
         sendAgentUpdate()
     }
-    system(presenceNoticeFormatter.formatStatusTransition(status, reason))
+    val formatted = presenceNoticeFormatter.formatStatusTransition(status, reason)
+    system(SystemChatReason.PresenceTransition(status, reason, formatted), diagnosticText = formatted)
 }
 
 internal fun ViewerSession.syncPresenceInactivityMonitor(resetActivityClock: Boolean = false) {

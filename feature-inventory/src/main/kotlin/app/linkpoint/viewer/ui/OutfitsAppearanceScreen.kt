@@ -98,8 +98,9 @@ fun OutfitsAppearanceScreen(
     }
 
     val contentWidthPolicy = if (
-        !showLayerManager &&
-        (activeSubView == "saved" || activeSubView == "starters")
+        showLayerManager ||
+        activeSubView == "saved" ||
+        activeSubView == "starters"
     ) {
         PanelContentWidthPolicy.WIDE_GRID
     } else {
@@ -404,7 +405,7 @@ private fun OutfitsAndWornTab(
                         status =
                             OutfitStatusMessage(
                                 text = InventoryActionLogic.formatOutfitActionResult(ctx, res) { ok ->
-                                    ok.detail?.takeIf { it.isNotBlank() } ?: updateInPlaceFallbackMsg
+                                    ok.formatLocalizedDetail(ctx, updateInPlaceFallbackMsg)
                                 },
                                 isError = !res.isSuccess,
                             )
@@ -570,7 +571,7 @@ private fun OutfitsAndWornTab(
                         status =
                             OutfitStatusMessage(
                                 text = InventoryActionLogic.formatOutfitActionResult(ctx, res) { ok ->
-                                    ok.detail?.takeIf { it.isNotBlank() } ?: fallback
+                                    ok.formatLocalizedDetail(ctx, fallback)
                                 },
                                 isError = !res.isSuccess,
                             )
@@ -940,6 +941,8 @@ fun launchAppearanceTabWearableCopySave(
                     itemId = itemIdToCopy,
                     newItemId = newWorn.itemId,
                 )
+            } else if (outcome.persisted) {
+                onFailedIntent(null)
             } else {
                 onFailedIntent(
                     FailedWearableSaveIntent.Copy(

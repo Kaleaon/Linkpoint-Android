@@ -145,6 +145,9 @@ internal suspend fun ViewerSession.teardown(
         _capabilities.value = emptyMap()
         _capabilitiesSettled.value = false
         _accountMaturity.value = AccountMaturityState()
+        userInfoReplyWait?.cancel()
+        userInfoReplyWait = null
+        _userInfo.value = UserInfoState()
         resetInventoryRepository()
         cancelPendingUdpFolderFetches()
         _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
@@ -184,6 +187,7 @@ internal suspend fun ViewerSession.teardown(
         _nearby.value = emptyList()
         coarse = null
         radarPresenceTracker.reset()
+        cancelAndClearRadarAvatarAgeState()
         clearRecentPeople()
         clearTypingPeers()
         resetOutgoingTypingState()
@@ -253,6 +257,7 @@ internal fun ViewerSession.resetEventQueueAndTeleportState() {
 internal fun ViewerSession.resetSharedSessionState(uploadCancelReason: String? = null) {
     _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
     _agentPosition.value = null
+    val _ = regionBorderMonitor.reset()
     resetUnreadCounts()
     _payPrices.value = emptyMap()
     _paymentNotices.value = emptyList()
@@ -294,6 +299,8 @@ internal fun ViewerSession.resetSharedSessionState(uploadCancelReason: String? =
     _cameraConstraintPlane.value = null
     avatarHealthCoordinator.clearSessionState()
     _activeGestures.value = emptyList()
+    _subscribedEventNotifications.value = emptyList()
+    _eventNotificationsSupported.value = false
     gestureFetchInFlight.clear()
     _gridSearch.value = GridSearchState()
     _parcelAllowedList.value = emptyList()

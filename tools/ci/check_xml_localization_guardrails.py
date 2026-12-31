@@ -112,34 +112,21 @@ BASE_ASCII_LETTER_RE = re.compile(r"[A-Za-z]")
 PLURAL_SUFFIX_RE = re.compile(r"\b[A-Za-z]+\(s\)")
 TOOLS_IGNORE_ATTR = "{http://schemas.android.com/tools}ignore"
 COUNTABLE_NOUN_RE = re.compile(
-    r"%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}"
-    r"(?:angles?|assets?|bytes?|demos?|faces?|folders?|frames?|groups?|layers?|linksets?|"
-    r"notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|wearables?)\b",
+    r"%\d+\$[ds]\+?\s+(?:[A-Za-z]+\s+){0,2}"
+    r"(?:angles?|assets?|avatars?|bytes?|contents?|demos?|faces?|folders?|frames?|groups?|items?|layers?|linksets?|"
+    r"notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|uploads?|wearables?)\b",
     re.IGNORECASE,
 )
 UNSUPPRESSED_INTEGER_COUNT_PLURAL_RE = re.compile(
-    r"%\d+\$d\s+(?:[A-Za-z]+\s+){0,2}"
-    r"(?:angles|assets|bytes|demos|faces|folders|frames|groups|layers|linksets|"
-    r"notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|wearables)\b",
+    r"%\d+\$d\+?\s+(?:[A-Za-z]+\s+){0,2}"
+    r"(?:angles|assets|avatars|bytes|contents|demos|faces|folders|frames|groups|items|layers|linksets|"
+    r"notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|uploads|wearables)\b",
     re.IGNORECASE,
 )
 KNOWN_MULTI_COUNT_PLURAL_EXEMPTIONS: frozenset[str] = frozenset(
     {
         "world_build_rez_studio_plan_failed_missing_asset_payload",
         "world_lsl_preproc_diag_output_size_limit_exceeded",
-        "world_oxp_backup_cancelled_summary",
-        "world_oxp_backup_completed_summary",
-        "world_oxp_backup_completed_with_skips",
-        "world_oxp_backup_failed_downloads_detail",
-        "world_oxp_backup_failed_summary",
-        "world_oxp_backup_interrupted_summary",
-        "world_oxp_backup_limit_exceeded_summary",
-        "world_oxp_backup_summary_counts",
-        "world_oxp_import_cancelled_summary",
-        "world_oxp_import_completed_linked",
-        "world_oxp_import_completed_unlinked",
-        "world_oxp_import_confirm_fee_message",
-        "world_oxp_import_interrupted_summary",
     }
 )
 PASSTHROUGH_WHITESPACE_RE = re.compile(r"[\s\u00A0]+")
@@ -194,6 +181,7 @@ BASE_LETTER_A_PREFIX_RE = re.compile(r"^\s*\([Aa]\)")
 ZH_TRAILING_NAME_ARTIFACT_RE = re.compile(r"Name\s*$")
 ZH_BASE_SEPARATOR_RE = re.compile(r"[·→]")
 ZH_CORRUPTED_SEPARATOR_RE = re.compile(r"""\^|\\(?!['"ntr@?u])""")
+HALLUCINATED_DESKTOP_MNEMONIC_RE = re.compile(r"[\(（](?:\s+[A-Za-z]\s*|\s*[A-Za-z]\s+)[\)）]")
 DIRECT_OPEN_CALL_RE = re.compile(
     r"(?:\b(?:File|Paths\.get|Path\.of|resolveAppFile|readAppFile|readAppSource|readResFile|readResXml|read)\s*\(|\.\s*resolve\s*\()"
 )
@@ -491,6 +479,18 @@ def check_glossary_and_prefix_violations(
                 category="zh_separator_corruption",
                 location=location,
                 detail=f'corrupted "^" or "\\" separator in "{localized_text}" (base="{base_text}")',
+            )
+        )
+
+    if (
+        HALLUCINATED_DESKTOP_MNEMONIC_RE.search(localized_text) is not None
+        and HALLUCINATED_DESKTOP_MNEMONIC_RE.search(base_text) is None
+    ):
+        found.append(
+            LocalizationViolation(
+                category="hallucinated_desktop_mnemonic",
+                location=location,
+                detail=f'hallucinated desktop mnemonic token in "{localized_text}" (base="{base_text}")',
             )
         )
 

@@ -604,7 +604,7 @@
     <string name="world_action_arc_triage_over_limit">فوق الحد</string>
     <string name="world_action_attach_blocked_rlva">الإرفاق محظور بواسطة RLVa</string>
     <string name="world_action_attached_object">تم إرفاق %1$s</string>
-    <string name="world_action_backup_object_chip">نسخ احتياطي للكائن</string>
+    <string name="world_action_backup_object_chip">تصدير الكائن</string>
     <string name="world_action_block_particle_owner">حظر مالك الجسيمات</string>
     <string name="world_action_build_chip">بناء</string>
     <string name="world_action_buy_linden">شراء &#x2066;L$%1$d&#x2069;</string>
@@ -1998,6 +1998,7 @@
     <string name="world_hud_rlva_hidden_notice">تقييد RLVa نشط: شاشات HUD المرتداة مخفية (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">تقييد RLVa نشط: التفاعل مع شاشات HUD مقفل (@touchhud=n).</string>
     <string name="world_hud_show_all">اظهروا</string>
+    <string name="world_hud_slt_clock_cd">توقيت سيكند لايف %1$s، التوقيت المحلي %2$s. انقر لتبديل وضع عرض الساعة.</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="zero">%1$d جسيمات</item>
         <item quantity="one">جسيم واحد (%1$d)</item>
@@ -2306,6 +2307,7 @@
     <string name="world_map_pan_west_cd">تحريك غرباً</string>
     <string name="world_map_photo_memory_captured_at">تم الالتقاط في %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">نسخ SLURL</string>
+    <string name="world_map_photo_memory_copy_style_card">نسخ بطاقة الإطلالة</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="zero">%1$d صورة</item>
         <item quantity="one">صورة واحدة (%1$d)</item>
@@ -2317,6 +2319,7 @@
     <string name="world_map_photo_memory_file_missing">تمت إزالة الصورة الأصلية من معرض الجهاز. يتم عرض المعاينة المخزنة.</string>
     <string name="world_map_photo_memory_item_label">صورة %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">فتح ذكرى الصورة</string>
+    <string name="world_map_photo_memory_outfit_credits_title">اعتمادات الزي</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="zero">%1$s، %2$d ذكرى صورة</item>
         <item quantity="one">%1$s، ذكرى صورة واحدة (%2$d)</item>
@@ -2502,9 +2505,16 @@
     <string name="world_oxp_backup_badge_blocked">التصدير محظور</string>
     <string name="world_oxp_backup_badge_full">التصدير الكامل مسموح</string>
     <string name="world_oxp_backup_badge_partial">تصدير جزئي (تم استبعاد العناصر المقيدة)</string>
-    <string name="world_oxp_backup_cancelled_summary">تم إلغاء التصدير (تم تنزيل %1$d من %2$d أصول).</string>
-    <string name="world_oxp_backup_completed_summary">تم حفظ %1$d بريم و%2$d أصل و%3$d عنصر في أرشيف .oxp.</string>
-    <string name="world_oxp_backup_completed_with_skips">تم استبعاد %1$d أصل مقيد و%2$d عنصر محتوى مقيد.</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="zero">تم إلغاء التصدير (تم تنزيل %1$d من %2$d أصل).</item>
+        <item quantity="one">تم إلغاء التصدير (تم تنزيل %1$d من أصل واحد (%2$d)).</item>
+        <item quantity="two">تم إلغاء التصدير (تم تنزيل %1$d من أصلين (%2$d)).</item>
+        <item quantity="few">تم إلغاء التصدير (تم تنزيل %1$d من %2$d أصول).</item>
+        <item quantity="many">تم إلغاء التصدير (تم تنزيل %1$d من %2$d أصلًا).</item>
+        <item quantity="other">تم إلغاء التصدير (تم تنزيل %1$d من %2$d أصل).</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">تم حفظ %1$s و%2$s و%3$s في أرشيف .oxp.</string>
+    <string name="world_oxp_backup_completed_with_skips">تم استبعاد %1$s و%2$s.</string>
     <string name="world_oxp_backup_deny_not_creator">أنشأه مقيم آخر</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="zero">لم يفشل تنزيل أي أصل (%1$d)</item>
@@ -2523,10 +2533,31 @@
         <item quantity="other">تعذّر تنزيل %1$d عنصر محتوى</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s؛ %2$s.</string>
-    <string name="world_oxp_backup_failed_summary">فشل التصدير (تم تنزيل %1$d من %2$d أصول): %3$s</string>
-    <string name="world_oxp_backup_interrupted_summary">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصول).</string>
-    <string name="world_oxp_backup_limit_exceeded_summary">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من %3$d أصول).</string>
-    <string name="world_oxp_backup_summary_counts">%1$d/%2$d بريم · %3$d/%4$d أصول · %5$d/%6$d محتويات مسموح بها</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="zero">فشل التصدير (تم تنزيل %1$d من %2$d أصل): %3$s</item>
+        <item quantity="one">فشل التصدير (تم تنزيل %1$d من أصل واحد (%2$d)): %3$s</item>
+        <item quantity="two">فشل التصدير (تم تنزيل %1$d من أصلين (%2$d)): %3$s</item>
+        <item quantity="few">فشل التصدير (تم تنزيل %1$d من %2$d أصول): %3$s</item>
+        <item quantity="many">فشل التصدير (تم تنزيل %1$d من %2$d أصلًا): %3$s</item>
+        <item quantity="other">فشل التصدير (تم تنزيل %1$d من %2$d أصل): %3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="zero">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصل).</item>
+        <item quantity="one">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من أصل واحد (%2$d)).</item>
+        <item quantity="two">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من أصلين (%2$d)).</item>
+        <item quantity="few">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصول).</item>
+        <item quantity="many">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصلًا).</item>
+        <item quantity="other">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصل).</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="zero">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من %3$d أصل).</item>
+        <item quantity="one">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من أصل واحد (%3$d)).</item>
+        <item quantity="two">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من أصلين (%3$d)).</item>
+        <item quantity="few">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من %3$d أصول).</item>
+        <item quantity="many">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من %3$d أصلًا).</item>
+        <item quantity="other">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من %3$d أصل).</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s مسموح بها</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="zero">%1$d مادة PBR</item>
         <item quantity="one">%1$d مادة PBR</item>
@@ -2575,11 +2606,107 @@
         <item quantity="many">%1$d خامة</item>
         <item quantity="other">%1$d خامة</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="zero">%1$d أصل</item>
+        <item quantity="one">أصل واحد (%1$d)</item>
+        <item quantity="two">أصلان (%1$d)</item>
+        <item quantity="few">%1$d أصول</item>
+        <item quantity="many">%1$d أصلًا</item>
+        <item quantity="other">%1$d أصل</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="zero">%1$d/%2$d أصل</item>
+        <item quantity="one">%1$d/%2$d أصل واحد</item>
+        <item quantity="two">%1$d/%2$d أصلان</item>
+        <item quantity="few">%1$d/%2$d أصول</item>
+        <item quantity="many">%1$d/%2$d أصلًا</item>
+        <item quantity="other">%1$d/%2$d أصل</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="zero">%1$d أصل مرفق</item>
+        <item quantity="one">أصل مرفق واحد (%1$d)</item>
+        <item quantity="two">أصلين مرفقين (%1$d)</item>
+        <item quantity="few">%1$d أصول مرفقة</item>
+        <item quantity="many">%1$d أصلًا مرفقًا</item>
+        <item quantity="other">%1$d أصل مرفق</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="zero">%1$d عنصر محتوى</item>
+        <item quantity="one">عنصر محتوى واحد (%1$d)</item>
+        <item quantity="two">عنصران من المحتوى (%1$d)</item>
+        <item quantity="few">%1$d عناصر محتوى</item>
+        <item quantity="many">%1$d عنصر محتوى</item>
+        <item quantity="other">%1$d عنصر محتوى</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="zero">%1$d/%2$d عنصر محتوى</item>
+        <item quantity="one">%1$d/%2$d عنصر محتوى واحد</item>
+        <item quantity="two">%1$d/%2$d عنصرا محتوى</item>
+        <item quantity="few">%1$d/%2$d عناصر محتوى</item>
+        <item quantity="many">%1$d/%2$d عنصر محتوى</item>
+        <item quantity="other">%1$d/%2$d محتوى</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="zero">%1$d عنصر</item>
+        <item quantity="one">عنصر واحد (%1$d)</item>
+        <item quantity="two">عنصران (%1$d)</item>
+        <item quantity="few">%1$d عناصر</item>
+        <item quantity="many">%1$d عنصرًا</item>
+        <item quantity="other">%1$d عنصر</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="zero">%1$d بريم مرتبط</item>
+        <item quantity="one">بريم مرتبط واحد (%1$d)</item>
+        <item quantity="two">بريمان مرتبطان (%1$d)</item>
+        <item quantity="few">%1$d بريمات مرتبطة</item>
+        <item quantity="many">%1$d بريمًا مرتبطًا</item>
+        <item quantity="other">%1$d بريم مرتبط</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="zero">%1$d بريم</item>
+        <item quantity="one">بريم واحد (%1$d)</item>
+        <item quantity="two">بريمان (%1$d)</item>
+        <item quantity="few">%1$d بريمات</item>
+        <item quantity="many">%1$d بريمًا</item>
+        <item quantity="other">%1$d بريم</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="zero">%1$d/%2$d بريم</item>
+        <item quantity="one">%1$d/%2$d بريم واحد</item>
+        <item quantity="two">%1$d/%2$d بريمان</item>
+        <item quantity="few">%1$d/%2$d بريمات</item>
+        <item quantity="many">%1$d/%2$d بريمًا</item>
+        <item quantity="other">%1$d/%2$d بريم</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="zero">%1$d أصل مقيد</item>
+        <item quantity="one">أصل مقيد واحد (%1$d)</item>
+        <item quantity="two">أصلان مقيدان (%1$d)</item>
+        <item quantity="few">%1$d أصول مقيدة</item>
+        <item quantity="many">%1$d أصلًا مقيدًا</item>
+        <item quantity="other">%1$d أصل مقيد</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="zero">%1$d عنصر محتوى مقيد</item>
+        <item quantity="one">عنصر محتوى مقيد واحد (%1$d)</item>
+        <item quantity="two">عنصران من المحتوى المقيد (%1$d)</item>
+        <item quantity="few">%1$d عناصر محتوى مقيدة</item>
+        <item quantity="many">%1$d عنصر محتوى مقيد</item>
+        <item quantity="other">%1$d عنصر محتوى مقيد</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="zero">%1$d عملية رفع</item>
+        <item quantity="one">عملية رفع واحدة (%1$d)</item>
+        <item quantity="two">عمليتا رفع (%1$d)</item>
+        <item quantity="few">%1$d عمليات رفع</item>
+        <item quantity="many">%1$d عملية رفع</item>
+        <item quantity="other">%1$d عملية رفع</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">التصدير الكامل مسموح</string>
-    <string name="world_oxp_import_cancelled_summary">تم إلغاء الاستيراد بعد %1$d بريم و%2$d عملية رفع و%3$d عنصر.</string>
-    <string name="world_oxp_import_completed_linked">تم استيراد %1$d بريم مرتبط (رفع %2$d أصل، استعادة %3$d عنصر).</string>
-    <string name="world_oxp_import_completed_unlinked">تم استيراد %1$d بريم (رفع %2$d أصل، استعادة %3$d عنصر).</string>
-    <string name="world_oxp_import_confirm_fee_message">تقدر تكلفة رفع %1$d أصل مرفق إلى هذه الشبكة بمبلغ &#x2066;L$ %2$d&#x2069;. أكّد لبدء الرفع وإنشاء %3$d بريم.</string>
+    <string name="world_oxp_import_cancelled_summary">تم إلغاء الاستيراد بعد %1$s و%2$s و%3$s.</string>
+    <string name="world_oxp_import_completed_linked">تم استيراد %1$s (رفع %2$s، استعادة %3$s).</string>
+    <string name="world_oxp_import_completed_unlinked">تم استيراد %1$s (رفع %2$s، استعادة %3$s).</string>
+    <string name="world_oxp_import_confirm_fee_message">تقدر تكلفة رفع %1$s إلى هذه الشبكة بمبلغ ⁦L$ %2$d⁩. أكّد لبدء الرفع وإنشاء %3$s.</string>
     <string name="world_oxp_import_empty_hint">اختر أرشيف Firestorm .oxp v2 لمعاينة العناصر والأصول ورسوم الرفع.</string>
     <string name="world_oxp_import_error_too_large">يتجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز.</string>
     <string name="world_oxp_import_estimated_fee_value">&#x2066;L$ %1$d&#x2069;</string>
@@ -2591,7 +2718,7 @@
         <item quantity="many">فشل الاستيراد بعد %1$d بريمًا: %2$s</item>
         <item quantity="other">فشل الاستيراد بعد %1$d بريم: %2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary">انقطع الاتصال بعد %1$d بريم و%2$d عملية رفع و%3$d عنصر.</string>
+    <string name="world_oxp_import_interrupted_summary">انقطع الاتصال بعد %1$s و%2$s و%3$s.</string>
     <string name="world_oxp_import_load_error">تعذر تحميل أرشيف .oxp: %1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">تم مسح الأرشيف المحمّل لتحرير الذاكرة. اختر ملف .oxp مرة أخرى للمتابعة.</string>
     <string name="world_oxp_import_permission_allowed">إنشاء الكائنات: مسموح</string>
@@ -2963,6 +3090,18 @@
     <string name="world_poser_export_failed">تعذر تصدير ملف .anim: %1$s</string>
     <string name="world_poser_export_io_error">خطأ إدخال/إخراج</string>
     <string name="world_poser_export_open_failed">تعذر فتح المستند الوجهة للكتابة.</string>
+    <string name="world_poser_export_pose_action">تصدير الوضعية</string>
+    <string name="world_poser_export_pose_dialog_body">اختر تنسيقاً لحفظ دورانات المفاصل وإزاحات المواضع الحالية.</string>
+    <string name="world_poser_export_pose_dialog_title">تصدير وضعية قابلة للتعديل</string>
+    <string name="world_poser_export_pose_failed">تعذّر تصدير ملف الوضعية: %1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="zero">تم تصدير ملف الوضعية (%1$d عظمة).</item>
+        <item quantity="one">تم تصدير ملف الوضعية (%1$d عظمة).</item>
+        <item quantity="two">تم تصدير ملف الوضعية (عظمتان، %1$d).</item>
+        <item quantity="few">تم تصدير ملف الوضعية (%1$d عظام).</item>
+        <item quantity="many">تم تصدير ملف الوضعية (%1$d عظمة).</item>
+        <item quantity="other">تم تصدير ملف الوضعية (%1$d عظمة).</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="zero">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
         <item quantity="one">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
@@ -2971,9 +3110,33 @@
         <item quantity="many">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
         <item quantity="other">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">عكس المفصل</string>
+    <string name="world_poser_flip_pose_chip">عكس الوضعية</string>
     <string name="world_poser_group_preset_apply_summary">يطبق الأدوار محلياً عليك وعلى الأفاتارات القريبة</string>
+    <string name="world_poser_import_pose_action">استيراد وضعية</string>
+    <string name="world_poser_import_pose_failed">تعذّر استيراد الوضعية: %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="zero">تم استيراد %1$d عظمة (اضغط تراجع للاستعادة).</item>
+        <item quantity="one">تم استيراد %1$d عظمة (اضغط تراجع للاستعادة).</item>
+        <item quantity="two">تم استيراد عظمتين (%1$d) (اضغط تراجع للاستعادة).</item>
+        <item quantity="few">تم استيراد %1$d عظام (اضغط تراجع للاستعادة).</item>
+        <item quantity="many">تم استيراد %1$d عظمة (اضغط تراجع للاستعادة).</item>
+        <item quantity="other">تم استيراد %1$d عظمة (اضغط تراجع للاستعادة).</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="zero">تم استيراد %1$d عظمة (تم تخطي %2$d غير مدعومة).</item>
+        <item quantity="one">تم استيراد %1$d عظمة (تم تخطي %2$d غير مدعومة).</item>
+        <item quantity="two">تم استيراد عظمتين (%1$d) (تم تخطي %2$d غير مدعومة).</item>
+        <item quantity="few">تم استيراد %1$d عظام (تم تخطي %2$d غير مدعومة).</item>
+        <item quantity="many">تم استيراد %1$d عظمة (تم تخطي %2$d غير مدعومة).</item>
+        <item quantity="other">تم استيراد %1$d عظمة (تم تخطي %2$d غير مدعومة).</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">يتجاوز ملف الوضعية حد الحجم البالغ 2 MiB.</string>
     <string name="world_poser_invalid_pose">وضعية غير صالحة</string>
     <string name="world_poser_joint_pitch">%1$s إمالة</string>
+    <string name="world_poser_joint_pos_x">%1$s X (للأمام)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (يسار)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (للأعلى)</string>
     <string name="world_poser_joint_roll">%1$s التفاف</string>
     <string name="world_poser_joint_yaw">%1$s انعطاف</string>
     <string name="world_poser_mirror_lr_summary">يطبق انعراجاً وتدحرجاً متماثلاً على الأطراف المتقابلة.</string>
@@ -3070,6 +3233,8 @@
     <string name="world_poser_spatial_offset_y">إزاحة Y</string>
     <string name="world_poser_spatial_offset_yaw">تدوير الاتجاه</string>
     <string name="world_poser_spatial_offset_z">الارتفاع Z</string>
+    <string name="world_poser_symmetrize_lr_chip">يسار ← يمين</string>
+    <string name="world_poser_symmetrize_rl_chip">يمين ← يسار</string>
     <string name="world_poser_target_jellydoll_badge">%1$s (مبسّط)</string>
     <string name="world_poser_target_jellydoll_notice">هذا الأفاتار مبسّط حالياً (JellyDoll). لا تزال المحاذاة المكانية المحلية تعمل؛ ارفع حد التعقيد أو أظهره دائماً لرؤية وضعيات المفاصل.</string>
     <string name="world_poser_target_self">أنا (ذاتي)</string>
@@ -3100,6 +3265,8 @@
         <item quantity="many">%1$d إطارًا مفتاحيًا · %2$s ث</item>
         <item quantity="other">%1$d إطار مفتاحي · %2$s ث</item>
     </plurals>
+    <string name="world_poser_transform_position">الموضع</string>
+    <string name="world_poser_transform_rotation">الدوران</string>
     <string name="world_posture_controls_cd">عناصر التحكم في الوضعية</string>
     <string name="world_prim_local_scale_summary">المعرّف %1$d · &#x2066;(%2$d، %3$d، %4$d)&#x2069; · المقياس &#x2066;%5$s×%6$s×%7$s&#x2069;</string>
     <string name="world_quick_buy_not_for_sale">%1$s ليس للبيع</string>
@@ -3226,6 +3393,7 @@
     <string name="world_screen_parcel_media_no_media_on">لا توجد وسائط متاحة على %1$s</string>
     <string name="world_screen_parcel_media_none_available">لا توجد وسائط قطعة أرض متاحة</string>
     <string name="world_screen_parcel_media_opening">جارٍ فتح وسائط قطعة الأرض</string>
+    <string name="world_screen_parcel_media_paused">تم إيقاف وسائط القطعة مؤقتًا</string>
     <string name="world_screen_parcel_media_playing">جارٍ تشغيل وسائط قطعة الأرض</string>
     <string name="world_screen_parcel_media_stopped">تم إيقاف وسائط قطعة الأرض</string>
     <string name="world_screen_parcel_media_unable_open">تعذر فتح وسائط قطعة الأرض</string>
@@ -3343,12 +3511,15 @@
     <string name="world_sound_media_kind_audio">صوت</string>
     <string name="world_sound_media_kind_video_or_web">فيديو أو صفحة ويب</string>
     <string name="world_sound_media_meta_loops">%1$s · متكرر</string>
+    <string name="world_sound_mute_in_world">كتم صوت الفيديو</string>
     <string name="world_sound_mute_world_audio">كتم صوت العالم</string>
     <string name="world_sound_open_externally">مفتوح خارجياً</string>
     <string name="world_sound_parcel_media_none_subtitle">لا توجد وسائط في القطعة</string>
     <string name="world_sound_parcel_media_panel_title">وسائط القطعة (صوت وفيديو)</string>
     <string name="world_sound_parcel_media_volume_label">مستوى صوت وسائط القطعة</string>
     <string name="world_sound_parcel_video_stream_title">بث فيديو القطعة</string>
+    <string name="world_sound_pause_in_world">إيقاف مؤقت داخل العالم</string>
+    <string name="world_sound_play_in_world">تشغيل داخل العالم</string>
     <string name="world_sound_play_media">تشغيل الوسائط</string>
     <string name="world_sound_radar_blip_cd">%1$s، على بُعد %2$s. انقر للتحكم السريع بمستوى الصوت والكتم.</string>
     <string name="world_sound_radar_open_mixer">فتح المازج</string>
@@ -3382,6 +3553,7 @@
     <string name="world_sound_texture_only_no_url">(نسيج فقط، بدون رابط)</string>
     <string name="world_sound_this_parcel_has_no_media">لا تحتوي قطعة الأرض هذه على بث وسائط.</string>
     <string name="world_sound_underwater_rolloff_factor">التضاؤل تحت الماء</string>
+    <string name="world_sound_unmute_in_world">إلغاء كتم صوت الفيديو</string>
     <string name="world_sound_unmute_world_audio">إلغاء كتم صوت العالم</string>
     <string name="world_sound_uuid_clip_label">UUID الصوت</string>
     <string name="world_sound_video_playback_error">خطأ في تشغيل الفيديو: %1$s</string>
@@ -3436,6 +3608,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">الأمان والتكاملات</string>
     <string name="world_tools_sheet_title">الأدوات العالمية</string>
+    <string name="world_tools_teleport_history_back">رجوع</string>
+    <string name="world_tools_teleport_history_open_full">فتح السجل الكامل</string>
+    <string name="world_tools_teleport_history_rlva_blocked">الانتقال غير متاح دون اتصال أو محظور بواسطة RLVa</string>
+    <string name="world_tools_teleport_history_title">سجل الانتقال</string>
     <string name="world_touch_cockpit_disconnected_state">غير متصل</string>
     <string name="world_touch_cockpit_exit">إنهاء المسرح</string>
     <string name="world_touch_cockpit_exit_cd">إنهاء وضع المسرح وإعادة العالم ثلاثي الأبعاد إلى هذه الشاشة</string>

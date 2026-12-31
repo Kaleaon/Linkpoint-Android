@@ -27,12 +27,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
+import app.linkpoint.viewer.guestHandoffState
 import app.linkpoint.viewer.removeHudToolbarButton
 import app.linkpoint.viewer.setHudToolbarDisplayMode
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
@@ -628,7 +628,9 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 activeToolPresentationMode = activeTool.presentationMode,
                 isOneHandedActive = isOneHandedActive,
             )
+            val guestHandoffState by host.guestHandoffState.collectAsStateWithLifecycle()
             val showChatBarContent = chatBarVisible &&
+                !guestHandoffState.active &&
                 activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT &&
                 !camControlsExpanded
             val showChatBarInDefaultSlot = defaultSlotOccupancy.isChatBarOccupyingDefaultSlot(showChatBarContent)
@@ -885,10 +887,7 @@ private fun WorldScreenState.WorldHudActionClusterContent(
                 upInteraction = upInteraction,
                 downInteraction = downInteraction,
                 onPulseVerticalStep = ::pulseVerticalStep,
-                onCancelVerticalStep = {
-                    upStepJob?.cancel()
-                    stepUp = 0
-                },
+                onCancelVerticalStep = ::cancelVerticalStep,
                 camMode = camMode,
                 touchFirePressed = touchFirePressed,
                 onTouchFirePressedChange = { touchFirePressed = it },
@@ -915,46 +914,14 @@ private fun WorldScreenState.WorldHudActionClusterContent(
                 inlineCamGfxOverlayVisible = hudVisibility.showInlineCamGfxOverlay,
                 onToggleInlineCamGfxOverlay = host::toggleHudInlineCamGfxOverlayVisible,
                 toolbarLayout = hudToolbarLayout,
-                toolbarActiveIndicators = HudToolbarActiveIndicators(
-                    activeTool = activeTool,
-                    camControlsExpanded = camControlsExpanded,
-                    isSeated = isSeated,
-                    isFlying = isFlying,
-                    hasVisibleWornHuds = visibleHudIds.isNotEmpty(),
-                    miniMapVisible = miniMapState.visible,
-                    aoEnabled = aoRuntime.enabled,
-                    poserEnabled = avatarPoseState.enabled,
-                ),
-                onDispatchToolbarAction = { actionId ->
-                    dispatchHudToolbarCatalogAction(
-                        actionId = actionId,
-                        host = host,
-                        onOpenMoreDestination = onOpenMoreDestination,
-                        onOpenWorldMap = onOpenWorldMap,
-                        onToggleWorldTool = { tool ->
-                            if (activeTool == tool) {
-                                activeTool = ActiveWorldTool.NONE
-                            } else {
-                                openTool(tool)
-                            }
-                        },
-                        onToggleCameraControls = { setCameraControlsExpanded(!camControlsExpanded) },
-                        onToggleFly = {
-                            if (host.session.state.value == ConnectionState.CONNECTED) {
-                                host.session.setFlying(!host.session.isFlying.value)
-                            }
-                        },
-                        onToggleSit = {
-                            if (host.session.state.value == ConnectionState.CONNECTED) {
-                                val _ = host.session.sitOnGround()
-                            }
-                        },
-                        onOpenHudMenu = { hudMenuOpen = true },
-                    )
-                },
+                toolbarActiveIndicators = currentHudToolbarActiveIndicators(),
+                onDispatchToolbarAction = ::dispatchHudToolbarAction,
                 onRemoveToolbarButton = { edge, actionId -> host.removeHudToolbarButton(edge, actionId) },
                 onChangeToolbarDisplayMode = { edge, mode -> host.setHudToolbarDisplayMode(edge, mode) },
                 onOpenToolbarButtonsPicker = { edge -> toolbarButtonsPickerEdge = edge },
+                postureExpanded = postureExpanded,
+                onPostureExpandedChange = { postureExpanded = it },
+                movementActionDispatcher = createHudMovementActionDispatcher(),
             )
         }
     }
@@ -1012,6 +979,20 @@ private fun WorldScreenState.WorldHudMovementPadContent(
                     movementPadWidthPx = w
                     movementPadHeightPx = h
                 },
+                isSeated = isSeated,
+                scriptControls = scriptControls,
+                vehicleCockpitState = vehicleCockpitState,
+                vehicleTelemetry = currentVehicleTelemetrySnapshot(),
+                regionBorderGuard = regionBorderGuard,
+                onToggleVehicleThrottleLatch = ::toggleVehicleThrottleLatch,
+                onPulseVehicleGearStep = ::pulseForwardStep,
+                onStopVehicleThrottle = ::stopVehicleThrottle,
+                onToggleVehicleThrottleMode = ::toggleVehicleThrottleMode,
+                onNudgeVehicleSteeringTrim = ::nudgeVehicleSteeringTrim,
+                onCenterVehicleSteeringTrim = ::centerVehicleSteeringTrim,
+                onToggleVehicleAutoSlow = ::toggleVehicleAutoSlow,
+                onSetVehiclePreferStandardPad = ::setVehiclePreferStandardPad,
+                onReleaseVehicleScriptControls = ::releaseScriptControlsWithHaptic,
             )
         }
     }

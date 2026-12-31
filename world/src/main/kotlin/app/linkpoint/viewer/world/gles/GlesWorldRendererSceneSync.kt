@@ -8,7 +8,6 @@ import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
-import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.MeshLod
@@ -349,12 +348,9 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         gpuOverloaded = framePacing.isGpuOverloaded,
     )
     val currentLook = cinematicLook
-    val currentPhototoolsExposureOverride = CinematicLook.hasPhototoolsExposureOverride(currentLook)
     val envSynced =
         nowNanos - lastEnvSyncNanos > 500_000_000L ||
-            currentBounceLevel != lastSyncedBounceLightLevel ||
-            currentAdaptiveExposure != lastSyncedAdaptiveExposureEnabled ||
-            currentPhototoolsExposureOverride != lastSyncedPhototoolsExposureOverride
+            currentBounceLevel != lastSyncedBounceLightLevel
     if (envSynced) {
         val interiorDt = if (lastInteriorSyncNanos == 0L) {
             1f
@@ -364,20 +360,14 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         lastEnvSyncNanos = nowNanos
         lastInteriorSyncNanos = nowNanos
         lastSyncedBounceLightLevel = currentBounceLevel
-        lastSyncedAdaptiveExposureEnabled = currentAdaptiveExposure
-        lastSyncedPhototoolsExposureOverride = currentPhototoolsExposureOverride
         latestEnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
         envPasses?.updateEnvironment(latestEnvSample, waterHeight, camPos, lighting)
         lighting.lightColor.copyInto(baseSunLightColor, destinationOffset = 0, startIndex = 0, endIndex = 3)
-        adaptiveExposureEv = syncGlesInteriorLighting(
+        syncGlesBounceLight(
             lighting = lighting,
             bounceLight = bounceLight,
-            adaptiveExposure = adaptiveExposure,
             bounceLightLevel = currentBounceLevel,
-            adaptiveExposureEnabled = currentAdaptiveExposure,
             dtSeconds = interiorDt,
-            sky = latestEnvSample.sky,
-            look = currentLook,
         )
     }
     reflectionCulling.updateShadowVolumes(
@@ -471,7 +461,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             displayPowerMonitor.telemetry.value.powerState.thermalThrottling ||
                 appliedThermalTier != ThermalHeadroomTier.NORMAL
         val terrainPbrEnabled = resolveTerrainPbrEnabled(
-            pbrMaterialsEnabled = pbrMaterialsEnabled,
+            pbrMaterialsEnabled = effectivePbrMaterialsEnabled(),
             allowSecondaryMaterialMaps = currentBudget.allowSecondaryMaterialMaps,
             batterySaverEnabled = effectiveBatterySaver,
             thermalThrottling = terrainThermalThrottling,
@@ -506,7 +496,8 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         )
         val rootScaleX = (region.regionSizeX.coerceAtLeast(256f)) / 256f
         val rootScaleY = (region.regionSizeY.coerceAtLeast(256f)) / 256f
-        val effectiveLod = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier)
+        val effectiveLod = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
+        val terrainMaterialsAllowed = effectivePbrMaterialsEnabled()
         envPasses?.updateTerrain(
             session.heightmap,
             region.terrain,
@@ -514,8 +505,8 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             region.gridY,
             nowNanos,
             step = minTerrainStep,
-            requestMaterial = if (pbrMaterialsEnabled) requestTerrainMaterial else null,
-            peekMaterial = if (pbrMaterialsEnabled) peekTerrainMaterial else null,
+            requestMaterial = if (terrainMaterialsAllowed) requestTerrainMaterial else null,
+            peekMaterial = if (terrainMaterialsAllowed) peekTerrainMaterial else null,
             pbrEnabled = terrainPbrEnabled,
             textureCapabilityUrl = session.capabilities.value["GetTexture"],
             useTriplanar = terrainTriplanar,
@@ -734,6 +725,30 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             allowPendingProjectorRetry = shouldRunSceneSync,
         )
     }
+    val glesLocalLightLum = if (currentAdaptiveExposure) {
+        glesLocalLightsExposureLuminance(
+            lights = activeLights,
+            camX = pose.eye.x,
+            camY = pose.eye.y,
+            camZ = pose.eye.z,
+            fwdX = pose.center.x - pose.eye.x,
+            fwdY = pose.center.y - pose.eye.y,
+            fwdZ = pose.center.z - pose.eye.z,
+        )
+    } else {
+        0f
+    }
+    adaptiveExposureEv = updateGlesAdaptiveExposure(
+        lighting = lighting,
+        adaptiveExposure = adaptiveExposure,
+        adaptiveExposureEnabled = currentAdaptiveExposure,
+        dtSeconds = dt,
+        sky = latestEnvSample.sky,
+        look = currentLook,
+        probeSh = null,
+        localProbeAmbiance = localProbeAmbiance.currentAmbiance,
+        localLightLuminance = glesLocalLightLum,
+    )
     frameSyncPhaseNs += (System.nanoTime() - syncStartNs).coerceAtLeast(0L)
 
     if (frameSkinDistances != null) {
@@ -824,7 +839,7 @@ internal fun GlesWorldRenderer.patchMovedDrawnTransforms(movedIds: LongArray, no
     var anyDrawnMoved = false
     val sunShadowVol = reflectionCulling.sunShadowCullingVolume
     val projectorFrustums = reflectionCulling.projectorShadowFrustums
-    val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+    val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
     val avatarQuality = resolveAvatarQualityPolicy()
     for (i in movedIds.indices) {
         val localId = movedIds[i]
@@ -1261,7 +1276,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     val maxBonesSupported = shaders?.maxBonesForRiggedMesh() ?: GlesShaderCatalog.MAX_GPU_BONES_ES2
     lastAppliedMaxBonesSupported = maxBonesSupported
     val canGpuSkin = gpuSkinningEnabled && useEs3Pipeline && glContext.supportsHardwareSkinning
-    val effectiveLodFactor = (lodFactor * budget.lodScaleMultiplier).coerceAtLeast(0.25f)
+    val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, budget.lodScaleMultiplier, deviceTier)
 
     val totalKeepLimit = maxObjects + secondaryBudget + shadowBudget
     for (c in budgetedCandidates) {

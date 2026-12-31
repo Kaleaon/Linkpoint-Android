@@ -41,7 +41,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.RegionBorderGuardState
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -53,7 +55,6 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.ViewerExtendedIcons
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
@@ -62,6 +63,7 @@ import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -122,6 +124,20 @@ fun BoxScope.WorldMovementPadOverlay(
     rightInteraction: MutableInteractionSource,
     backInteraction: MutableInteractionSource,
     onSizeChanged: (Int, Int) -> Unit,
+    isSeated: Boolean = false,
+    scriptControls: ScriptControlState = ScriptControlState.NONE,
+    vehicleCockpitState: VehicleCockpitControlState = VehicleCockpitControlState(),
+    vehicleTelemetry: VehicleTelemetrySnapshot = VehicleTelemetrySnapshot(),
+    regionBorderGuard: RegionBorderGuardState = RegionBorderGuardState.SAFE,
+    onToggleVehicleThrottleLatch: (Int) -> Unit = {},
+    onPulseVehicleGearStep: (Int) -> Unit = onPulseForwardStep,
+    onStopVehicleThrottle: () -> Unit = {},
+    onToggleVehicleThrottleMode: () -> Unit = {},
+    onNudgeVehicleSteeringTrim: (Int) -> Unit = {},
+    onCenterVehicleSteeringTrim: () -> Unit = {},
+    onToggleVehicleAutoSlow: () -> Unit = {},
+    onSetVehiclePreferStandardPad: (Boolean) -> Unit = {},
+    onReleaseVehicleScriptControls: () -> Unit = {},
 ) {
     if (LocalKeypadMode.current.isKeypadActive && !hud2dEditLayoutMode) {
         return
@@ -173,7 +189,12 @@ fun BoxScope.WorldMovementPadOverlay(
                 horizontalAlignment = bottomSlots.movementPadHorizontalAlignment,
                 verticalArrangement = Arrangement.spacedBy(layout.spacingUnit),
             ) {
-                if (bottomSlots.autoHideWhenIdle && !movementPadRevealed) {
+                val vehicleCaps = resolveVehicleCockpitCapabilities(
+                    isSeated = isSeated,
+                    scriptControls = scriptControls,
+                    preferStandardPad = vehicleCockpitState.preferStandardPad,
+                )
+                if (bottomSlots.autoHideWhenIdle && !movementPadRevealed && !vehicleCaps.cockpitActive) {
                     val revealBorderModifier = if (drawExplicitBorder) {
                         Modifier.themedBorder(
                             color = padBorderColor,
@@ -207,7 +228,42 @@ fun BoxScope.WorldMovementPadOverlay(
                             modifier = Modifier.size(22.dp),
                         )
                     }
+                } else if (vehicleCaps.cockpitActive) {
+                    VehicleCockpitOverlay(
+                        controlState = vehicleCockpitState,
+                        telemetry = vehicleTelemetry,
+                        borderGuard = regionBorderGuard,
+                        inputEnabled = inputEnabled,
+                        recessed = isRecessed,
+                        onToggleThrottleLatch = onToggleVehicleThrottleLatch,
+                        onPulseGearStep = onPulseVehicleGearStep,
+                        onStopThrottle = onStopVehicleThrottle,
+                        onToggleThrottleMode = onToggleVehicleThrottleMode,
+                        onNudgeSteeringTrim = onNudgeVehicleSteeringTrim,
+                        onCenterSteeringTrim = onCenterVehicleSteeringTrim,
+                        onToggleAutoSlow = onToggleVehicleAutoSlow,
+                        onSwitchToStandardPad = { onSetVehiclePreferStandardPad(true) },
+                        onReleaseScriptControls = onReleaseVehicleScriptControls,
+                    )
                 } else {
+                    if (vehicleCaps.vehicleControlActive) {
+                        ThemedHudChip(
+                            label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_return_to_cockpit),
+                            icon = LinkpointIcons.System.Gamepad,
+                            active = true,
+                            accent = cs.primary,
+                            enabled = inputEnabled,
+                            recessed = isRecessed,
+                            allowHairlineTab = false,
+                            onClick = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onSetVehiclePreferStandardPad(false)
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                                .testTag("world_vehicle_cockpit_return_button"),
+                        )
+                    }
                     val styleToggleButton: @Composable () -> Unit = {
                         val styleToggleBorderModifier = if (drawExplicitBorder) {
                             Modifier.themedBorder(
@@ -360,7 +416,7 @@ fun BoxScope.WorldMovementPadOverlay(
                                 .testTag("world_joystick_horizontal_mode_toggle"),
                         ) {
                             Icon(
-                                imageVector = if (isStrafe) ViewerExtendedIcons.SwapHoriz else LinkpointIcons.Action.Restart,
+                                imageVector = if (isStrafe) LinkpointIcons.Action.SwapHorizontal else LinkpointIcons.Action.Restart,
                                 contentDescription = stringResource(
                                     when {
                                         isMouselookStrafeLocked -> ViewerResourceBridge.stringResByName("world_joystick_mode_strafe", "Strafe")
@@ -525,7 +581,7 @@ fun BoxScope.WorldMovementPadOverlay(
                                 ) {
                                     DirectionalPadButton(
                                         icon = if (isDpadStrafeMode) {
-                                            ViewerExtendedIcons.KeyboardDoubleArrowLeft
+                                            LinkpointIcons.Nav.DoubleChevronLeft
                                         } else {
                                             LinkpointIcons.Nav.ChevronLeft
                                         },
@@ -567,7 +623,7 @@ fun BoxScope.WorldMovementPadOverlay(
                                     )
                                     DirectionalPadButton(
                                         icon = if (isDpadStrafeMode) {
-                                            ViewerExtendedIcons.KeyboardDoubleArrowRight
+                                            LinkpointIcons.Nav.DoubleChevronRight
                                         } else {
                                             LinkpointIcons.Nav.ChevronRight
                                         },

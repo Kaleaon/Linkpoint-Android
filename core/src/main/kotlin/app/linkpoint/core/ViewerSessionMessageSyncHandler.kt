@@ -511,7 +511,9 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     )
             }
             if (m.position.size >= 3) {
-                _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
+                val pos = Vec3(m.position[0], m.position[1], m.position[2])
+                _agentPosition.value = pos
+                updateRegionBorderMonitor(pos)
             }
             refreshSwimmingState()
             AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let(::applySessionBodyYaw)
@@ -684,6 +686,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             refreshSwimmingState(agentZ = newPos?.z ?: _agentPosition.value?.z)
             if (newPos != null) {
                 _agentPosition.value = newPos
+                updateRegionBorderMonitor(newPos)
             }
             syncSimulatorAlwaysRun()
             sendAgentUpdate()
@@ -812,7 +815,27 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             }
         } catch (_: IllegalArgumentException) { /* a damaged layer packet: keep what we have */ }
 
-        is Incoming.AvatarProperties -> profileWaits.remove(m.avatarId)?.complete(m)
+        is Incoming.AvatarProperties -> {
+            profileWaits.remove(m.avatarId)?.complete(m)
+            onAvatarPropertiesReceived(m)
+        }
+
+        is Incoming.UserInfoReply -> {
+            if (m.agentId == Messages.NULL_UUID || m.agentId == selfId) {
+                val normalizedVisibility = m.directoryVisibility.ifBlank { UserInfoState.DIRECTORY_VISIBILITY_ALL }
+                _userInfo.value = UserInfoState(
+                    imViaEmail = m.imViaEmail,
+                    directoryVisibility = normalizedVisibility,
+                    email = m.email,
+                    loaded = true,
+                    updating = false,
+                    lastError = null,
+                    lastErrorReason = null,
+                    lastConfirmedAtMs = clock(),
+                )
+                val _ = userInfoReplyWait?.complete(m)
+            }
+        }
 
         is Incoming.AvatarGroupsReply -> {
             if (m.groups.isNotEmpty()) {
@@ -1030,8 +1053,14 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         is Incoming.ViewerEffect -> onViewerEffect(m)
 
         is Incoming.ParcelMediaUpdate -> {
+            val old = _parcelMedia.value
             val id = m.mediaId.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
-            _parcelMedia.value = if (m.url.isBlank() && id == null) null else ParcelMedia(m.url, id, m.autoScale, mediaType(m.type), m.description, m.width, m.height, m.loop)
+            val next = if (m.url.isBlank() && id == null) null else ParcelMedia(m.url, id, m.autoScale, mediaType(m.type), m.description, m.width, m.height, m.loop)
+            _parcelMedia.value = next
+            val oldMediaId = old?.mediaId
+            if (oldMediaId != null && (oldMediaId != next?.mediaId || old.url != next.url)) {
+                requestParcelVideoEvictionImpl(oldMediaId)
+            }
         }
 
         is Incoming.ParcelMediaCommand -> applyMediaCommand(m)
@@ -1407,7 +1436,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     circuit?.send(Messages.agentDataUpdateRequest(selfId, sid))
                 }
                 val label = groupNames[m.groupId] ?: _groupProfiles.value[m.groupId]?.name ?: "group"
-                system("Joined $label")
+                system(SystemChatReason.JoinedGroup(label))
             } else {
                 _notices.tryEmit(ViewerNotice.Error("Could not join group", typedReason = SessionNoticeReason.GroupJoinFailed))
             }
@@ -1459,7 +1488,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 if (_activeGroupId.value == m.groupId) _activeGroupId.value = null
                 // Publish group removal last so observers awaiting _groups never see stale dependent caches.
                 _groups.update { list -> list.filterNot { it.id == m.groupId } }
-                system("Left group")
+                system(SystemChatReason.LeftGroup)
             } else {
                 _notices.tryEmit(ViewerNotice.Error("Could not leave group", typedReason = SessionNoticeReason.GroupLeaveFailed))
             }
@@ -1472,7 +1501,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             pruneFriendLocations(listOf(exId))
             _trackedFriendLocation.update { tracked -> if (tracked?.friendId == exId) null else tracked }
             _friends.update { list -> list.filterNot { it.id == exId } }
-            system("Friendship with $exName ended")
+            system(SystemChatReason.FriendshipEnded(exName))
         }
 
         is Incoming.ChangeUserRights -> {
@@ -1599,13 +1628,13 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         is Incoming.DeRezAck -> {
             val pending = pendingDeRezFolders.remove(m.transactionId)
             if (!m.success) {
-                val actionLabel = when (pending?.destFolderType) {
-                    14 -> "move object to Trash"
-                    16 -> "return object"
-                    6 -> "take object"
-                    else -> "derez object"
+                val actionKind = when (pending?.destFolderType) {
+                    14 -> DeRezActionKind.MOVE_TO_TRASH
+                    16 -> DeRezActionKind.RETURN_OBJECT
+                    6 -> DeRezActionKind.TAKE_OBJECT
+                    else -> DeRezActionKind.DEREZ_OBJECT
                 }
-                system("Could not $actionLabel: simulator rejected the request.")
+                system(SystemChatReason.DeRezRejected(actionKind))
             } else if (pending?.refreshLocalFolder != false) {
                 val folderType = pending?.destFolderType ?: 6
                 val target = pending?.destFolderId

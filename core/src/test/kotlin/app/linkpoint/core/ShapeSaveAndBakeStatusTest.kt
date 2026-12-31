@@ -4180,6 +4180,234 @@ class ShapeSaveAndBakeStatusTest {
     }
 
     @Test
+    fun saveWearableAsCopyClearsTargetDirtySlotAndMarksPersistedWhenCofSyncFailsAfterUpload(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val bodyPartsId = UUID.randomUUID()
+        val skinItemId = UUID.randomUUID()
+        val skinAssetId = UUID.randomUUID()
+        val baseSkin = LLWearable.createDefault(WearableType.SKIN, "My Skin")
+        val failCofLink = AtomicBoolean(false)
+
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url.contains("bodypart_id=$skinAssetId") -> HttpResponse(200, baseSkin.serializeBytes())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url == "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "FetchInventoryDescendents2" to "https://sim.test/fetch-inv",
+                            "InventoryAPIv3" to "https://sim.test/ais",
+                            "ViewerAsset" to "https://sim.test/viewer-asset",
+                            "UpdateAvatarAppearance" to "https://sim.test/ssa-bake",
+                        ),
+                    ).toByteArray(),
+                )
+
+                url == "https://sim.test/fetch-inv" -> {
+                    val req = Llsd.parseXml(body).asLlsdMap()
+                    val folders = (req?.get("folders") as? List<*>).orEmpty().mapNotNull { entry ->
+                        val fid = entry.asLlsdMap()?.get("folder_id") as? UUID ?: return@mapNotNull null
+                        when (fid) {
+                            bodyPartsId -> mapOf(
+                                "folder_id" to fid,
+                                "version" to 1,
+                                "categories" to emptyList<Any>(),
+                                "items" to listOf(
+                                    mapOf(
+                                        "item_id" to skinItemId,
+                                        "parent_id" to bodyPartsId,
+                                        "name" to "My Skin",
+                                        "type" to 13,
+                                        "inv_type" to 18,
+                                        "flags" to WearableType.SKIN.code,
+                                        "desc" to "",
+                                        "asset_id" to skinAssetId,
+                                        "permissions" to mapOf(
+                                            "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                            "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                            "group_mask" to 0,
+                                            "everyone_mask" to 0,
+                                            "next_owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                        ),
+                                    ),
+                                ),
+                            )
+
+                            else -> mapOf(
+                                "folder_id" to fid,
+                                "version" to 1,
+                                "categories" to emptyList<Any>(),
+                                "items" to emptyList<Any>(),
+                            )
+                        }
+                    }
+                    HttpResponse(200, Llsd.toXml(mapOf("folders" to folders)).toByteArray())
+                }
+
+                url.startsWith("https://sim.test/ais") -> if (failCofLink.get()) {
+                    HttpResponse(403, ByteArray(0))
+                } else {
+                    HttpResponse(200, Llsd.toXml(mapOf("links" to listOf(mapOf("item_id" to UUID.randomUUID())))).toByteArray())
+                }
+
+                url == "https://sim.test/ssa-bake" -> HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(
+                http = fakeHttp,
+                scope = scope,
+                udpLinkReplyTimeoutMs = 2_000L,
+            )
+            val secureId = UUID.randomUUID()
+            var handledUploads = 0
+            val uploadResponder = scope.launch {
+                var nextXferId = 9701L
+                while (true) {
+                    val req = sim.awaitStateUntilCancelled { s ->
+                        s.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
+                    }
+                    handledUploads++
+                    val r = WireReader(req.second)
+                    val txId = r.uuid()
+                    val assetType = r.u8()
+                    val _ = r.bool()
+                    val _ = r.bool()
+                    val inlineData = r.bin2()
+                    val expectedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
+                    if (inlineData.isEmpty()) {
+                        val xferId = nextXferId++
+                        sim.inject(
+                            Messages.requestXfer(
+                                xferId = xferId,
+                                filename = "",
+                                filePath = 0,
+                                deleteOnCompletion = false,
+                                useBigPackets = false,
+                                vFileId = expectedAsset,
+                                vFileType = assetType,
+                            ),
+                        )
+                        var nextPkt = 0
+                        while (true) {
+                            val pkt = sim.awaitState(what = "SendXferPacket $xferId#$nextPkt") { s ->
+                                s.packets.asSequence()
+                                    .filter { it.first == Msg.SendXferPacket }
+                                    .map { Messages.parse(Msg.SendXferPacket, it.second) as app.linkpoint.core.net.Incoming.SendXferPacket }
+                                    .firstOrNull { it.xferId == xferId && it.packetNum == nextPkt }
+                            }
+                            sim.inject(Messages.confirmXferPacket(xferId, pkt.packetNum.toLong()))
+                            if (pkt.isLastPacket) break
+                            nextPkt++
+                        }
+                    }
+                    val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
+                    sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                    val updateIndex = handledUploads - 1
+                    val updatePkt = sim.awaitState(what = "UpdateInventoryItem #$updateIndex") { f ->
+                        f.packets.filter { it.first == Msg.UpdateInventoryItem }.getOrNull(updateIndex)
+                    }
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, expectedAsset))
+                }
+            }
+            var handledCreates = 0
+            val createResponder = scope.launch {
+                while (true) {
+                    val pkt = sim.awaitStateUntilCancelled { s ->
+                        s.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(handledCreates)
+                    }
+                    handledCreates++
+                    val created = parseCreateInventoryItem(pkt.second)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = created.transactionId,
+                            callbackId = created.callbackId,
+                            item = InventoryItem(
+                                id = UUID.randomUUID(),
+                                parentId = created.folderId,
+                                name = created.name,
+                                assetType = created.assetType,
+                                invType = created.invType,
+                                description = created.description,
+                                assetId = null,
+                                flags = created.wearableType,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                                nextOwnerMask = created.nextOwnerMask,
+                            ),
+                        ),
+                    )
+                }
+            }
+            try {
+                session.connect(buildLogin(sim, rootId, cofId, bodyPartsId).copy(secureSessionId = secureId.toString()))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                syncInitialWearables(sim, session)
+                session.fetchInventoryFolder(bodyPartsId)
+                assertTrue(session.wearItem(session.inventory.value.findItem(skinItemId)!!))
+                val _ = session.wornWearables.awaitStateValue(what = "worn skin") {
+                    it[WearableType.SKIN]?.firstOrNull { w -> w.itemId == skinItemId }
+                }
+
+                session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE, WearableType.SKIN))
+                failCofLink.set(true)
+
+                var thrown: java.io.IOException? = null
+                try {
+                    val _ = session.saveWearableAsCopy(
+                        wearableType = WearableType.SKIN,
+                        wearable = baseSkin,
+                        newName = "COF Failure Skin Copy",
+                        targetFolderId = bodyPartsId,
+                    )
+                } catch (e: java.io.IOException) {
+                    thrown = e
+                }
+                assertNotNull("Expected IOException when COF sync fails after wearable copy upload", thrown)
+                val failed = session.appearanceSyncState.value as? AppearanceSyncState.Failed
+                assertNotNull(
+                    "Expected AppearanceSyncState.Failed when COF sync fails after upload, got ${session.appearanceSyncState.value}",
+                    failed,
+                )
+                assertTrue("Post-upload COF sync exception must preserve persisted = true", failed!!.persisted)
+                assertTrue("Post-upload COF sync exception must remain retryable", failed.retryable)
+                assertEquals(setOf(WearableType.SHAPE), session.dirtyAppearanceSlots.value)
+                assertTrue(session.isAppearanceEditingDirty.value)
+                assertFalse(session.appearanceSaveActive.value)
+            } finally {
+                uploadResponder.cancelAndJoin()
+                createResponder.cancelAndJoin()
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun incomingAvatarAppearancePreservesUncuratedDirtyWearableWireIndicesUntilClean(): Unit = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()

@@ -35,6 +35,7 @@ import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.locale.AppLocaleController
+import app.linkpoint.viewer.media.ParcelVideoBridgeStore
 import app.linkpoint.viewer.ui.VoiceActionCoordinator
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
@@ -74,6 +75,7 @@ interface ViewerHostAudioVoiceDomain {
     val mediaDomainFilter: StateFlow<MediaFilterSnapshot>
     val sleepTimer: SleepTimerController
     val parcelAudio: ParcelAudioPlayer
+    val parcelVideo: ParcelVideoBridgeStore
     fun startSleepTimer(
         durationMinutes: Int = audioSettings.value.effectiveSleepTimerDefaultMinutes,
         fadeSeconds: Int = audioSettings.value.effectiveSleepTimerFadeSeconds,
@@ -208,7 +210,6 @@ interface ViewerHostAudioVoiceDomain {
     fun setSoundRadarVisible(visible: Boolean)
     fun syncVoiceLiveCaptionsVisibility(enabled: Boolean)
     fun performanceDeckNotificationState(): LiveSetNotificationState?
-    fun ensurePerformanceDeckHydrated()
     fun onPerformanceDeckPanelOpened()
     fun onPerformanceDeckPanelClosed()
 }
@@ -430,6 +431,9 @@ internal class ViewerHostAudioVoiceDomainImpl(
         onManualPlaybackStopped = sleepTimer::onPlaybackManuallyStopped,
         appInForeground = appInForeground,
     ).also { parcelAudioRef = it }
+
+    /** Host-scoped state and control bridge for in-world Media3 parcel video. */
+    override val parcelVideo: ParcelVideoBridgeStore = ParcelVideoBridgeStore()
 
     override fun startSleepTimer(
         durationMinutes: Int,
@@ -1295,10 +1299,6 @@ internal class ViewerHostAudioVoiceDomainImpl(
 
     override fun performanceDeckNotificationState(): LiveSetNotificationState? = with(host) {
         performanceDeckController.currentNotificationState()
-    }
-
-    override fun ensurePerformanceDeckHydrated() = with(host) {
-        performanceDeckController.ensureHydrated()
     }
 
     override fun onPerformanceDeckPanelOpened() = with(host) {

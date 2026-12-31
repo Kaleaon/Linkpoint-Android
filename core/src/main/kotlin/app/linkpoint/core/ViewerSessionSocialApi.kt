@@ -53,6 +53,9 @@ interface ViewerSessionSocialApi {
     /** Live enter/leave transitions for nearby avatars across chat range, draw distance, and region. */
     val radarPresenceEvents: SharedFlow<RadarPresenceEvent>
 
+    /** Updates the active young-avatar radar alert toggle and maximum account age threshold (days). */
+    fun setYoungAvatarAlertConfig(enabled: Boolean, maxDays: Int)
+
     /** Incoming `ACCEPT_LURE` and `DENY_LURE` responses to outgoing teleport offers. */
     val lureReplyEvents: SharedFlow<LureReplyEvent>
 
@@ -80,6 +83,9 @@ interface ViewerSessionSocialApi {
 
     /** Server-synced account maturity state initialized from login and updated via capabilities. */
     val accountMaturity: StateFlow<AccountMaturityState>
+
+    /** Server-synced account privacy preferences (`UserInfoRequest` / `UserInfoReply` / `UpdateUserInfo`). */
+    val userInfo: StateFlow<UserInfoState>
 
     /** True when the current region advertises the `SetDisplayName` capability. */
     val canSetDisplayName: Boolean
@@ -325,6 +331,19 @@ interface ViewerSessionSocialApi {
     fun payObject(targetId: UUID, amount: Int, isResident: Boolean = false, description: String = "")
     fun updateAgentLanguage(language: String, isPublic: Boolean)
     suspend fun updateAccountMaturity(target: MaturityRating): Result<MaturityRating>
+
+    /** Request the latest `UserInfoReply` (`IMViaEMail`, `DirectoryVisibility`, `EMail`) from the simulator. */
+    fun requestUserInfo()
+
+    /**
+     * Persist updated account privacy preferences via `UpdateUserInfo` (Low 401), preserving any
+     * omitted field from the latest [userInfo] state and reverting on timeout or failure.
+     */
+    suspend fun updateUserInfo(
+        imViaEmail: Boolean? = null,
+        onlyFriendsOnline: Boolean? = null,
+        timeoutMs: Long = 10_000L,
+    ): Result<UserInfoState>
     fun activateGroup(groupId: UUID?): Boolean
     fun requestGroupProfile(groupId: UUID)
     suspend fun requestGroupProfileAsync(groupId: UUID): GroupProfile?

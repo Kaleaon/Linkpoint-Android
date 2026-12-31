@@ -147,7 +147,7 @@ fun WearableTextureThumbnail(
                 if (hasTex && !textureViewLocked) cs.surfaceContainerHigh else cs.surfaceContainerLow,
                 shape,
             )
-            .themedBorder(color = cs.outlineVariant, shape = shape),
+            .themedBorder(shape = shape),
     ) {
         val bmp = if (textureViewLocked) null else imageBitmap
         if (bmp != null) {
@@ -451,10 +451,14 @@ fun discardAppearanceEditorSlot(
     onClearError: () -> Unit,
 ) {
     val current = host.appearanceDraft.state.value
+    val settled = if (slot == WearableType.SHAPE) current.onSliderDragFinished() else current
     val previousWearable = current.activeWearableFor(slot, itemId)
     val previousParams = current.params.copyOf()
     val wasSlotDirty = current.isSlotDirty(slot, itemId)
+    val previousUndoStack = if (slot == WearableType.SHAPE) settled.undoStack else null
+    val previousRedoStack = if (slot == WearableType.SHAPE) settled.redoStack else null
     val nextState = host.appearanceDraft.onWearableDiscarded(slot, itemId)
+    val expectedSlotRevision = nextState.slotRevisionFor(slot, itemId)
     host.appearanceBomPreview.clearForWearableType(slot, recompositeRemainingDirty = true)
     onStatus(context.getString(UiComponentsR.string.social_outfits_status_discarded))
     onClearError()
@@ -464,13 +468,18 @@ fun discardAppearanceEditorSlot(
     val undoLabel = context.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
     scope.launch {
         val _ = showUndoSnackbar(snack, msg, undoLabel) {
+            val beforeRestore = host.appearanceDraft.state.value
             val restored = host.appearanceDraft.restoreSlotSnapshot(
                 slot = slot,
                 previousWearable = previousWearable,
                 previousParams = previousParams,
                 wasSlotDirty = wasSlotDirty,
                 itemId = itemId,
+                expectedSlotRevision = expectedSlotRevision,
+                previousUndoStack = previousUndoStack,
+                previousRedoStack = previousRedoStack,
             )
+            if (restored === beforeRestore) return@showUndoSnackbar
             onStatus(context.getString(UiComponentsR.string.settings_outfits_restored_slot_edits, slotLabel))
             onClearError()
             applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)

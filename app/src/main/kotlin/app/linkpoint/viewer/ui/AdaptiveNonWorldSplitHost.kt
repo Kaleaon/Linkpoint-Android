@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPack
@@ -91,6 +94,7 @@ import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 
 internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
@@ -1066,6 +1070,115 @@ internal fun resolveNonWorldDetailSelectionKey(
     else -> null
 }
 
+internal fun destinationUsesNearbyDetailSummary(destination: NavDestination): Boolean = destination == NavDestination.CHAT ||
+    destination == NavDestination.RADAR ||
+    destination == NavDestination.MAP
+
+@Composable
+internal fun NonWorldDetailSummaryLine(
+    destination: NavDestination,
+    staticSummary: String,
+    nearbyFlow: StateFlow<List<NearbyAvatar>>?,
+    canShowNearbyFlow: StateFlow<Boolean>?,
+    modifier: Modifier = Modifier,
+    onComposed: (() -> Unit)? = null,
+    nearbySummaryFormatter: @Composable (Int) -> String = { nearbyCount ->
+        pluralStringResource(
+            R.plurals.shell_non_world_nearby_count,
+            nearbyCount,
+            LocaleFormatters.formatInteger(nearbyCount),
+        )
+    },
+    nearbyHiddenLabel: @Composable () -> String = {
+        stringResource(R.string.social_rlva_flag_nearby_hidden)
+    },
+    content: @Composable (String) -> Unit = { summaryText ->
+        Text(
+            text = summaryText,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier.testTag("non_world_detail_summary"),
+        )
+    },
+) {
+    onComposed?.invoke()
+    val summaryText = if (
+        destinationUsesNearbyDetailSummary(destination) &&
+        nearbyFlow != null &&
+        canShowNearbyFlow != null
+    ) {
+        val canShowNearby by canShowNearbyFlow.collectAsStateWithLifecycle()
+        if (canShowNearby) {
+            val nearbyState = nearbyFlow.collectAsStateWithLifecycle()
+            val nearbyCount by remember(nearbyState) {
+                derivedStateOf { nearbyState.value.size }
+            }
+            nearbySummaryFormatter(nearbyCount)
+        } else {
+            nearbyHiddenLabel()
+        }
+    } else {
+        staticSummary
+    }
+    content(summaryText)
+}
+
+@Composable
+internal fun PersistentRadarMapCensusLabel(
+    nearbyFlow: StateFlow<List<NearbyAvatar>>,
+    canShowNearbyFlow: StateFlow<Boolean>,
+    agentPositionFlow: StateFlow<Vec3?>,
+    modifier: Modifier = Modifier,
+    onComposed: (() -> Unit)? = null,
+    content: @Composable (canShowNearby: Boolean, nearbyCount: Int, inChatCount: Int) -> Unit =
+        { canShowNearby, nearbyCount, inChatCount ->
+            val censusLabel = if (canShowNearby) {
+                pluralStringResource(
+                    R.plurals.radar_avatar_census,
+                    nearbyCount,
+                    nearbyCount,
+                    inChatCount,
+                )
+            } else {
+                stringResource(R.string.social_rlva_flag_nearby_hidden)
+            }
+            Text(
+                text = censusLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = modifier.testTag("persistent_pane_header_count"),
+            )
+        },
+) {
+    onComposed?.invoke()
+    val canShowNearby by canShowNearbyFlow.collectAsStateWithLifecycle()
+    if (!canShowNearby) {
+        content(false, 0, 0)
+        return
+    }
+    val nearbyState = nearbyFlow.collectAsStateWithLifecycle()
+    val agentPosState = agentPositionFlow.collectAsStateWithLifecycle()
+    val censusCounts by remember(nearbyState, agentPosState) {
+        derivedStateOf {
+            val nearby = nearbyState.value
+            val agentPos = agentPosState.value
+            val refX = agentPos?.x ?: 128f
+            val refY = agentPos?.y ?: 128f
+            val inChatCount = nearby.count {
+                RadarAccessibility.isInChatRange(
+                    RadarFilterSortLogic.avatarDistanceMeters(it, refX, refY),
+                )
+            }
+            nearby.size to inChatCount
+        }
+    }
+    content(true, censusCounts.first, censusCounts.second)
+}
+
 /**
  * Contextual trailing detail pane for detail-capable destinations in the 56/44 split layout.
  */
@@ -1102,8 +1215,6 @@ internal fun NonWorldDetailSidePane(
         },
     )
     val region by host.session.region.collectAsStateWithLifecycle()
-    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
-    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
     val balance by host.session.balance.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val mutes by host.session.muteList.collectAsStateWithLifecycle()
@@ -1119,21 +1230,11 @@ internal fun NonWorldDetailSidePane(
         actionCoordinator.onSelectionChanged(activeSelectionKey)
     }
 
-    val nearbySummary = if (canShowNearby) {
-        pluralStringResource(
-            R.plurals.shell_non_world_nearby_count,
-            nearby.size,
-            LocaleFormatters.formatInteger(nearby.size),
-        )
-    } else {
-        stringResource(R.string.social_rlva_flag_nearby_hidden)
-    }
-
-    val (panelTitle, panelSubtitle, summaryLine) = when (destination) {
+    val (panelTitle, panelSubtitle, staticSummary) = when (destination) {
         NavDestination.CHAT -> Triple(
             stringResource(R.string.split_detail_chat_thread_context_title),
             region?.name ?: "—",
-            nearbySummary,
+            "",
         )
 
         NavDestination.INVENTORY -> Triple(
@@ -1145,13 +1246,13 @@ internal fun NonWorldDetailSidePane(
         NavDestination.RADAR -> Triple(
             stringResource(R.string.tab_radar),
             region?.name ?: "—",
-            nearbySummary,
+            "",
         )
 
         NavDestination.MAP -> Triple(
             stringResource(R.string.tab_map),
             region?.name ?: "—",
-            nearbySummary,
+            "",
         )
 
         NavDestination.OUTFITS -> Triple(
@@ -1266,13 +1367,12 @@ internal fun NonWorldDetailSidePane(
                         verticalArrangement = Arrangement.spacedBy(bodySpacing),
                     ) {
                         if (!hideSummaryChrome) {
-                            Text(
-                                text = summaryLine,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("non_world_detail_summary"),
+                            val usesNearbySummary = destinationUsesNearbyDetailSummary(destination)
+                            NonWorldDetailSummaryLine(
+                                destination = destination,
+                                staticSummary = staticSummary,
+                                nearbyFlow = if (usesNearbySummary) host.visibleNearby else null,
+                                canShowNearbyFlow = if (usesNearbySummary) host.canShowNearby else null,
                             )
                             ThemedHorizontalDivider()
                         }
@@ -1434,18 +1534,6 @@ internal fun PersistentRadarMapPane(
     collapseIcon: ImageVector = LinkpointIcons.Nav.ChevronRight,
 ) {
     val cs = MaterialTheme.colorScheme
-    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
-    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
-    val agentPos by host.session.agentPosition.collectAsStateWithLifecycle()
-    val refX = agentPos?.x ?: 128f
-    val refY = agentPos?.y ?: 128f
-    val inChatCount = remember(nearby, refX, refY) {
-        nearby.count {
-            RadarAccessibility.isInChatRange(
-                RadarFilterSortLogic.avatarDistanceMeters(it, refX, refY),
-            )
-        }
-    }
 
     val allowedModes = remember(destination) {
         destination?.let(::allowedSidePaneModesFor)
@@ -1464,16 +1552,6 @@ internal fun PersistentRadarMapPane(
         PersistentSidePaneMode.BOTH -> "${radarLabel.uppercase(locale)} · ${mapLabel.uppercase(locale)}"
         PersistentSidePaneMode.RADAR -> radarLabel.uppercase(locale)
         PersistentSidePaneMode.MAP -> mapLabel.uppercase(locale)
-    }
-    val censusLabel = if (canShowNearby) {
-        pluralStringResource(
-            R.plurals.radar_avatar_census,
-            nearby.size,
-            nearby.size,
-            inChatCount,
-        )
-    } else {
-        stringResource(R.string.social_rlva_flag_nearby_hidden)
     }
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
@@ -1533,13 +1611,10 @@ internal fun PersistentRadarMapPane(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("persistent_pane_header_title"),
                 )
-                Text(
-                    text = censusLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = headerCs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("persistent_pane_header_count"),
+                PersistentRadarMapCensusLabel(
+                    nearbyFlow = host.visibleNearby,
+                    canShowNearbyFlow = host.canShowNearby,
+                    agentPositionFlow = host.session.agentPosition,
                 )
             }
         }

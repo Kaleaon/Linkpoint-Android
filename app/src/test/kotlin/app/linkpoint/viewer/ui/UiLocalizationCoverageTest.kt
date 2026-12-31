@@ -1759,6 +1759,7 @@ class UiLocalizationCoverageTest {
     private val zhTrailingNameArtifactRegex = Regex("""Name\s*$""")
     private val zhBaseSeparatorRegex = Regex("""[·→]""")
     private val zhCorruptedSeparatorRegex = Regex("""\^|\\(?!['"ntr@?u])""")
+    private val hallucinatedDesktopMnemonicRegex = Regex("""[\(（](?:\s+[A-Za-z]\s*|\s*[A-Za-z]\s+)[\)）]""")
 
     private fun compileManifestRegex(pattern: String, ignoreCase: Boolean): Regex = if (ignoreCase) Regex(pattern, RegexOption.IGNORE_CASE) else Regex(pattern)
 
@@ -2227,6 +2228,13 @@ class UiLocalizationCoverageTest {
             zhCorruptedSeparatorRegex.find(localizedText) != null
         ) {
             violations += "$localeDirName/$fileName:$resourceLabel [zh_separator_corruption] (\"$localizedText\")"
+        }
+
+        // 12d. Hallucinated spaced desktop accelerator tokens such as "( A)" or "( E)" absent from base English text
+        if (hallucinatedDesktopMnemonicRegex.find(localizedText) != null &&
+            hallucinatedDesktopMnemonicRegex.find(baseText) == null
+        ) {
+            violations += "$localeDirName/$fileName:$resourceLabel [hallucinated_desktop_mnemonic] (\"$localizedText\")"
         }
 
         // 13. Base-text-conditioned domain glossary and NMT jargon guardrails
@@ -3650,6 +3658,85 @@ class UiLocalizationCoverageTest {
                 violations,
             )
         }
+    }
+
+    @Test
+    fun desktopMnemonicGuardrailRejectsSpacedLatinTokensAndAllowsMaturityAndUnitTags() {
+        val badZh = findSemanticQualityViolations(
+            localeDirName = "values-zh-rCN",
+            fileName = "strings_shell.xml",
+            localizedStrings = mapOf(
+                "all_tab" to "全部( A)",
+                "group_everyone" to "组( E)",
+                "cam_hover_fullwidth" to "相机高频（ H）",
+                "refresh_trailing_space" to "刷新(R )",
+            ),
+            localizedPlurals = mapOf(
+                "items_plural" to mapOf(
+                    "other" to "%1\$d 个项目( A)",
+                ),
+            ),
+            baseStrings = mapOf(
+                "all_tab" to "All",
+                "group_everyone" to "Group & Everyone",
+                "cam_hover_fullwidth" to "Camera & Hover",
+                "refresh_trailing_space" to "Refresh",
+            ),
+            basePlurals = mapOf(
+                "items_plural" to "%1\$d items",
+            ),
+            allowlist = emptyMap(),
+        )
+        assertEquals(
+            setOf(
+                """values-zh-rCN/strings_shell.xml:string:all_tab [hallucinated_desktop_mnemonic] ("全部( A)")""",
+                """values-zh-rCN/strings_shell.xml:string:group_everyone [hallucinated_desktop_mnemonic] ("组( E)")""",
+                """values-zh-rCN/strings_shell.xml:string:cam_hover_fullwidth [hallucinated_desktop_mnemonic] ("相机高频（ H）")""",
+                """values-zh-rCN/strings_shell.xml:string:refresh_trailing_space [hallucinated_desktop_mnemonic] ("刷新(R )")""",
+                """values-zh-rCN/strings_shell.xml:plurals:items_plural[other] [hallucinated_desktop_mnemonic] ("%1${'$'}d 个项目( A)")""",
+            ),
+            badZh.toSet(),
+        )
+
+        val goodZh = findSemanticQualityViolations(
+            localeDirName = "values-zh-rCN",
+            fileName = "strings_settings.xml",
+            localizedStrings = mapOf(
+                "maturity_adult" to "成人 (A)",
+                "maturity_general" to "大众 (G)",
+                "maturity_moderate" to "适度 (M)",
+                "unit_meter" to "单位 (m)",
+                "clean_amp" to "群组与所有人",
+                "base_has_spaced" to "示例 ( A)",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "maturity_adult" to "Adult",
+                "maturity_general" to "General (G)",
+                "maturity_moderate" to "Moderate",
+                "unit_meter" to "Grid units (m)",
+                "clean_amp" to "Group & Everyone",
+                "base_has_spaced" to "Example ( A)",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(emptyList<String>(), goodZh)
+
+        val goodJa = findSemanticQualityViolations(
+            localeDirName = "values-ja",
+            fileName = "strings_world.xml",
+            localizedStrings = mapOf(
+                "size_meters" to "サイズ（m）",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "size_meters" to "Size (m)",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(emptyList<String>(), goodJa)
     }
 
     @Test
@@ -6892,61 +6979,52 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun baseStringCatalogsAvoidPluralSuffixAndCountablePluralsCandidateSuppressions() {
-        val valuesDir = resolveAppFile("src/main/res/values")
-        val allXmlFiles = discoverBaseStringCatalogs(valuesDir)
         val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
 
         // Matches plural suffix "(s)" attached directly to a word (e.g. "asset(s)", "face(s)"),
         // while keeping standalone unit symbols like "Ease-In (s)" exempt.
         val pluralSuffixRegex = Regex("""\b[A-Za-z]+\(s\)""")
         val countableNounRegex = Regex(
-            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:angles?|assets?|bytes?|demos?|faces?|folders?|frames?|groups?|layers?|linksets?|notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|wearables?)\b""",
+            """%\d+\$[ds]\+?\s+(?:[A-Za-z]+\s+){0,2}(?:angles?|assets?|avatars?|bytes?|contents?|demos?|faces?|folders?|frames?|groups?|items?|layers?|linksets?|notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|uploads?|wearables?)\b""",
             RegexOption.IGNORE_CASE,
         )
         val unsuppressedIntegerCountPluralRegex = Regex(
-            """%\d+[$]d\s+(?:[A-Za-z]+\s+){0,2}(?:angles|assets|bytes|demos|faces|folders|frames|groups|layers|linksets|notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|wearables)\b""",
+            """%\d+[$]d\+?\s+(?:[A-Za-z]+\s+){0,2}(?:angles|assets|avatars|bytes|contents|demos|faces|folders|frames|groups|items|layers|linksets|notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|uploads|wearables)\b""",
             RegexOption.IGNORE_CASE,
         )
         val knownMultiCountExemptions = setOf(
             "world_build_rez_studio_plan_failed_missing_asset_payload",
             "world_lsl_preproc_diag_output_size_limit_exceeded",
-            "world_oxp_backup_cancelled_summary",
-            "world_oxp_backup_completed_summary",
-            "world_oxp_backup_completed_with_skips",
-            "world_oxp_backup_failed_downloads_detail",
-            "world_oxp_backup_failed_summary",
-            "world_oxp_backup_interrupted_summary",
-            "world_oxp_backup_limit_exceeded_summary",
-            "world_oxp_backup_summary_counts",
-            "world_oxp_import_cancelled_summary",
-            "world_oxp_import_completed_linked",
-            "world_oxp_import_completed_unlinked",
-            "world_oxp_import_confirm_fee_message",
-            "world_oxp_import_interrupted_summary",
         )
 
         val violations = mutableListOf<String>()
-        for (fileName in allXmlFiles) {
-            val xmlFile = File(valuesDir, fileName)
-            val doc = factory.newDocumentBuilder().parse(xmlFile)
-            val children = doc.documentElement.childNodes
-            for (i in 0 until children.length) {
-                val node = children.item(i) as? Element ?: continue
-                if (node.tagName != "string") continue
-                val name = node.getAttribute("name")
-                val text = node.textContent ?: ""
-                if (pluralSuffixRegex.find(text) != null) {
-                    violations += "$fileName/$name embeds literal plural suffix '(s)': \"$text\""
-                }
-                val ignoredChecks = node.getAttributeNS("http://schemas.android.com/tools", "ignore")
-                    .split(',')
-                    .map { it.trim() }
-                val ignoresPluralsCandidate = ignoredChecks.any { it == "PluralsCandidate" }
-                if (name !in knownMultiCountExemptions) {
-                    if (ignoresPluralsCandidate && countableNounRegex.find(text) != null) {
-                        violations += "$fileName/$name suppresses PluralsCandidate on countable noun: \"$text\""
-                    } else if (!ignoresPluralsCandidate && unsuppressedIntegerCountPluralRegex.find(text) != null) {
-                        violations += "$fileName/$name uses fixed-plural <string> for integer count: \"$text\""
+        for (resDir in allModuleResDirs()) {
+            val valuesDir = File(resDir, "values")
+            if (!valuesDir.isDirectory) continue
+            val allXmlFiles = discoverBaseStringCatalogs(valuesDir)
+            val moduleLabel = resDir.parentFile?.parentFile?.parentFile?.name ?: "app"
+            for (fileName in allXmlFiles) {
+                val xmlFile = File(valuesDir, fileName)
+                val doc = factory.newDocumentBuilder().parse(xmlFile)
+                val children = doc.documentElement.childNodes
+                for (i in 0 until children.length) {
+                    val node = children.item(i) as? Element ?: continue
+                    if (node.tagName != "string") continue
+                    val name = node.getAttribute("name")
+                    val text = node.textContent ?: ""
+                    if (pluralSuffixRegex.find(text) != null) {
+                        violations += "$moduleLabel/$fileName/$name embeds literal plural suffix '(s)': \"$text\""
+                    }
+                    val ignoredChecks = node.getAttributeNS("http://schemas.android.com/tools", "ignore")
+                        .split(',')
+                        .map { it.trim() }
+                    val ignoresPluralsCandidate = ignoredChecks.any { it == "PluralsCandidate" }
+                    if (name !in knownMultiCountExemptions) {
+                        if (ignoresPluralsCandidate && countableNounRegex.find(text) != null) {
+                            violations += "$moduleLabel/$fileName/$name suppresses PluralsCandidate on countable noun: \"$text\""
+                        } else if (!ignoresPluralsCandidate && unsuppressedIntegerCountPluralRegex.find(text) != null) {
+                            violations += "$moduleLabel/$fileName/$name uses fixed-plural <string> for integer count: \"$text\""
+                        }
                     }
                 }
             }

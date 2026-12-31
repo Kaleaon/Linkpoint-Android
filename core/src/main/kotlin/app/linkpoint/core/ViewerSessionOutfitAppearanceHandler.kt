@@ -21,7 +21,8 @@ internal suspend fun ViewerSession.renameInventoryFolderResultImpl(folderId: UUI
         }
         try {
             renameInventoryFolderAsync(folderId, newName)
-            OutfitActionResult.Success(detail = "Renamed folder")
+            val reason = SystemChatReason.RenamedFolder
+            OutfitActionResult.Success(detail = reason.toDiagnosticEnglish(), systemReason = reason)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -48,7 +49,8 @@ internal suspend fun ViewerSession.deleteInventoryFolderResultImpl(folderId: UUI
             requireRlvaFolderMutationAllowed(folderId, InventoryRlvaGuard.FolderMutationAction.DELETE)
             purgeInventoryFolderInternal(folderId, WornItemBlockedAction.DELETE)
             removeInventoryFolderAsync(folderId)
-            OutfitActionResult.Success(detail = "Deleted folder")
+            val reason = SystemChatReason.DeletedFolder
+            OutfitActionResult.Success(detail = reason.toDiagnosticEnglish(), systemReason = reason)
         } catch (e: CancellationException) {
             throw e
         } catch (e: InventoryGuardException) {

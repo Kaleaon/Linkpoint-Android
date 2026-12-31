@@ -338,6 +338,11 @@ class ViewerHost private constructor(
         set(value) {
             runtime.rentLeaseStoreRef = value
         }
+    internal var tenantLeaseStoreRef: TenantLeaseStore?
+        get() = runtime.tenantLeaseStoreRef
+        set(value) {
+            runtime.tenantLeaseStoreRef = value
+        }
     internal var studioLocalAssetStoreRef: StudioLocalAssetStore?
         get() = runtime.studioLocalAssetStoreRef
         set(value) {
@@ -465,6 +470,7 @@ class ViewerHost private constructor(
     internal fun resolveRoleplayAvatarId(): UUID? = runtime.resolveRoleplayAvatarId()
 
     internal val _cellularBudgetWarningActive get() = cacheLifecycleDomain._cellularBudgetWarningActive
+    internal val _cellularHourlyBudgetWarningActive get() = cacheLifecycleDomain._cellularHourlyBudgetWarningActive
     internal val _proxyConfig get() = cacheLifecycleDomain._proxyConfig
     internal fun commitProxyConfig(config: ProxyConfig): Pair<ProxyConfig, ProxyConfig> = cacheLifecycleDomain.commitProxyConfig(config)
     internal fun advanceCacheTopologyEpoch(): Long = cacheLifecycleDomain.advanceCacheTopologyEpoch()
@@ -575,8 +581,8 @@ class ViewerHost private constructor(
     fun persistGroupNoticeDigestAsync(accountScope: String? = resolveActiveAccountScopeOrNull(), lastRefreshedAtMs: Long? = session.groupNoticeDigestRefresh.value.lastRefreshedAtMs, expectedEpoch: GroupNoticeDigestCacheStore.WriteEpoch? = null, delayMs: Long = 0L): Job? = socialPresenceDomain.persistGroupNoticeDigestAsync(accountScope, lastRefreshedAtMs, expectedEpoch, delayMs)
     internal fun startGroupNoticeChatLoggingBridge() = socialPresenceDomain.startGroupNoticeChatLoggingBridge()
     fun refreshPresenceConfigForLocale(refreshContext: Context = app) = socialPresenceDomain.refreshPresenceConfigForLocale(refreshContext)
-    fun updateFriendTeleportPolicy(autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTp, busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDecline) = socialPresenceDomain.updateFriendTeleportPolicy(autoAcceptFriendTp, busyExemptFriendsFromTpDecline)
-    fun updatePresenceSettings(awayMessage: String, busyMessage: String, busyAutoDeclineTp: Boolean, busyAutoDeclineInventory: Boolean = prefs.busyAutoDeclineInventory, autoAwayTimeoutSeconds: Int = prefs.autoAwayTimeoutSeconds, autoAwayOnBackground: Boolean = prefs.autoAwayOnBackground, autoResponseEnabled: Boolean = prefs.autoResponseEnabled, autoResponseMessage: String = prefs.autoResponseMessage, autoResponseNonFriendsEnabled: Boolean = prefs.autoResponseNonFriendsEnabled, autoResponseNonFriendsMessage: String = prefs.autoResponseNonFriendsMessage, autoResponseMutedEnabled: Boolean = prefs.autoResponseMutedEnabled, autoResponseMutedMessage: String = prefs.autoResponseMutedMessage, autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTp, busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDecline, syncAndroidDndToBusy: Boolean = prefs.syncAndroidDndToBusy, vipFriendsSkipAutoReply: Boolean = prefs.vipFriendsSkipAutoReply) = socialPresenceDomain.updatePresenceSettings(awayMessage, busyMessage, busyAutoDeclineTp, busyAutoDeclineInventory, autoAwayTimeoutSeconds, autoAwayOnBackground, autoResponseEnabled, autoResponseMessage, autoResponseNonFriendsEnabled, autoResponseNonFriendsMessage, autoResponseMutedEnabled, autoResponseMutedMessage, autoAcceptFriendTp, busyExemptFriendsFromTpDecline, syncAndroidDndToBusy, vipFriendsSkipAutoReply)
+    fun updateFriendTeleportPolicy(autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTpForAccount(activeAccountKey()), busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDeclineForAccount(activeAccountKey())) = socialPresenceDomain.updateFriendTeleportPolicy(autoAcceptFriendTp, busyExemptFriendsFromTpDecline)
+    fun updatePresenceSettings(awayMessage: String, busyMessage: String, busyAutoDeclineTp: Boolean, busyAutoDeclineInventory: Boolean = prefs.busyAutoDeclineInventoryForAccount(activeAccountKey()), autoAwayTimeoutSeconds: Int = prefs.autoAwayTimeoutSecondsForAccount(activeAccountKey()), autoAwayOnBackground: Boolean = prefs.autoAwayOnBackgroundForAccount(activeAccountKey()), autoResponseEnabled: Boolean = prefs.autoResponseEnabledForAccount(activeAccountKey()), autoResponseMessage: String = prefs.autoResponseMessageForAccount(activeAccountKey()), autoResponseNonFriendsEnabled: Boolean = prefs.autoResponseNonFriendsEnabledForAccount(activeAccountKey()), autoResponseNonFriendsMessage: String = prefs.autoResponseNonFriendsMessageForAccount(activeAccountKey()), autoResponseMutedEnabled: Boolean = prefs.autoResponseMutedEnabledForAccount(activeAccountKey()), autoResponseMutedMessage: String = prefs.autoResponseMutedMessageForAccount(activeAccountKey()), autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTpForAccount(activeAccountKey()), busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDeclineForAccount(activeAccountKey()), syncAndroidDndToBusy: Boolean = prefs.syncAndroidDndToBusyForAccount(activeAccountKey()), vipFriendsSkipAutoReply: Boolean = prefs.vipFriendsSkipAutoReplyForAccount(activeAccountKey())) = socialPresenceDomain.updatePresenceSettings(awayMessage, busyMessage, busyAutoDeclineTp, busyAutoDeclineInventory, autoAwayTimeoutSeconds, autoAwayOnBackground, autoResponseEnabled, autoResponseMessage, autoResponseNonFriendsEnabled, autoResponseNonFriendsMessage, autoResponseMutedEnabled, autoResponseMutedMessage, autoAcceptFriendTp, busyExemptFriendsFromTpDecline, syncAndroidDndToBusy, vipFriendsSkipAutoReply)
     internal fun updateContactSetsState(transform: (ContactSetState) -> ContactSetState) = socialPresenceDomain.updateContactSetsState(transform)
     internal val privacyShieldController get() = notificationsDomain.privacyShieldController
     internal val _pocketModeEnabled get() = notificationsDomain._pocketModeEnabled
@@ -788,6 +794,8 @@ class ViewerHost private constructor(
     data class InventoryShareTarget(
         val recipientId: UUID,
         val recipientName: String,
+        val initialFolderId: UUID? = null,
+        val matchedListingFolderIds: List<UUID> = emptyList(),
     )
 
     /** Status feedback emitted after an inventory share attempt completes. */

@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,6 +47,7 @@ import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailMode
 import app.linkpoint.viewer.data.biometricPaymentConfirmEnabled
 import app.linkpoint.viewer.data.biometricPaymentThresholdLinden
+import app.linkpoint.viewer.guestHandoffState
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -56,6 +55,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveListSlot
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -149,6 +150,7 @@ fun LindenPaymentModal(
     val customGrids by host.customGrids.collectAsStateWithLifecycle()
     val biometricPaymentEnabled by host.biometricPaymentConfirmEnabled.collectAsStateWithLifecycle()
     val biometricPaymentThreshold by host.biometricPaymentThresholdLinden.collectAsStateWithLifecycle()
+    val guestHandoffState by host.guestHandoffState.collectAsStateWithLifecycle()
     val ledgerNotices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
     LaunchedEffect(host.lindenLedger) {
@@ -290,6 +292,7 @@ fun LindenPaymentModal(
         host = host, target = target, onDismiss = onDismiss, session = session,
         context = context, cs = cs, lp = lp, balance = balance, isConnected = isConnected,
         payBlockedByRlva = payBlockedByRlva, payBlockedMessage = payBlockedMessage,
+        guestHandoffActive = guestHandoffState.active,
         biometricPaymentEnabled = biometricPaymentEnabled,
         biometricPaymentThreshold = biometricPaymentThreshold,
         spendGuardrails = spendGuardrails, buyCurrencyUrl = buyCurrencyUrl,
@@ -1112,61 +1115,33 @@ internal fun BalanceAndPaymentsDialogContent(
                 },
             )
         }
-        if (unifiedScroll) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("balance_dialog_notices_list"),
-                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
-            ) {
-                summaryCardContent()
-                noticesHeaderContent()
-                if (notices.isEmpty()) {
-                    emptyNoticesContent()
-                } else {
-                    notices.forEach { notice ->
-                        PaymentNoticeRow(notice = notice, okColor = lp.ok, errColor = contentCs.error, infoColor = lp.info)
-                    }
-                }
-                guardrailCardContent()
+        CompactChromeAdaptiveList(
+            items = notices,
+            key = { it.id },
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false))
+                .testTag("balance_dialog_notices_list"),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+            headerSlots = listOf(
+                CompactChromeAdaptiveListSlot(key = "balance_summary_card", content = summaryCardContent),
+                CompactChromeAdaptiveListSlot(key = "balance_notices_header", content = noticesHeaderContent),
+            ),
+            footerSlots = buildList {
+                add(CompactChromeAdaptiveListSlot(key = "balance_guardrail_card", content = guardrailCardContent))
                 if (selfId != null) {
-                    receiveLindenButtonContent()
+                    add(CompactChromeAdaptiveListSlot(key = "balance_receive_linden_button", content = receiveLindenButtonContent))
                 }
                 if (onOpenTransactions != null) {
-                    openTransactionsButtonContent()
+                    add(CompactChromeAdaptiveListSlot(key = "balance_open_transactions_button", content = openTransactionsButtonContent))
                 }
                 if (buyCurrencyUrl != null || transactionHistoryUrl != null) {
-                    externalLinksContent()
+                    add(CompactChromeAdaptiveListSlot(key = "balance_external_links", content = externalLinksContent))
                 }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .testTag("balance_dialog_notices_list"),
-                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
-            ) {
-                item(key = "balance_summary_card") { summaryCardContent() }
-                item(key = "balance_notices_header") { noticesHeaderContent() }
-                if (notices.isEmpty()) {
-                    item(key = "balance_notices_empty") { emptyNoticesContent() }
-                } else {
-                    items(notices, key = { it.id }) { notice ->
-                        PaymentNoticeRow(notice = notice, okColor = lp.ok, errColor = contentCs.error, infoColor = lp.info)
-                    }
-                }
-                item(key = "balance_guardrail_card") { guardrailCardContent() }
-                if (selfId != null) {
-                    item(key = "balance_receive_linden_button") { receiveLindenButtonContent() }
-                }
-                if (onOpenTransactions != null) {
-                    item(key = "balance_open_transactions_button") { openTransactionsButtonContent() }
-                }
-                if (buyCurrencyUrl != null || transactionHistoryUrl != null) {
-                    item(key = "balance_external_links") { externalLinksContent() }
-                }
-            }
+            },
+            emptyContent = emptyNoticesContent,
+        ) { notice ->
+            PaymentNoticeRow(notice = notice, okColor = lp.ok, errColor = contentCs.error, infoColor = lp.info)
         }
     }
 

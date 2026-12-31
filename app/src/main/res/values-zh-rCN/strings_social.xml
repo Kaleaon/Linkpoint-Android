@@ -406,8 +406,10 @@
     <string name="radar_action_estate_ban">庄园封禁</string>
     <string name="radar_action_freeze">冻结</string>
     <string name="radar_action_mute_owner">屏蔽所有者</string>
+    <string name="radar_age_alert_indicator">账龄提醒 ≤ %1$d天</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
+    <string name="radar_avatar_age_days">账龄 %1$s天</string>
     <plurals name="radar_avatar_census">
         <item quantity="other">%1$d 位化身 · %2$d 位在聊天范围内</item>
     </plurals>
@@ -415,6 +417,10 @@
         <item quantity="other">%1$d / %2$d 化身 · %3$d 在聊天范围内</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">没有符合当前搜索或筛选条件的化身。</string>
+    <string name="radar_badge_on_parcel">同地块</string>
+    <string name="radar_badge_sitting">坐姿</string>
+    <string name="radar_badge_typing">输入中</string>
+    <string name="radar_badge_young_avatar">新号 (%1$s天)</string>
     <string name="radar_band_chat">聊天</string>
     <string name="radar_band_far">超出范围</string>
     <string name="radar_band_shout">喊话</string>
@@ -429,7 +435,9 @@
     <string name="radar_filter_heavy">高负载</string>
     <string name="radar_filter_lights">光源</string>
     <string name="radar_filter_same_altitude">同高度</string>
+    <string name="radar_filter_same_parcel">同地块</string>
     <string name="radar_filter_scripted">含脚本</string>
+    <string name="radar_filters_and_utilities">筛选与工具</string>
     <string name="radar_jellydoll_toggle_enable">果冻人</string>
     <string name="radar_moderation_avatar_header">管理 — 长按</string>
     <string name="radar_moderation_no_land_permission">需要地块或庄园管理权限</string>
@@ -451,6 +459,8 @@
     <string name="radar_object_unnamed">未命名对象</string>
     <string name="radar_objects_empty">没有探测到附近的场景物体 。</string>
     <string name="radar_objects_filtered_empty">没有符合当前搜索或筛选条件的物体。</string>
+    <string name="radar_overflow_object_actions">对象操作</string>
+    <string name="radar_overflow_secondary_actions">次要操作</string>
     <string name="radar_ring_chat_label">聊天 20m</string>
     <string name="radar_ring_shout_label">喊话 100m</string>
     <string name="radar_ring_whisper_label">耳语 10m</string>
@@ -458,12 +468,14 @@
     <string name="radar_search_avatars_placeholder">搜索化身…</string>
     <string name="radar_search_clear_cd">清除搜索</string>
     <string name="radar_search_objects_placeholder">搜索物体…</string>
+    <string name="radar_sort_age">账号年龄</string>
     <string name="radar_sort_altitude">高度</string>
     <string name="radar_sort_chip_label">排序：%1$s</string>
     <string name="radar_sort_complexity">复杂度 (ARC)</string>
     <string name="radar_sort_distance">距离</string>
     <string name="radar_sort_friends_first">好友优先</string>
     <string name="radar_sort_name">名称</string>
+    <string name="radar_sort_time_in_region">停留时长</string>
     <string name="radar_toggle_moderation_action">切换管理操作</string>
     <string name="region_restart_dismiss">分 队</string>
     <string name="region_restart_landmark_fallback_name">地标</string>
@@ -601,8 +613,8 @@
     <string name="social_info_empty_lost_and_found">清空失物招领文件夹吗？</string>
     <string name="social_info_empty_lost_and_found_2">清空失物招领</string>
     <string name="social_info_empty_trash">空回收站吗 ?</string>
-    <string name="social_info_empty_trash_2">空回收站( E)</string>
-    <string name="social_info_filter_all">全部( A)</string>
+    <string name="social_info_empty_trash_2">清空回收站</string>
+    <string name="social_info_filter_all">全部</string>
     <string name="social_info_folder_actions">文件夹操作</string>
     <string name="social_info_folder_fallback">文件夹</string>
     <string name="social_info_folder_name">文件夹名称</string>
@@ -666,7 +678,7 @@
     <string name="social_info_required_body_part_cannot_be">没有替换就无法去除必需的机体部件</string>
     <string name="social_info_save">保存</string>
     <string name="social_info_save_attachment">保存附件</string>
-    <string name="social_info_search_loaded_folders_items">搜索已装入的文件夹项目( R)…</string>
+    <string name="social_info_search_loaded_folders_items">搜索已加载的文件夹与物品…</string>
     <string name="social_info_search_results">搜索结果</string>
     <string name="social_info_take_box">收回盒子</string>
     <string name="social_info_teleport">远程传送</string>
@@ -737,6 +749,7 @@
     <string name="social_people_perm_short_edit">编辑</string>
     <string name="social_people_perm_short_map">地图</string>
     <string name="social_people_perm_short_online">在线</string>
+    <string name="social_people_permissions_and_actions">权限与操作</string>
     <string name="social_people_profile">简介</string>
     <string name="social_people_radar_legend_blocked">已封锁</string>
     <string name="social_people_radar_legend_friend">朋友们</string>

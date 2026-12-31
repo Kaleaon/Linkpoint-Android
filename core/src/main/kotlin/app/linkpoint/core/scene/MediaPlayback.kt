@@ -6,6 +6,8 @@ import java.net.URI
 import java.net.URISyntaxException
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.roundToInt
 
 /**
  * Object-media (MoaP) playback — the pure state machine + resolvers (design §6,
@@ -144,6 +146,139 @@ object ObjectMediaPlayback {
             }
         }
         return nextPowerOfTwo(w).coerceAtMost(effectiveMax) to nextPowerOfTwo(h).coerceAtMost(effectiveMax)
+    }
+
+    /**
+     * Resolved logical WebView/plugin content size and enclosing power-of-two GL texture size
+     * for a Shared Media face.
+     */
+    data class MediaSurfaceDimensions(
+        val contentWidth: Int,
+        val contentHeight: Int,
+        val textureWidth: Int,
+        val textureHeight: Int,
+    ) {
+        /** Horizontal UV ratio of content inside the power-of-two texture (`contentWidth / textureWidth`). */
+        val scaleU: Float
+            get() = if (textureWidth > 0) (contentWidth.toFloat() / textureWidth.toFloat()).coerceIn(0f, 1f) else 1f
+
+        /** Vertical UV ratio of content inside the power-of-two texture (`contentHeight / textureHeight`). */
+        val scaleV: Float
+            get() = if (textureHeight > 0) (contentHeight.toFloat() / textureHeight.toFloat()).coerceIn(0f, 1f) else 1f
+    }
+
+    /**
+     * Resolves logical content dimensions and enclosing power-of-two texture dimensions for a
+     * Shared Media face, preserving aspect ratio when [lowPriority] or [maxTextureDimension] caps
+     * require downscaling.
+     */
+    fun resolveSurfaceDimensions(
+        entryWidth: Int,
+        entryHeight: Int,
+        naturalWidth: Int = 0,
+        naturalHeight: Int = 0,
+        lowPriority: Boolean = false,
+        maxTextureDimension: Int = MAX_TEXTURE_SIZE,
+    ): MediaSurfaceDimensions {
+        val safeMax = maxTextureDimension.coerceIn(1, MAX_TEXTURE_SIZE)
+        val effectiveCap = if (lowPriority) {
+            minOf(safeMax, LOW_PRIORITY_MAX_SIZE)
+        } else {
+            safeMax
+        }
+        val defaultSize = DEFAULT_TEXTURE_SIZE.coerceAtMost(effectiveCap)
+        val rawW = if (entryWidth > 0) {
+            entryWidth
+        } else if (naturalWidth > 0) {
+            naturalWidth
+        } else {
+            defaultSize
+        }
+        val rawH = if (entryHeight > 0) {
+            entryHeight
+        } else if (naturalHeight > 0) {
+            naturalHeight
+        } else {
+            defaultSize
+        }
+        val maxDim = maxOf(rawW, rawH)
+        val (contentW, contentH) = if (maxDim > effectiveCap) {
+            val scale = effectiveCap.toFloat() / maxDim.toFloat()
+            (rawW * scale).roundToInt().coerceIn(1, effectiveCap) to
+                (rawH * scale).roundToInt().coerceIn(1, effectiveCap)
+        } else {
+            rawW.coerceIn(1, effectiveCap) to rawH.coerceIn(1, effectiveCap)
+        }
+        val textureW = nextPowerOfTwo(contentW).coerceAtMost(effectiveCap).coerceAtLeast(contentW)
+        val textureH = nextPowerOfTwo(contentH).coerceAtMost(effectiveCap).coerceAtLeast(contentH)
+        return MediaSurfaceDimensions(
+            contentWidth = contentW,
+            contentHeight = contentH,
+            textureWidth = textureW,
+            textureHeight = textureH,
+        )
+    }
+
+    /**
+     * Resolves `(scaleU, scaleV)` for a bound media texture of dimensions [textureWidth] x
+     * [textureHeight]. Returns `(1f, 1f)` when [autoScale] is disabled or dimensions are invalid.
+     * When declared [widthPx]/[heightPx] exceed the resident texture (for example under tier caps
+     * or low-priority downscaling), scales them proportionally to fit inside the resident texture
+     * to match [resolveSurfaceDimensions].
+     */
+    fun resolveAutoScaleUvRatios(
+        autoScale: Boolean,
+        widthPx: Int,
+        heightPx: Int,
+        textureWidth: Int,
+        textureHeight: Int,
+    ): Pair<Float, Float> {
+        if (!autoScale || textureWidth <= 0 || textureHeight <= 0) return 1f to 1f
+        val rawW = if (widthPx > 0) widthPx else textureWidth
+        val rawH = if (heightPx > 0) heightPx else textureHeight
+        val (contentW, contentH) = if (rawW > textureWidth || rawH > textureHeight) {
+            val scale = minOf(textureWidth.toFloat() / rawW.toFloat(), textureHeight.toFloat() / rawH.toFloat())
+            (rawW * scale).roundToInt().coerceIn(1, textureWidth) to
+                (rawH * scale).roundToInt().coerceIn(1, textureHeight)
+        } else {
+            rawW.coerceIn(1, textureWidth) to rawH.coerceIn(1, textureHeight)
+        }
+        return (contentW.toFloat() / textureWidth.toFloat()).coerceIn(0f, 1f) to
+            (contentH.toFloat() / textureHeight.toFloat()).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Composes a media auto-scale UV ratio ([scaleU], [scaleV]) onto an optional base-color
+     * [TextureTransform]. Returns [baseTransform] unchanged when both ratios are `1f`.
+     *
+     * When [flipV] is true (GLES shaders that invert V via `1.0 - baseUv.y` after `khrUv` for
+     * top-down textures uploaded at `dirtyY = 0`), applies a `1f - scaleV` vertical offset so
+     * face V `[0..1]` samples `[0..scaleV]` instead of the cleared padding `[1 - scaleV..1]`.
+     */
+    fun composeMediaAutoScaleTransform(
+        baseTransform: TextureTransform?,
+        scaleU: Float,
+        scaleV: Float,
+        flipV: Boolean = false,
+    ): TextureTransform? {
+        if (scaleU == 1f && scaleV == 1f) return baseTransform
+        val mediaOffsetV = if (flipV) 1f - scaleV else 0f
+        if (baseTransform == null) {
+            return TextureTransform(
+                offsetU = 0f,
+                offsetV = mediaOffsetV,
+                scaleU = scaleU,
+                scaleV = scaleV,
+                rotation = 0f,
+            )
+        }
+        return TextureTransform(
+            offsetU = baseTransform.offsetU * scaleU,
+            offsetV = baseTransform.offsetV * scaleV + mediaOffsetV,
+            scaleU = baseTransform.scaleU * scaleU,
+            scaleV = baseTransform.scaleV * scaleV,
+            rotation = baseTransform.rotation,
+        )
     }
 
     /**
@@ -626,6 +761,7 @@ object ObjectMediaPlayback {
         val previousState: MediaPlaybackState? = null,
         val previousTime: Float = 0f,
         val autoLoop: Boolean,
+        val autoScale: Boolean = false,
         val widthPx: Int,
         val heightPx: Int,
         /** Resolved power-of-two GL texture size. */
@@ -668,6 +804,7 @@ object ObjectMediaPlayback {
             currentUrl = "",
             state = MediaPlaybackState.IDLE,
             autoLoop = entry.autoLoop,
+            autoScale = entry.autoScale,
             widthPx = entry.widthPx,
             heightPx = entry.heightPx,
             textureWidth = w,
@@ -707,11 +844,16 @@ object ObjectMediaPlayback {
             state = if (navigate) MediaPlaybackState.LOADING else state.state,
             previousState = if (navigate) null else state.previousState,
             autoLoop = entry.autoLoop,
+            autoScale = entry.autoScale,
             widthPx = entry.widthPx,
             heightPx = entry.heightPx,
             textureWidth = w,
             textureHeight = h,
-            needsNewTexture = state.needsNewTexture || w != state.textureWidth || h != state.textureHeight,
+            needsNewTexture = state.needsNewTexture ||
+                w != state.textureWidth ||
+                h != state.textureHeight ||
+                entry.widthPx != state.widthPx ||
+                entry.heightPx != state.heightPx,
         )
     }
 
@@ -817,7 +959,19 @@ object ObjectMediaPlayback {
         val dirtyHeight: Int,
         /** dirtyWidth*dirtyHeight*4 bytes, row-major RGBA8, top-left origin. */
         val rgba: ByteArray,
+        private val onRelease: ((ByteArray) -> Unit)? = null,
     ) {
+        private val releaseCallback = AtomicReference(onRelease)
+
+        /**
+         * Returns the backing [rgba] buffer to its producer pool once the consumer has finished
+         * uploading or discarding this frame. Safe to call from any thread and idempotent.
+         */
+        fun release() {
+            val callback = releaseCallback.getAndSet(null) ?: return
+            callback(rgba)
+        }
+
         /**
          * The rect sits inside the texture and the byte count matches it.
          * The V orientation of the rect (whether dirtyY counts from the top,
@@ -856,4 +1010,12 @@ object ObjectMediaPlayback {
 
     /** One frame event, queued for the render thread to upload. */
     data class MediaFrameEvent(val objectId: UUID, val faceIndex: Int, val frame: MediaFrame)
+
+    /** One decoded parcel video frame keyed by [app.linkpoint.core.model.ParcelMedia.mediaId], queued for the render thread. */
+    data class ParcelVideoFrameEvent(
+        val mediaId: UUID,
+        val frame: MediaFrame,
+        val clearFirst: Boolean = false,
+        val backgroundColorArgb: Int = 0xFF000000.toInt(),
+    )
 }

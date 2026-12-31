@@ -6,10 +6,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -401,64 +404,7 @@ object LookResolver {
      * (`COMPACT` < `STANDARD` < `COMFORTABLE`), keeping [ResolvedDensityTokens.minTouchTarget]
      * pinned at `>= 48.dp` across every tier.
      */
-    fun densityTokensFor(profile: DensityProfile): ResolvedDensityTokens = when (profile) {
-        DensityProfile.COMPACT -> ResolvedDensityTokens(
-            densityProfile = DensityProfile.COMPACT,
-            controlHorizontalPadding = 12.dp,
-            controlVerticalPadding = 6.dp,
-            textButtonHorizontalPadding = 6.dp,
-            menuItemHorizontalPadding = 10.dp,
-            menuItemVerticalPadding = 6.dp,
-            rowVerticalPadding = 6.dp,
-            microSpacing = 2.dp,
-            compactSpacing = 4.dp,
-            listSpacing = 6.dp,
-            screenPadding = 8.dp,
-            cardPadding = 8.dp,
-            sectionSpacing = 12.dp,
-            minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
-            hudChipHorizontalPadding = 5.dp,
-            hudChipIconGap = 3.dp,
-        )
-
-        DensityProfile.STANDARD -> ResolvedDensityTokens(
-            densityProfile = DensityProfile.STANDARD,
-            controlHorizontalPadding = 18.dp,
-            controlVerticalPadding = 10.dp,
-            textButtonHorizontalPadding = 8.dp,
-            menuItemHorizontalPadding = 14.dp,
-            menuItemVerticalPadding = 8.dp,
-            rowVerticalPadding = 10.dp,
-            microSpacing = 4.dp,
-            compactSpacing = 6.dp,
-            listSpacing = 10.dp,
-            screenPadding = 12.dp,
-            cardPadding = 12.dp,
-            sectionSpacing = 16.dp,
-            minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
-            hudChipHorizontalPadding = 6.dp,
-            hudChipIconGap = 4.dp,
-        )
-
-        DensityProfile.COMFORTABLE -> ResolvedDensityTokens(
-            densityProfile = DensityProfile.COMFORTABLE,
-            controlHorizontalPadding = 24.dp,
-            controlVerticalPadding = 12.dp,
-            textButtonHorizontalPadding = 10.dp,
-            menuItemHorizontalPadding = 18.dp,
-            menuItemVerticalPadding = 12.dp,
-            rowVerticalPadding = 14.dp,
-            microSpacing = 6.dp,
-            compactSpacing = 8.dp,
-            listSpacing = 14.dp,
-            screenPadding = 16.dp,
-            cardPadding = 16.dp,
-            sectionSpacing = 20.dp,
-            minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
-            hudChipHorizontalPadding = 7.dp,
-            hudChipIconGap = 5.dp,
-        )
-    }
+    fun densityTokensFor(profile: DensityProfile): ResolvedDensityTokens = GeneratedCanonicalDensityAndBevelTokens.densityTokensFor(profile)
 
     /**
      * Resolves [ResolvedDensityTokens] from [layout], preserving the Swiss Grid 8dp / 16dp / 24dp
@@ -475,10 +421,12 @@ object LookResolver {
         layout: LayoutPack,
         compactDensityEnabled: Boolean = false,
     ): ResolvedDensityTokens {
+        val compactGapMin = GeneratedCanonicalDensityAndBevelTokens.COMPACT_GAP_MIN
+        val compactGapMax = GeneratedCanonicalDensityAndBevelTokens.COMPACT_GAP_MAX
         if (compactDensityEnabled) {
             val compactBase = densityTokensFor(DensityProfile.COMPACT)
             return if (layout.densityProfile == DensityProfile.COMPACT && layout.look.gap > 0.dp) {
-                compactBase.copy(listSpacing = layout.look.gap.coerceIn(4.dp, 6.dp))
+                compactBase.copy(listSpacing = layout.look.gap.coerceIn(compactGapMin, compactGapMax))
             } else {
                 compactBase
             }
@@ -486,31 +434,31 @@ object LookResolver {
         val base = densityTokensFor(layout.densityProfile)
         return when {
             layout.navChrome == NavChrome.SWISS_GRID -> base.copy(
-                rowVerticalPadding = 16.dp,
-                microSpacing = 4.dp,
-                compactSpacing = 8.dp,
-                listSpacing = 16.dp,
-                screenPadding = 16.dp,
-                cardPadding = 16.dp,
-                sectionSpacing = 24.dp,
+                rowVerticalPadding = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.rowVerticalPadding,
+                microSpacing = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.microSpacing,
+                compactSpacing = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.compactSpacing,
+                listSpacing = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.listSpacing,
+                screenPadding = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.screenPadding,
+                cardPadding = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.cardPadding,
+                sectionSpacing = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.sectionSpacing,
             )
 
             layout.navChrome == NavChrome.FRUTIGER_AERO -> base.copy(
-                microSpacing = 4.dp,
-                compactSpacing = 8.dp,
+                microSpacing = GeneratedCanonicalDensityAndBevelTokens.FrutigerAeroOverride.microSpacing,
+                compactSpacing = GeneratedCanonicalDensityAndBevelTokens.FrutigerAeroOverride.compactSpacing,
                 listSpacing = layout.look.gap,
                 screenPadding = layout.spacingUnit,
                 cardPadding = layout.spacingUnit,
             )
 
             layout.navChrome == NavChrome.BOTTOM_TERMINAL -> base.copy(
-                microSpacing = 3.dp,
-                compactSpacing = 6.dp,
+                microSpacing = GeneratedCanonicalDensityAndBevelTokens.BottomTerminalOverride.microSpacing,
+                compactSpacing = GeneratedCanonicalDensityAndBevelTokens.BottomTerminalOverride.compactSpacing,
                 listSpacing = layout.look.gap,
             )
 
             layout.densityProfile == DensityProfile.COMPACT && layout.look.gap > 0.dp ->
-                base.copy(listSpacing = layout.look.gap.coerceIn(4.dp, 6.dp))
+                base.copy(listSpacing = layout.look.gap.coerceIn(compactGapMin, compactGapMax))
 
             else -> base
         }
@@ -626,6 +574,40 @@ object LookResolver {
         extra = extra,
         highContrast = highContrast,
     )
+
+    /** Resolves complete [ScreenHeaderStyle] tokens from [LayoutLook.head] and [LayoutLook.card]. */
+    fun resolveScreenHeaderStyle(
+        layout: LayoutPack,
+        colorScheme: ColorScheme,
+        typography: Typography,
+        accentColor: Color = colorScheme.primary,
+        extra: LinkpointColors? = null,
+        highContrast: Boolean = false,
+    ): ScreenHeaderStyle = app.linkpoint.viewer.theme.resolveScreenHeaderStyle(
+        layout = layout,
+        colorScheme = colorScheme,
+        typography = typography,
+        accentColor = accentColor,
+        extra = extra,
+        highContrast = highContrast,
+    )
+
+    /** Resolves shared [HeadStyle] divider treatment for screen and tool panel headers. */
+    fun resolveHeadStyleDivider(layout: LayoutPack): ScreenHeaderDividerStyle = app.linkpoint.viewer.theme.resolveHeadStyleDivider(layout)
+
+    /** Resolves shared [HeadStyle] title typography for screen and tool panel headers. */
+    fun resolveHeadStyleTitleTypography(
+        layout: LayoutPack,
+        typography: Typography,
+        lcarsSweepTitleLetterSpacing: TextUnit = 1.6.sp,
+    ): TextStyle = app.linkpoint.viewer.theme.resolveHeadStyleTitleTypography(
+        layout = layout,
+        typography = typography,
+        lcarsSweepTitleLetterSpacing = lcarsSweepTitleLetterSpacing,
+    )
+
+    /** Resolves shared [HeadStyle] title casing transform for screen and tool panel headers. */
+    fun resolveHeadStyleTitleCasing(layout: LayoutPack): ScreenHeaderCasing = app.linkpoint.viewer.theme.resolveHeadStyleTitleCasing(layout)
 
     /** Resolves semantic switch/toggle track shape for [layout]. */
     fun controlTrackShapeFor(layout: LayoutPack): Shape = resolveControlTrackShape(layout)
@@ -1028,6 +1010,77 @@ object LookResolver {
         highContrast = highContrast,
     )
 
+    private val DAYLIGHT_FALLBACK_WINDOW_SHADOW: DesktopShadowSpec = DesktopShadowSpec(
+        enabled = true,
+        offsetX = 0.dp,
+        offsetY = 10.dp,
+        blurRadius = 26.dp,
+        color = Color(0x33000000),
+    )
+
+    private val DAYLIGHT_FALLBACK_DROPDOWN_SHADOW: DesktopShadowSpec = DesktopShadowSpec(
+        enabled = true,
+        offsetX = 0.dp,
+        offsetY = 8.dp,
+        blurRadius = 20.dp,
+        color = Color(0x2E000000),
+    )
+
+    private fun resolveElevatedDesktopShadowSlot(
+        packShadow: DesktopShadowSpec,
+        defaultShadow: DesktopShadowSpec,
+        paletteShadow: DesktopShadowSpec?,
+        isLight: Boolean,
+        lightFallback: DesktopShadowSpec? = null,
+    ): DesktopShadowSpec {
+        if (packShadow != defaultShadow) return packShadow
+        if (paletteShadow != null && paletteShadow.enabled && paletteShadow.blurRadius > 0.dp) {
+            return paletteShadow
+        }
+        return if (isLight && lightFallback != null) lightFallback else packShadow
+    }
+
+    private fun mergePaletteDesktopShadows(
+        layout: LayoutPack,
+        base: DesktopAdaptation,
+        paletteDesktopAdaptation: DesktopAdaptation?,
+        isLight: Boolean,
+    ): DesktopAdaptation {
+        if (overlayShadowPolicyFor(layout) != ShadowPolicy.ELEVATED) return base
+        val mergedWindowShadow = resolveElevatedDesktopShadowSlot(
+            packShadow = base.windowChrome.shadow,
+            defaultShadow = DesktopAdaptation.DEFAULT.windowChrome.shadow,
+            paletteShadow = paletteDesktopAdaptation?.windowChrome?.shadow,
+            isLight = isLight,
+            lightFallback = DAYLIGHT_FALLBACK_WINDOW_SHADOW,
+        )
+        val mergedDropdownShadow = resolveElevatedDesktopShadowSlot(
+            packShadow = base.menuBar.dropdownShadow,
+            defaultShadow = DesktopAdaptation.DEFAULT.menuBar.dropdownShadow,
+            paletteShadow = paletteDesktopAdaptation?.menuBar?.dropdownShadow,
+            isLight = isLight,
+            lightFallback = DAYLIGHT_FALLBACK_DROPDOWN_SHADOW,
+        )
+        val mergedCameraHudShadow = resolveElevatedDesktopShadowSlot(
+            packShadow = base.cameraHud.shadow,
+            defaultShadow = DesktopAdaptation.DEFAULT.cameraHud.shadow,
+            paletteShadow = paletteDesktopAdaptation?.cameraHud?.shadow,
+            isLight = isLight,
+        )
+        if (
+            mergedWindowShadow == base.windowChrome.shadow &&
+            mergedDropdownShadow == base.menuBar.dropdownShadow &&
+            mergedCameraHudShadow == base.cameraHud.shadow
+        ) {
+            return base
+        }
+        return base.copy(
+            windowChrome = base.windowChrome.copy(shadow = mergedWindowShadow),
+            menuBar = base.menuBar.copy(dropdownShadow = mergedDropdownShadow),
+            cameraHud = base.cameraHud.copy(shadow = mergedCameraHudShadow),
+        )
+    }
+
     fun resolve(
         layout: LayoutPack,
         colorScheme: ColorScheme,
@@ -1039,16 +1092,21 @@ object LookResolver {
     ): ResolvedLook {
         val textFloor = ColorContrast.textFloor(highContrast)
         val chromeFloor = ColorContrast.chromeFloor(highContrast)
-        val rawDesktopAdaptation = if (
-            layout.desktopAdaptation != DesktopAdaptation.DEFAULT ||
-            isPressEditorialLayout(layout) ||
+        val strictlyIsolatedLayout = isPressEditorialLayout(layout) ||
             isSwissGridLayout(layout) ||
             isBrutalistLayout(layout) ||
             isCyberpunkLayout(layout)
-        ) {
-            layout.desktopAdaptation
-        } else {
-            paletteDesktopAdaptation ?: layout.desktopAdaptation
+        val rawDesktopAdaptation = when {
+            strictlyIsolatedLayout -> layout.desktopAdaptation
+
+            layout.desktopAdaptation != DesktopAdaptation.DEFAULT -> mergePaletteDesktopShadows(
+                layout = layout,
+                base = layout.desktopAdaptation,
+                paletteDesktopAdaptation = paletteDesktopAdaptation,
+                isLight = extra.isLight,
+            )
+
+            else -> paletteDesktopAdaptation ?: layout.desktopAdaptation
         }
         val resolvedDesktopAdaptation = if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
             rawDesktopAdaptation
@@ -1240,7 +1298,11 @@ object LookResolver {
         } else {
             ColorContrast.bestOnColor(tonalBtnBg, colorScheme.onSecondaryContainer, colorScheme.onSurface, textFloor)
         }
-        val rawOutlinedBtnBorder = if (look.card == CardStyle.CAP || look.card == CardStyle.CHAMFER) {
+        val rawOutlinedBtnBorder = if (
+            look.card == CardStyle.CAP ||
+            look.card == CardStyle.CHAMFER ||
+            chromeProfile == ChromeProfile.TERMINAL_CRT
+        ) {
             colorScheme.primary
         } else {
             colorScheme.outline

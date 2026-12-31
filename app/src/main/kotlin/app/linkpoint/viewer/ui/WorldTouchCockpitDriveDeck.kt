@@ -8,10 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -77,6 +73,31 @@ internal fun TouchCockpitDrivePadColumn(
             R.string.world_joystick_mode_turn
         },
     )
+    val vehicleCaps = resolveVehicleCockpitCapabilities(
+        isSeated = driveState.isSeated,
+        scriptControls = driveState.scriptControls,
+        preferStandardPad = driveState.vehicleCockpitState.preferStandardPad,
+    )
+    if (vehicleCaps.cockpitActive) {
+        VehicleCockpitOverlay(
+            controlState = driveState.vehicleCockpitState,
+            telemetry = driveState.vehicleTelemetry,
+            borderGuard = driveState.regionBorderGuard,
+            inputEnabled = driveState.inputEnabled,
+            recessed = false,
+            onToggleThrottleLatch = driveCallbacks.onToggleVehicleThrottleLatch,
+            onPulseGearStep = driveCallbacks.onPulseForwardStep,
+            onStopThrottle = driveCallbacks.onStopVehicleThrottle,
+            onToggleThrottleMode = driveCallbacks.onToggleVehicleThrottleMode,
+            onNudgeSteeringTrim = driveCallbacks.onNudgeVehicleSteeringTrim,
+            onCenterSteeringTrim = driveCallbacks.onCenterVehicleSteeringTrim,
+            onToggleAutoSlow = driveCallbacks.onToggleVehicleAutoSlow,
+            onSwitchToStandardPad = { driveCallbacks.onSetVehiclePreferStandardPad(true) },
+            onReleaseScriptControls = driveCallbacks.onReleaseScriptControls,
+            modifier = Modifier.testTag("world_touch_cockpit_drive_deck"),
+        )
+        return
+    }
 
     Column(
         modifier = Modifier
@@ -161,7 +182,7 @@ internal fun TouchCockpitDrivePadColumn(
                     .testTag("world_touch_cockpit_horizontal_mode_toggle"),
             ) {
                 Icon(
-                    imageVector = if (isStrafe) Icons.Filled.SwapHoriz else LinkpointIcons.Action.Restart,
+                    imageVector = if (isStrafe) LinkpointIcons.Action.SwapHorizontal else LinkpointIcons.Action.Restart,
                     contentDescription = stringResource(
                         when {
                             isMouselookStrafeLocked -> R.string.world_joystick_mode_strafe
@@ -225,7 +246,7 @@ internal fun TouchCockpitDrivePadColumn(
                     ) {
                         DirectionalPadButton(
                             icon = if (isDpadStrafeMode) {
-                                Icons.Filled.KeyboardDoubleArrowLeft
+                                LinkpointIcons.Nav.DoubleChevronLeft
                             } else {
                                 LinkpointIcons.Nav.ChevronLeft
                             },
@@ -251,7 +272,7 @@ internal fun TouchCockpitDrivePadColumn(
                         Spacer(Modifier.size(LocalLinkpointDensity.current.minTouchTarget))
                         DirectionalPadButton(
                             icon = if (isDpadStrafeMode) {
-                                Icons.Filled.KeyboardDoubleArrowRight
+                                LinkpointIcons.Nav.DoubleChevronRight
                             } else {
                                 LinkpointIcons.Nav.ChevronRight
                             },
@@ -310,6 +331,35 @@ internal fun TouchCockpitPostureRow(
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
+        if (driveState.regionBorderGuard.isWarningActive) {
+            RegionBorderGuardBanner(
+                borderGuard = driveState.regionBorderGuard,
+                autoSlowEnabled = driveState.vehicleCockpitState.autoSlowEnabled,
+                autoSlowTriggered = driveState.vehicleCockpitState.autoSlowTriggered,
+                onToggleAutoSlow = driveCallbacks.onToggleVehicleAutoSlow,
+            )
+        }
+        if (driveState.isSeated && driveState.scriptControls.hasCapturedControls && driveState.vehicleCockpitState.preferStandardPad) {
+            ThemedChip(
+                selected = true,
+                enabled = driveState.inputEnabled,
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    driveCallbacks.onSetVehiclePreferStandardPad(false)
+                },
+                shape = look.chipShape,
+                label = {
+                    Text(
+                        stringResource(app.linkpoint.feature.worldtools.R.string.vehicle_cockpit_return_to_cockpit),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_vehicle_return_button"),
+            )
+        }
         if (shouldShowFireButton(driveState.camMode == CameraMode.MOUSELOOK, driveState.scriptControls)) {
             ContextualFireButton(
                 pressed = driveState.touchFirePressed,

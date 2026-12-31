@@ -544,7 +544,7 @@
     <string name="world_action_arc_triage_over_limit">Sobre el límite</string>
     <string name="world_action_attach_blocked_rlva">Acoplamiento bloqueado por RLVa</string>
     <string name="world_action_attached_object">Acoplado %1$s</string>
-    <string name="world_action_backup_object_chip">Respaldar objeto</string>
+    <string name="world_action_backup_object_chip">Exportar objeto</string>
     <string name="world_action_block_particle_owner">Bloquear propietario de partículas</string>
     <string name="world_action_build_chip">Construir</string>
     <string name="world_action_buy_linden">Comprar L$%1$d</string>
@@ -1599,6 +1599,7 @@
     <string name="world_hud_rlva_hidden_notice">Restricción RLVa activa: los HUD puestos están ocultos (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">Restricción RLVa activa: la interacción con los HUD está bloqueada (@touchhud=n).</string>
     <string name="world_hud_show_all">Mostrar todos</string>
+    <string name="world_hud_slt_clock_cd">Hora de Second Life %1$s, hora local %2$s. Toca para cambiar el modo del reloj.</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="one">%1$d partícula</item>
         <item quantity="many">%1$d partículas</item>
@@ -1880,6 +1881,7 @@
     <string name="world_map_pan_west_cd">Desplazar al oeste</string>
     <string name="world_map_photo_memory_captured_at">Capturada el %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">Copiar SLURL</string>
+    <string name="world_map_photo_memory_copy_style_card">Copiar ficha de estilo</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="one">%1$d foto</item>
         <item quantity="many">%1$d fotos</item>
@@ -1888,6 +1890,7 @@
     <string name="world_map_photo_memory_file_missing">La foto original se eliminó de la galería del dispositivo. Mostrando vista previa en caché.</string>
     <string name="world_map_photo_memory_item_label">Foto %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Abrir recuerdo fotográfico</string>
+    <string name="world_map_photo_memory_outfit_credits_title">Créditos del atuendo</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d recuerdo fotográfico</item>
         <item quantity="many">%1$s, %2$d recuerdos fotográficos</item>
@@ -2052,9 +2055,13 @@
     <string name="world_oxp_backup_badge_blocked">Exportación bloqueada</string>
     <string name="world_oxp_backup_badge_full">Exportación completa permitida</string>
     <string name="world_oxp_backup_badge_partial">Exportación parcial (restringidos excluidos)</string>
-    <string name="world_oxp_backup_cancelled_summary">Exportación cancelada (%1$d de %2$d recursos descargados).</string>
-    <string name="world_oxp_backup_completed_summary">Se guardaron %1$d prims, %2$d recursos y %3$d elementos en el archivo .oxp.</string>
-    <string name="world_oxp_backup_completed_with_skips">Se excluyeron %1$d recursos restringidos y %2$d elementos de contenido restringidos.</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="one">Exportación cancelada (%1$d de %2$d recurso descargado).</item>
+        <item quantity="many">Exportación cancelada (%1$d de %2$d recursos descargados).</item>
+        <item quantity="other">Exportación cancelada (%1$d de %2$d recursos descargados).</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">Se guardaron %1$s, %2$s y %3$s en el archivo .oxp.</string>
+    <string name="world_oxp_backup_completed_with_skips">Se excluyeron %1$s y %2$s.</string>
     <string name="world_oxp_backup_deny_not_creator">Creado por otro residente</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="one">No se pudo descargar %1$d recurso</item>
@@ -2067,10 +2074,22 @@
         <item quantity="other">no se pudieron descargar %1$d elementos de contenido</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
-    <string name="world_oxp_backup_failed_summary">Error en la exportación (%1$d de %2$d recursos descargados): %3$s</string>
-    <string name="world_oxp_backup_interrupted_summary">Desconectado durante la exportación (%1$d de %2$d recursos descargados).</string>
-    <string name="world_oxp_backup_limit_exceeded_summary">Exportación detenida: el archivo superó el límite de %1$d MB de este dispositivo (%2$d de %3$d recursos descargados).</string>
-    <string name="world_oxp_backup_summary_counts">%1$d/%2$d prims · %3$d/%4$d recursos · %5$d/%6$d elementos permitidos</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="one">Error en la exportación (%1$d de %2$d recurso descargado): %3$s</item>
+        <item quantity="many">Error en la exportación (%1$d de %2$d recursos descargados): %3$s</item>
+        <item quantity="other">Error en la exportación (%1$d de %2$d recursos descargados): %3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="one">Desconectado durante la exportación (%1$d de %2$d recurso descargado).</item>
+        <item quantity="many">Desconectado durante la exportación (%1$d de %2$d recursos descargados).</item>
+        <item quantity="other">Desconectado durante la exportación (%1$d de %2$d recursos descargados).</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="one">Exportación detenida: el archivo superó el límite de %1$d MB de este dispositivo (%2$d de %3$d recurso descargado).</item>
+        <item quantity="many">Exportación detenida: el archivo superó el límite de %1$d MB de este dispositivo (%2$d de %3$d recursos descargados).</item>
+        <item quantity="other">Exportación detenida: el archivo superó el límite de %1$d MB de este dispositivo (%2$d de %3$d recursos descargados).</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s permitidos</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="one">%1$d material PBR</item>
         <item quantity="many">%1$d materiales PBR</item>
@@ -2101,11 +2120,71 @@
         <item quantity="many">%1$d texturas</item>
         <item quantity="other">%1$d texturas</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="one">%1$d recurso</item>
+        <item quantity="many">%1$d recursos</item>
+        <item quantity="other">%1$d recursos</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="one">%1$d/%2$d recurso</item>
+        <item quantity="many">%1$d/%2$d recursos</item>
+        <item quantity="other">%1$d/%2$d recursos</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="one">%1$d recurso empaquetado</item>
+        <item quantity="many">%1$d recursos empaquetados</item>
+        <item quantity="other">%1$d recursos empaquetados</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="many">%1$d elementos</item>
+        <item quantity="other">%1$d elementos</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="one">%1$d/%2$d elemento</item>
+        <item quantity="many">%1$d/%2$d elementos</item>
+        <item quantity="other">%1$d/%2$d elementos</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="many">%1$d elementos</item>
+        <item quantity="other">%1$d elementos</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="one">%1$d primitiva enlazada</item>
+        <item quantity="many">%1$d primitivas enlazadas</item>
+        <item quantity="other">%1$d primitivas enlazadas</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="one">%1$d primitiva</item>
+        <item quantity="many">%1$d primitivas</item>
+        <item quantity="other">%1$d primitivas</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="one">%1$d/%2$d primitiva</item>
+        <item quantity="many">%1$d/%2$d primitivas</item>
+        <item quantity="other">%1$d/%2$d primitivas</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="one">%1$d recurso restringido</item>
+        <item quantity="many">%1$d recursos restringidos</item>
+        <item quantity="other">%1$d recursos restringidos</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="one">%1$d elemento de contenido restringido</item>
+        <item quantity="many">%1$d elementos de contenido restringidos</item>
+        <item quantity="other">%1$d elementos de contenido restringidos</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="one">%1$d carga</item>
+        <item quantity="many">%1$d cargas</item>
+        <item quantity="other">%1$d cargas</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">Exportación completa permitida</string>
-    <string name="world_oxp_import_cancelled_summary">Importación cancelada tras %1$d prims, %2$d cargas y %3$d elementos.</string>
-    <string name="world_oxp_import_completed_linked">Se importaron %1$d prims enlazados (%2$d recursos cargados, %3$d elementos restaurados).</string>
-    <string name="world_oxp_import_completed_unlinked">Se importaron %1$d prims (%2$d recursos cargados, %3$d elementos restaurados).</string>
-    <string name="world_oxp_import_confirm_fee_message">Cargar %1$d recursos empaquetados a esta red tiene un costo estimado de L$ %2$d. Confirma para iniciar la carga y crear %3$d prims.</string>
+    <string name="world_oxp_import_cancelled_summary">Importación cancelada tras %1$s, %2$s y %3$s.</string>
+    <string name="world_oxp_import_completed_linked">Se importaron %1$s (%2$s cargados, %3$s restaurados).</string>
+    <string name="world_oxp_import_completed_unlinked">Se importaron %1$s (%2$s cargados, %3$s restaurados).</string>
+    <string name="world_oxp_import_confirm_fee_message">Cargar %1$s a esta red tiene un costo estimado de L$ %2$d. Confirma para iniciar la carga y crear %3$s.</string>
     <string name="world_oxp_import_empty_hint">Selecciona un archivo Firestorm .oxp v2 para previsualizar prims, recursos y tarifas de carga.</string>
     <string name="world_oxp_import_error_too_large">El archivo supera el límite de %1$d MB de este dispositivo.</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
@@ -2114,7 +2193,7 @@
         <item quantity="many">Error al importar tras %1$d prims: %2$s</item>
         <item quantity="other">Error al importar tras %1$d prims: %2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary">Desconectado tras %1$d prims, %2$d cargas y %3$d elementos.</string>
+    <string name="world_oxp_import_interrupted_summary">Desconectado tras %1$s, %2$s y %3$s.</string>
     <string name="world_oxp_import_load_error">No se pudo cargar el archivo .oxp: %1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">Se borró el archivo cargado para liberar memoria. Selecciona el archivo .oxp de nuevo para continuar.</string>
     <string name="world_oxp_import_permission_allowed">Creación de objetos: Permitida</string>
@@ -2459,14 +2538,41 @@
     <string name="world_poser_export_failed">No se pudo exportar el archivo .anim: %1$s</string>
     <string name="world_poser_export_io_error">Error de E/S</string>
     <string name="world_poser_export_open_failed">No se pudo abrir el documento de destino para escribir.</string>
+    <string name="world_poser_export_pose_action">Exportar pose</string>
+    <string name="world_poser_export_pose_dialog_body">Elige un formato para guardar las rotaciones y desplazamientos de posición actuales.</string>
+    <string name="world_poser_export_pose_dialog_title">Exportar pose editable</string>
+    <string name="world_poser_export_pose_failed">No se pudo exportar el archivo de pose: %1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="one">Archivo de pose exportado (%1$d hueso).</item>
+        <item quantity="many">Archivo de pose exportado (%1$d huesos).</item>
+        <item quantity="other">Archivo de pose exportado (%1$d huesos).</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="one">Archivo .anim v1.0 validado exportado (%1$d articulación).</item>
         <item quantity="many">Archivo .anim v1.0 validado exportado (%1$d articulaciones).</item>
         <item quantity="other">Archivo .anim v1.0 validado exportado (%1$d articulaciones).</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">Voltear articulación</string>
+    <string name="world_poser_flip_pose_chip">Voltear pose</string>
     <string name="world_poser_group_preset_apply_summary">Aplica roles localmente a ti y a avatares cercanos</string>
+    <string name="world_poser_import_pose_action">Importar pose</string>
+    <string name="world_poser_import_pose_failed">No se pudo importar la pose: %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="one">%1$d hueso importado (toca Deshacer para revertir).</item>
+        <item quantity="many">%1$d huesos importados (toca Deshacer para revertir).</item>
+        <item quantity="other">%1$d huesos importados (toca Deshacer para revertir).</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="one">%1$d hueso importado (%2$d no compatibles omitidos).</item>
+        <item quantity="many">%1$d huesos importados (%2$d no compatibles omitidos).</item>
+        <item quantity="other">%1$d huesos importados (%2$d no compatibles omitidos).</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">El archivo de pose supera el límite de 2 MiB.</string>
     <string name="world_poser_invalid_pose">Pose no válida</string>
     <string name="world_poser_joint_pitch">%1$s Cabeceo</string>
+    <string name="world_poser_joint_pos_x">%1$s X (Adelante)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (Izquierda)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (Arriba)</string>
     <string name="world_poser_joint_roll">%1$s Alabeo</string>
     <string name="world_poser_joint_yaw">%1$s Guiñada</string>
     <string name="world_poser_mirror_lr_summary">Aplica guiñada/alabeo simétricos a las extremidades emparejadas.</string>
@@ -2554,6 +2660,8 @@
     <string name="world_poser_spatial_offset_y">Desplazamiento Y</string>
     <string name="world_poser_spatial_offset_yaw">Giro</string>
     <string name="world_poser_spatial_offset_z">Altura Z</string>
+    <string name="world_poser_symmetrize_lr_chip">I → D</string>
+    <string name="world_poser_symmetrize_rl_chip">D → I</string>
     <string name="world_poser_target_jellydoll_badge">%1$s (Simplificado)</string>
     <string name="world_poser_target_jellydoll_notice">Este avatar está simplificado (JellyDoll). La alineación espacial local sigue funcionando; aumenta la complejidad o renderízalo siempre para ver las poses de articulaciones.</string>
     <string name="world_poser_target_self">Yo (Propio)</string>
@@ -2581,6 +2689,8 @@
         <item quantity="many">%1$d fotogramas clave · %2$s s</item>
         <item quantity="other">%1$d fotogramas clave · %2$s s</item>
     </plurals>
+    <string name="world_poser_transform_position">Posición</string>
+    <string name="world_poser_transform_rotation">Rotación</string>
     <string name="world_posture_controls_cd">Controles de postura</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · escala %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s no está en venta</string>
@@ -2707,6 +2817,7 @@
     <string name="world_screen_parcel_media_no_media_on">No hay medios disponibles en %1$s</string>
     <string name="world_screen_parcel_media_none_available">No hay medios de parcela disponibles</string>
     <string name="world_screen_parcel_media_opening">Abriendo medios de la parcela</string>
+    <string name="world_screen_parcel_media_paused">Medios de parcela pausados</string>
     <string name="world_screen_parcel_media_playing">Reproduciendo medios de la parcela</string>
     <string name="world_screen_parcel_media_stopped">Medios de la parcela detenidos</string>
     <string name="world_screen_parcel_media_unable_open">No se pudieron abrir los medios de la parcela</string>
@@ -2818,12 +2929,15 @@
     <string name="world_sound_media_kind_audio">Audio</string>
     <string name="world_sound_media_kind_video_or_web">Vídeo o página web</string>
     <string name="world_sound_media_meta_loops">%1$s · en bucle</string>
+    <string name="world_sound_mute_in_world">Silenciar vídeo</string>
     <string name="world_sound_mute_world_audio">Silenciar audio del mundo</string>
     <string name="world_sound_open_externally">Abierto externamente</string>
     <string name="world_sound_parcel_media_none_subtitle">Ninguno en la parcela</string>
     <string name="world_sound_parcel_media_panel_title">Medios de la parcela (Audio y vídeo)</string>
     <string name="world_sound_parcel_media_volume_label">Volumen de medios de la parcela</string>
     <string name="world_sound_parcel_video_stream_title">Transmisión de vídeo de la parcela</string>
+    <string name="world_sound_pause_in_world">Pausar en el mundo</string>
+    <string name="world_sound_play_in_world">Reproducir en el mundo</string>
     <string name="world_sound_play_media">Reproducir medios</string>
     <string name="world_sound_radar_blip_cd">%1$s, a %2$s. Toca para abrir los controles rápidos de volumen y silencio.</string>
     <string name="world_sound_radar_open_mixer">Abrir mezclador</string>
@@ -2857,6 +2971,7 @@
     <string name="world_sound_texture_only_no_url">(solo textura, sin URL)</string>
     <string name="world_sound_this_parcel_has_no_media">Esta parcela no tiene transmisión multimedia.</string>
     <string name="world_sound_underwater_rolloff_factor">Atenuación submarina</string>
+    <string name="world_sound_unmute_in_world">Activar sonido del vídeo</string>
     <string name="world_sound_unmute_world_audio">Activar audio del mundo</string>
     <string name="world_sound_uuid_clip_label">UUID del sonido</string>
     <string name="world_sound_video_playback_error">Error de reproducción de video: %1$s</string>
@@ -2911,6 +3026,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">Seguridad e Integraciones</string>
     <string name="world_tools_sheet_title">Herramientas mundiales</string>
+    <string name="world_tools_teleport_history_back">Atrás</string>
+    <string name="world_tools_teleport_history_open_full">Abrir historial completo</string>
+    <string name="world_tools_teleport_history_rlva_blocked">Teletransporte no disponible sin conexión o bloqueado por RLVa</string>
+    <string name="world_tools_teleport_history_title">Historial de teletransportes</string>
     <string name="world_touch_cockpit_disconnected_state">Desconectado</string>
     <string name="world_touch_cockpit_exit">Salir de Cine</string>
     <string name="world_touch_cockpit_exit_cd">Salir del modo Cine y devolver el mundo 3D a esta pantalla</string>

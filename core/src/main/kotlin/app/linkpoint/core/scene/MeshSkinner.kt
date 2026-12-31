@@ -963,6 +963,13 @@ object MeshSkinner {
                 normalMatrices = FloatArray(needed)
             }
         }
+
+        /** Release high-water-mark vertex and normal-matrix scratch arrays back to empty arrays. */
+        fun clear() {
+            positions = FloatArray(0)
+            normals = FloatArray(0)
+            normalMatrices = FloatArray(0)
+        }
     }
 
     /**

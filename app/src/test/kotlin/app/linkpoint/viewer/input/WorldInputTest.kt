@@ -3574,6 +3574,140 @@ class WorldInputTest {
     }
 
     @Test
+    fun negativeRestingTriggersDoNotHijackGamepadModalityOrTelemetry() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+        controller.visualMapperActive = true
+
+        assertFalse(
+            "Negative resting triggers must return false from dispatchMotionDirect",
+            controller.dispatchMotionDirect(
+                rawLeftTrigger = -1.0f,
+                rawRightTrigger = -1.0f,
+                gamepadDeviceId = 17,
+            ),
+        )
+        assertEquals(InputModality.TOUCH, controller.activeInputModality.value)
+        assertFalse(controller.hardwareActive.value)
+        assertNull(controller.activeGamepadDeviceId.value)
+        assertEquals(0f, controller.gamepadLive.value.leftTrigger, 1e-6f)
+        assertEquals(0f, controller.gamepadLive.value.rightTrigger, 1e-6f)
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-6f)
+
+        // Positive trigger pulls must still shape normally and activate gamepad modality.
+        assertTrue(
+            controller.dispatchMotionDirect(
+                rawLeftTrigger = 0.75f,
+                rawRightTrigger = 0.0f,
+                gamepadDeviceId = 17,
+            ),
+        )
+        assertEquals(InputModality.GAMEPAD, controller.activeInputModality.value)
+        assertTrue(controller.hardwareActive.value)
+        assertEquals(17, controller.activeGamepadDeviceId.value)
+        val expectedLeftTrigger = InputConfig.shapeAxis(0.75f, InputConfig.DEFAULT.stickDeadzone)
+        assertEquals(
+            expectedLeftTrigger,
+            controller.gamepadLive.value.leftTrigger,
+            1e-5f,
+        )
+        assertEquals(0f, controller.gamepadLive.value.rightTrigger, 1e-6f)
+        assertEquals(
+            "Positive left trigger (L2 = ZOOM_OUT) should drive negative zoomDelta",
+            -expectedLeftTrigger,
+            controller.axes.value.zoomDelta,
+            1e-5f,
+        )
+    }
+
+    @Test
+    fun nanAndNegativeTriggerAxesNormalizeBeforeShapingWhilePreservingStickAndPairedAxis() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+        controller.visualMapperActive = true
+
+        // NaN and negative resting values across AXIS_LTRIGGER/AXIS_BRAKE/AXIS_RTRIGGER/AXIS_GAS must stay idle.
+        assertFalse(
+            controller.dispatchGenericMotionEventDirect(
+                source = InputDevice.SOURCE_JOYSTICK,
+                action = MotionEvent.ACTION_MOVE,
+                deviceId = 23,
+                axisValue = { axis ->
+                    when (axis) {
+                        MotionEvent.AXIS_LTRIGGER -> Float.NaN
+                        MotionEvent.AXIS_BRAKE -> -1.0f
+                        MotionEvent.AXIS_RTRIGGER -> -0.5f
+                        MotionEvent.AXIS_GAS -> Float.NaN
+                        else -> 0f
+                    }
+                },
+            ),
+        )
+        assertEquals(InputModality.TOUCH, controller.activeInputModality.value)
+        assertNull(controller.activeGamepadDeviceId.value)
+        assertEquals(0f, controller.gamepadLive.value.leftTrigger, 1e-6f)
+        assertEquals(0f, controller.gamepadLive.value.rightTrigger, 1e-6f)
+
+        // Valid stick movement alongside negative resting triggers activates gamepad mode while reporting 0f triggers.
+        assertTrue(
+            controller.dispatchMotionDirect(
+                rawLeftY = -1.0f,
+                rawLeftTrigger = -1.0f,
+                rawRightTrigger = Float.NaN,
+                gamepadDeviceId = 23,
+            ),
+        )
+        assertEquals(InputModality.GAMEPAD, controller.activeInputModality.value)
+        assertEquals(23, controller.activeGamepadDeviceId.value)
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+        assertEquals(0f, controller.gamepadLive.value.leftTrigger, 1e-6f)
+        assertEquals(0f, controller.gamepadLive.value.rightTrigger, 1e-6f)
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-6f)
+
+        // A NaN on one paired trigger axis must not poison a valid positive pull on the other axis.
+        assertTrue(
+            controller.dispatchGenericMotionEventDirect(
+                source = InputDevice.SOURCE_JOYSTICK,
+                action = MotionEvent.ACTION_MOVE,
+                deviceId = 23,
+                axisValue = { axis ->
+                    when (axis) {
+                        MotionEvent.AXIS_LTRIGGER -> 0.8f
+                        MotionEvent.AXIS_BRAKE -> Float.NaN
+                        MotionEvent.AXIS_RTRIGGER -> Float.NaN
+                        MotionEvent.AXIS_GAS -> 0.0f
+                        else -> 0f
+                    }
+                },
+            ),
+        )
+        assertEquals(
+            InputConfig.shapeAxis(0.8f, InputConfig.DEFAULT.stickDeadzone),
+            controller.gamepadLive.value.leftTrigger,
+            1e-5f,
+        )
+        assertEquals(0f, controller.gamepadLive.value.rightTrigger, 1e-6f)
+    }
+
+    @Test
+    fun applyAnalogAxesClampsNegativeAndNanTriggersToZero() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        controller.applyAnalogAxes(lx = 0f, ly = 0f, lt = -0.8f, rt = Float.NaN)
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-6f)
+
+        // Subsequent idle motion event must see hasShapedAnalog() == false and return false.
+        assertFalse(
+            "Clamped triggers in applyAnalogAxes must not leave lingering shaped analog state",
+            controller.dispatchMotionDirect(rawLeftTrigger = 0f, rawRightTrigger = 0f),
+        )
+    }
+
+    @Test
     fun dualEventControllerRightTriggerPressedUsesRawThresholdAcrossDeadzones() {
         for (deadzone in listOf(0.15f, 0.30f)) {
             val controller = WorldInputController(InputConfig.DEFAULT.copy(stickDeadzone = deadzone))
@@ -3647,5 +3781,287 @@ class WorldInputTest {
 
         controller.updateConfig(InputConfig.DEFAULT.copy(stickDeadzone = 0.30f, gamepadEnabled = false))
         assertFalse(controller.axes.value.rightTriggerPressed)
+    }
+
+    @Test
+    fun onHardwareDeviceRemovedReleasesDisconnectedKeyboardWhileKeepingGamepadActive() {
+        val connectedNames = mutableListOf("Pad B")
+        val connectedIds = mutableListOf(11)
+        val controller = WorldInputController(
+            initialConfig = InputConfig.DEFAULT,
+            connectedGamepadsProvider = { connectedNames.toList() },
+            connectedGamepadIdsProvider = { connectedIds.toList() },
+        )
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true, keyboardDeviceId = 21))
+        assertTrue(controller.dispatchMotionDirect(rawRightX = 0.9f, gamepadDeviceId = 11))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true, gamepadDeviceId = 11))
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+        assertTrue(controller.axes.value.lookYaw > 0.5f)
+        assertTrue(controller.axes.value.moveUp > 0.5f)
+
+        // Disconnecting keyboard A while gamepad B stays connected clears only keyboard A's held keys.
+        controller.onHardwareDeviceRemoved(21)
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+        assertTrue("Gamepad B analog look must survive keyboard A disconnect", controller.axes.value.lookYaw > 0.5f)
+        assertTrue("Gamepad B held button must survive keyboard A disconnect", controller.axes.value.moveUp > 0.5f)
+        assertEquals(11, controller.activeGamepadDeviceId.value)
+    }
+
+    @Test
+    fun onHardwareDeviceRemovedReleasesReconciledShiftChordFromRemovedKeyboard() {
+        val connectedNames = mutableListOf("Pad B")
+        val connectedIds = mutableListOf(11)
+        val controller = WorldInputController(
+            initialConfig = InputConfig.DEFAULT,
+            connectedGamepadsProvider = { connectedNames.toList() },
+            connectedGamepadIdsProvider = { connectedIds.toList() },
+        )
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // Same-keyboard Shift toggle: Shift+A (STRAFE_LEFT) -> release Shift -> reconciled to A (TURN_LEFT) on device 21.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_A, down = true, shift = true, keyboardDeviceId = 21))
+        assertTrue(controller.axes.value.moveStrafe > 0.5f)
+        assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_SHIFT_LEFT, down = false, shift = false, keyboardDeviceId = 21))
+        assertEquals(0f, controller.axes.value.moveStrafe, 1e-4f)
+        assertTrue(controller.axes.value.turnYaw > 0.5f)
+
+        controller.onHardwareDeviceRemoved(21)
+        assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+        assertEquals(0f, controller.axes.value.moveStrafe, 1e-4f)
+
+        // Cross-keyboard Shift toggle: Shift+A on device 21, Shift toggled off from device 31 -> owner remains device 21.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_A, down = true, shift = true, keyboardDeviceId = 21))
+        assertTrue(controller.axes.value.moveStrafe > 0.5f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_SHIFT_LEFT, down = false, shift = false, keyboardDeviceId = 31))
+        assertEquals(0f, controller.axes.value.moveStrafe, 1e-4f)
+        assertTrue(controller.axes.value.turnYaw > 0.5f)
+
+        // Removing device 31 must not drop device 21's reconciled hold; removing device 21 releases it.
+        controller.onHardwareDeviceRemoved(31)
+        assertTrue("Reconciled hold owned by device 21 must survive device 31 removal", controller.axes.value.turnYaw > 0.5f)
+        controller.onHardwareDeviceRemoved(21)
+        assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+    }
+
+    @Test
+    fun onHardwareDeviceRemovedIgnoresUnrelatedDevicesForActiveKeyboard() {
+        val connectedNames = mutableListOf("Pad C")
+        val connectedIds = mutableListOf(11)
+        val controller = WorldInputController(
+            initialConfig = InputConfig.DEFAULT,
+            connectedGamepadsProvider = { connectedNames.toList() },
+            connectedGamepadIdsProvider = { connectedIds.toList() },
+        )
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // Keyboard A holds W; Keyboard B holds E and also presses/releases W.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true, keyboardDeviceId = 21))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true, keyboardDeviceId = 22))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_E, down = true, keyboardDeviceId = 22))
+        assertTrue(controller.dispatchMotionDirect(rawRightX = 0.85f, gamepadDeviceId = 11))
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+        assertTrue(controller.axes.value.moveUp > 0.5f)
+        assertTrue(controller.axes.value.lookYaw > 0.5f)
+
+        // Releasing W on keyboard B must keep keyboard A's W held.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false, keyboardDeviceId = 22))
+        assertTrue("Keyboard A W must remain held after keyboard B releases W", controller.axes.value.moveForward > 0.5f)
+
+        // Removing an unrelated mouse (device 99) does not affect keyboard A, keyboard B, or gamepad C.
+        controller.onHardwareDeviceRemoved(99)
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+        assertTrue(controller.axes.value.moveUp > 0.5f)
+        assertTrue(controller.axes.value.lookYaw > 0.5f)
+
+        // Removing keyboard B clears only keyboard B's E.
+        controller.onHardwareDeviceRemoved(22)
+        assertEquals(0f, controller.axes.value.moveUp, 1e-4f)
+        assertTrue("Keyboard A W must survive keyboard B disconnect", controller.axes.value.moveForward > 0.5f)
+
+        // Removing the last connected gamepad C clears gamepad C without dropping keyboard A's held W.
+        connectedNames.clear()
+        connectedIds.clear()
+        controller.onHardwareDeviceRemoved(11)
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+        assertTrue("Keyboard A W must survive last gamepad C disconnect", controller.axes.value.moveForward > 0.5f)
+
+        // Removing an unrelated mouse while no gamepads are connected still keeps keyboard A's W held.
+        controller.onHardwareDeviceRemoved(99)
+        assertTrue("Keyboard A W must survive mouse disconnect with no gamepads", controller.axes.value.moveForward > 0.5f)
+
+        // Finally removing keyboard A clears its held W.
+        controller.onHardwareDeviceRemoved(21)
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun onHardwareDeviceRemovedClearsCompositeDeviceGamepadAndKeyboardInSinglePass() = runTest {
+        val connectedNames = mutableListOf("Composite Pad", "Pad B")
+        val connectedIds = mutableListOf(15, 11)
+        val controller = WorldInputController(
+            initialConfig = InputConfig.DEFAULT,
+            connectedGamepadsProvider = { connectedNames.toList() },
+            connectedGamepadIdsProvider = { connectedIds.toList() },
+        )
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true, keyboardDeviceId = 15))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true, gamepadDeviceId = 15))
+        assertTrue(controller.dispatchMotionDirect(rawRightX = 0.9f, gamepadDeviceId = 15))
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+        assertTrue(controller.axes.value.moveUp > 0.5f)
+        assertTrue(controller.axes.value.lookYaw > 0.5f)
+
+        val emissions = ArrayList<InputAxesState>()
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.axes.collect { emissions += it }
+        }
+        try {
+            emissions.clear()
+            val _ = connectedNames.remove("Composite Pad")
+            val _ = connectedIds.remove(15)
+            controller.onHardwareDeviceRemoved(15)
+
+            assertEquals("Composite device removal should emit a single recomputeAxes update", 1, emissions.size)
+            val cleared = emissions.single()
+            assertEquals(0f, cleared.moveForward, 1e-4f)
+            assertEquals(0f, cleared.moveUp, 1e-4f)
+            assertEquals(0f, cleared.lookYaw, 1e-4f)
+        } finally {
+            collectJob.cancel()
+        }
+    }
+
+    @Test
+    fun onHardwareDeviceRemovedClearsGestureHotkeysForRemovedKeyboardOnly() {
+        val connectedNames = mutableListOf("Pad B")
+        val connectedIds = mutableListOf(11)
+        val controller = WorldInputController(
+            initialConfig = InputConfig.DEFAULT,
+            connectedGamepadsProvider = { connectedNames.toList() },
+            connectedGamepadIdsProvider = { connectedIds.toList() },
+        )
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        val gesture = app.linkpoint.core.tools.ActiveGesture(
+            itemId = java.util.UUID.randomUUID(),
+            assetId = java.util.UUID.randomUUID(),
+            name = "Wave",
+            loaded = true,
+            key = app.linkpoint.core.tools.GestureEngine.KEY_F2,
+            mask = app.linkpoint.core.tools.GestureEngine.MASK_CONTROL,
+        )
+        var triggeredCount = 0
+
+        assertTrue(
+            controller.dispatchGestureHotkeyDirect(
+                keyCode = KeyEvent.KEYCODE_F2,
+                action = KeyEvent.ACTION_DOWN,
+                repeatCount = 0,
+                ctrl = true,
+                activeGestures = listOf(gesture),
+                onTriggered = { triggeredCount++ },
+                keyboardDeviceId = 21,
+            ),
+        )
+        assertTrue(
+            controller.dispatchGestureHotkeyDirect(
+                keyCode = KeyEvent.KEYCODE_F2,
+                action = KeyEvent.ACTION_DOWN,
+                repeatCount = 0,
+                ctrl = true,
+                activeGestures = listOf(gesture),
+                onTriggered = { triggeredCount++ },
+                keyboardDeviceId = 22,
+            ),
+        )
+        assertEquals(2, triggeredCount)
+
+        // Removing keyboard 21 clears its tracked gesture hotkey without affecting keyboard 22.
+        controller.onHardwareDeviceRemoved(21)
+
+        assertFalse(
+            "Repeat on disconnected keyboard 21 must not stay tracked",
+            controller.dispatchGestureHotkeyDirect(
+                keyCode = KeyEvent.KEYCODE_F2,
+                action = KeyEvent.ACTION_DOWN,
+                repeatCount = 1,
+                ctrl = false,
+                activeGestures = listOf(gesture),
+                onTriggered = { triggeredCount++ },
+                keyboardDeviceId = 21,
+            ),
+        )
+        assertFalse(
+            "ACTION_UP on disconnected keyboard 21 must not stay tracked",
+            controller.dispatchGestureHotkeyDirect(
+                keyCode = KeyEvent.KEYCODE_F2,
+                action = KeyEvent.ACTION_UP,
+                repeatCount = 0,
+                ctrl = false,
+                activeGestures = listOf(gesture),
+                onTriggered = { triggeredCount++ },
+                keyboardDeviceId = 21,
+            ),
+        )
+        assertTrue(
+            "Repeat on remaining keyboard 22 must still be consumed",
+            controller.dispatchGestureHotkeyDirect(
+                keyCode = KeyEvent.KEYCODE_F2,
+                action = KeyEvent.ACTION_DOWN,
+                repeatCount = 1,
+                ctrl = false,
+                activeGestures = listOf(gesture),
+                onTriggered = { triggeredCount++ },
+                keyboardDeviceId = 22,
+            ),
+        )
+        assertTrue(
+            "ACTION_UP on remaining keyboard 22 must still be consumed",
+            controller.dispatchGestureHotkeyDirect(
+                keyCode = KeyEvent.KEYCODE_F2,
+                action = KeyEvent.ACTION_UP,
+                repeatCount = 0,
+                ctrl = false,
+                activeGestures = listOf(gesture),
+                onTriggered = { triggeredCount++ },
+                keyboardDeviceId = 22,
+            ),
+        )
+        assertEquals(2, triggeredCount)
+    }
+
+    @Test
+    fun fallbackKeyboardDeviceKeySurvivesUnrelatedPhysicalDeviceRemoval() {
+        val connectedNames = mutableListOf("Pad B")
+        val connectedIds = mutableListOf(11)
+        val controller = WorldInputController(
+            initialConfig = InputConfig.DEFAULT,
+            connectedGamepadsProvider = { connectedNames.toList() },
+            connectedGamepadIdsProvider = { connectedIds.toList() },
+        )
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // Virtual / non-positive device IDs normalize to the fallback key and survive unrelated physical disconnects.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true, keyboardDeviceId = -1))
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+
+        controller.onHardwareDeviceRemoved(21)
+        assertTrue("Fallback keyboard hold must survive unrelated physical device removal", controller.axes.value.moveForward > 0.5f)
+
+        // Unknown-device removal (null) still clears fallback holds.
+        controller.onHardwareDeviceRemoved(null)
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
     }
 }

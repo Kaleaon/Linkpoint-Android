@@ -3,11 +3,11 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -89,6 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
@@ -98,7 +99,6 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
-import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import kotlinx.coroutines.delay
 import java.util.UUID
@@ -288,8 +288,6 @@ fun TextureConsoleSheet(
         copiedUuid = id
     }
 
-    val monoLabelMedium = MaterialTheme.typography.labelMedium.withTelemetryTabularMono()
-    val monoLabelSmall = MaterialTheme.typography.labelSmall.withTelemetryTabularMono()
     val fontScale = currentEffectiveFontScale()
     val compactHeaderReserve = if (fontScale >= 1.5f) 420.dp else 380.dp
 
@@ -300,6 +298,7 @@ fun TextureConsoleSheet(
         sheetState = sheetState,
         onClose = onDismiss,
         closeTestTag = "texture_console_close_button",
+        enableReaderTypographyToggle = true,
         scrollableBody = false,
         compactBodyHeaderReserve = compactHeaderReserve,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -314,7 +313,7 @@ fun TextureConsoleSheet(
             )
             val containerColor = if (isFrozen) contentCs.primaryContainer else contentCs.surfaceContainer
             val contentColor = if (isFrozen) contentCs.onPrimaryContainer else contentCs.onSurface
-            val borderColor = if (isFrozen) contentCs.primary else contentCs.outlineVariant
+            val borderColor = if (isFrozen) contentCs.primary else look.controlBorder
             ThemedClickableSurface(
                 onClick = onToggleFreeze,
                 shape = look.chipShape,
@@ -352,6 +351,8 @@ fun TextureConsoleSheet(
         },
     ) {
         val frostedCs = MaterialTheme.colorScheme
+        val monoLabelMedium = MaterialTheme.typography.labelMedium.withTelemetryTabularMono()
+        val monoLabelSmall = MaterialTheme.typography.labelSmall.withTelemetryTabularMono()
         // Firestorm-style VRAM and cache summary strip
         TextureConsoleSummaryStrip(
             trackedGpuMb = displayedTrackedGpuMb,
@@ -668,22 +669,35 @@ private fun TextureConsoleSummaryStrip(
     val activeText = streamerStats?.let { LocaleFormatters.formatInteger(it.activeCount) } ?: "—"
 
     val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
-    val barFillModifier = if (useFlatWireframeChrome) {
-        Modifier.background(
-            resolveTextureConsoleVramSolidColor(
-                ratio = ratio,
-                colorScheme = cs,
-                extra = lp,
-            ),
-        )
-    } else {
-        val barBrush = when {
-            ratio >= 0.85f -> Brush.horizontalGradient(listOf(lp.warn, cs.error))
-            ratio >= 0.6f -> Brush.horizontalGradient(listOf(lp.ok, lp.warn))
-            else -> Brush.horizontalGradient(listOf(lp.ok, lp.ok))
-        }
-        Modifier.background(barBrush)
+    val vramTier = resolveTextureConsoleVramTier(ratio)
+    val vramTierTone = textureConsoleVramBadgeTone(vramTier)
+    val vramTierLabel = when (vramTier) {
+        TextureConsoleVramTier.CRITICAL -> stringResource(FeatureWorldToolsR.string.texture_console_vram_tier_critical)
+        TextureConsoleVramTier.WARNING -> stringResource(FeatureWorldToolsR.string.texture_console_vram_tier_warning)
+        TextureConsoleVramTier.NORMAL -> stringResource(FeatureWorldToolsR.string.texture_console_vram_tier_normal)
     }
+    val solidFillColor = resolveTextureConsoleVramSolidColor(
+        ratio = ratio,
+        colorScheme = cs,
+        extra = lp,
+    )
+    val barBrush = if (useFlatWireframeChrome) {
+        null
+    } else {
+        when (vramTier) {
+            TextureConsoleVramTier.CRITICAL -> Brush.horizontalGradient(listOf(lp.warn, cs.error))
+            TextureConsoleVramTier.WARNING -> Brush.horizontalGradient(listOf(lp.ok, lp.warn))
+            TextureConsoleVramTier.NORMAL -> Brush.horizontalGradient(listOf(lp.ok, lp.ok))
+        }
+    }
+    val vramBarCd = stringResource(FeatureWorldToolsR.string.texture_console_vram_bar_cd)
+    val vramBarStateDesc = stringResource(
+        FeatureWorldToolsR.string.texture_console_vram_bar_state,
+        usedText,
+        budgetText,
+        pctText,
+        vramTierLabel,
+    )
 
     Column(
         modifier = Modifier
@@ -692,41 +706,38 @@ private fun TextureConsoleSummaryStrip(
             .testTag("texture_console_summary_strip"),
         verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
     ) {
-        Text(
-            text = stringResource(FeatureWorldToolsR.string.texture_console_vram_summary, usedText, budgetText, pctText),
-            style = monoLabelMedium,
-            color = cs.onSurface,
-            modifier = Modifier.testTag("texture_console_vram_text"),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(look.progressTrackShape)
-                .background(cs.surfaceContainerHighest)
-                .then(
-                    if (useFlatWireframeChrome) {
-                        Modifier.themedBorder(
-                            border = look.borderStroke(color = cs.outlineVariant),
-                            shape = look.progressTrackShape,
-                        )
-                    } else {
-                        Modifier
-                    },
-                )
-                .testTag("texture_console_vram_bar"),
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            if (ratio > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(ratio)
-                        .height(8.dp)
-                        .clip(look.progressTrackShape)
-                        .then(barFillModifier)
-                        .testTag("texture_console_vram_fill"),
-                )
-            }
+            Text(
+                text = stringResource(FeatureWorldToolsR.string.texture_console_vram_summary, usedText, budgetText, pctText),
+                style = monoLabelMedium,
+                color = cs.onSurface,
+                modifier = Modifier.testTag("texture_console_vram_text"),
+            )
+            ThemedStatusBadge(
+                label = vramTierLabel,
+                tone = vramTierTone,
+                surface = cs.surface,
+                modifier = Modifier.testTag("texture_console_vram_tier_badge"),
+            )
         }
+        ThemedLinearTrack(
+            progress = ratio,
+            fillColor = solidFillColor,
+            fillBrush = barBrush,
+            fillModifier = Modifier.testTag("texture_console_vram_fill"),
+            trackFillColor = cs.surfaceContainerHighest,
+            borderColor = if (useFlatWireframeChrome) look.controlBorder else lp.trackOutline,
+            height = 8.dp,
+            shape = look.progressTrackShape,
+            contentDescription = vramBarCd,
+            stateDescription = vramBarStateDesc,
+            modifier = Modifier.testTag("texture_console_vram_bar"),
+        )
         Text(
             text = stringResource(
                 FeatureWorldToolsR.string.texture_console_cache_summary,
@@ -742,14 +753,32 @@ private fun TextureConsoleSummaryStrip(
     }
 }
 
+enum class TextureConsoleVramTier {
+    NORMAL,
+    WARNING,
+    CRITICAL,
+}
+
+fun resolveTextureConsoleVramTier(ratio: Float): TextureConsoleVramTier = when {
+    ratio >= 0.85f -> TextureConsoleVramTier.CRITICAL
+    ratio >= 0.6f -> TextureConsoleVramTier.WARNING
+    else -> TextureConsoleVramTier.NORMAL
+}
+
+fun textureConsoleVramBadgeTone(tier: TextureConsoleVramTier): StatusBadgeTone = when (tier) {
+    TextureConsoleVramTier.NORMAL -> StatusBadgeTone.POSITIVE
+    TextureConsoleVramTier.WARNING -> StatusBadgeTone.WARNING
+    TextureConsoleVramTier.CRITICAL -> StatusBadgeTone.ERROR
+}
+
 fun resolveTextureConsoleVramSolidColor(
     ratio: Float,
     colorScheme: ColorScheme,
     extra: LinkpointColors,
-): Color = when {
-    ratio >= 0.85f -> colorScheme.error
-    ratio >= 0.6f -> extra.warn
-    else -> extra.ok
+): Color = when (resolveTextureConsoleVramTier(ratio)) {
+    TextureConsoleVramTier.CRITICAL -> colorScheme.error
+    TextureConsoleVramTier.WARNING -> extra.warn
+    TextureConsoleVramTier.NORMAL -> extra.ok
 }
 
 fun textureConsoleStateBadgeTone(state: TextureConsoleStreamState): StatusBadgeTone = when (state) {

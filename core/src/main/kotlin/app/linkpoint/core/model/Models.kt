@@ -65,6 +65,40 @@ data class AccountMaturityState(
         get() = canUpdate && current != null && maxAllowed != null && maxAllowed.level > current.level
 }
 
+/** Typed failure reasons for server-backed account privacy (`UserInfo`) sync. */
+sealed interface UserInfoError {
+    data object Disconnected : UserInfoError
+    data object Timeout : UserInfoError
+    data class UpdateFailed(val detail: String? = null) : UserInfoError
+}
+
+/** Server-synced account privacy preferences (`UserInfoRequest` / `UserInfoReply` / `UpdateUserInfo`). */
+data class UserInfoState(
+    val imViaEmail: Boolean = false,
+    val directoryVisibility: String = DIRECTORY_VISIBILITY_ALL,
+    val email: String = "",
+    val loaded: Boolean = false,
+    val updating: Boolean = false,
+    /** Non-UI diagnostic error message; UI surfaces must localize [lastErrorReason] instead. */
+    val lastError: String? = null,
+    val lastErrorReason: UserInfoError? = null,
+    val lastConfirmedAtMs: Long = 0L,
+) {
+    val onlyFriendsOnline: Boolean
+        get() = directoryVisibility.equals(DIRECTORY_VISIBILITY_HIDDEN, ignoreCase = true)
+
+    companion object {
+        const val DIRECTORY_VISIBILITY_ALL = "all"
+        const val DIRECTORY_VISIBILITY_HIDDEN = "hidden"
+
+        fun directoryVisibilityFor(onlyFriendsOnline: Boolean): String = if (onlyFriendsOnline) {
+            DIRECTORY_VISIBILITY_HIDDEN
+        } else {
+            DIRECTORY_VISIBILITY_ALL
+        }
+    }
+}
+
 enum class ChatKind { LOCAL, IM, OBJECT_IM, SYSTEM }
 
 /** One line of conversation. Everything here came from the grid or the resident; nothing is invented. */
@@ -92,6 +126,12 @@ data class ChatEntry(
      * it to purge overhead bubbles by object owner and anchor llSay-object chat.
      */
     val ownerId: UUID? = null,
+    /**
+     * Optional pure-JVM typed reason for [ChatKind.SYSTEM] entries. UI surfaces localize this
+     * reason at render time while [text] keeps the English diagnostic fallback (or raw simulator
+     * message when [systemReason] is null or [SystemChatReason.RawServerNotice]).
+     */
+    val systemReason: SystemChatReason? = null,
 )
 
 /** Session-scoped unread chat counts derived from per-channel message ID read cursors. */
@@ -201,6 +241,11 @@ data class NearbyAvatar(
     val z: Int,
     val distance: Double?,
     val regionHandle: Long = 0L,
+    val firstSeenMs: Long? = null,
+    val ageDays: Int? = null,
+    val isSitting: Boolean = false,
+    val isTyping: Boolean = false,
+    val isOnSameParcel: Boolean = false,
 )
 
 data class RegionInfo(

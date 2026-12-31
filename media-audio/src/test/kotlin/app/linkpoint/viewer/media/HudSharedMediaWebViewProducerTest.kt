@@ -117,6 +117,7 @@ class HudSharedMediaWebViewProducerTest {
         url: String = "https://example.com/hud",
         widthPx: Int = 512,
         heightPx: Int = 256,
+        autoScale: Boolean = true,
         play: Boolean = true,
         clearFocusAfterSeed: Boolean = true,
         whitelistEnable: Boolean = false,
@@ -127,6 +128,7 @@ class HudSharedMediaWebViewProducerTest {
             currentUrl = url,
             autoPlay = true,
             autoLoop = true,
+            autoScale = autoScale,
             widthPx = widthPx,
             heightPx = heightPx,
             whitelistEnable = whitelistEnable,
@@ -386,14 +388,14 @@ class HudSharedMediaWebViewProducerTest {
             assertTrue(HudSharedMediaFaceKey(ids[4], 0) in producer.activeFaceKeys)
             val _ = session.drainMediaFrames()
 
-            // Downgrade to CONSTRAINED (max pool = 2): 2 slots must be evicted and destroyed cleanly.
+            // Downgrade to CONSTRAINED (max pool = 1): 3 slots must be evicted and destroyed cleanly.
             currentTier = DeviceTier.CONSTRAINED
             nowMs += 200L
-            assertEquals(2, producer.pollAndProduce())
+            assertEquals(1, producer.pollAndProduce())
             assertEquals(HudSharedMediaWebViewProducer.CONSTRAINED_MAX_WEBVIEW_POOL_SIZE, producer.activePoolSize)
             assertTrue(HudSharedMediaFaceKey(ids[4], 0) in producer.activeFaceKeys)
-            assertEquals(2, surfacesByOrder.count { it.isDestroyed })
-            assertEquals(2, surfacesByOrder.count { !it.isDestroyed })
+            assertEquals(3, surfacesByOrder.count { it.isDestroyed })
+            assertEquals(1, surfacesByOrder.count { !it.isDestroyed })
         } finally {
             scope.cancel()
         }
@@ -428,23 +430,27 @@ class HudSharedMediaWebViewProducerTest {
             assertEquals(RenderTierPolicy.HIGH_END.maxMediaTextureDimension, highEndFrame.textureWidth)
             assertEquals(1024, highEndFrame.textureHeight)
 
-            // STANDARD caps to 1024x1024.
+            // STANDARD caps proportionally to 1024x512 (preserving 2:1 aspect ratio).
             tier = DeviceTier.STANDARD
             nowMs += 200L
             assertEquals(1, producer.pollAndProduce())
             val standardFrame = session.drainMediaFrames().single().frame
             assertEquals(RenderTierPolicy.STANDARD.maxMediaTextureDimension, standardFrame.textureWidth)
-            assertEquals(1024, standardFrame.textureHeight)
+            assertEquals(512, standardFrame.textureHeight)
+            assertEquals(1024, standardFrame.dirtyWidth)
+            assertEquals(512, standardFrame.dirtyHeight)
 
-            // CONSTRAINED caps to 256x256 and resizes existing surface in place.
+            // CONSTRAINED caps proportionally to 256x128 and resizes existing surface in place.
             tier = DeviceTier.CONSTRAINED
             nowMs += 200L
             assertEquals(1, producer.pollAndProduce())
             val constrainedFrame = session.drainMediaFrames().single().frame
             assertEquals(RenderTierPolicy.CONSTRAINED.maxMediaTextureDimension, constrainedFrame.textureWidth)
-            assertEquals(RenderTierPolicy.CONSTRAINED.maxMediaTextureDimension, constrainedFrame.textureHeight)
+            assertEquals(128, constrainedFrame.textureHeight)
+            assertEquals(256, constrainedFrame.dirtyWidth)
+            assertEquals(128, constrainedFrame.dirtyHeight)
             assertEquals(1, surfaces.size)
-            assertEquals(listOf(1024 to 1024, 256 to 256), surfaces.single().resizeHistory)
+            assertEquals(listOf(1024 to 512, 256 to 128), surfaces.single().resizeHistory)
             assertEquals(hudId, session.mediaImplsSnapshot().single().objectId)
         } finally {
             scope.cancel()
@@ -1048,10 +1054,10 @@ class HudSharedMediaWebViewProducerTest {
                 maxWorldMediaDistanceMeters = 32f,
             )
 
-            // CONSTRAINED (cap 2): focused kiosk (#1) + worn HUD (#2); unfocused in-world prims excluded.
-            assertEquals(2, producer.pollAndProduce())
+            // CONSTRAINED (cap 1): focused kiosk (#1) only; worn HUD and unfocused in-world prims excluded.
+            assertEquals(1, producer.pollAndProduce())
             assertEquals(
-                setOf(HudSharedMediaFaceKey(farFocusedKioskId, 0), HudSharedMediaFaceKey(hudId, 0)),
+                setOf(HudSharedMediaFaceKey(farFocusedKioskId, 0)),
                 producer.activeFaceKeys,
             )
             val _ = session.drainMediaFrames()
@@ -1128,7 +1134,8 @@ class HudSharedMediaWebViewProducerTest {
             var nowMs = 2_000L
             val producer = HudSharedMediaWebViewProducer(
                 session = session,
-                deviceTierProvider = { DeviceTier.CONSTRAINED }, // pool cap = 2
+                deviceTierProvider = { DeviceTier.STANDARD },
+                maxPoolSizeProvider = { 2 },
                 surfaceFactory = { w, h, onCrash ->
                     FakeSurface(w, h, onCrash).also { createdSurfaces["s${createdSurfaces.size}"] = it }
                 },
@@ -1792,6 +1799,372 @@ class HudSharedMediaWebViewProducerTest {
             nowMs += 1_000L
             assertEquals(2, producer.pollAndProduce())
             assertEquals(2, producer.activePoolSize)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun laysOutNonPotMediaAtLogicalContentDimensionsAndSubmitsSubRectInsidePotTexture() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.HIGH_END)
+            val hudId = seedMediaPrim(
+                session = session,
+                localId = 940L,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                url = "https://example.com/non-pot",
+                widthPx = 1000,
+                heightPx = 500,
+                autoScale = true,
+            )
+
+            val surfaces = mutableListOf<FakeSurface>()
+            var nowMs = 1_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.HIGH_END },
+                surfaceFactory = { w, h, onCrash -> FakeSurface(w, h, onCrash).also { surfaces += it } },
+                clockMs = { nowMs },
+            )
+
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, surfaces.size)
+            assertEquals(1000, surfaces.single().width)
+            assertEquals(500, surfaces.single().height)
+
+            val event = session.drainMediaFrames().single()
+            assertEquals(hudId, event.objectId)
+            assertEquals(1024, event.frame.textureWidth)
+            assertEquals(512, event.frame.textureHeight)
+            assertEquals(0, event.frame.dirtyX)
+            assertEquals(0, event.frame.dirtyY)
+            assertEquals(1000, event.frame.dirtyWidth)
+            assertEquals(500, event.frame.dirtyHeight)
+            assertEquals(1000 * 500 * 4, event.frame.rgba.size)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun constrainedTierCapsPoolAtOneAndReducesCaptureCadenceBelowEightHz() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.CONSTRAINED)
+            val hudA = seedMediaPrim(
+                session = session,
+                localId = 940L,
+                fullId = UUID(0L, 940L),
+                attachmentPoint = AttachmentPoint.HUD_TOP,
+                url = "https://example.com/hud-tier-a",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            val hudB = seedMediaPrim(
+                session = session,
+                localId = 941L,
+                fullId = UUID(0L, 941L),
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM,
+                url = "https://example.com/hud-tier-b",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            session.focusObjectMedia(hudB, 0)
+
+            var tier = DeviceTier.CONSTRAINED
+            var nowMs = 1_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { tier },
+                surfaceFactory = { w, h, onCrash -> FakeSurface(w, h, onCrash) },
+                clockMs = { nowMs },
+            )
+
+            // CONSTRAINED caps pool at 1 (focused hudB) and slows cadence to 200ms (5 Hz < 8 Hz).
+            assertEquals(1, HudSharedMediaWebViewProducer.CONSTRAINED_MAX_WEBVIEW_POOL_SIZE)
+            assertEquals(
+                HudSharedMediaWebViewProducer.CONSTRAINED_CAPTURE_INTERVAL_MS,
+                producer.currentCaptureIntervalMs(lowPriority = false),
+            )
+            assertTrue(
+                producer.currentCaptureIntervalMs(lowPriority = false) >
+                    HudSharedMediaWebViewProducer.DEFAULT_CAPTURE_INTERVAL_MS,
+            )
+            assertEquals(
+                HudSharedMediaWebViewProducer.CONSTRAINED_LOW_PRIORITY_CAPTURE_INTERVAL_MS,
+                producer.currentCaptureIntervalMs(lowPriority = true),
+            )
+
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(setOf(HudSharedMediaFaceKey(hudB, 0)), producer.activeFaceKeys)
+            assertFalse(HudSharedMediaFaceKey(hudA, 0) in producer.activeFaceKeys)
+            val _ = session.drainMediaFrames()
+
+            // At 125ms elapsed (8 Hz), CONSTRAINED must still throttle.
+            nowMs += 125L
+            assertEquals(0, producer.pollAndProduce())
+
+            // At 200ms elapsed (5 Hz), CONSTRAINED captures again.
+            nowMs += 75L
+            assertEquals(1, producer.pollAndProduce())
+            val _ = session.drainMediaFrames()
+
+            // STANDARD restores 125ms (8 Hz) cadence and admits both HUDs.
+            tier = DeviceTier.STANDARD
+            assertEquals(
+                HudSharedMediaWebViewProducer.DEFAULT_CAPTURE_INTERVAL_MS,
+                producer.currentCaptureIntervalMs(lowPriority = false),
+            )
+            nowMs += 125L
+            assertEquals(2, producer.pollAndProduce())
+            assertEquals(2, producer.activePoolSize)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun lowPriorityNonPotMediaScalesProportionallyAndAutoScaleFalseStillUsesContentSubRect() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.HIGH_END)
+            val worldId = seedMediaPrim(
+                session = session,
+                localId = 941L,
+                attachmentPoint = 0,
+                position = Vec3(128f, 128f, 25f),
+                url = "https://example.com/world-non-pot",
+                widthPx = 1000,
+                heightPx = 600,
+                autoScale = false,
+            )
+
+            val surfaces = mutableListOf<FakeSurface>()
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.HIGH_END },
+                referencePositionProvider = { Vec3(128f, 148f, 25f) }, // 20m away -> lowPriority
+                surfaceFactory = { w, h, onCrash -> FakeSurface(w, h, onCrash).also { surfaces += it } },
+                clockMs = { 1_000L },
+            )
+
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, surfaces.size)
+            // 1000x600 scaled proportionally into LOW_PRIORITY_MAX_SIZE (256) -> 256x154 inside 256x256 PoT texture.
+            assertEquals(256, surfaces.single().width)
+            assertEquals(154, surfaces.single().height)
+
+            val event = session.drainMediaFrames().single()
+            assertEquals(worldId, event.objectId)
+            assertEquals(256, event.frame.textureWidth)
+            assertEquals(256, event.frame.textureHeight)
+            assertEquals(0, event.frame.dirtyX)
+            assertEquals(0, event.frame.dirtyY)
+            assertEquals(256, event.frame.dirtyWidth)
+            assertEquals(154, event.frame.dirtyHeight)
+            assertEquals(256 * 154 * 4, event.frame.rgba.size)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun trimMemoryNormalHoldsOneSlotCapAndThrottledCadenceUntilWindowExpires() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.HIGH_END)
+            val hudA = seedMediaPrim(
+                session = session,
+                localId = 950L,
+                fullId = UUID(0L, 950L),
+                attachmentPoint = AttachmentPoint.HUD_TOP,
+                url = "https://example.com/hud-normal-a",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            val hudB = seedMediaPrim(
+                session = session,
+                localId = 951L,
+                fullId = UUID(0L, 951L),
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM,
+                url = "https://example.com/hud-normal-b",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            session.focusObjectMedia(hudA, 0)
+
+            var nowMs = 5_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.HIGH_END },
+                surfaceFactory = { w, h, onCrash -> FakeSurface(w, h, onCrash) },
+                clockMs = { nowMs },
+                normalTrimThrottleMs = 10_000L,
+            )
+
+            assertEquals(2, producer.pollAndProduce())
+            assertEquals(2, producer.activePoolSize)
+            val _ = session.drainMediaFrames()
+
+            // NORMAL trim shrinks to 1 focused slot and enters the throttle window.
+            producer.trimMemory(MemoryTrimTier.NORMAL)
+            assertEquals(setOf(HudSharedMediaFaceKey(hudA, 0)), producer.activeFaceKeys)
+            assertFalse(HudSharedMediaFaceKey(hudB, 0) in producer.activeFaceKeys)
+            assertTrue(producer.isInNormalTrimThrottle(nowMs))
+            assertEquals(
+                HudSharedMediaWebViewProducer.THROTTLED_CAPTURE_INTERVAL_MS,
+                producer.currentCaptureIntervalMs(lowPriority = false, nowMs = nowMs),
+            )
+
+            // Polling 200ms later must NOT respawn hudB and must throttle hudA (< 500ms).
+            nowMs += 200L
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(setOf(HudSharedMediaFaceKey(hudA, 0)), producer.activeFaceKeys)
+
+            // Polling at 500ms elapsed captures focused hudA only while staying capped at 1 slot.
+            nowMs += 300L
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(setOf(HudSharedMediaFaceKey(hudA, 0)), producer.activeFaceKeys)
+            val _ = session.drainMediaFrames()
+
+            // Once the NORMAL trim throttle window expires, both HUDs and 125ms cadence resume.
+            nowMs += 9_500L
+            assertFalse(producer.isInNormalTrimThrottle(nowMs))
+            assertEquals(
+                HudSharedMediaWebViewProducer.DEFAULT_CAPTURE_INTERVAL_MS,
+                producer.currentCaptureIntervalMs(lowPriority = false, nowMs = nowMs),
+            )
+            assertEquals(2, producer.pollAndProduce())
+            assertEquals(2, producer.activePoolSize)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun boundedRgbaBufferPoolReusesReleasedBuffersWithoutOverwritingQueuedFramesAndRecyclesOnOverflow() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            // Queue budget fits exactly 2 frames of 16x16x4 = 1024 bytes so the 3rd queued frame drops the 1st.
+            val frameBytes = 16 * 16 * 4
+            val session = ViewerSession(
+                http = stubHttp(),
+                scope = scope,
+                deviceTier = DeviceTier.STANDARD,
+                maxMediaFrameQueueBytes = frameBytes.toLong() * 2L,
+            )
+            val hudId = seedMediaPrim(
+                session = session,
+                localId = 960L,
+                fullId = UUID(0L, 960L),
+                attachmentPoint = AttachmentPoint.HUD_TOP,
+                url = "https://example.com/hud-pooled",
+                widthPx = 16,
+                heightPx = 16,
+            )
+            session.focusObjectMedia(hudId, 0)
+
+            val pool = BoundedRgbaBufferPool(maxPooledBuffers = 2)
+            var nextFillByte = 1
+            val pooledSurface = object : HudSharedMediaSurface {
+                override var width: Int = 16
+                override var height: Int = 16
+                override var loadedUrl: String? = null
+                override var isDestroyed: Boolean = false
+
+                override fun resize(width: Int, height: Int) {
+                    this.width = width
+                    this.height = height
+                    pool.clear()
+                }
+
+                override fun loadUrl(url: String) {
+                    loadedUrl = url
+                }
+
+                override fun captureRgba(backgroundColorArgb: Int): ByteArray? = captureRgbaFrame(backgroundColorArgb)?.rgba
+
+                override fun captureRgbaFrame(backgroundColorArgb: Int): CapturedRgbaFrame? {
+                    if (isDestroyed) return null
+                    val lease = pool.acquire(width * height * 4) ?: return null
+                    lease.bytes.fill((nextFillByte++).toByte())
+                    return CapturedRgbaFrame(
+                        rgba = lease.bytes,
+                        onRelease = { bytes -> pool.release(bytes, lease.generation) },
+                    )
+                }
+
+                override fun destroy() {
+                    isDestroyed = true
+                    pool.close()
+                }
+            }
+
+            var nowMs = 1_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.STANDARD },
+                surfaceFactory = { _, _, _ -> pooledSurface },
+                clockMs = { nowMs },
+            )
+
+            // Tick 1: allocates first buffer, drain + release returns it to the pool.
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(0, pool.idleCount)
+            val firstEvent = session.drainMediaFrames().single()
+            val firstBuffer = firstEvent.frame.rgba
+            assertEquals(1.toByte(), firstBuffer[0])
+            firstEvent.frame.release()
+            assertEquals(1, pool.idleCount)
+            // Calling release() a second time is idempotent and does not duplicate the buffer in the pool.
+            firstEvent.frame.release()
+            assertEquals(1, pool.idleCount)
+
+            // Tick 2: reuses the exact same ByteArray instance (zero allocation).
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(0, pool.idleCount)
+
+            // Tick 3 while Tick 2 is still queued: allocates a distinct buffer so Tick 2 is never overwritten.
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(0, pool.idleCount)
+
+            // Tick 4 overflows the 2-frame queue budget -> Tick 2's oldest frame is dropped and returned to pool!
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, pool.idleCount)
+
+            // Verify the 2 surviving queued frames (Tick 3 and Tick 4) have distinct buffers and intact pixels.
+            val queued = session.drainMediaFrames()
+            assertEquals(2, queued.size)
+            assertTrue(queued[0].frame.rgba !== queued[1].frame.rgba)
+            assertEquals(3.toByte(), queued[0].frame.rgba[0])
+            assertEquals(4.toByte(), queued[1].frame.rgba[0])
+
+            // Releasing both surviving frames respects maxPooledBuffers = 2 (1 already idle + 1 accepted, 1 discarded).
+            queued[0].frame.release()
+            queued[1].frame.release()
+            assertEquals(2, pool.idleCount)
+
+            // Capture one frame, then resize -> clears idle pool and rejects the stale in-flight buffer on release.
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            val preResizeEvent = session.drainMediaFrames().single()
+            pooledSurface.resize(8, 8)
+            assertEquals(0, pool.idleCount)
+            preResizeEvent.frame.release()
+            assertEquals(0, pool.idleCount)
+
+            // Dispose closes the pool and rejects any subsequent returns.
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            val preDisposeEvent = session.drainMediaFrames().single()
+            producer.dispose()
+            assertEquals(0, pool.idleCount)
+            preDisposeEvent.frame.release()
+            assertEquals(0, pool.idleCount)
         } finally {
             scope.cancel()
         }

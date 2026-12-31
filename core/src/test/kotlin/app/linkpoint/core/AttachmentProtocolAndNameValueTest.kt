@@ -793,6 +793,249 @@ class AttachmentProtocolAndNameValueTest {
     }
 
     @Test
+    fun attachWorldObjectReplaceRejectedKeepsWornTrackingRlvaAndCofIntact() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val wornItemId = UUID.randomUUID()
+        val wornLinkId = UUID.randomUUID()
+        val wornObjFullId = UUID.randomUUID()
+        val worldObjFullId = UUID.randomUUID()
+
+        AttachmentFakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                setInventoryItems(
+                    session,
+                    mapOf(
+                        cofId to listOf(
+                            InventoryItem(
+                                id = wornLinkId,
+                                parentId = cofId,
+                                name = "Worn Sword",
+                                assetType = ViewerSession.AT_LINK,
+                                invType = 6,
+                                description = "",
+                                assetId = wornItemId,
+                            ),
+                        ),
+                    ),
+                )
+
+                val avatarLocalId = 100L
+                val wornObjLocalId = 4510L
+                val worldObjLocalId = 4511L
+                session.scene.putForTest(SimObject(localId = avatarLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                settleInitialLoginTransition(sim, session)
+                session.scene.putForTest(
+                    SimObject(
+                        localId = wornObjLocalId,
+                        fullId = wornObjFullId,
+                        parentId = avatarLocalId,
+                        attachmentPoint = 6, // Right Hand
+                        attachItemId = wornItemId,
+                    ),
+                )
+                session.attachmentStateReconciler.onSimulatorAttached(
+                    attachItemId = wornItemId,
+                    fullId = wornObjFullId,
+                    attachmentPoint = 6,
+                    expandIds = session::expandAttachmentItemIds,
+                )
+                session.scene.putForTest(SimObject(localId = worldObjLocalId, fullId = worldObjFullId, parentId = 0L))
+
+                session.setRlvaEnabled(true)
+                session.rlva.processCommand(wornObjFullId, "Worn Sword", "@fly=n")
+                assertFalse(session.rlva.canFly())
+
+                assertTrue(session.attachWorldObject(localId = worldObjLocalId, attachmentPt = 6, add = false))
+                sim.activitySignal.awaitCondition(what = "replace ObjectAttach") {
+                    sim.objectAttaches.any { worldObjLocalId in it.second && it.first == 6 }
+                }
+
+                // Simulator rejects ObjectAttach (no ObjectUpdate or KillObject arrives).
+                // Worn tracking, resolved point, RLVa lock, and COF link must stay intact.
+                assertTrue(wornItemId in session.wornAttachmentIds.value)
+                assertEquals("right hand", session.resolveAttachmentPointName(wornItemId))
+                assertFalse(session.rlva.canFly())
+                assertTrue(
+                    "Rejected replace-mode attachWorldObject must not delete displaced COF links",
+                    sim.removedItems.isEmpty(),
+                )
+                assertTrue(
+                    "Rejected replace-mode attachWorldObject must not add COF links before confirmation",
+                    sim.linkedItems.isEmpty(),
+                )
+                assertTrue(
+                    session.inventory.value.items[cofId].orEmpty().any { it.id == wornLinkId && it.assetId == wornItemId },
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun attachWorldObjectReplaceConfirmedCleansUpLiveAndFallbackDisplacedAttachments() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val oldLiveItemId = UUID.randomUUID()
+        val oldLiveLinkId = UUID.randomUUID()
+        val oldLiveObjFullId = UUID.randomUUID()
+        val newLiveAttachItemId = UUID.randomUUID()
+        val worldObj1FullId = UUID.randomUUID()
+        val oldFallbackItemId = UUID.randomUUID()
+        val oldFallbackLinkId = UUID.randomUUID()
+        val newFallbackAttachItemId = UUID.randomUUID()
+        val worldObj2FullId = UUID.randomUUID()
+
+        AttachmentFakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                setInventoryItems(
+                    session,
+                    mapOf(
+                        cofId to listOf(
+                            InventoryItem(
+                                id = oldLiveLinkId,
+                                parentId = cofId,
+                                name = "Old Right Hand",
+                                assetType = ViewerSession.AT_LINK,
+                                invType = 6,
+                                description = "",
+                                assetId = oldLiveItemId,
+                            ),
+                            InventoryItem(
+                                id = oldFallbackLinkId,
+                                parentId = cofId,
+                                name = "Old Left Hand Fallback",
+                                assetType = ViewerSession.AT_LINK,
+                                invType = 6,
+                                description = "",
+                                assetId = oldFallbackItemId,
+                            ),
+                        ),
+                    ),
+                )
+
+                val avatarLocalId = 100L
+                val oldLiveLocalId = 4520L
+                val worldObj1LocalId = 4521L
+                val worldObj2LocalId = 4522L
+                session.scene.putForTest(SimObject(localId = avatarLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                settleInitialLoginTransition(sim, session)
+                session.scene.putForTest(
+                    SimObject(
+                        localId = oldLiveLocalId,
+                        fullId = oldLiveObjFullId,
+                        parentId = avatarLocalId,
+                        attachmentPoint = 6, // Right Hand
+                        attachItemId = oldLiveItemId,
+                    ),
+                )
+                session.attachmentStateReconciler.onSimulatorAttached(
+                    attachItemId = oldLiveItemId,
+                    fullId = oldLiveObjFullId,
+                    attachmentPoint = 6,
+                    expandIds = session::expandAttachmentItemIds,
+                )
+                session.attachmentStateReconciler.recordAttach(
+                    itemIds = listOf(oldFallbackItemId),
+                    attachmentPt = 5, // Left Hand (fallback-only, no live scene object)
+                )
+                session.scene.putForTest(SimObject(localId = worldObj1LocalId, fullId = worldObj1FullId, parentId = 0L))
+                session.scene.putForTest(SimObject(localId = worldObj2LocalId, fullId = worldObj2FullId, parentId = 0L))
+
+                session.setRlvaEnabled(true)
+                session.rlva.processCommand(oldLiveObjFullId, "Old Right Hand", "@fly=n")
+                assertFalse(session.rlva.canFly())
+
+                // 1) Replace live displaced item on Right Hand (6): Attached arrives BEFORE Detached.
+                assertTrue(session.attachWorldObject(localId = worldObj1LocalId, attachmentPt = 6, add = false))
+                sim.activitySignal.awaitCondition(what = "replace ObjectAttach #1") {
+                    sim.objectAttaches.any { worldObj1LocalId in it.second && it.first == 6 }
+                }
+                assertTrue(oldLiveItemId in session.wornAttachmentIds.value)
+                assertFalse(oldLiveLinkId in sim.removedItems)
+
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        buildFullObjectUpdateBody(
+                            localId = worldObj1LocalId,
+                            state = stateByteForPoint(6), // Right Hand
+                            fullId = worldObj1FullId,
+                            parentId = avatarLocalId,
+                            nameValues = "AttachItemID STRING RW SV $newLiveAttachItemId",
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.wornAttachmentIds.awaitState(what = "newLiveAttachItemId worn") {
+                    newLiveAttachItemId in it
+                }
+                sim.activitySignal.awaitCondition(what = "newLiveAttachItemId COF link") {
+                    sim.linkedItems.any { it.first == cofId && it.second == newLiveAttachItemId }
+                }
+                // Live displaced object must NOT be optimistically stripped before its Detached arrives.
+                assertTrue(oldLiveItemId in session.wornAttachmentIds.value)
+                assertFalse(session.rlva.canFly())
+                assertFalse(oldLiveLinkId in sim.removedItems)
+
+                // Simulator now confirms detach of the displaced live object.
+                sim.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(oldLiveLocalId).toByteArray(), true))
+                val _ = session.wornAttachmentIds.awaitState(what = "oldLiveItemId detached") {
+                    oldLiveItemId !in it
+                }
+                sim.activitySignal.awaitCondition(what = "oldLiveLinkId COF removal") {
+                    oldLiveLinkId in sim.removedItems
+                }
+                assertTrue("Displaced live object's RLVa lock must be released on Detached", session.rlva.canFly())
+                assertNull(session.resolveAttachmentPointName(oldLiveItemId))
+                assertEquals("right hand", session.resolveAttachmentPointName(newLiveAttachItemId))
+
+                // 2) Replace fallback-only displaced item on Left Hand (5): no live scene object exists.
+                assertTrue(session.attachWorldObject(localId = worldObj2LocalId, attachmentPt = 5, add = false))
+                sim.activitySignal.awaitCondition(what = "replace ObjectAttach #2") {
+                    sim.objectAttaches.any { worldObj2LocalId in it.second && it.first == 5 }
+                }
+                assertTrue(oldFallbackItemId in session.wornAttachmentIds.value)
+                assertFalse(oldFallbackLinkId in sim.removedItems)
+
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        buildFullObjectUpdateBody(
+                            localId = worldObj2LocalId,
+                            state = stateByteForPoint(5), // Left Hand
+                            fullId = worldObj2FullId,
+                            parentId = avatarLocalId,
+                            nameValues = "AttachItemID STRING RW SV $newFallbackAttachItemId",
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.wornAttachmentIds.awaitState(what = "fallback replaced on confirmed Attached") {
+                    newFallbackAttachItemId in it && oldFallbackItemId !in it
+                }
+                sim.activitySignal.awaitCondition(what = "fallback COF replaced and new item linked") {
+                    oldFallbackLinkId in sim.removedItems &&
+                        sim.linkedItems.any { it.first == cofId && it.second == newFallbackAttachItemId }
+                }
+                assertNull(session.resolveAttachmentPointName(oldFallbackItemId))
+                assertEquals("left hand", session.resolveAttachmentPointName(newFallbackAttachItemId))
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun attachWorldObjectResolvesChildPrimToLinksetRootAndRejectsAvatarsAndAttachments() = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
