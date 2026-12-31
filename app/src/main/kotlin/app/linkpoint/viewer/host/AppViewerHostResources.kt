@@ -153,6 +153,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_WORLD_ACTION_STRAFE_LEFT -> R.string.enum_world_action_strafe_left
         ViewerHostStringKey.ENUM_WORLD_ACTION_STRAFE_RIGHT -> R.string.enum_world_action_strafe_right
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_FLY -> R.string.enum_world_action_toggle_fly
+        ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_FLYCAM -> R.string.enum_world_action_toggle_flycam
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_MASTER_MUTE -> R.string.enum_world_action_toggle_master_mute
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_MOUSELOOK -> R.string.enum_world_action_toggle_mouselook
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_RUN -> R.string.enum_world_action_toggle_run
@@ -836,6 +837,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.RELATIVE_AGE_HOURS_AGO -> R.string.relative_age_hours_ago
         ViewerHostStringKey.RELATIVE_AGE_DAYS_AGO -> R.string.relative_age_days_ago
         ViewerHostStringKey.RELATIVE_AGE_MONTHS_AGO -> R.string.relative_age_months_ago
+        ViewerHostStringKey.TRY_ON_NOTICE_CROWD_DIET_ACTIVE -> R.string.try_on_notice_crowd_diet_active
         ViewerHostStringKey.TRY_ON_NOTICE_PARTIAL_REVERT_PAIR -> R.string.try_on_notice_partial_revert_pair
         ViewerHostStringKey.TRY_ON_NOTICE_REVERT_COF_SYNC_FAILED -> R.string.try_on_notice_revert_cof_sync_failed
         ViewerHostStringKey.TRY_ON_NOTICE_REVERT_NOT_CONNECTED -> R.string.try_on_notice_revert_not_connected
