@@ -703,22 +703,6 @@ internal fun ViewerSession.attachWorldObjectImpl(
         _notices.tryEmit(ViewerNotice.Error(attachDecision.reason, typedReason = attachDecision.typedReason))
         return false
     }
-    val effectiveReplacePt = if (!add) {
-        if (basePt > 0) {
-            basePt
-        } else {
-            worldObj?.attachmentPoint?.takeIf { it > 0 }
-                ?: worldObj?.attachItemId?.let { attachmentStateReconciler.resolvePointId(it, scene, selfId) }
-                ?: 0
-        }
-    } else {
-        0
-    }
-    val replacedIds = if (!add && effectiveReplacePt > 0) {
-        findDisplacedAttachmentItemIds(effectiveReplacePt, excludeIds = setOfNotNull(worldObj?.attachItemId))
-    } else {
-        emptySet()
-    }
     val wirePt = if (add) (basePt or Messages.ATTACHMENT_ADD_FLAG) else basePt
     circuit!!.send(
         Messages.objectAttach(
@@ -734,16 +718,8 @@ internal fun ViewerSession.attachWorldObjectImpl(
     attachmentStateReconciler.recordWorldAttach(
         localId = targetLocalId,
         fullId = worldObj?.fullId,
-        replacedIds = replacedIds,
+        replace = !add,
     )
-    if (replacedIds.isNotEmpty()) {
-        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-            val _ = cofCoordinator.syncAddItems(
-                itemsToLink = emptyList(),
-                replacedItemIds = replacedIds,
-            )
-        }
-    }
     system("Attaching world object #$targetLocalId…")
     return true
 }
@@ -1276,17 +1252,41 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                         }
                     }
                 }
-                val matchedPendingWorldAttach =
+                val pendingWorldAttach =
                     attachmentStateReconciler.consumePendingWorldAttach(event.localId, event.fullId)
+                val matchedPendingWorldAttach = pendingWorldAttach != null
+                val fallbackReplacedIds = if (pendingWorldAttach?.replace == true && event.attachmentPoint > 0) {
+                    val expandedAttachedIds = expandAttachmentItemIds(setOf(attachItemId))
+                    val displaced = LinkedHashSet<UUID>()
+                    for (candidateId in attachmentStateReconciler.fallbackItemIdsAtPoint(event.attachmentPoint)) {
+                        if (candidateId in displaced) continue
+                        val expandedCandidate = expandAttachmentItemIds(setOf(candidateId))
+                        if (expandedCandidate.any { it in expandedAttachedIds }) continue
+                        val hasLiveSceneObject = expandedCandidate.any { id ->
+                            scene.findByAttachItemId(id, ownerLocalId = ownerLocalId)?.let { obj ->
+                                obj.parentId == ownerLocalId && obj.attachmentPoint > 0
+                            } == true
+                        }
+                        if (hasLiveSceneObject) continue
+                        val _ = displaced.addAll(expandedCandidate)
+                    }
+                    if (displaced.isNotEmpty()) {
+                        attachmentStateReconciler.onSimulatorDetached(displaced)
+                        val _ = rlvaReleaseIds.addAll(displaced)
+                        rlvaChanged = true
+                    }
+                    displaced
+                } else {
+                    emptySet()
+                }
                 val inv = _inventory.value
                 val allowSimulatorDrivenCofAdd = cofId != null && cofId in inv.loaded
-                if (
-                    canMutateCof &&
+                val needsCofAdd = canMutateCof &&
                     cofId != null &&
                     (matchedPendingWorldAttach || allowSimulatorDrivenCofAdd) &&
                     !attachmentStateReconciler.isPendingOptimisticCofAdd(attachItemId) &&
                     !isItemLinkedInCof(cofId, attachItemId)
-                ) {
+                if (needsCofAdd) {
                     val itemToLink = inv.findItem(attachItemId) ?: InventoryItem(
                         id = attachItemId,
                         parentId = inv.rootId ?: Messages.NULL_UUID,
@@ -1302,12 +1302,19 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                             var mutated = false
                             val _ = cofCoordinator.syncAddItems(
                                 itemsToLink = listOf(itemToLink),
+                                replacedItemIds = fallbackReplacedIds,
                                 onCofMutated = { mutated = true },
                             )
                             mutated
                         } finally {
                             attachmentStateReconciler.clearPendingOptimisticCofAdd(attachItemId)
                         }
+                    }
+                } else if (fallbackReplacedIds.isNotEmpty() && canMutateCof) {
+                    if (cofId != null) {
+                        pendingCofRemovals.add(cofId to fallbackReplacedIds)
+                    } else {
+                        attachmentStateReconciler.enqueueDeferredCofRemovals(fallbackReplacedIds)
                     }
                 }
             }
