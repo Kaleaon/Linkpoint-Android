@@ -606,7 +606,7 @@ class LocalTextureRegistry(
         val finalHeight = capped?.height ?: height
         val finalRgba = capped?.data ?: rgbaBottomUp
         val cleanName = displayName.trim().ifBlank { "Local Texture" }.take(63)
-        val levels = TextureOps.mipChain(finalRgba, finalWidth, finalHeight)
+        val levels = TextureOps.mipChain(finalRgba, finalWidth, finalHeight, usage)
         val isFullyTransparent = isRgbaFullyTransparent(finalRgba, hasAlpha)
         val textureData = TextureData(
             width = finalWidth,

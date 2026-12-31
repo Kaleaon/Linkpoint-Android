@@ -55,6 +55,8 @@ internal fun WorldRendererSceneSyncDelegate.syncWaterPrimsImpl(nowMs: Long) {
             batterySaverEnabled = effectiveBatterySaver,
             thermalThrottling = powerPolicy.thermalThrottling,
             conserveMode = powerPolicy.conserveMode,
+            effectsBudgetTier = effectsBudgetTier.toCoreQualityTier(),
+            gpuOverloaded = powerPolicy.gpuOverloaded,
         )
         when (result) {
             SharedWaterPrimSyncCache.ReconcileResult.Throttled -> {
