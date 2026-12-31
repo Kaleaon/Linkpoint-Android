@@ -11,6 +11,7 @@ import java.io.File
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -461,5 +462,98 @@ class TextureTest {
         val singleRow = TextureOps.flipRgbaVertical(oversized, w = 2, h = 1)
         assertEquals(8, singleRow.size)
         assertEquals(255, singleRow[0].toInt() and 0xFF)
+    }
+
+    @Test fun mipChainAndFromImageDispatchByTextureUsageAsRgba8() {
+        // 2x2 black/white checkerboard with alpha 0 and 255.
+        val checkerRgba = byteArrayOf(
+            0x00, 0x00, 0x00, 0x00,
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(),
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(),
+            0x00, 0x00, 0x00, 0x00,
+        )
+
+        val srgbMips = TextureOps.mipChain(checkerRgba, w = 2, h = 2, usage = TextureUsage.SRGB_COLOR)
+        assertEquals(2, srgbMips.size)
+        assertEquals(16, srgbMips[0].size)
+        assertEquals(4, srgbMips[1].size)
+        assertArrayEquals(checkerRgba, srgbMips[0])
+        for (k in 0..2) {
+            val v = srgbMips[1][k].toInt() and 0xFF
+            assertTrue("Expected SRGB_COLOR mip channel $k near 188, got $v", v in 186..190)
+        }
+        assertEquals(128, srgbMips[1][3].toInt() and 0xFF)
+
+        val linearMips = TextureOps.mipChain(checkerRgba, w = 2, h = 2, usage = TextureUsage.LINEAR_DATA)
+        assertEquals(2, linearMips.size)
+        assertEquals(4, linearMips[1].size)
+        for (k in 0..3) {
+            assertEquals(128, linearMips[1][k].toInt() and 0xFF)
+        }
+
+        // Tangent-space normals: (+0.6, 0, +0.8, 100) and (-0.6, 0, +0.8, 200) -> renormalized (0, 0, 1, 150) as RGBA8.
+        fun encodeChannel(v: Float): Byte = ((v * 0.5f + 0.5f) * 255f).roundToInt().coerceIn(0, 255).toByte()
+        val posX = byteArrayOf(encodeChannel(0.6f), encodeChannel(0f), encodeChannel(0.8f), 100.toByte())
+        val negX = byteArrayOf(encodeChannel(-0.6f), encodeChannel(0f), encodeChannel(0.8f), 200.toByte())
+        val normalRgba = posX + negX + posX + negX
+
+        val normalMips = TextureOps.mipChain(normalRgba, w = 2, h = 2, usage = TextureUsage.TANGENT_NORMAL)
+        assertEquals(2, normalMips.size)
+        assertEquals(16, normalMips[0].size)
+        assertEquals(4, normalMips[1].size)
+        val nx = (normalMips[1][0].toInt() and 0xFF) / 255f * 2f - 1f
+        val ny = (normalMips[1][1].toInt() and 0xFF) / 255f * 2f - 1f
+        val nz = (normalMips[1][2].toInt() and 0xFF) / 255f * 2f - 1f
+        val len = sqrt(nx * nx + ny * ny + nz * nz)
+        assertTrue("Expected unit-length normal mip, got $len", abs(len - 1f) < 0.02f)
+        assertTrue("Expected renormalized nz > 0.98, got $nz", nz > 0.98f)
+        assertEquals(150, normalMips[1][3].toInt() and 0xFF)
+
+        // Zero-dimension inputs stay consistent across all usages.
+        val empty = ByteArray(0)
+        for (usage in listOf(TextureUsage.LINEAR_DATA, TextureUsage.SRGB_COLOR, TextureUsage.TANGENT_NORMAL)) {
+            val zeroMips = TextureOps.mipChain(empty, w = 0, h = 0, usage = usage)
+            assertEquals(1, zeroMips.size)
+            assertSame(empty, zeroMips[0])
+        }
+
+        // TextureOps.fromImage dispatches CPU mip chains according to usage while keeping 4-channel RGBA8.
+        val srgbFromImg = TextureOps.fromImage(
+            img = J2kImage(2, 2, 4, checkerRgba),
+            generateCpuMipChain = true,
+            usage = TextureUsage.SRGB_COLOR,
+        )
+        assertEquals(TextureUsage.SRGB_COLOR, srgbFromImg.usage)
+        assertEquals(2, srgbFromImg.levels.size)
+        assertEquals(4, srgbFromImg.levels[1].size)
+        for (k in 0..2) {
+            val v = srgbFromImg.levels[1][k].toInt() and 0xFF
+            assertTrue("Expected fromImage SRGB_COLOR mip channel $k near 188, got $v", v in 186..190)
+        }
+        assertEquals(128, srgbFromImg.levels[1][3].toInt() and 0xFF)
+
+        val normalFromImg = TextureOps.fromImage(
+            img = J2kImage(2, 2, 4, normalRgba),
+            generateCpuMipChain = true,
+            usage = TextureUsage.TANGENT_NORMAL,
+        )
+        assertEquals(TextureUsage.TANGENT_NORMAL, normalFromImg.usage)
+        assertEquals(2, normalFromImg.levels.size)
+        assertEquals(16, normalFromImg.levels[0].size)
+        assertEquals(4, normalFromImg.levels[1].size)
+        val fromNz = (normalFromImg.levels[1][2].toInt() and 0xFF) / 255f * 2f - 1f
+        assertTrue("Expected fromImage TANGENT_NORMAL mip nz > 0.98, got $fromNz", fromNz > 0.98f)
+        assertEquals(150, normalFromImg.levels[1][3].toInt() and 0xFF)
+
+        val linearFromImg = TextureOps.fromImage(
+            img = J2kImage(2, 2, 4, checkerRgba),
+            generateCpuMipChain = true,
+            usage = TextureUsage.LINEAR_DATA,
+        )
+        assertEquals(TextureUsage.LINEAR_DATA, linearFromImg.usage)
+        assertEquals(2, linearFromImg.levels.size)
+        for (k in 0..3) {
+            assertEquals(128, linearFromImg.levels[1][k].toInt() and 0xFF)
+        }
     }
 }
