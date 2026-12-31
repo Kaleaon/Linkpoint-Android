@@ -133,16 +133,16 @@ class ThemeAndLayoutTest {
     fun d206WarnOnSurf2LiftAndPriEscapes() {
         val expected = mapOf(
             "aero" to mapOf("pri" to 0xFF106289L, "onpri" to 0xFFFFFFFFL),
-            "nouveau" to mapOf("sec2" to 0xFF8C502FL, "info" to 0xFF8C502FL, "warn" to 0xFF8C502FL, "onwarn" to 0xFFFFFFFFL),
+            "nouveau" to mapOf("sec2" to 0xFF8A4E35L, "info" to 0xFF8C502FL, "warn" to 0xFF8C502FL, "onwarn" to 0xFFFFFFFFL),
             "calm" to mapOf("sec2" to 0xFF345968L, "info" to 0xFF345968L, "warn" to 0xFF506E87L, "onwarn" to 0xFFFFFFFFL),
             "forest" to mapOf("sec2" to 0xFFA4B99DL, "info" to 0xFFA4B99DL, "warn" to 0xFFA4B99DL, "onwarn" to 0xFF000000L),
             "rose" to mapOf("sec2" to 0xFFF0C4D4L, "info" to 0xFFF0C4D4L, "warn" to 0xFFF5D06BL, "onwarn" to 0xFF261B00L),
             "slatec" to mapOf("sec2" to 0xFF8EE8FFL, "info" to 0xFF8EE8FFL, "warn" to 0xFF92BCCBL, "onwarn" to 0xFF000000L),
-            "slateg" to mapOf("sec2" to 0xFFB8CEC8L, "info" to 0xFFB8CEC8L, "warn" to 0xFFACB7C1L, "onwarn" to 0xFF000000L),
+            "slateg" to mapOf("sec2" to 0xFFB3CBC7L, "info" to 0xFFB8CEC8L, "warn" to 0xFFACB7C1L, "onwarn" to 0xFF000000L),
             "solarpunk" to mapOf(
-                "pri" to 0xFF1D7B43L,
+                "pri" to 0xFF1F7D40L,
                 "onpri" to 0xFFFFFFFFL,
-                "sec2" to 0xFF90630DL,
+                "sec2" to 0xFF8C6309L,
                 "info" to 0xFF90630DL,
                 "warn" to 0xFF90630DL,
                 "onwarn" to 0xFFFFFFFFL,
@@ -331,7 +331,7 @@ class ThemeAndLayoutTest {
         val pipboy = Palettes.byKey("pipboy_green")
         assertEquals(0xFF021207L, pipboy.c.getValue("bg"))
         assertEquals(0xFF062613L, pipboy.c.getValue("surf"))
-        assertEquals(0xFF2BFF6AL, pipboy.c.getValue("pri"))
+        assertEquals(0xFF00FF69L, pipboy.c.getValue("pri"))
         assertEquals(0xFFA8FFBEL, pipboy.c.getValue("ink"))
 
         val paper = Palettes.byKey("paper")
@@ -4671,6 +4671,18 @@ class ThemeAndLayoutTest {
             assertEquals("WIN95 direct resolveFloaterChrome ($foreignKey) active fill must stay primary", win95Cs.primary, activeWin95.titleBarBackground)
             assertEquals("WIN95 direct resolveFloaterChrome ($foreignKey) inactive fill must stay secondary", win95Cs.secondary, inactiveWin95.titleBarBackground)
         }
+    }
+
+    @Test
+    fun winampClassicPaletteMatchesCanonicalLedGreenPrimaryAndOkTokens() {
+        val winampPalette = Palettes.byKey("winamp_classic")
+        assertEquals("winamp_classic pri must be canonical #00F160", 0xFF00F160L, winampPalette.c["pri"])
+        assertEquals("winamp_classic ok must be canonical #00F160", 0xFF00F160L, winampPalette.c["ok"])
+
+        val winampCs = buildLinkpointColorScheme(winampPalette, LayoutPacks.WINAMP)
+        val winampExtra = buildLinkpointExtraColors(winampPalette, LayoutPacks.WINAMP, winampCs)
+        assertEquals("winamp_classic colorScheme.primary must be #00F160", Color(0xFF00F160), winampCs.primary)
+        assertEquals("winamp_classic extra.ok must be #00F160", Color(0xFF00F160), winampExtra.ok)
     }
 
     @Test

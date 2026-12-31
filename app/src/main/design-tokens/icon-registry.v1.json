@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/icon-registry-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "35d58ac46f9933f95f5c26339f3203cc692b5765",
-  "contentHash": "sha256:55a21d4cbf46decf0e53757120fc64e051c2d403f4162bb56c2ceeb7f2e13c21",
-  "sourceContentHash": "sha256:55a21d4cbf46decf0e53757120fc64e051c2d403f4162bb56c2ceeb7f2e13c21",
+  "sourceCommit": "d51a9027bce16e7e0d274a165305fe76c5df89b3",
+  "contentHash": "sha256:fd1ef9aaacd2710286ccd9b0ffd964a2ff662b335430696258999f8afe7d1108",
+  "sourceContentHash": "sha256:fd1ef9aaacd2710286ccd9b0ffd964a2ff662b335430696258999f8afe7d1108",
   "metadata": {
     "id": "linkpoint-icon-registry",
     "name": "Linkpoint Canonical Semantic Icon Registry",
@@ -39,6 +39,25 @@
         "family": "AutoMirrored.Filled",
         "name": "ShowChart",
         "autoMirrored": true
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "status.alert_circle",
+      "lucide": "alert-circle",
+      "lucideComponent": "AlertCircle",
+      "semanticRole": "status",
+      "usage": "direct",
+      "description": "Error or critical status alert indicator",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "ErrorOutline",
+        "autoMirrored": false
       },
       "androidDrawable": null
     },
@@ -1843,6 +1862,25 @@
       "androidMaterial": {
         "family": "Filled",
         "name": "Palette",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.edit_pencil",
+      "lucide": "pencil",
+      "lucideComponent": "Pencil",
+      "semanticRole": "action",
+      "usage": "direct",
+      "description": "Edit or modify object or settings",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Edit",
         "autoMirrored": false
       },
       "androidDrawable": null
@@ -6042,6 +6080,25 @@
       "androidMaterial": {
         "family": "Filled",
         "name": "ZoomOut",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.pencil",
+      "lucide": "pencil",
+      "lucideComponent": "Pencil",
+      "semanticRole": "action",
+      "usage": "direct",
+      "description": "Edit sound mixer preset or label",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Edit",
         "autoMirrored": false
       },
       "androidDrawable": null
