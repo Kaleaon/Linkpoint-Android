@@ -763,6 +763,21 @@ internal class ViewerHostRuntime(
                 prefs.loadGroupChatMuteRules(gridScope = gridScope, nowMs = nowMs)
             }
         },
+        keywordConfigLoader = { accountScope ->
+            with(host) {
+                val profile = companionSessionManagerRef?.profileFor(accountScope)
+                if (profile != null) {
+                    prefs.loadKeywordAlertConfig(prefs.canonicalAccountScope(profile.gridKey, profile.residentName))
+                } else {
+                    null
+                }
+            }
+        },
+        avatarNameFallbackProvider = { accountScope ->
+            with(host) {
+                companionSessionManagerRef?.profileFor(accountScope)?.residentName
+            }
+        },
     )
 
     /** Standalone, project-scoped disk-backed Local Texture store persisted across sessions. */

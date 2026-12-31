@@ -7,8 +7,8 @@ import java.util.UUID
 
 /**
  * Resolves per-account alert filter state (live Do Not Disturb, live muted sender IDs,
- * per-account VIP friend membership, and grid-scoped group mute rules) for a companion alt
- * identified by its `accountScope`.
+ * per-account VIP friend membership, grid-scoped group mute rules, and per-account keyword
+ * matchers) for a companion alt identified by its `accountScope`.
  */
 interface CompanionAlertFilterResolver {
     fun isDoNotDisturb(accountScope: String): Boolean
@@ -31,6 +31,8 @@ interface CompanionAlertFilterResolver {
         groupId: UUID,
         nowMs: Long = System.currentTimeMillis(),
     ): Boolean = false
+
+    fun keywordMatcher(accountScope: String): KeywordAlertMatcher? = null
 }
 
 /**
@@ -41,6 +43,9 @@ interface CompanionAlertFilterResolver {
  *   [sessionProvider]. If the session is absent (e.g. during detach), this policy fails safely to
  *   DND disabled and an empty mute set rather than falling back to the primary session.
  * - Per-account VIP friend sets are loaded lazily via [vipFriendIdsLoader] and cached in memory.
+ * - Per-account keyword matchers are loaded lazily via [keywordConfigLoader], compiled with each
+ *   companion's avatar name, and cached in memory until invalidated, evicted, or the resolved
+ *   avatar name changes.
  * - Per-grid group mute rules reuse the primary in-memory silence state when the companion shares
  *   the active primary grid, and otherwise load/cache persisted rules via [groupMuteRulesLoader].
  */
@@ -52,10 +57,20 @@ class CompanionAlertFilterPolicy(
     private val primaryIsGroupMuted: (groupId: UUID, nowMs: Long) -> Boolean,
     private val groupMuteRulesLoader: (gridScope: String, nowMs: Long) -> Map<UUID, PersistedGroupSilence>,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val keywordConfigLoader: (accountScope: String) -> KeywordAlertConfig? = { null },
+    private val avatarNameFallbackProvider: (accountScope: String) -> String? = { null },
 ) : CompanionAlertFilterResolver {
+
+    private data class CachedKeywordMatcher(
+        val config: KeywordAlertConfig,
+        val avatarName: String?,
+        val matcher: KeywordAlertMatcher,
+    )
 
     private val cacheLock = Any()
     private val vipFriendIdsCache = HashMap<String, Set<UUID>>()
+    private val keywordMatcherCache = HashMap<String, CachedKeywordMatcher>()
+    private var keywordMatcherGeneration = 0L
     private val accountGridScopeCache = HashMap<String, String>()
     private val groupMuteRulesCache = HashMap<String, Map<UUID, PersistedGroupSilence>>()
 
@@ -135,16 +150,53 @@ class CompanionAlertFilterPolicy(
         return loaded
     }
 
+    override fun keywordMatcher(accountScope: String): KeywordAlertMatcher? {
+        val avatarName = sessionProvider(accountScope)?.selfName?.takeIf { it.isNotBlank() }
+            ?: avatarNameFallbackProvider(accountScope)?.takeIf { it.isNotBlank() }
+        val (cached, generation) = synchronized(cacheLock) {
+            keywordMatcherCache[accountScope] to keywordMatcherGeneration
+        }
+        if (cached != null && cached.avatarName == avatarName) {
+            return cached.matcher
+        }
+        val config = cached?.config ?: keywordConfigLoader(accountScope) ?: return null
+        val compiled = KeywordAlertMatcher.compile(config, avatarName)
+        synchronized(cacheLock) {
+            if (keywordMatcherGeneration == generation) {
+                keywordMatcherCache[accountScope] = CachedKeywordMatcher(
+                    config = config,
+                    avatarName = avatarName,
+                    matcher = compiled,
+                )
+            }
+        }
+        return compiled
+    }
+
     /**
-     * Evicts cached VIP friend state for [accountScope] and clears its non-primary grid mute cache
-     * when no other cached companion account references that grid.
+     * Evicts cached VIP friend and keyword matcher state for [accountScope] and clears its
+     * non-primary grid mute cache when no other cached companion account references that grid.
      */
     fun evictAccount(accountScope: String) {
         synchronized(cacheLock) {
             val _ = vipFriendIdsCache.remove(accountScope)
+            val _ = keywordMatcherCache.remove(accountScope)
+            keywordMatcherGeneration++
             val removedGrid = accountGridScopeCache.remove(accountScope)
             if (removedGrid != null && removedGrid !in accountGridScopeCache.values) {
                 val _ = groupMuteRulesCache.remove(removedGrid)
+            }
+        }
+    }
+
+    /** Invalidates cached keyword matchers for [accountScope], or all accounts when null. */
+    fun invalidateKeywordMatcher(accountScope: String? = null) {
+        synchronized(cacheLock) {
+            keywordMatcherGeneration++
+            if (accountScope == null) {
+                keywordMatcherCache.clear()
+            } else {
+                val _ = keywordMatcherCache.remove(accountScope)
             }
         }
     }
