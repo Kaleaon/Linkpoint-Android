@@ -569,6 +569,7 @@ internal fun InventoryMediaPreviewSheetContent(
                         kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Failed -> {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
+                                shape = LocalLinkpointLook.current.tileShape,
                                 containerColor = MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.ERROR),
                                 borderColor = MaterialTheme.colorScheme.error,
                                 modifier = Modifier
@@ -663,6 +664,7 @@ internal fun InventoryMediaPreviewSheetContent(
                             }
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
+                                shape = LocalLinkpointLook.current.tileShape,
                                 containerColor = pillContainer,
                                 borderColor = pillBorder,
                                 modifier = Modifier

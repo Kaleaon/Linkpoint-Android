@@ -3,8 +3,12 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -12,6 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -19,7 +25,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -29,12 +37,16 @@ import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -370,6 +382,171 @@ class WorldChatBarBottomClearanceComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_quick_soundboard_strip").assertIsDisplayed()
         assertEquals(visibleHeightPx, measuredHeightPx.intValue)
+    }
+
+    @Test
+    fun stackedWorldChatRangeToggleUsesTileShapeAndHorizontalPillKeepsBadgeShapeInM3Expressive() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setLocalChatRange(LocalChatRange.WHISPER)
+
+        var fontScale by mutableFloatStateOf(1.5f)
+        var containerWidthDp by mutableStateOf(240.dp)
+        var expectedTileShape: Shape? = null
+        var pillBadgeShape: Shape? = null
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                ) {
+                    expectedTileShape = LocalLinkpointLook.current.tileShape
+                    pillBadgeShape = LocalLinkpointLook.current.badgeShape
+                    Box(modifier = Modifier.width(containerWidthDp)) {
+                        WorldChatBar(
+                            host = app.host,
+                            focusRequester = remember { FocusRequester() },
+                            onOpenFullChat = {},
+                            compactLayout = true,
+                            barMinHeight = computeScaledTouchTargetDp(scale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE),
+                        )
+                    }
+                }
+            }
+        }
+
+        val whisperLabel = app.getString(LocalChatRange.WHISPER.shortLabelRes)
+
+        for (scale in listOf(1.5f, 2.0f)) {
+            // Narrow two-row compact layout forces stacked range/channel Column inside top row.
+            composeRule.runOnUiThread {
+                fontScale = scale
+                containerWidthDp = 200.dp
+            }
+            composeRule.waitForIdle()
+
+            val tileShape = requireNotNull(expectedTileShape) as RoundedCornerShape
+            val badgeShape = requireNotNull(pillBadgeShape)
+            assertNotEquals(badgeShape, tileShape)
+
+            val rangeToggleNode = composeRule
+                .onNodeWithTag("world_chat_range_toggle", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val inputBounds = composeRule
+                .onNodeWithTag("world_chat_input", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val rangeToggleBounds = composeRule
+                .onNodeWithTag("world_chat_range_toggle", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Compact bar @ ${scale}x must enter two-row mode (input.top=${inputBounds.top} >= range.bottom=${rangeToggleBounds.bottom})",
+                inputBounds.top >= rangeToggleBounds.bottom,
+            )
+
+            val rangeTextNode = composeRule
+                .onNodeWithText(whisperLabel, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val channelNode = composeRule
+                .onNodeWithTag("world_chat_channel_label", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertTrue(
+                "Narrow top-row range toggle @ ${scale}x must stack channel below range label",
+                channelNode.boundsInRoot.top >= rangeTextNode.boundsInRoot.bottom - 1f,
+            )
+
+            val stackedInnerShapes = collectShapesBetween(
+                descendant = channelNode.layoutInfo,
+                stopExclusive = rangeToggleNode.layoutInfo,
+            )
+            assertTrue(
+                "Stacked world_chat_range_toggle (m3_expressive @ ${scale}x) must apply look.tileShape ($tileShape), found $stackedInnerShapes",
+                stackedInnerShapes.contains(tileShape),
+            )
+            assertFalse(
+                "Stacked world_chat_range_toggle (m3_expressive @ ${scale}x) must not apply pill badgeShape ($badgeShape), found $stackedInnerShapes",
+                stackedInnerShapes.contains(badgeShape),
+            )
+            assertTrue(
+                "Stacked range text must stay inside toggle bounds @ ${scale}x",
+                rangeTextNode.boundsInRoot.left >= rangeToggleNode.boundsInRoot.left &&
+                    rangeTextNode.boundsInRoot.right <= rangeToggleNode.boundsInRoot.right &&
+                    rangeTextNode.boundsInRoot.top >= rangeToggleNode.boundsInRoot.top &&
+                    rangeTextNode.boundsInRoot.bottom <= rangeToggleNode.boundsInRoot.bottom,
+            )
+            assertTrue(
+                "Stacked channel text must stay inside toggle bounds @ ${scale}x",
+                channelNode.boundsInRoot.left >= rangeToggleNode.boundsInRoot.left &&
+                    channelNode.boundsInRoot.right <= rangeToggleNode.boundsInRoot.right &&
+                    channelNode.boundsInRoot.top >= rangeToggleNode.boundsInRoot.top &&
+                    channelNode.boundsInRoot.bottom <= rangeToggleNode.boundsInRoot.bottom,
+            )
+        }
+
+        // Wide two-row compact layout uses horizontal single-line pill and must retain look.badgeShape.
+        composeRule.runOnUiThread {
+            app.host.setLocalChatRange(LocalChatRange.SAY)
+            fontScale = 1.0f
+            containerWidthDp = 340.dp
+        }
+        composeRule.waitForIdle()
+
+        val sayLabel = app.getString(LocalChatRange.SAY.shortLabelRes)
+        val wideRangeToggleNode = composeRule
+            .onNodeWithTag("world_chat_range_toggle", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val wideRangeTextNode = composeRule
+            .onNodeWithText(sayLabel, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val wideChannelNode = composeRule
+            .onNodeWithTag("world_chat_channel_label", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertTrue(
+            "Wide top-row range toggle must render horizontal single-line pill " +
+                "(range=${wideRangeTextNode.boundsInRoot}, channel=${wideChannelNode.boundsInRoot})",
+            wideChannelNode.boundsInRoot.left >= wideRangeTextNode.boundsInRoot.right,
+        )
+        val horizontalInnerShapes = collectShapesBetween(
+            descendant = wideChannelNode.layoutInfo,
+            stopExclusive = wideRangeToggleNode.layoutInfo,
+        )
+        val badgeShape = requireNotNull(pillBadgeShape)
+        assertTrue(
+            "Horizontal single-line world_chat_range_toggle must retain look.badgeShape ($badgeShape), found $horizontalInnerShapes",
+            horizontalInnerShapes.contains(badgeShape),
+        )
+    }
+
+    private fun collectShapesBetween(
+        descendant: LayoutInfo,
+        stopExclusive: LayoutInfo,
+    ): List<Shape> = buildList {
+        var current: LayoutInfo? = descendant
+        while (current != null && current != stopExclusive) {
+            current.getModifierInfo().forEach { info ->
+                val mod = info.modifier
+                var clazz: Class<*>? = mod.javaClass
+                while (clazz != null && clazz != Any::class.java) {
+                    clazz.declaredFields
+                        .filter { field -> field.name == "shape" && Shape::class.java.isAssignableFrom(field.type) }
+                        .forEach { field ->
+                            field.isAccessible = true
+                            (field.get(mod) as? Shape)?.let(::add)
+                        }
+                    clazz = clazz.superclass
+                }
+            }
+            current = current.parentInfo
+        }
     }
 
     @Suppress("UNCHECKED_CAST")
