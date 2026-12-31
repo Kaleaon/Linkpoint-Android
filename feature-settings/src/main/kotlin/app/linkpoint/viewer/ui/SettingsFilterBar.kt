@@ -30,6 +30,7 @@ import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.text.Normalizer
 import java.util.Locale
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 private val COMBINING_DIACRITICAL_MARKS_REGEX = Regex("\\p{InCombiningDiacriticalMarks}+")
 private val SEARCH_TOKEN_SPLIT_REGEX = Regex("\\s+")
@@ -167,10 +168,10 @@ fun SettingsSearchAndCategoryHeader(
             ThemedSearchTextField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
-                accessibilityLabel = viewerStringResource("settings_search_label", "Search settings"),
+                accessibilityLabel = stringResource(FeatureSettingsR.string.settings_search_label),
                 placeholder = {
                     Text(
-                        text = viewerStringResource("settings_search_placeholder", "Search settings (e.g. Maturity, Notifications, RLVa)"),
+                        text = stringResource(FeatureSettingsR.string.settings_search_placeholder),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -191,7 +192,7 @@ fun SettingsSearchAndCategoryHeader(
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = viewerStringResource("settings_search_clear_cd", "Clear search"),
+                                contentDescription = stringResource(FeatureSettingsR.string.settings_search_clear_cd),
                             )
                         }
                     }
@@ -235,7 +236,7 @@ fun SettingsCategoryPillBar(
                 onClick = { onSelectCategory(null) },
                 label = {
                     Text(
-                        text = viewerStringResource("enum_controls_section_filter_all", "All"),
+                        text = stringResource(FeatureSettingsR.string.enum_controls_section_filter_all),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -274,8 +275,8 @@ fun SettingsSearchEmptyState(
 ) {
     LinkpointStateBlock(
         kind = StateBlockKind.EMPTY,
-        title = viewerStringResource("settings_search_empty_title", "No matching settings"),
-        message = viewerStringResource("settings_search_empty_message", "No settings panels match \"%1\$s\".", searchQuery.trim()),
+        title = stringResource(FeatureSettingsR.string.settings_search_empty_title),
+        message = stringResource(FeatureSettingsR.string.settings_search_empty_message, searchQuery.trim()),
         actionLabel = viewerStringResource("settings_search_reset_action", "Reset search"),
         onAction = onReset,
         scrollable = false,

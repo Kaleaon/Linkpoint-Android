@@ -86,6 +86,7 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.Locale
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 enum class GridConsoleSeverity {
     INFO,
@@ -257,12 +258,12 @@ object GridConsoleLogic {
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val insertedUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IOException(context.getString(ViewerResourceBridge.stringResByName("dest_grid_console_export_create_failed", "MediaStore declined creating %1\$s in Downloads."), fileName))
+            ?: throw IOException(context.getString(FeatureSettingsR.string.dest_grid_console_export_create_failed, fileName))
         try {
             resolver.openOutputStream(insertedUri)?.use { out ->
                 out.write(content.toByteArray(Charsets.UTF_8))
                 out.flush()
-            } ?: throw IOException(context.getString(ViewerResourceBridge.stringResByName("dest_grid_console_export_open_failed", "Could not open Downloads output stream for %1\$s."), fileName))
+            } ?: throw IOException(context.getString(FeatureSettingsR.string.dest_grid_console_export_open_failed, fileName))
             val publishValues = ContentValues().apply {
                 put(MediaStore.Downloads.IS_PENDING, 0)
             }
@@ -402,7 +403,7 @@ fun GridConsoleScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             val copiedNoticeTemplate = viewerPluralStringResource("dest_grid_console_copied_notice", "Copied %1\$d log entry to clipboard", "Copied %1\$d log entries to clipboard", filtered.size, filtered.size)
-            val clearedNoticeText = viewerStringResource("dest_grid_console_cleared_notice", "Cleared console telemetry logs")
+            val clearedNoticeText = stringResource(FeatureSettingsR.string.dest_grid_console_cleared_notice)
             val pauseButtonLabel = when {
                 !isPaused -> viewerStringResource("dest_grid_console_pause", "PAUSE")
 
@@ -414,7 +415,7 @@ fun GridConsoleScreen(
                     bufferedWhilePaused,
                 )
 
-                else -> viewerStringResource("dest_grid_console_resume", "RESUME")
+                else -> stringResource(FeatureSettingsR.string.dest_grid_console_resume)
             }
             val look = LocalLinkpointLook.current
             val monoFontFamily = look.monoFontFamily
@@ -443,7 +444,7 @@ fun GridConsoleScreen(
                         verticalSpacing = 6.dp,
                     ) {
                         GridConsoleSeverityToggleChip(
-                            label = viewerStringResource("dest_grid_console_all_count", "ALL: %1\$d", counts.entries),
+                            label = stringResource(FeatureSettingsR.string.dest_grid_console_all_count, counts.entries),
                             selected = allSelected,
                             activeContainerColor = cs.primary,
                             activeContentColor = allChipFg,
@@ -472,7 +473,7 @@ fun GridConsoleScreen(
                             },
                         )
                         GridConsoleSeverityToggleChip(
-                            label = viewerStringResource("dest_grid_console_warn_count", "WARN: %1\$d", counts.warnings),
+                            label = stringResource(FeatureSettingsR.string.dest_grid_console_warn_count, counts.warnings),
                             selected = warnSelected,
                             activeContainerColor = lp.warn,
                             activeContentColor = warnChipFg,
@@ -488,7 +489,7 @@ fun GridConsoleScreen(
                             },
                         )
                         GridConsoleSeverityToggleChip(
-                            label = viewerStringResource("dest_grid_console_errors_count", "ERRORS: %1\$d", counts.errors),
+                            label = stringResource(FeatureSettingsR.string.dest_grid_console_errors_count, counts.errors),
                             selected = errorSelected,
                             activeContainerColor = cs.error,
                             activeContentColor = errorChipFg,
@@ -511,7 +512,7 @@ fun GridConsoleScreen(
                         value = filterQuery,
                         onValueChange = { filterQuery = it },
                         leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-                        label = { Text(viewerStringResource("dest_grid_console_filter_label", "Filter telemetry logs")) },
+                        label = { Text(stringResource(FeatureSettingsR.string.dest_grid_console_filter_label)) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -559,7 +560,7 @@ fun GridConsoleScreen(
                                 val text = GridConsoleLogic.formatLogsForExport(filtered)
                                 scope.launch {
                                     clipboard.setClipEntry(
-                                        ClipData.newPlainText(context.getString(ViewerResourceBridge.stringResByName("shell_grid_console_logs_clipboard_label", "Grid Console Logs")), text).toClipEntry(),
+                                        ClipData.newPlainText(context.getString(FeatureSettingsR.string.shell_grid_console_logs_clipboard_label), text).toClipEntry(),
                                     )
                                     actionNotice = copiedNoticeTemplate
                                 }
@@ -571,7 +572,7 @@ fun GridConsoleScreen(
                         ) {
                             Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                            Text(viewerStringResource("dest_grid_console_copy", "COPY"))
+                            Text(stringResource(FeatureSettingsR.string.dest_grid_console_copy))
                         }
                         ThemedButton(
                             enabled = filtered.isNotEmpty(),
@@ -581,16 +582,16 @@ fun GridConsoleScreen(
                                     actionNotice = GridConsoleLogic.runDownloadExport(
                                         export = { GridConsoleLogic.exportLogsToDownloads(context, text) },
                                         formatSuccess = { exportedPath ->
-                                            context.getString(ViewerResourceBridge.stringResByName("dest_grid_console_downloaded_notice", "Exported logs to %1\$s"), exportedPath)
+                                            context.getString(FeatureSettingsR.string.dest_grid_console_downloaded_notice, exportedPath)
                                         },
                                         formatFailure = { reason ->
-                                            context.getString(ViewerResourceBridge.stringResByName("dest_grid_console_download_failed_notice", "Failed to export logs: %1\$s"), reason)
+                                            context.getString(FeatureSettingsR.string.dest_grid_console_download_failed_notice, reason)
                                         },
-                                        unknownError = context.getString(ViewerResourceBridge.stringResByName("dest_grid_console_export_unknown_error", "Unknown error")),
+                                        unknownError = context.getString(FeatureSettingsR.string.dest_grid_console_export_unknown_error),
                                         mapError = { err ->
                                             err.toUserFacingError(
                                                 context = context,
-                                                fallbackResId = ViewerResourceBridge.stringResByName("dest_grid_console_export_unknown_error", "Unknown error"),
+                                                fallbackResId = FeatureSettingsR.string.dest_grid_console_export_unknown_error,
                                                 logTag = "GridConsole",
                                             )
                                         },
@@ -604,7 +605,7 @@ fun GridConsoleScreen(
                         ) {
                             Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                            Text(viewerStringResource("dest_grid_console_download", "DOWNLOAD"))
+                            Text(stringResource(FeatureSettingsR.string.dest_grid_console_download))
                         }
                         val clearEnabled = telemetryLogs.isNotEmpty() || displayedLogs.isNotEmpty()
                         ThemedButton(
@@ -627,7 +628,7 @@ fun GridConsoleScreen(
                         ) {
                             Icon(LinkpointIcons.Action.ClearList, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                            Text(viewerStringResource("dest_grid_console_clear", "CLEAR"))
+                            Text(stringResource(FeatureSettingsR.string.dest_grid_console_clear))
                         }
                     }
                 }
@@ -658,37 +659,30 @@ fun GridConsoleScreen(
                                 val isErrorsSubView = activeSubView.equals("errors", ignoreCase = true)
                                 stringResource(
                                     if (isErrorsSubView) {
-                                        ViewerResourceBridge.stringResByName("dest_grid_console_errors_empty", "No error telemetry entries recorded.")
+                                        FeatureSettingsR.string.dest_grid_console_errors_empty
                                     } else {
-                                        ViewerResourceBridge.stringResByName("dest_grid_console_empty", "No telemetry log entries recorded yet.")
+                                        FeatureSettingsR.string.dest_grid_console_empty
                                     },
                                 )
                             }
 
-                            GridConsoleEmptyState.ALL_SEVERITIES_OFF -> viewerStringResource(
-                                "dest_grid_console_empty_all_severities_off",
-                                "All severity filters are off. Enable a level or clear filters to view buffered logs.",
-                            )
+                            GridConsoleEmptyState.ALL_SEVERITIES_OFF -> stringResource(FeatureSettingsR.string.dest_grid_console_empty_all_severities_off)
 
-                            GridConsoleEmptyState.QUERY_NO_MATCH -> viewerStringResource(
-                                "dest_grid_console_empty_query_no_match",
-                                "No buffered logs match \"%1\$s\".",
+                            GridConsoleEmptyState.QUERY_NO_MATCH -> stringResource(
+                                FeatureSettingsR.string.dest_grid_console_empty_query_no_match,
                                 filterQuery.trim(),
                             )
 
-                            GridConsoleEmptyState.FILTER_NO_MATCH -> viewerStringResource(
-                                "dest_grid_console_empty_filter_no_match",
-                                "No buffered logs match the active severity and search filters.",
-                            )
+                            GridConsoleEmptyState.FILTER_NO_MATCH -> stringResource(FeatureSettingsR.string.dest_grid_console_empty_filter_no_match)
                         }
                         val isNoLogs = emptyState == GridConsoleEmptyState.NO_LOGS
                         LinkpointStateBlock(
                             kind = StateBlockKind.EMPTY,
                             title = stringResource(
                                 if (isNoLogs) {
-                                    ViewerResourceBridge.stringResByName("dest_grid_console_empty_title", "No Telemetry Logs")
+                                    FeatureSettingsR.string.dest_grid_console_empty_title
                                 } else {
-                                    ViewerResourceBridge.stringResByName("dest_grid_console_no_match_title", "No Matching Logs")
+                                    FeatureSettingsR.string.dest_grid_console_no_match_title
                                 },
                             ),
                             message = emptyMessage,
@@ -698,7 +692,7 @@ fun GridConsoleScreen(
                                 LinkpointIcons.Status.NoResults
                             },
                             actionLabel = if (!isNoLogs) {
-                                viewerStringResource("dest_grid_console_clear_filter", "CLEAR FILTER")
+                                stringResource(FeatureSettingsR.string.dest_grid_console_clear_filter)
                             } else {
                                 null
                             },

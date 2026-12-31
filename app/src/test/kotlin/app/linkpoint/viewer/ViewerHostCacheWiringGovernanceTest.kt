@@ -11,6 +11,7 @@ import app.linkpoint.core.cache.ExternalStorageReclaimPolicy
 import app.linkpoint.core.cache.PurgeReason
 import app.linkpoint.viewer.data.FileBackedPrefsBlobStore
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.RegionTrackerSnapshot
 import app.linkpoint.viewer.data.ScheduledGroupNotice
 import app.linkpoint.viewer.data.ScheduledNoticeStatus
 import app.linkpoint.viewer.data.StreamBookmark
@@ -18,6 +19,7 @@ import app.linkpoint.viewer.data.StreamLibrarySnapshot
 import app.linkpoint.viewer.data.StreamLibraryStore
 import app.linkpoint.viewer.groups.ScheduledGroupNoticeCoordinator
 import app.linkpoint.viewer.host.AppViewerHostBridge
+import app.linkpoint.viewer.ui.TrackedRegionEntry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -106,7 +108,7 @@ class ViewerHostCacheWiringGovernanceTest {
             }
         }
 
-        // All 13 bounded user-authored stores must be registered as PRESERVED_ON_MANUAL_CLEAR + Reclaimable.
+        // All 14 bounded user-authored stores must be registered as PRESERVED_ON_MANUAL_CLEAR + Reclaimable.
         val expectedBoundedPreservedIds = setOf(
             AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES,
             AssetCacheManager.CONTRIBUTOR_RENT_LEASES,
@@ -121,6 +123,7 @@ class ViewerHostCacheWiringGovernanceTest {
             AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT,
             AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER,
             AssetCacheManager.CONTRIBUTOR_STREAM_LIBRARY,
+            AssetCacheManager.CONTRIBUTOR_REGION_TRACKER,
         )
         val byId = contributors.associateBy { it.id }
         for (id in expectedBoundedPreservedIds) {
@@ -219,5 +222,67 @@ class ViewerHostCacheWiringGovernanceTest {
         assertEquals(0L, composerStore.totalBytesOnDisk())
         assertEquals(0L, streamSeed.totalBytesOnDisk())
         assertTrue(host.parcelAudio.bookmarks.value.isEmpty())
+    }
+
+    @Test
+    fun regionTrackerStoreAccountsAndReclaimsUnderLowDiskSpace() {
+        val sp = app.getSharedPreferences("cache_wiring_tracker_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp = sp, blobStore = FileBackedPrefsBlobStore(tempFolder.newFolder("blobs_tracker")))
+        val host = ViewerHost(app = app, prefs = prefs)
+        createdHosts += host
+
+        val activeGridKey = host.caches.activeGridKey()
+        val canonicalScope = "${activeGridKey}_${"a".repeat(64)}"
+        val fallbackScope = "legacy-region-tracker-${UUID.randomUUID()}"
+        val snapshot = RegionTrackerSnapshot(
+            entries = listOf(
+                TrackedRegionEntry(
+                    regionName = "Caledon Oxbridge",
+                    customLabel = "Friday Jazz Club ${"r".repeat(40)}",
+                    lastGridX = 1005,
+                    lastGridY = 1006,
+                    addedAtMs = 1_000L,
+                ),
+            ),
+        )
+        host.regionTrackerStore.save(canonicalScope, snapshot)
+        host.regionTrackerStore.save(fallbackScope, snapshot)
+
+        val expectedPerGridBytes = host.regionTrackerStore.perGridBytesOnDisk()[activeGridKey] ?: 0L
+        val expectedSharedBytes = host.regionTrackerStore.sharedLegacyBytesOnDisk()
+        val expectedTotalBytes = host.regionTrackerStore.totalBytesOnDisk()
+        assertTrue(expectedPerGridBytes > 0L)
+        assertTrue(expectedSharedBytes > 0L)
+        assertEquals(expectedPerGridBytes + expectedSharedBytes, expectedTotalBytes)
+
+        val overview = host.caches.overview()
+        assertEquals(
+            expectedTotalBytes,
+            overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_REGION_TRACKER],
+        )
+        assertEquals(
+            expectedSharedBytes,
+            overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_REGION_TRACKER],
+        )
+        assertTrue(overview.activeGridBytesUsed >= expectedPerGridBytes)
+        assertTrue(host.caches.allGridsTotalBytesUsed() >= expectedTotalBytes)
+
+        // Tier 2a cache limit reclamation preserves RegionTrackerStore.
+        val tier2a = host.caches.reclaimBytes(bytesToFree = expectedTotalBytes)
+        assertEquals(expectedTotalBytes, host.regionTrackerStore.totalBytesOnDisk())
+        assertTrue(tier2a.bytesFreed >= 0L)
+
+        // Tier 4 LOW_DISK_SPACE reclaims RegionTrackerStore.
+        host.caches.setDiskSpacePolicy(
+            DiskSpacePolicy(
+                minFreeDiskBytes = Long.MAX_VALUE / 2L,
+                autoPurgeEnabled = true,
+            ),
+        )
+        val tier4 = host.caches.autoPurgeIfNeeded(nowMs = 2_000_000L)
+        assertEquals(PurgeReason.LOW_DISK_SPACE, tier4.reason)
+        assertTrue(tier4.bytesFreed >= expectedTotalBytes)
+        assertEquals(0L, host.regionTrackerStore.totalBytesOnDisk())
     }
 }

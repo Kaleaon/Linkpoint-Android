@@ -59,6 +59,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @Composable
 fun BuildStudioTextureTab(
@@ -428,7 +429,7 @@ private fun BuildStudioTextureSwatchSection(
                             )
                         }
                         onStatus(
-                            resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_swatch_saved_status", "Saved swatch %1\$s"), addedLabel),
+                            resources.getString(BuildStudioR.string.world_build_studio_swatch_saved_status, addedLabel),
                             false,
                         )
                     }
@@ -482,21 +483,21 @@ private fun BuildStudioTextureSwatchSection(
                             is SwatchApplyOutcome.Blocked -> {
                                 val msg = when {
                                     outcome.missingCapabilities.isNotEmpty() -> resources.getString(
-                                        ViewerResourceBridge.stringResByName("world_build_studio_swatch_missing_caps_status", "Region does not support required capabilities: %1\$s"),
+                                        BuildStudioR.string.world_build_studio_swatch_missing_caps_status,
                                         outcome.missingCapabilities.joinToString(", "),
                                     )
 
                                     outcome.reason == SwatchApplyBlockReason.NO_CHANNELS_SELECTED -> resources.getString(
-                                        ViewerResourceBridge.stringResByName("world_build_studio_swatch_no_channels_selected", "Select at least one material channel to apply"),
+                                        BuildStudioR.string.world_build_studio_swatch_no_channels_selected,
                                     )
 
                                     outcome.reason == SwatchApplyBlockReason.OBJECT_UUID_UNAVAILABLE -> resources.getString(
-                                        ViewerResourceBridge.stringResByName("world_build_studio_swatch_object_uuid_unavailable", "Object UUID unavailable"),
+                                        BuildStudioR.string.world_build_studio_swatch_object_uuid_unavailable,
                                     )
 
                                     !outcome.errorMessage.isNullOrBlank() -> outcome.errorMessage.orEmpty()
 
-                                    else -> resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_swatch_apply_failed", "Failed to apply material swatch"))
+                                    else -> resources.getString(BuildStudioR.string.world_build_studio_swatch_apply_failed)
                                 }
                                 onStatus(msg, true)
                             }
@@ -529,7 +530,7 @@ private fun BuildStudioTextureSwatchSection(
                                 if (outcome.partialFailure) {
                                     onStatus(
                                         outcome.errorMessage?.takeIf { it.isNotBlank() }
-                                            ?: resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_swatch_apply_failed", "Failed to apply material swatch")),
+                                            ?: resources.getString(BuildStudioR.string.world_build_studio_swatch_apply_failed),
                                         true,
                                     )
                                 } else {
@@ -540,7 +541,7 @@ private fun BuildStudioTextureSwatchSection(
                                         )
                                     }
                                     onStatus(
-                                        resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_swatch_applied_status", "Applied material swatch %1\$s"), appliedLabel),
+                                        resources.getString(BuildStudioR.string.world_build_studio_swatch_applied_status, appliedLabel),
                                         false,
                                     )
                                 }
@@ -564,7 +565,7 @@ private fun BuildStudioTextureSwatchSection(
                         )
                     }
                     val removedMessage = resources.getString(
-                        ViewerResourceBridge.stringResByName("world_build_studio_swatch_removed_notice", "Removed swatch “%1\$s”"),
+                        BuildStudioR.string.world_build_studio_swatch_removed_notice,
                         swatchLabel,
                     )
                     val restoreRemovedSwatch: () -> Unit = {
@@ -632,7 +633,7 @@ private fun BuildStudioTextureSwatchSection(
         val unpinnedCount = materialSwatches.count { !it.pinned }
         if (unpinnedCount > 0) {
             ConfirmDestructiveDialog(
-                title = viewerStringResource("world_build_studio_swatch_clear_confirm_title", "Clear Unpinned Swatches?"),
+                title = stringResource(BuildStudioR.string.world_build_studio_swatch_clear_confirm_title),
                 message = viewerPluralStringResource(
                     "world_build_studio_swatch_clear_confirm_message",
                     "Remove %1\$d unpinned swatch from the tray? Pinned swatches will remain saved.",
@@ -640,7 +641,7 @@ private fun BuildStudioTextureSwatchSection(
                     unpinnedCount,
                     unpinnedCount,
                 ),
-                confirmLabel = viewerStringResource("world_build_studio_swatch_clear_confirm_action", "Clear Unpinned"),
+                confirmLabel = stringResource(BuildStudioR.string.world_build_studio_swatch_clear_confirm_action),
                 onConfirm = {
                     state.showClearUnpinnedConfirm = false
                     state.swatchInlineUndo = null
@@ -667,8 +668,8 @@ private fun BuildStudioLegacyCopyPasteRow(
     onCopiedFaceChange: (CopiedFaceParameters?) -> Unit,
     onStatus: (String, Boolean) -> Unit,
 ) {
-    val faceCopiedStatus = viewerStringResource("world_build_studio_face_copied_status", "Copied face appearance parameters")
-    val facePastedStatus = viewerStringResource("world_build_studio_face_pasted_status", "Pasted face parameters — tap Apply to send")
+    val faceCopiedStatus = stringResource(BuildStudioR.string.world_build_studio_face_copied_status)
+    val facePastedStatus = stringResource(BuildStudioR.string.world_build_studio_face_pasted_status)
     AdaptiveActionButtonGroup(
         horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
     ) { buttonModifier ->
@@ -702,7 +703,7 @@ private fun BuildStudioLegacyCopyPasteRow(
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text = viewerStringResource("world_build_studio_copy_face", "Copy Face"),
+                text = stringResource(BuildStudioR.string.world_build_studio_copy_face),
                 modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.compactSpacing),
             )
         }
@@ -725,7 +726,7 @@ private fun BuildStudioLegacyCopyPasteRow(
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text = viewerStringResource("world_build_studio_paste_face", "Paste Face"),
+                text = stringResource(BuildStudioR.string.world_build_studio_paste_face),
                 modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.compactSpacing),
             )
         }
@@ -749,7 +750,7 @@ private fun BuildStudioLegacyDiffuseChannelSection(
     onSceneVersionRefresh: (() -> Unit)?,
     resources: Resources,
 ) {
-    val pickTextureTitle = viewerStringResource("world_build_studio_picker_title_texture", "Pick Texture")
+    val pickTextureTitle = stringResource(BuildStudioR.string.world_build_studio_picker_title_texture)
     BuildStudioLegacyTextureCard(
         worldInput = materialEnv.worldInput,
         supportsUploadPromotion = materialEnv.supportsUploadPromotion,
@@ -801,7 +802,7 @@ private fun BuildStudioLegacyDiffuseChannelSection(
             state.sceneVersion = backend.sceneVersion
             onSceneVersionRefresh?.invoke()
             onStatus(
-                resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_local_texture_reverted_status", "Reverted Local Texture preview back to server texture.")),
+                resources.getString(BuildStudioR.string.world_build_studio_local_texture_reverted_status),
                 false,
             )
         },
@@ -866,7 +867,7 @@ private fun BuildStudioLegacyDiffuseChannelSection(
                         state.repUError = null
                     },
                     label = {
-                        Text(viewerStringResource("world_build_studio_repeat_u", "Repeat U"))
+                        Text(stringResource(BuildStudioR.string.world_build_studio_repeat_u))
                     },
                     enabled = state.canEditTexture,
                     isError = state.repUError != null,
@@ -887,7 +888,7 @@ private fun BuildStudioLegacyDiffuseChannelSection(
                         state.repVError = null
                     },
                     label = {
-                        Text(viewerStringResource("world_build_studio_repeat_v", "Repeat V"))
+                        Text(stringResource(BuildStudioR.string.world_build_studio_repeat_v))
                     },
                     enabled = state.canEditTexture,
                     isError = state.repVError != null,
@@ -907,12 +908,12 @@ private fun BuildStudioLegacyDiffuseChannelSection(
                     onClick = {
                         state.texUuidStr = FaceAppearance.BLANK_ID.toString()
                         state.pickedLegacyTexName =
-                            resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_blank_texture_name", "Blank Texture"))
+                            resources.getString(BuildStudioR.string.world_build_studio_blank_texture_name)
                         state.legacyTexUuidError = null
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     variant = ThemedButtonVariant.OUTLINED,
-                ) { Text(viewerStringResource("world_build_studio_blank", "Blank")) }
+                ) { Text(stringResource(BuildStudioR.string.world_build_studio_blank)) }
             },
         )
         BuildStudioUvFlipToggleRow(
@@ -1019,10 +1020,7 @@ private fun BuildStudioLegacyDiffuseChannelSection(
                         updatedTe = updatedTe,
                         extendedFields = extendedFields,
                         updatedStatusMsg = resources.getString(
-                            ViewerResourceBridge.stringResByName(
-                                "world_build_studio_status_updated_texture",
-                                "Updated texture & appearance",
-                            ),
+                            BuildStudioR.string.world_build_studio_status_updated_texture,
                         ),
                         onRecordTextureEdit = onRecordTextureEdit,
                         onStatus = onStatus,
@@ -1037,8 +1035,8 @@ private fun BuildStudioLegacyDiffuseChannelSection(
                 }
             },
         )
-        ShapeSlider(viewerStringResource("world_build_studio_offset_u", "Offset U"), state.offU, -1f..1f, enabled = state.canEditTexture) { state.offU = it }
-        ShapeSlider(viewerStringResource("world_build_studio_offset_v", "Offset V"), state.offV, -1f..1f, enabled = state.canEditTexture) { state.offV = it }
+        ShapeSlider(stringResource(BuildStudioR.string.world_build_studio_offset_u), state.offU, -1f..1f, enabled = state.canEditTexture) { state.offU = it }
+        ShapeSlider(stringResource(BuildStudioR.string.world_build_studio_offset_v), state.offV, -1f..1f, enabled = state.canEditTexture) { state.offV = it }
         ThemedLabeledSlider(
             label = viewerStringResource("world_build_studio_rotation", "Rotation"),
             value = state.rotationDeg.coerceIn(-180f, 180f),
@@ -1049,9 +1047,9 @@ private fun BuildStudioLegacyDiffuseChannelSection(
             modifier = Modifier.testTag("build_legacy_rotation"),
         )
     }
-    ShapeSlider(viewerStringResource("world_build_studio_glow", "Glow"), state.glow, 0f..1f, enabled = state.canEditTexture) { state.glow = it }
+    ShapeSlider(stringResource(BuildStudioR.string.world_build_studio_glow), state.glow, 0f..1f, enabled = state.canEditTexture) { state.glow = it }
     PbrColorCard(
-        title = viewerStringResource("world_build_studio_legacy_tint_color", "Tint Color"),
+        title = stringResource(BuildStudioR.string.world_build_studio_legacy_tint_color),
         r = state.tintR,
         g = state.tintG,
         b = state.tintB,
@@ -1093,14 +1091,14 @@ private fun BuildStudioLegacyDiffuseChannelSection(
                     localId = state.liveObject.localId,
                     updatedTe = updatedTe,
                     extendedFields = extendedFields,
-                    updatedStatusMsg = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_texture", "Updated texture & appearance")),
+                    updatedStatusMsg = resources.getString(BuildStudioR.string.world_build_studio_status_updated_texture),
                     onRecordTextureEdit = onRecordTextureEdit,
                     onStatus = onStatus,
                 )
             }
         },
     )
-    ShapeSlider(viewerStringResource("world_build_studio_opacity", "Opacity"), state.alpha, 0f..1f, enabled = state.canEditTexture) { state.alpha = it }
+    ShapeSlider(stringResource(BuildStudioR.string.world_build_studio_opacity), state.alpha, 0f..1f, enabled = state.canEditTexture) { state.alpha = it }
     BuildStudioLegacyDiffuseAlphaSection(
         alphaMode = state.diffuseAlphaMode,
         alphaMaskCutoff = state.alphaMaskCutoff,
@@ -1108,8 +1106,8 @@ private fun BuildStudioLegacyDiffuseChannelSection(
         onAlphaModeChange = { state.diffuseAlphaMode = it },
         onAlphaMaskCutoffChange = { state.alphaMaskCutoff = it },
     )
-    FlagToggle(viewerStringResource("world_build_studio_fullbright", "Fullbright"), state.fullbright, enabled = state.canEditTexture) { state.fullbright = it }
-    ThemedSectionTitle(viewerStringResource("world_build_studio_mapping", "Mapping"))
+    FlagToggle(stringResource(BuildStudioR.string.world_build_studio_fullbright), state.fullbright, enabled = state.canEditTexture) { state.fullbright = it }
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_mapping))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1156,7 +1154,7 @@ private fun BuildStudioLegacyBumpChannelSection(
     onOpenSlottedAssetPicker: ((Int, String, OfflineAssetPickerSlot, (UUID, String) -> Unit) -> Unit)?,
     materialEnv: BuildMaterialEnvironment,
 ) {
-    val pickNormalMapTitle = viewerStringResource("world_build_studio_normal_map", "Normal Map")
+    val pickNormalMapTitle = stringResource(BuildStudioR.string.world_build_studio_normal_map)
     BuildStudioLegacyMapCard(
         title = pickNormalMapTitle,
         tagPrefix = "build_legacy_normal",
@@ -1194,7 +1192,7 @@ private fun BuildStudioLegacyBumpChannelSection(
         },
     )
     BuildStudioLegacyUvCard(
-        title = viewerStringResource("world_build_studio_normal_uv", "Normal UV"),
+        title = stringResource(BuildStudioR.string.world_build_studio_normal_uv),
         tagPrefix = "build_legacy_normal",
         worldInput = materialEnv.worldInput,
         enabled = state.canEditLegacyMaterial,
@@ -1263,7 +1261,7 @@ private fun BuildStudioLegacySpecularChannelSection(
     materialEnv: BuildMaterialEnvironment,
     colorSampler: BuildStudioColorSamplerState?,
 ) {
-    val pickSpecularMapTitle = viewerStringResource("world_build_studio_specular_map", "Specular Map")
+    val pickSpecularMapTitle = stringResource(BuildStudioR.string.world_build_studio_specular_map)
     BuildStudioLegacyMapCard(
         title = pickSpecularMapTitle,
         tagPrefix = "build_legacy_specular",
@@ -1301,7 +1299,7 @@ private fun BuildStudioLegacySpecularChannelSection(
         },
     )
     BuildStudioLegacyUvCard(
-        title = viewerStringResource("world_build_studio_specular_uv", "Specular UV"),
+        title = stringResource(BuildStudioR.string.world_build_studio_specular_uv),
         tagPrefix = "build_legacy_specular",
         worldInput = materialEnv.worldInput,
         enabled = state.canEditLegacyMaterial,
@@ -1389,11 +1387,11 @@ private fun BuildStudioLegacyApplyButton(
     resources: Resources,
     scope: CoroutineScope,
 ) {
-    val invalidUuidMsg = viewerStringResource("world_build_studio_invalid_uuid_error", "Enter a valid 36-character UUID or pick from Inventory.")
-    val localTexMaterialErrorMsg = viewerStringResource("world_build_studio_legacy_material_local_texture_error", "Local preview textures cannot be saved to simulator materials. Upload the texture first.")
-    val invalidNumberMsg = viewerStringResource("world_build_studio_invalid_number_error", "Invalid number")
+    val invalidUuidMsg = stringResource(BuildStudioR.string.world_build_studio_invalid_uuid_error)
+    val localTexMaterialErrorMsg = stringResource(BuildStudioR.string.world_build_studio_legacy_material_local_texture_error)
+    val invalidNumberMsg = stringResource(BuildStudioR.string.world_build_studio_invalid_number_error)
     val fixInvalidNumbersStatus =
-        viewerStringResource("world_build_studio_fix_invalid_numbers_status", "Fix invalid number fields before applying")
+        stringResource(BuildStudioR.string.world_build_studio_fix_invalid_numbers_status)
 
     ThemedButton(
         enabled = state.canEditTexture && !state.legacyMaterialInFlight,
@@ -1408,7 +1406,7 @@ private fun BuildStudioLegacyApplyButton(
                 state.legacyTexUuidError = invalidUuidMsg
                 state.showLegacyManualUuid = true
                 state.legacyChannel = LegacyMaterialChannel.DIFFUSE
-                onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_invalid_texture_uuid", "Invalid Texture UUID. %1\$s"), invalidUuidMsg), true)
+                onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_invalid_texture_uuid, invalidUuidMsg), true)
                 return@ThemedButton
             }
             state.legacyTexUuidError = null
@@ -1441,7 +1439,7 @@ private fun BuildStudioLegacyApplyButton(
                     localId = state.liveObject.localId,
                     updatedTe = updatedTe,
                     extendedFields = extendedFields,
-                    updatedStatusMsg = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_texture", "Updated texture & appearance")),
+                    updatedStatusMsg = resources.getString(BuildStudioR.string.world_build_studio_status_updated_texture),
                     onRecordTextureEdit = onRecordTextureEdit,
                     onStatus = onStatus,
                     onApplied = { onBufferedEditsDirtyChange(false) },
@@ -1454,7 +1452,7 @@ private fun BuildStudioLegacyApplyButton(
                 state.normMapUuidError = invalidUuidMsg
                 state.showNormManualUuid = true
                 state.legacyChannel = LegacyMaterialChannel.BUMPINESS
-                onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_invalid_texture_uuid", "Invalid Texture UUID. %1\$s"), invalidUuidMsg), true)
+                onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_invalid_texture_uuid, invalidUuidMsg), true)
                 return@ThemedButton
             }
             val parsedNormId = parsedNormRes.getOrNull()
@@ -1472,7 +1470,7 @@ private fun BuildStudioLegacyApplyButton(
                 state.specMapUuidError = invalidUuidMsg
                 state.showSpecManualUuid = true
                 state.legacyChannel = LegacyMaterialChannel.SHININESS
-                onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_invalid_texture_uuid", "Invalid Texture UUID. %1\$s"), invalidUuidMsg), true)
+                onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_invalid_texture_uuid, invalidUuidMsg), true)
                 return@ThemedButton
             }
             val parsedSpecId = parsedSpecRes.getOrNull()
@@ -1540,7 +1538,7 @@ private fun BuildStudioLegacyApplyButton(
                     localId = state.liveObject.localId,
                     updatedTe = updatedTe,
                     extendedFields = extendedFields,
-                    updatedStatusMsg = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_texture", "Updated texture & appearance")),
+                    updatedStatusMsg = resources.getString(BuildStudioR.string.world_build_studio_status_updated_texture),
                     onRecordTextureEdit = onRecordTextureEdit,
                     onStatus = onStatus,
                     onApplied = { onBufferedEditsDirtyChange(false) },
@@ -1597,7 +1595,7 @@ private fun BuildStudioLegacyApplyButton(
                         onRecordLegacyMaterialEdit(prevTexSnap, nextTexSnap, prevMatSnap, nextMatSnap)
                         state.sceneVersion = backend.sceneVersion
                         onSceneVersionRefresh?.invoke()
-                        onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_texture", "Updated texture & appearance")), false)
+                        onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_texture), false)
                     }
                 } finally {
                     state.legacyMaterialInFlight = false
@@ -1608,7 +1606,7 @@ private fun BuildStudioLegacyApplyButton(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
             .testTag("build_apply_texture"),
-    ) { Text(viewerStringResource("world_build_studio_apply_texture_material", "Apply Texture & Material")) }
+    ) { Text(stringResource(BuildStudioR.string.world_build_studio_apply_texture_material)) }
 }
 
 internal fun buildUpdatedLegacyTextureEntry(

@@ -25,7 +25,6 @@ import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -36,6 +35,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 data class BuildStudioEditKindLabels(
     val labels: Map<BuildEditKind, String>,
@@ -47,10 +47,10 @@ data class BuildStudioEditKindLabels(
 fun buildStudioEditKindLabels(): BuildStudioEditKindLabels {
     val labels = mapOf(
         BuildEditKind.TRANSFORM to viewerStringResource(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TRANSFORM),
-        BuildEditKind.SHAPE to viewerStringResource("world_build_edit_kind_shape", "Shape"),
+        BuildEditKind.SHAPE to stringResource(BuildStudioR.string.world_build_edit_kind_shape),
         BuildEditKind.TEXTURE to viewerStringResource(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TEXTURE),
         BuildEditKind.LEGACY_MATERIAL to viewerStringResource(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_LEGACY_MATERIAL),
-        BuildEditKind.PBR_MATERIAL to viewerStringResource("world_build_edit_kind_pbr_material", "PBR material"),
+        BuildEditKind.PBR_MATERIAL to stringResource(BuildStudioR.string.world_build_edit_kind_pbr_material),
         BuildEditKind.FEATURES to viewerStringResource(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_FEATURES),
         BuildEditKind.OBJECT_FLAGS to viewerStringResource(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_OBJECT_FLAGS),
         BuildEditKind.OBJECT_SALE to viewerStringResource(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_OBJECT_SALE),
@@ -58,10 +58,10 @@ fun buildStudioEditKindLabels(): BuildStudioEditKindLabels {
     return BuildStudioEditKindLabels(
         labels = labels,
         undoApplied = labels.mapValues { (_, label) ->
-            viewerStringResource("world_build_undo_kind_applied", "Undid %1\$s edit", label)
+            stringResource(BuildStudioR.string.world_build_undo_kind_applied, label)
         },
         redoApplied = labels.mapValues { (_, label) ->
-            viewerStringResource("world_build_redo_kind_applied", "Redid %1\$s edit", label)
+            stringResource(BuildStudioR.string.world_build_redo_kind_applied, label)
         },
     )
 }
@@ -181,7 +181,7 @@ fun BuildStudioClickActionSection(
         Triple(ClickAction.IGNORE, viewerStringResource("world_build_studio_click_action_ignore", "Ignore"), "build_click_action_ignore"),
     )
     val clickActionUpdatedTemplate =
-        viewerStringResource("world_build_studio_click_action_updated", "Click action set to %1\$s", "%1\$s")
+        stringResource(BuildStudioR.string.world_build_studio_click_action_updated, "%1\$s")
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -263,11 +263,11 @@ fun BuildStudioGroupDeedSection(
     val assignedGroupName =
         assignedGroupId?.let { gid ->
             groups.firstOrNull { it.id == gid }?.name ?: knownNames[gid] ?: "—"
-        } ?: viewerStringResource("world_build_studio_perms_group_none", "None")
+        } ?: stringResource(BuildStudioR.string.world_build_studio_perms_group_none)
     val deedEligibility = ObjectPermissionsLogic.evaluateDeedEligibility(inspectInfo, groups)
     val canDeed = supportsGroupDeed && isConnected && deedEligibility == ObjectPermissionsLogic.DeedEligibility.ELIGIBLE
     Text(
-        text = viewerStringResource("world_build_studio_perms_group_assigned", "Assigned group: %1\$s", assignedGroupName),
+        text = stringResource(BuildStudioR.string.world_build_studio_perms_group_assigned, assignedGroupName),
         style = MaterialTheme.typography.bodyMedium,
         color = cs.onSurface,
         modifier = Modifier.testTag("build_perm_group_name"),
@@ -282,7 +282,7 @@ fun BuildStudioGroupDeedSection(
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_perm_group_select"),
         ) {
-            Text(viewerStringResource("world_build_studio_perms_group_set", "Set Group"))
+            Text(stringResource(BuildStudioR.string.world_build_studio_perms_group_set))
         }
         ThemedButton(
             enabled = canDeed,
@@ -290,7 +290,7 @@ fun BuildStudioGroupDeedSection(
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_perm_deed"),
         ) {
-            Text(viewerStringResource("world_build_studio_perms_deed", "Deed to Group"))
+            Text(stringResource(BuildStudioR.string.world_build_studio_perms_deed))
         }
     }
     if (!supportsGroupDeed) {
@@ -303,22 +303,22 @@ fun BuildStudioGroupDeedSection(
     } else if (deedEligibility != ObjectPermissionsLogic.DeedEligibility.ELIGIBLE) {
         val deedHintRes = when (deedEligibility) {
             ObjectPermissionsLogic.DeedEligibility.NO_GROUP_ASSIGNED ->
-                ViewerResourceBridge.stringResByName("world_build_studio_perms_deed_hint_no_group", "Assign a group first to enable deeding.")
+                BuildStudioR.string.world_build_studio_perms_deed_hint_no_group
 
             ObjectPermissionsLogic.DeedEligibility.ALREADY_GROUP_OWNED ->
-                ViewerResourceBridge.stringResByName("world_build_studio_perms_deed_hint_already_owned", "This object is already owned by the group.")
+                BuildStudioR.string.world_build_studio_perms_deed_hint_already_owned
 
             ObjectPermissionsLogic.DeedEligibility.MISSING_GROUP_DEED_POWER ->
-                ViewerResourceBridge.stringResByName("world_build_studio_perms_deed_hint_no_power", "You lack permission to deed objects to this group.")
+                BuildStudioR.string.world_build_studio_perms_deed_hint_no_power
 
             ObjectPermissionsLogic.DeedEligibility.NOT_SHARED_WITH_GROUP ->
-                ViewerResourceBridge.stringResByName("world_build_studio_perms_deed_hint_not_shared", "Enable Share with group to deed this object.")
+                BuildStudioR.string.world_build_studio_perms_deed_hint_not_shared
 
             ObjectPermissionsLogic.DeedEligibility.NO_TRANSFER_PERMISSION ->
-                ViewerResourceBridge.stringResByName("world_build_studio_perms_deed_hint_no_transfer", "Only transferable objects can be deeded to a group.")
+                BuildStudioR.string.world_build_studio_perms_deed_hint_no_transfer
 
             ObjectPermissionsLogic.DeedEligibility.ELIGIBLE ->
-                ViewerResourceBridge.stringResByName("world_build_studio_perms_deed_hint_no_group", "Assign a group first to enable deeding.")
+                BuildStudioR.string.world_build_studio_perms_deed_hint_no_group
         }
         Text(
             text = stringResource(deedHintRes),
@@ -337,10 +337,10 @@ private fun BuildStudioGroupPickerDialog(
     onSelectGroup: (UUID, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val groupClearedMsg = viewerStringResource("world_build_studio_perms_group_cleared", "Cleared object group")
-    val groupUpdatedTemplate = viewerStringResource("world_build_studio_perms_group_updated", "Group set to %1\$s", "%1\$s")
+    val groupClearedMsg = stringResource(BuildStudioR.string.world_build_studio_perms_group_cleared)
+    val groupUpdatedTemplate = stringResource(BuildStudioR.string.world_build_studio_perms_group_updated, "%1\$s")
     ThemedDialog(
-        title = viewerStringResource("world_build_studio_perms_group_picker_title", "Assign Group"),
+        title = stringResource(BuildStudioR.string.world_build_studio_perms_group_picker_title),
         onDismissRequest = onDismiss,
         dismissButton = {
             ThemedButton(
@@ -363,11 +363,11 @@ private fun BuildStudioGroupPickerDialog(
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("build_group_option_none"),
             ) {
-                Text(viewerStringResource("world_build_studio_perms_group_clear", "None (Clear group)"))
+                Text(stringResource(BuildStudioR.string.world_build_studio_perms_group_clear))
             }
             if (groups.isEmpty()) {
                 Text(
-                    text = viewerStringResource("world_build_studio_perms_group_empty", "You are not a member of any groups."),
+                    text = stringResource(BuildStudioR.string.world_build_studio_perms_group_empty),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentCs.onSurfaceVariant,
                 )
@@ -411,16 +411,11 @@ private fun BuildStudioDeedConfirmDialog(
         ?: viewerStringResource("world_object_fallback_name", "Object #%1\$d", localId)
     val targetGroupName =
         groups.firstOrNull { it.id == targetGroupId }?.name ?: knownNames[targetGroupId] ?: "—"
-    val deededStatusMsg = viewerStringResource("world_build_studio_perms_deed_status", "Deeded object to %1\$s", targetGroupName)
+    val deededStatusMsg = stringResource(BuildStudioR.string.world_build_studio_perms_deed_status, targetGroupName)
     ConfirmDestructiveDialog(
-        title = viewerStringResource("world_build_studio_perms_deed_confirm_title", "Deed Object to Group?"),
-        message = viewerStringResource(
-            "world_build_studio_perms_deed_confirm_message",
-            "Deeding \"%1\$s\" permanently transfers ownership to %2\$s. You will no longer personally own this object and this cannot be undone.",
-            objectLabel,
-            targetGroupName,
-        ),
-        confirmLabel = viewerStringResource("world_build_studio_perms_deed_confirm_action", "Deed"),
+        title = stringResource(BuildStudioR.string.world_build_studio_perms_deed_confirm_title),
+        message = stringResource(BuildStudioR.string.world_build_studio_perms_deed_confirm_message, objectLabel, targetGroupName),
+        confirmLabel = stringResource(BuildStudioR.string.world_build_studio_perms_deed_confirm_action),
         onConfirm = { onConfirmDeed(targetGroupId, deededStatusMsg) },
         onDismiss = onDismiss,
         confirmTestTag = "build_deed_confirm",
