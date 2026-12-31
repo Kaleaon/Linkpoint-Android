@@ -865,6 +865,66 @@ class SettingsBackupAndResetTest {
     }
 
     @Test
+    fun customUiSoundUuidsV2KeysResolveInControlsAudioRoundTripAndLegacyBackupMigrates() {
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridScope = GridCacheKey.fromGrid(Grid.OSGRID)
+        val agniUuid = "11111111-1111-4111-8111-111111111111"
+        val osgridUuid = "22222222-2222-4222-8222-222222222222"
+
+        val resolved = PrefsKeyRegistry.resolve("${Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX}$agniScope")
+        assertNotNull(resolved)
+        assertEquals(SettingsCategory.CONTROLS_AUDIO, resolved!!.category)
+        assertEquals(PrefValueType.STRING, resolved.valueType)
+
+        val sourceSp = BackupTestSharedPreferences()
+        val sourcePrefs = Prefs(sourceSp)
+        sourcePrefs.saveUiSoundCustomUuids(mapOf("IM_RECEIVED" to agniUuid), agniScope)
+        sourcePrefs.saveUiSoundCustomUuids(mapOf("MONEY_INCREASE" to osgridUuid), osgridScope)
+
+        val exported = sourcePrefs.exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.CONTROLS_AUDIO),
+            now = Instant.parse("2026-12-15T12:00:00Z"),
+        )
+        val parsed = SettingsBackupCodec.decode(SettingsBackupCodec.encode(exported))
+        assertTrue("Expected valid backup parse, got $parsed", parsed is SettingsBackupParseResult.Success)
+        val decoded = (parsed as SettingsBackupParseResult.Success).document
+
+        val targetSp = BackupTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        val _ = targetPrefs.importSettingsBackup(decoded, setOf(SettingsCategory.CONTROLS_AUDIO))
+        assertEquals(mapOf("IM_RECEIVED" to agniUuid), targetPrefs.loadUiSoundCustomUuids(agniScope))
+        assertEquals(mapOf("MONEY_INCREASE" to osgridUuid), targetPrefs.loadUiSoundCustomUuids(osgridScope))
+
+        // Legacy backup with global ui_sound_custom_uuids key still imports and lazily migrates into active grid scope.
+        val legacyJson = """
+            {
+              "schemaVersion": 1,
+              "exportedAtUtc": "2026-12-13T00:00:00Z",
+              "appVersion": "2.4.0",
+              "categories": {
+                "controls_audio": {
+                  "ui_sound_custom_uuids": { "type": "string", "value": "IM_RECEIVED=$agniUuid" }
+                }
+              }
+            }
+        """.trimIndent()
+        val legacyParsed = SettingsBackupCodec.decode(legacyJson)
+        assertTrue("Legacy backup with ui_sound_custom_uuids must decode cleanly, got $legacyParsed", legacyParsed is SettingsBackupParseResult.Success)
+        val legacySp = BackupTestSharedPreferences()
+        val legacyPrefs = Prefs(legacySp)
+        legacyPrefs.activeGridCacheKey = agniScope
+        val _ = legacyPrefs.importSettingsBackup(
+            (legacyParsed as SettingsBackupParseResult.Success).document,
+            setOf(SettingsCategory.CONTROLS_AUDIO),
+        )
+        assertEquals(mapOf("IM_RECEIVED" to agniUuid), legacyPrefs.uiSoundCustomUuids)
+        assertFalse(legacySp.contains("ui_sound_custom_uuids"))
+        assertTrue(legacySp.contains("${Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX}$agniScope"))
+        assertTrue(legacyPrefs.loadUiSoundCustomUuids(osgridScope).isEmpty())
+    }
+
+    @Test
     fun securityCriticalControlsAreExcludedFromBackupDecodeExportAndReset() {
         val backupJson = """
             {

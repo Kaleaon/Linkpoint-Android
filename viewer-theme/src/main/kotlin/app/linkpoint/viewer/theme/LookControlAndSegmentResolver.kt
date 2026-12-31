@@ -508,6 +508,7 @@ fun resolveRetroControlBevel(layout: LayoutPack): RetroControlBevelTokens = when
         sunkenPolarity = false,
         closeButtonSize = 28.dp,
         closeButtonCornerRadius = 0.dp,
+        compactThickness = 1.dp,
     )
 
     NavChrome.WINAMP_CLASSIC -> RetroControlBevelTokens(
@@ -518,6 +519,7 @@ fun resolveRetroControlBevel(layout: LayoutPack): RetroControlBevelTokens = when
         sunkenPolarity = false,
         closeButtonSize = 28.dp,
         closeButtonCornerRadius = 0.dp,
+        compactThickness = 1.25.dp,
     )
 
     NavChrome.BOTTOM_DOCK,
@@ -547,6 +549,7 @@ fun resolveRetroControlBevel(layout: LayoutPack): RetroControlBevelTokens = when
         sunkenPolarity = false,
         closeButtonSize = 28.dp,
         closeButtonCornerRadius = 0.dp,
+        compactThickness = 0.dp,
     )
 }
 

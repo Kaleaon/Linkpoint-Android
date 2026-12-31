@@ -39,6 +39,7 @@ class InventoryRlvaGuard(
         DELETE("deleted"),
         SHARE("shared"),
         REZ("rezzed"),
+        ADD_TO_OBJECT("added to an object"),
     }
 
     sealed class Decision {
@@ -367,6 +368,29 @@ class InventoryRlvaGuard(
             itemId = itemId,
             item = item,
             action = ItemMutationAction.REZ,
+        )
+    }
+
+    /**
+     * Evaluate whether dropping [itemId] into an in-world object's task inventory is allowed under
+     * `#RLV` folder locks.
+     *
+     * Dropping a copyable item leaves the original intact in `#RLV` and is allowed when `@edit`
+     * and `@rez` permit; dropping a no-copy item removes it from inventory and is blocked if its
+     * `#RLV` folder is locked.
+     */
+    fun canDropItemToTask(
+        inv: InventoryState,
+        itemId: UUID,
+        item: InventoryItem? = inv.findItem(itemId),
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        if (item == null || item.canOwnerCopy) return Decision.Allowed
+        return canMutateItem(
+            inv = inv,
+            itemId = itemId,
+            item = item,
+            action = ItemMutationAction.ADD_TO_OBJECT,
         )
     }
 
@@ -799,6 +823,26 @@ internal fun ViewerSession.requireRlvaShareItemAllowed(
     item: InventoryItem?,
 ) {
     val decision = inventoryRlvaGuard.canShareItem(
+        inv = _inventory.value,
+        itemId = itemId,
+        item = item,
+    )
+    if (decision is InventoryRlvaGuard.Decision.Blocked) {
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = decision.reason,
+                typedReason = decision.typedReason,
+            ),
+        )
+        throw InventoryGuardException(decision.typedReason, decision.reason)
+    }
+}
+
+internal fun ViewerSession.requireRlvaDropItemToTaskAllowed(
+    itemId: UUID,
+    item: InventoryItem?,
+) {
+    val decision = inventoryRlvaGuard.canDropItemToTask(
         inv = _inventory.value,
         itemId = itemId,
         item = item,

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import android.view.MotionEvent
 import app.linkpoint.core.scene.AvatarRig
+import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PoseBoneGroup
@@ -497,5 +498,109 @@ class ViewportGizmoProjectorTest {
             ViewportGizmoProjector.hitTestHandle(state, pinB.screenX, pinB.screenY, stylusRadius),
         )
         assertNull(ViewportGizmoProjector.hitTestHandle(state, 10f, 10f, fingerRadius))
+    }
+
+    @Test
+    fun projectBuildGizmoReferenceFrameUsesReferenceRotationAndFallsBackToWorld() {
+        val refRot90Z = Quat(0f, 0f, sin(PI / 4.0).toFloat(), cos(PI / 4.0).toFloat())
+        val refGizmo = ViewportGizmoProjector.projectBuildGizmo(
+            pivotWorld = Vec3(0f, 0f, 1f),
+            pivotRotation = Quat.IDENTITY,
+            mode = GizmoMode.TRANSLATE,
+            coordFrame = GizmoCoordFrame.REFERENCE,
+            snapEnabled = false,
+            locked = false,
+            pose = defaultCamera,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 256f,
+            width = 1080,
+            height = 1920,
+            density = 2f,
+            referenceRotation = refRot90Z,
+        )
+        assertTrue(refGizmo.active)
+        assertEquals(GizmoCoordFrame.REFERENCE, refGizmo.coordFrame)
+        val refX = refGizmo.handles.first { it.axis == GizmoAxis.X }
+        assertEquals(0f, refX.worldAxisDir.x, 1e-4f)
+        assertEquals(1f, refX.worldAxisDir.y, 1e-4f)
+
+        val fallbackGizmo = ViewportGizmoProjector.projectBuildGizmo(
+            pivotWorld = Vec3(0f, 0f, 1f),
+            pivotRotation = refRot90Z,
+            mode = GizmoMode.TRANSLATE,
+            coordFrame = GizmoCoordFrame.REFERENCE,
+            snapEnabled = false,
+            locked = false,
+            pose = defaultCamera,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 256f,
+            width = 1080,
+            height = 1920,
+            density = 2f,
+            referenceRotation = null,
+        )
+        val fallbackX = fallbackGizmo.handles.first { it.axis == GizmoAxis.X }
+        assertEquals(1f, fallbackX.worldAxisDir.x, 1e-4f)
+        assertEquals(0f, fallbackX.worldAxisDir.y, 1e-4f)
+    }
+
+    @Test
+    fun projectMeasureGizmoReferenceFrameTransformsDeltasAndFallsBackToWorld() {
+        val refRot90Z = Quat(0f, 0f, sin(PI / 4.0).toFloat(), cos(PI / 4.0).toFloat())
+        val refMeasure = ViewportGizmoProjector.projectMeasureGizmo(
+            pointAWorld = Vec3(0f, 0f, 1f),
+            pointBWorld = Vec3(0f, 2f, 1f),
+            linksetBounds = emptyList(),
+            selectedBaseWorld = null,
+            pivotRotation = Quat.IDENTITY,
+            coordFrame = GizmoCoordFrame.REFERENCE,
+            snapEnabled = false,
+            showAvatarSilhouette = false,
+            avatarHeightMeters = ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS,
+            pose = defaultCamera,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 256f,
+            width = 1080,
+            height = 1920,
+            density = 2f,
+            referenceRotation = refRot90Z,
+        )
+        val refRuler = refMeasure.measureState?.ruler!!
+        assertEquals(2f, refRuler.deltaX, 1e-3f)
+        assertEquals(0f, refRuler.deltaY, 1e-3f)
+        assertEquals(0f, refRuler.deltaZ, 1e-3f)
+
+        val fallbackMeasure = ViewportGizmoProjector.projectMeasureGizmo(
+            pointAWorld = Vec3(0f, 0f, 1f),
+            pointBWorld = Vec3(0f, 2f, 1f),
+            linksetBounds = emptyList(),
+            selectedBaseWorld = null,
+            pivotRotation = refRot90Z,
+            coordFrame = GizmoCoordFrame.REFERENCE,
+            snapEnabled = false,
+            showAvatarSilhouette = false,
+            avatarHeightMeters = ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS,
+            pose = defaultCamera,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 256f,
+            width = 1080,
+            height = 1920,
+            density = 2f,
+            referenceRotation = null,
+        )
+        val fallbackRuler = fallbackMeasure.measureState?.ruler!!
+        assertEquals(0f, fallbackRuler.deltaX, 1e-3f)
+        assertEquals(2f, fallbackRuler.deltaY, 1e-3f)
+    }
+
+    @Test
+    fun gizmoCoordFrameMapsAllBuildCoordinateFrames() {
+        assertEquals(GizmoCoordFrame.WORLD, GizmoCoordFrame.fromBuildCoordinateFrame(BuildCoordinateFrame.WORLD))
+        assertEquals(GizmoCoordFrame.LOCAL, GizmoCoordFrame.fromBuildCoordinateFrame(BuildCoordinateFrame.LOCAL))
+        assertEquals(GizmoCoordFrame.REFERENCE, GizmoCoordFrame.fromBuildCoordinateFrame(BuildCoordinateFrame.REFERENCE))
     }
 }
