@@ -74,6 +74,8 @@ interface ViewerHostChatDomain {
     val oxpBackupTrimEvent: StateFlow<MemoryTrimEvent>
     val creativeToolTrimEvent: StateFlow<MemoryTrimEvent>
     val scriptEditorTrimEvent: StateFlow<MemoryTrimEvent>
+    val sharedMediaTrimEvent: StateFlow<MemoryTrimEvent>
+    fun emitSharedMediaTrim(tier: MemoryTrimTier)
     val scriptEditorDrafts: ScriptEditorDraftStore
     val appearanceDraft: AppearanceDraftController
     val scriptDebugMirrorToLocalChat: MutableStateFlow<Boolean>
@@ -428,6 +430,23 @@ internal class ViewerHostChatDomainImpl(
      * undo/redo history snapshots and non-active draft buffers under memory pressure.
      */
     override val scriptEditorTrimEvent: StateFlow<MemoryTrimEvent> = _scriptEditorTrimEvent.asStateFlow()
+
+    internal val _sharedMediaTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] and `ComponentCallbacks2` trims so
+     * offscreen shared media WebView producers can evict or destroy pooled surfaces under pressure.
+     */
+    override val sharedMediaTrimEvent: StateFlow<MemoryTrimEvent> = _sharedMediaTrimEvent.asStateFlow()
+
+    override fun emitSharedMediaTrim(tier: MemoryTrimTier) {
+        _sharedMediaTrimEvent.update { current ->
+            MemoryTrimEvent(
+                sequence = current.sequence + 1L,
+                tier = tier,
+            )
+        }
+    }
 
     /**
      * Bounded session-scoped holder for large active script drafts so configuration changes

@@ -1442,6 +1442,101 @@ fun resolveFrostedSurfaceTreatment(
     )
 }
 
+@Immutable
+data class GlossedSurfaceTreatmentSpec(
+    val highlight: Color,
+    val compositeEnvelope: List<Color>,
+    val contentColor: Color,
+    val onSurface: Color,
+    val onSurfaceVariant: Color,
+    val primary: Color,
+    val secondary: Color,
+    val tertiary: Color,
+    val error: Color,
+)
+
+/**
+ * Pure, JVM-testable resolver for Frutiger Aero glossed ([SurfaceTreatment.GLOSS]) containers.
+ * Builds the full specular gloss composite envelope via [ColorContrast.aeroGlossCompositeEnvelope]
+ * (covering both AGSL sRGB `mix()` and Compose Oklab compositing, plus `#000000`/`#FFFFFF`
+ * backdrop compositing when [containerAlpha] is below `1f`) and calibrates primary content,
+ * `onSurface`, `onSurfaceVariant`, `primary`, `secondary`, `tertiary`, and `error` colors to at
+ * least [minTextContrast], keeping `error` distinct from `primary` via
+ * [ColorContrast.ensureStatusDistinctFromAnchor].
+ */
+fun resolveGlossedSurfaceTreatment(
+    resolvedContainer: Color,
+    colorScheme: ColorScheme,
+    specularHighlight: Color = ColorContrast.specularHighlightFor(colorScheme),
+    rawContentColor: Color = colorScheme.onSurface,
+    containerAlpha: Float = resolvedContainer.alpha,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
+): GlossedSurfaceTreatmentSpec {
+    val isFallbackContainer = resolvedContainer == Color.Unspecified || resolvedContainer == Color.Transparent
+    val effectiveContainer = if (isFallbackContainer) {
+        colorScheme.surfaceContainerHigh
+    } else {
+        resolvedContainer
+    }
+    val effectiveAlpha = if (isFallbackContainer) {
+        containerAlpha.takeIf { it > 0f } ?: 1f
+    } else {
+        containerAlpha
+    }
+    val envelope = ColorContrast.aeroGlossCompositeEnvelope(
+        base = effectiveContainer,
+        highlight = specularHighlight,
+        alpha = effectiveAlpha,
+    )
+    val calibratedPrimary = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.primary,
+        backgrounds = envelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedErrorRaw = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.error,
+        backgrounds = envelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedError = ColorContrast.ensureStatusDistinctFromAnchor(
+        status = calibratedErrorRaw,
+        anchor = calibratedPrimary,
+        backgrounds = envelope,
+        minRatio = minTextContrast,
+    )
+    return GlossedSurfaceTreatmentSpec(
+        highlight = specularHighlight,
+        compositeEnvelope = envelope,
+        contentColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = rawContentColor,
+            backgrounds = envelope,
+            minRatio = minTextContrast,
+        ),
+        onSurface = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSurface,
+            backgrounds = envelope,
+            minRatio = minTextContrast,
+        ),
+        onSurfaceVariant = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSurfaceVariant,
+            backgrounds = envelope,
+            minRatio = minTextContrast,
+        ),
+        primary = calibratedPrimary,
+        secondary = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.secondary,
+            backgrounds = envelope,
+            minRatio = minTextContrast,
+        ),
+        tertiary = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.tertiary,
+            backgrounds = envelope,
+            minRatio = minTextContrast,
+        ),
+        error = calibratedError,
+    )
+}
+
 fun Modifier.themedSurfaceTreatment(
     surfaceTreatment: SurfaceTreatment,
     resolvedContainer: Color,

@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
