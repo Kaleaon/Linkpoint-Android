@@ -1118,6 +1118,7 @@ class LocalizedContextAndStringsTest {
             "ui/PostGroupNoticeDialog.kt",
             "ui/PostGroupNoticeDialogContent.kt",
             "ui/InventoryActionBottomSheet.kt",
+            "ui/InventoryActionFolderSection.kt",
             "ui/ProfileExtrasDialog.kt",
             "ui/MapScreen.kt",
             "ui/MapInspectorUi.kt",
