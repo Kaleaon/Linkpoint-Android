@@ -874,6 +874,7 @@ internal class WorldScreenState(
         quickBuyTarget != null ||
         activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
         hudMenuOpen ||
+        toolbarButtonsPickerEdge != null ||
         hudLoupeActive ||
         hudEditLayoutMode ||
         chatMiniFeedExpanded ||
