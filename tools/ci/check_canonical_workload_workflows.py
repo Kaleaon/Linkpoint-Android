@@ -224,21 +224,23 @@ def _check_opensim_workload_baseline_refresh(doc: dict[str, Any], errors: list[s
             )
         if re.search(r"--allow-missing-metrics\b", runs):
             errors.append(
-                f"{rel} (job {job_id}): must not pass --allow-missing-metrics (incomplete candidates must fail closed)"
+                f"{rel} (job {job_id}): must not pass --allow-missing-metrics; "
+                f"incomplete OpenSim workload baseline candidates must fail closed"
             )
 
     refresh_job = jobs.get("refresh-opensim-baseline")
     if isinstance(refresh_job, dict):
         refresh_runs = _job_run_scripts(refresh_job)
-        if (
-            "tools/ci/promote_device_baselines.py" not in refresh_runs
-            or "--scope opensim-workload" not in refresh_runs
-            or "--opensim-workload-candidate" not in refresh_runs
-            or "--dry-run" not in refresh_runs
-        ):
+        has_candidate_check = (
+            "tools/ci/promote_device_baselines.py" in refresh_runs
+            and bool(re.search(r"--scope\s+['\"]?opensim-workload['\"]?\b", refresh_runs))
+            and "--opensim-workload-candidate" in refresh_runs
+            and "--dry-run" in refresh_runs
+        )
+        if not has_candidate_check:
             errors.append(
-                f"{rel} (job refresh-opensim-baseline): must validate the generated candidate via "
-                f"tools/ci/promote_device_baselines.py --scope opensim-workload --opensim-workload-candidate ... --dry-run"
+                f"{rel} (job refresh-opensim-baseline): must validate the generated candidate fail-closed via "
+                f"'tools/ci/promote_device_baselines.py --scope opensim-workload --opensim-workload-candidate ... --dry-run'"
             )
 
 

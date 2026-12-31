@@ -1504,7 +1504,7 @@ internal class WorldScreenState(
                             hostWindowView = hostWindowView,
                             offscreenCaptureProvider = if (
                                 !captureViewerUi &&
-                                renderer.isOffscreenSnapshotEligible()
+                                renderer.isOffscreenSnapshotEligible(effectiveBatterySaver, thermalProtectionActive)
                             ) {
                                 { width, height ->
                                     renderer.captureOffscreenSnapshotBitmap(

@@ -833,6 +833,7 @@
     <string name="settings_mcp_control_center_approval_timeout_summary">Tiempo predeterminado que una solicitud de acción del agente permanece abierta antes de expirar de forma segura. Las solicitudes activas también pueden extenderse 45 s hasta 10 veces.</string>
     <string name="settings_mcp_control_center_approval_timeout_title">Tiempo de espera de aprobación</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">Token del portador (Android Keystore)</string>
+    <string name="settings_mcp_control_center_bearer_token_hidden_cd">Token Bearer oculto</string>
     <string name="settings_mcp_control_center_bearer_token_rotated_notice">Token Bearer rotado</string>
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Token Bearer</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">JSON de cliente MCP</string>
@@ -858,6 +859,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">Perfiles de Permisión Rápida</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">Reactivar servidor MCP</string>
     <string name="settings_mcp_control_center_relay_registration_token">Token de registro de relés (WSS Handshake)</string>
+    <string name="settings_mcp_control_center_relay_token_hidden_cd">Token de registro de retransmisión oculto</string>
     <string name="settings_mcp_control_center_relay_token_rotated_notice">Token de registro de retransmisión rotado</string>
     <string name="settings_mcp_control_center_relay_token_separation_note">Se envía solo durante el protocolo de enlace de retransmisión wss://. Independiente de tu token Bearer MCP local, que se verifica en cada trama dentro de los sobres del cliente.</string>
     <string name="settings_mcp_control_center_rotate_relay_token">Token de relé giratorio</string>

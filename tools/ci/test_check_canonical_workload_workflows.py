@@ -140,7 +140,7 @@ class CheckCanonicalWorkloadWorkflowsTest(unittest.TestCase):
                 errors,
             )
 
-    def test_detects_allow_missing_metrics_in_opensim_refresh_workflow(self) -> None:
+    def test_detects_allow_missing_metrics_in_opensim_workload_refresh(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             _copy_fixture_repo(root)
@@ -148,6 +148,7 @@ class CheckCanonicalWorkloadWorkflowsTest(unittest.TestCase):
             text = wf.read_text(encoding="utf-8").replace(
                 "--no-fail-on-regression",
                 "--no-fail-on-regression \\\n            --allow-missing-metrics",
+                1,
             )
             wf.write_text(text, encoding="utf-8")
 
@@ -161,14 +162,14 @@ class CheckCanonicalWorkloadWorkflowsTest(unittest.TestCase):
                 errors,
             )
 
-    def test_detects_missing_candidate_completeness_check_in_opensim_refresh_workflow(self) -> None:
+    def test_detects_missing_fail_closed_candidate_validation_in_opensim_workload_refresh(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             _copy_fixture_repo(root)
             wf = root / ".github/workflows/opensim-workload-baseline-refresh.yml"
             text = wf.read_text(encoding="utf-8").replace(
-                "python3 tools/ci/promote_device_baselines.py",
-                "# removed promote_device_baselines.py",
+                "promote_device_baselines.py",
+                "other_script.py",
             )
             wf.write_text(text, encoding="utf-8")
 
