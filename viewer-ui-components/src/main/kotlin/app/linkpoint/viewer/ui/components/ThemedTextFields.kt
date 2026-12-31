@@ -823,7 +823,11 @@ private fun ThemedTextFieldShell(
         look.controlBorderWidth > OutlinedTextFieldDefaults.UnfocusedBorderThickness
     val resolvedShape = shape ?: look.inputShape
     val effectiveIsError = isError || !errorMessage.isNullOrBlank()
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = highContrast)
+    val stateTokens = rememberThemedControlStateTokens(
+        look = look,
+        colorScheme = cs,
+        highContrast = highContrast,
+    )
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused = if (useFrostedDecoration || useRetroBevel || useMacAquaDecoration || useCustomOutlineThickness) {
         interactionSource.collectIsFocusedAsState().value
@@ -1636,7 +1640,11 @@ fun resolveThemedTextFieldColors(
     useNestedFrostedInset: Boolean = false,
 ): TextFieldColors {
     val highContrast = LocalHighContrastEnabled.current
-    val stateTokens = ThemedControlStateTokens.resolve(look, colorScheme, highContrast = highContrast)
+    val stateTokens = rememberThemedControlStateTokens(
+        look = look,
+        colorScheme = colorScheme,
+        highContrast = highContrast,
+    )
     val frostedStateColors = if (useFrostedGlass) {
         resolveFrostedTextFieldStateColors(
             look = look,
