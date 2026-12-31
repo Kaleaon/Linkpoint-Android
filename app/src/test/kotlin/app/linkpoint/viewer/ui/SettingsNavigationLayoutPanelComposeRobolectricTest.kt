@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
@@ -26,6 +27,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -45,11 +48,15 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.KEY_COMPACT_GROUPS_SLOT
 import app.linkpoint.viewer.data.NavigationLayoutPreset
 import app.linkpoint.viewer.data.NavigationLayoutSettings
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.compactGroupsSlot
 import app.linkpoint.viewer.data.navigationLayoutSettings
 import app.linkpoint.viewer.theme.LayoutPack
@@ -67,6 +74,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsNavigationLayoutPanelComposeRobolectricTest {
@@ -785,14 +793,40 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             )
         }
 
+        val customLabel = app.getString(R.string.settings_nav_layout_preset_custom)
+        val expectedSubtitle = app.resources.getQuantityString(
+            R.plurals.settings_nav_layout_panel_subtitle,
+            NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER.size,
+            NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER.size,
+            NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER.size,
+            customLabel,
+        )
+        val _ = composeRule.onNodeWithText(expectedSubtitle)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_preset_default")
+            .performScrollTo()
+            .assertIsNotSelected()
+
+        val groupsLabel = app.getString(NavDestination.GROUPS.labelRes)
+        val inventoryLabel = app.getString(NavDestination.INVENTORY.labelRes)
+        val expectedGroupsRowTitle = app.getString(R.string.settings_nav_layout_row_title, 5, groupsLabel)
+        val expectedInventoryRowTitle = app.getString(R.string.settings_nav_layout_row_title, 6, inventoryLabel)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_row_groups")
+            .performScrollTo()
+            .assert(hasAnyDescendant(hasText(expectedGroupsRowTitle)))
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_row_inventory")
+            .performScrollTo()
+            .assert(hasAnyDescendant(hasText(expectedInventoryRowTitle)))
+
         val compactStatus = app.getString(R.string.settings_nav_layout_status_compact_bar)
-        val railOnlyStatus = app.getString(R.string.settings_nav_layout_status_rail_only)
+        val moreHubStatus = app.getString(R.string.settings_nav_layout_status_more_hub)
         val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
             .performScrollTo()
             .assertTextEquals(compactStatus)
         val _ = composeRule.onNodeWithTag("settings_nav_layout_status_inventory")
             .performScrollTo()
-            .assertTextEquals(railOnlyStatus)
+            .assertTextEquals(moreHubStatus)
 
         // Reset must be enabled even when NavigationLayoutSettings is DEFAULT if compactGroupsSlot is set
         val resetButton = composeRule.onNodeWithTag("settings_nav_layout_reset")
@@ -833,6 +867,83 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             composeRule.onAllNodesWithTag("settings_nav_layout_compact_preview_item_groups")
                 .fetchSemanticsNodes().size,
         )
+    }
+
+    @Test
+    fun unrelatedEditorEditPreservesLegacyCompactGroupsSlotAndClearsLegacyKey() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+        host.setCompactGroupsSlot("INVENTORY")
+
+        setPanelContent(
+            host = host,
+            chromeMode = RenderedNavChromeMode.COMPACT_BAR,
+        )
+
+        val parcelVis = composeRule.onNodeWithTag("settings_nav_layout_visibility_parcel")
+        val _ = parcelVis.performScrollTo()
+        val _ = parcelVis.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(4, host.navigationLayoutSettings.value.destinationOrder.indexOf(NavigationLayoutSettings.KEY_GROUPS))
+        assertEquals(5, host.navigationLayoutSettings.value.destinationOrder.indexOf(NavigationLayoutSettings.KEY_INVENTORY))
+        assertTrue(host.navigationLayoutSettings.value.isHidden(NavigationLayoutSettings.KEY_PARCEL))
+        assertEquals("", host.compactGroupsSlot.value)
+        assertEquals("", host.prefs.compactGroupsSlot)
+    }
+
+    @Test
+    fun upgradeLaunchResetAndUndoRestoresMigratedLayoutWithoutResurrectingLegacyKey() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sp = app.getSharedPreferences(
+            "settings_nav_layout_upgrade_undo_${UUID.randomUUID()}",
+            Context.MODE_PRIVATE,
+        )
+        val _ = sp.edit().clear().putString(KEY_COMPACT_GROUPS_SLOT, "INVENTORY").commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val upgradeHost = ViewerHost(app, prefs)
+        try {
+            val expectedMigrated = NavigationLayoutSettings.DEFAULT.swap(
+                NavigationLayoutSettings.KEY_INVENTORY,
+                NavigationLayoutSettings.KEY_GROUPS,
+            )
+            assertEquals(expectedMigrated, upgradeHost.navigationLayoutSettings.value)
+            assertEquals("", upgradeHost.compactGroupsSlot.value)
+            assertFalse(sp.contains(KEY_COMPACT_GROUPS_SLOT))
+
+            setPanelContent(
+                host = upgradeHost,
+                chromeMode = RenderedNavChromeMode.COMPACT_BAR,
+            )
+
+            val resetButton = composeRule.onNodeWithTag("settings_nav_layout_reset")
+            val _ = resetButton.performScrollTo()
+            val _ = resetButton.assertIsEnabled()
+            val _ = resetButton.performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(NavigationLayoutSettings.DEFAULT, upgradeHost.navigationLayoutSettings.value)
+            val _ = composeRule.onNodeWithTag("settings_nav_layout_preset_default")
+                .performScrollTo()
+                .assertIsSelected()
+
+            val undoLabel = app.getString(R.string.shell_undo_action)
+            val undoButton = composeRule.onNodeWithText(undoLabel)
+            val _ = undoButton.assertIsDisplayed()
+            val _ = undoButton.performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(expectedMigrated, upgradeHost.navigationLayoutSettings.value)
+            assertEquals("", upgradeHost.compactGroupsSlot.value)
+            assertEquals("", prefs.compactGroupsSlot)
+            assertFalse(
+                "Undo after upgrade launch must not resurrect KEY_COMPACT_GROUPS_SLOT",
+                sp.contains(KEY_COMPACT_GROUPS_SLOT),
+            )
+        } finally {
+            upgradeHost.close()
+        }
     }
 
     @Test
