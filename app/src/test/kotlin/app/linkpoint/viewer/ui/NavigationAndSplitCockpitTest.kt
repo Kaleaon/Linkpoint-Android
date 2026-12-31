@@ -12,7 +12,7 @@ class NavigationAndSplitCockpitTest {
     private fun uiSource(fileName: String): String = KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$fileName")
 
     @Test
-    fun navDestination_hasCanonicalTwelveItemsAndSixCompactItems() {
+    fun navDestination_hasCanonicalTwelveItemsAndFiveCompactItems() {
         assertEquals(12, NavDestination.ALL_ITEMS.size)
         assertEquals(
             listOf(
@@ -32,14 +32,13 @@ class NavigationAndSplitCockpitTest {
             NavDestination.ALL_ITEMS,
         )
 
-        assertEquals(6, NavDestination.PRIMARY_ITEMS.size)
+        assertEquals(5, NavDestination.PRIMARY_ITEMS.size)
         assertEquals(
             listOf(
                 NavDestination.CHAT,
                 NavDestination.FRIENDS,
                 NavDestination.MAP,
                 NavDestination.WORLD,
-                NavDestination.INVENTORY,
                 NavDestination.MORE,
             ),
             NavDestination.PRIMARY_ITEMS,
@@ -49,20 +48,19 @@ class NavigationAndSplitCockpitTest {
         assertEquals(NavDestination.TRANSACTIONS.labelRes, NavDestination.TRANSACTIONS.railLabelRes)
         assertEquals(NavDestination.MUTE_LIST.labelRes, NavDestination.MUTE_LIST.railLabelRes)
 
-        assertEquals(6, NavDestination.COMPACT_ITEMS.size)
+        assertEquals(5, NavDestination.COMPACT_ITEMS.size)
         assertEquals(
             listOf(
                 NavDestination.CHAT,
                 NavDestination.FRIENDS,
                 NavDestination.MAP,
                 NavDestination.WORLD,
-                NavDestination.INVENTORY,
                 NavDestination.MORE,
             ),
             NavDestination.COMPACT_ITEMS,
         )
         assertFalse(NavDestination.RADAR.isCompactPrimary)
-        assertTrue(NavDestination.INVENTORY.isCompactPrimary)
+        assertFalse(NavDestination.INVENTORY.isCompactPrimary)
         assertFalse(NavDestination.GROUPS.isCompactPrimary)
 
         assertEquals(4, NavDestination.COMPACT_PIVOT_ITEMS.size)
@@ -83,6 +81,7 @@ class NavigationAndSplitCockpitTest {
             assertEquals(primary, primary.compactSelection())
         }
         assertEquals(NavDestination.FRIENDS, NavDestination.RADAR.compactSelection())
+        assertEquals(NavDestination.MORE, NavDestination.INVENTORY.compactSelection())
         assertEquals(NavDestination.MORE, NavDestination.GROUPS.compactSelection())
         assertNull(NavDestination.RADAR.toCompatMoreSubscreen())
         assertEquals("GROUPS", NavDestination.GROUPS.toCompatMoreSubscreen())
@@ -123,7 +122,6 @@ class NavigationAndSplitCockpitTest {
                 NavDestination.FRIENDS,
                 NavDestination.GROUPS,
                 NavDestination.WORLD,
-                NavDestination.INVENTORY,
                 NavDestination.MORE,
             ),
             swappedMap,
@@ -322,7 +320,6 @@ class NavigationAndSplitCockpitTest {
             NavDestination.MAP,
             NavDestination.WORLD,
             NavDestination.INVENTORY,
-            NavDestination.GROUPS,
         )
         assertEquals(NavDestination.COMPACT_ITEMS, projection.compactItems)
         assertEquals(NavDestination.PRIMARY_ITEMS, projection.wideItems)

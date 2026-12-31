@@ -334,7 +334,10 @@
     <string name="offline_grid_iar_limit_total_size">Archive exceeds total decompressed size limit (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">Archive contains an unsafe or malformed path.</string>
     <string name="offline_grid_iar_open_failed">Unable to open the selected .iar archive.</string>
+    <string name="offline_grid_iar_select_all_btn">Select all</string>
     <string name="offline_grid_iar_select_folders">Select folders to import</string>
+    <string name="offline_grid_iar_select_none_btn">Select none</string>
+    <string name="offline_grid_iar_selected_count">Selected: %1$s / %2$s</string>
     <string name="offline_grid_iar_server_required">Start the local grid server before importing an .iar archive.</string>
     <string name="offline_grid_iar_summary">Version %1$s · Folders: %2$s · Items: %3$s · Assets: %4$s</string>
     <string name="offline_grid_iar_working">Reading .iar archive…</string>
@@ -1123,6 +1126,8 @@
     <string name="shell_state_off">OFF</string>
     <string name="shell_state_on">ON</string>
     <string name="shell_subview_cache">Cache</string>
+    <string name="shell_subview_destinations_categories">Categories</string>
+    <string name="shell_subview_destinations_featured">Featured</string>
     <string name="shell_subview_world_camera_short">CAM</string>
     <string name="shell_subview_world_graphics_short">GFX</string>
     <plurals name="shell_tab_unread_count">

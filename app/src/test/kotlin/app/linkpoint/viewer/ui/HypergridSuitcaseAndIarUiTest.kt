@@ -8,12 +8,15 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
@@ -24,6 +27,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -67,6 +71,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -888,6 +893,318 @@ class HypergridSuitcaseAndIarUiTest {
         } finally {
             release.countDown()
         }
+    }
+
+    @Test
+    fun offlineGridIarPanelRendersMoreThanEightFoldersWithRecursiveCountsAndBulkControls() {
+        val rootId = UUID.randomUUID()
+        val topFolders = (1..12).map { index ->
+            val label = String.format(java.util.Locale.ROOT, "Folder %02d", index)
+            IarArchiveFolder(
+                id = UUID.randomUUID(),
+                parentId = rootId,
+                name = label,
+                path = "inventory/$label",
+            )
+        }
+        val nestedChildOfFirst = IarArchiveFolder(
+            id = UUID.randomUUID(),
+            parentId = topFolders[0].id,
+            name = "Subfolder A",
+            path = "inventory/Folder 01/Subfolder A",
+        )
+        val nestedGrandchildOfFirst = IarArchiveFolder(
+            id = UUID.randomUUID(),
+            parentId = nestedChildOfFirst.id,
+            name = "Grandchild A",
+            path = "inventory/Folder 01/Subfolder A/Grandchild A",
+        )
+        val nestedChildOfTwelfth = IarArchiveFolder(
+            id = UUID.randomUUID(),
+            parentId = topFolders[11].id,
+            name = "Subfolder L",
+            path = "inventory/Folder 12/Subfolder L",
+        )
+        val parsed = IarInspectResult(
+            majorVersion = 0,
+            minorVersion = 3,
+            creatorName = "Ada Creator",
+            createdAtEpochSec = 1_700_000_000L,
+            rootFolderId = rootId,
+            folders = topFolders + listOf(nestedChildOfFirst, nestedGrandchildOfFirst, nestedChildOfTwelfth),
+            items = listOf(
+                // Folder 01 has 0 direct items and 2 nested descendant items.
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = nestedGrandchildOfFirst.id, name = "Nested Coat", assetType = 5),
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = nestedGrandchildOfFirst.id, name = "Nested Boots", assetType = 5),
+                // Folder 12 has 1 direct item and 1 nested child item.
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = topFolders[11].id, name = "Direct Lantern", assetType = 6),
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = nestedChildOfTwelfth.id, name = "Nested Lantern", assetType = 6),
+            ),
+            assets = emptyMap(),
+            assetEntryCount = 0,
+        )
+        val selectedState = mutableStateOf(topFolders.mapTo(LinkedHashSet()) { it.id } as Set<UUID>)
+        val workingState = mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OfflineGridIarPanelContent(
+                    inspectedFileName = "large-kit.iar",
+                    inspectedIar = parsed,
+                    selectedFolderIds = selectedState.value,
+                    iarWorking = workingState.value,
+                    iarNotice = null,
+                    onToggleFolder = { id ->
+                        selectedState.value = if (id in selectedState.value) {
+                            selectedState.value - id
+                        } else {
+                            selectedState.value + id
+                        }
+                    },
+                    onSelectAllFolders = {
+                        selectedState.value = topFolders.mapTo(LinkedHashSet()) { it.id }
+                    },
+                    onSelectNoFolders = {
+                        selectedState.value = emptySet()
+                    },
+                    onInspectIarClick = {},
+                    onImportSelectedClick = {},
+                )
+            }
+        }
+
+        val app = RuntimeEnvironment.getApplication()
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_selected_count")
+            .assertTextEquals(app.getString(R.string.offline_grid_iar_selected_count, "12", "12"))
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_select_all_button").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_select_none_button").assertIsEnabled()
+
+        // Recursive count on Folder 01 (0 direct items, 2 grandchild items).
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_folder_count_${topFolders[0].id}", useUnmergedTree = true)
+            .assertTextEquals("2")
+
+        // Folders beyond the 8th (e.g. Folder 09 and Folder 12) are present, scrollable, and toggleable.
+        val ninthFolder = topFolders[8]
+        val twelfthFolder = topFolders[11]
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_folder_${ninthFolder.id}")
+            .performScrollTo()
+            .assertExists()
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_folder_count_${ninthFolder.id}", useUnmergedTree = true)
+            .assertTextEquals("0")
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_folder_${twelfthFolder.id}")
+            .performScrollTo()
+            .assertExists()
+            .performClick()
+        assertFalse(twelfthFolder.id in selectedState.value)
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_folder_count_${twelfthFolder.id}", useUnmergedTree = true)
+            .assertTextEquals("2")
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_selected_count")
+            .assertTextEquals(app.getString(R.string.offline_grid_iar_selected_count, "11", "12"))
+
+        // Select None clears all selections and disables Import and Select None.
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_select_none_button").performClick()
+        assertTrue(selectedState.value.isEmpty())
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_selected_count")
+            .assertTextEquals(app.getString(R.string.offline_grid_iar_selected_count, "0", "12"))
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_import_button").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_select_none_button").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_select_all_button").assertIsEnabled()
+
+        // Select All re-selects all 12 folders and re-enables Import.
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_select_all_button").performClick()
+        assertEquals(12, selectedState.value.size)
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_selected_count")
+            .assertTextEquals(app.getString(R.string.offline_grid_iar_selected_count, "12", "12"))
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_import_button").assertIsEnabled()
+
+        // Bulk controls are disabled while iarWorking is true even with partial selection.
+        composeRule.runOnIdle {
+            selectedState.value = setOf(topFolders[0].id)
+            workingState.value = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_select_all_button").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_select_none_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun offlineGridIarPanelStylesErrorAndSuccessNoticesWithPoliteLiveRegion() {
+        val noticeState = mutableStateOf<String?>("IAR import failed: malformed archive")
+        val isErrorState = mutableStateOf(true)
+        var errorColor = Color.Unspecified
+        var primaryColor = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                errorColor = MaterialTheme.colorScheme.error
+                primaryColor = MaterialTheme.colorScheme.primary
+                OfflineGridIarPanelContent(
+                    inspectedFileName = null,
+                    inspectedIar = null,
+                    selectedFolderIds = emptySet(),
+                    iarWorking = false,
+                    iarNotice = noticeState.value,
+                    iarNoticeIsError = isErrorState.value,
+                    onToggleFolder = {},
+                    onInspectIarClick = {},
+                    onImportSelectedClick = {},
+                )
+            }
+        }
+
+        fun renderedNoticeColor(): Color {
+            val node = composeRule.onNodeWithTag("offline_grid_iar_notice")
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            val layouts = mutableListOf<TextLayoutResult>()
+            val getTextLayout = node.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            assertTrue("Expected GetTextLayoutResult on offline_grid_iar_notice", getTextLayout != null)
+            val _ = getTextLayout?.invoke(layouts)
+            assertTrue("Expected TextLayoutResult on offline_grid_iar_notice", layouts.isNotEmpty())
+            return layouts.first().layoutInput.style.color
+        }
+
+        assertEquals(errorColor, renderedNoticeColor())
+
+        composeRule.runOnIdle {
+            noticeState.value = "Imported into Local Grid"
+            isErrorState.value = false
+        }
+        composeRule.waitForIdle()
+        assertEquals(primaryColor, renderedNoticeColor())
+    }
+
+    @Test
+    fun offlineGridIarPanelRecoversWorkingStateAfterInspectAndImportCancellation() {
+        val app = RuntimeEnvironment.getApplication()
+        val uri = Uri.parse("content://app.linkpoint.test/cancel-wardrobe.iar")
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    Shadows.shadowOf(app.contentResolver).registerInputStream(uri, ByteArrayInputStream(byteArrayOf(1, 2)))
+                    val _ = dispatchResult(requestCode, uri)
+                }
+            }
+        }
+        val rootId = UUID.randomUUID()
+        val folderId = UUID.randomUUID()
+        val parsed = IarInspectResult(
+            majorVersion = 0,
+            minorVersion = 3,
+            creatorName = "Ada Creator",
+            createdAtEpochSec = 1_700_000_000L,
+            rootFolderId = rootId,
+            folders = listOf(
+                IarArchiveFolder(id = folderId, parentId = rootId, name = "Travel Outfits", path = "inventory/Travel Outfits"),
+            ),
+            items = listOf(
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = folderId, name = "Space Coat", assetType = 5),
+            ),
+            assets = emptyMap(),
+            assetEntryCount = 0,
+        )
+        var inspectAttempts = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineGridIarPanel(
+                        localStatus = LocalGridStatus.Hosting(
+                            loginUrl = "http://127.0.0.1:19000/login",
+                            shareable = false,
+                            inviteCode = null,
+                        ),
+                        inspector = { _, _ ->
+                            inspectAttempts++
+                            if (inspectAttempts == 1) {
+                                throw CancellationException("inspect cancelled")
+                            }
+                            parsed
+                        },
+                        importer = { _, _ ->
+                            throw CancellationException("import cancelled")
+                        },
+                    )
+                }
+            }
+        }
+
+        // 1. Inspect cancellation clears iarWorking so the inspect button is usable again.
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_inspect_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            inspectAttempts == 1 && runCatching {
+                composeRule.onNodeWithTag("offline_grid_iar_loading").assertDoesNotExist()
+                val _ = composeRule.onNodeWithTag("offline_grid_iar_inspect_button").assertIsEnabled()
+                true
+            }.getOrDefault(false)
+        }
+
+        // 2. Subsequent inspect succeeds and displays preview.
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_inspect_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("offline_grid_iar_preview_card").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+
+        // 3. Import cancellation clears iarWorking and preserves the existing preview state.
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_import_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("offline_grid_iar_loading").assertDoesNotExist()
+                val _ = composeRule.onNodeWithTag("offline_grid_iar_import_button").assertIsEnabled()
+                true
+            }.getOrDefault(false)
+        }
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_preview_card").assertExists()
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_inspect_button").assertIsEnabled()
+    }
+
+    @Test
+    fun offlineGridIarPanelAllowsImportForRootOnlyArchiveWithoutFolders() {
+        val rootId = UUID.randomUUID()
+        val rootOnly = IarInspectResult(
+            majorVersion = 0,
+            minorVersion = 3,
+            creatorName = "Ada Creator",
+            createdAtEpochSec = 1_700_000_000L,
+            rootFolderId = rootId,
+            folders = emptyList(),
+            items = listOf(
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = rootId, name = "Root Notecard", assetType = 7),
+            ),
+            assets = emptyMap(),
+            assetEntryCount = 0,
+        )
+        var imported = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OfflineGridIarPanelContent(
+                    inspectedFileName = "root-only.iar",
+                    inspectedIar = rootOnly,
+                    selectedFolderIds = emptySet(),
+                    iarWorking = false,
+                    iarNotice = null,
+                    onToggleFolder = {},
+                    onInspectIarClick = {},
+                    onImportSelectedClick = { imported = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("offline_grid_iar_select_all_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("offline_grid_iar_select_none_button").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_import_button")
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(imported)
     }
 
     private class FakeSuitcaseUdpSender(

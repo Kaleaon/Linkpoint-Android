@@ -110,6 +110,7 @@ internal class ViewerSessionWorldState(
     val _accountMaturity = MutableStateFlow(AccountMaturityState())
     val _subscribedEventNotifications = MutableStateFlow<List<LoginEventNotification>>(emptyList())
     val _eventNotificationsSupported = MutableStateFlow(false)
+    val _userInfo = MutableStateFlow(UserInfoState())
     val _objectOwners = MutableStateFlow<Map<UUID, UUID>>(emptyMap())
 
     @Volatile var activeRegionSizeX: Float = RegionInfo.DEFAULT_SIZE_METERS
@@ -380,6 +381,7 @@ internal var ViewerSession.unreadLocalCount: Int
         worldState.unreadLocalCount = value
     }
 internal val ViewerSession._accountMaturity get() = worldState._accountMaturity
+internal val ViewerSession._userInfo get() = worldState._userInfo
 internal val ViewerSession._objectOwners get() = worldState._objectOwners
 internal var ViewerSession.activeRegionSizeX: Float
     get() = worldState.activeRegionSizeX

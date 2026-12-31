@@ -315,7 +315,10 @@
     <string name="offline_grid_iar_limit_total_size">압축 해제 전체 크기 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">아카이브에 안전하지 않거나 잘못된 경로가 포함되어 있습니다.</string>
     <string name="offline_grid_iar_open_failed">선택한 .iar 아카이브를 열 수 없습니다.</string>
+    <string name="offline_grid_iar_select_all_btn">모두 선택</string>
     <string name="offline_grid_iar_select_folders">가져올 폴더 선택</string>
+    <string name="offline_grid_iar_select_none_btn">선택 해제</string>
+    <string name="offline_grid_iar_selected_count">선택됨: %1$s / %2$s</string>
     <string name="offline_grid_iar_server_required">.iar 아카이브를 가져오기 전에 로컬 그리드 서버를 시작하세요.</string>
     <string name="offline_grid_iar_summary">버전 %1$s · 폴더: %2$s · 항목: %3$s · 에셋: %4$s</string>
     <string name="offline_grid_iar_working">.iar 아카이브 읽는 중…</string>
@@ -1063,6 +1066,8 @@
     <string name="shell_state_off">꺼짐</string>
     <string name="shell_state_on">켜짐</string>
     <string name="shell_subview_cache">캐시</string>
+    <string name="shell_subview_destinations_categories">카테고리</string>
+    <string name="shell_subview_destinations_featured">추천</string>
     <string name="shell_subview_world_camera_short">카메라</string>
     <string name="shell_subview_world_graphics_short">그래픽</string>
     <plurals name="shell_tab_unread_count">

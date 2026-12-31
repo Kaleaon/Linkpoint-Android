@@ -349,7 +349,10 @@
     <string name="offline_grid_iar_limit_total_size">El archivo supera el límite total descomprimido (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">El archivo contiene una ruta no segura o mal formada.</string>
     <string name="offline_grid_iar_open_failed">No se pudo abrir el archivo .iar seleccionado.</string>
+    <string name="offline_grid_iar_select_all_btn">Seleccionar todo</string>
     <string name="offline_grid_iar_select_folders">Selecciona carpetas para importar</string>
+    <string name="offline_grid_iar_select_none_btn">No seleccionar nada</string>
+    <string name="offline_grid_iar_selected_count">Seleccionadas: %1$s / %2$s</string>
     <string name="offline_grid_iar_server_required">Inicia el servidor de grid local antes de importar un archivo .iar.</string>
     <string name="offline_grid_iar_summary">Versión %1$s · Carpetas: %2$s · Objetos: %3$s · Recursos: %4$s</string>
     <string name="offline_grid_iar_working">Leyendo archivo .iar…</string>
@@ -1169,6 +1172,8 @@
     <string name="shell_state_off">APAGADO</string>
     <string name="shell_state_on">ENCENDIDO</string>
     <string name="shell_subview_cache">Caché</string>
+    <string name="shell_subview_destinations_categories">Categorías</string>
+    <string name="shell_subview_destinations_featured">Destacados</string>
     <string name="shell_subview_world_camera_short">CÁM</string>
     <string name="shell_subview_world_graphics_short">GRÁF</string>
     <plurals name="shell_tab_unread_count">

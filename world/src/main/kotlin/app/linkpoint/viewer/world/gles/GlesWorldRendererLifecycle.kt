@@ -381,7 +381,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             it.pbrMaterialsEnabled = pbrMaterialsEnabled
             it.setViewport(viewportWidth, viewportHeight)
         }
-    val post = GlesPostBloomPass(isEs3 = es3Pipeline).also { it.initGpuResources() }
+    val post = GlesPostBloomPass(isEs3 = es3Pipeline, maxSamples = glContext.maxSamples).also { it.initGpuResources() }
     val waterRefl = GlesWaterPlanarReflectionPass(
         isEs3 = es3Pipeline,
         gpuMipmapsSupported = softwareRendererCaps.allowGpuMipmapGeneration,
@@ -502,6 +502,10 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     lastInteriorSyncNanos = 0L
     lastStructuralVersion = -1L
     lastJellyDollStateVersion = -1L
+    lastSyncedMeshDecodeVersion = -1L
+    lastSyncedMaterialCompletionVersion = -1L
+    lastSyncedLegacyMaterialCompletionVersion = -1L
+    bgPrepWorker.invalidate()
     renderScaleController.reset()
     syncAppliedRenderScaleStats(scale = 1.0f, dynamicResActive = false)
     renderScaleDirty = true
@@ -1088,6 +1092,16 @@ internal fun GlesWorldRenderer.drainPendingTrimWhenStopped() {
     )
 }
 
+internal fun GlesWorldRenderer.clearRetainedDrawCacheAndScratch() {
+    retainedDrawCache.clear()
+    pendingTextureIndex.clear()
+    if (!isBuildingDrawItems && !isRebuildingObjectDrawItems) {
+        scratchDrawItems.clear()
+        scratchObjectDrawItems.clear()
+        scratchAffectedObjectIds.clear()
+    }
+}
+
 internal fun GlesWorldRenderer.drainPendingTrim(
     fromStoppedHandler: Boolean = false,
     nowNanos: Long = System.nanoTime(),
@@ -1102,6 +1116,7 @@ internal fun GlesWorldRenderer.drainPendingTrim(
             envPasses?.destroyNeighborTerrains()
             neighborTrimCooldown.activate(nowNanos)
         },
+        clearRetainedDrawCache = ::clearRetainedDrawCacheAndScratch,
         trimTextures = { tier, protect -> textures?.trimMemory(tier, protectActiveFrame = protect) },
         trimAndSweepGeometry = { aggressive ->
             downgradeRemoteMorphedAvatarBodiesOnTrim()
@@ -1430,6 +1445,12 @@ internal fun GlesWorldRenderer.drainPendingGpuCacheFlush() {
         }
     }
     val request = pendingGpuCacheFlush.consume() ?: return
+    if (request.flushTextures || request.flushMedia || request.flushGeometry) {
+        retainedDrawCache.clear()
+    }
+    if (request.flushTextures || request.flushMedia) {
+        pendingTextureIndex.clear()
+    }
     if (request.flushTextures) {
         predictivePreloadCoordinator.clearWarmQueue()
         textures?.flushCachedTextures()
@@ -1492,6 +1513,7 @@ internal fun GlesWorldRenderer.evictInactiveCachesOnRegionChange() {
     cachedHeightmapSnapshotVersion = -1
     lightSyncGate.invalidate()
     runGlesRegionChangeCacheEviction(
+        clearRetainedDrawCache = ::clearRetainedDrawCacheAndScratch,
         trimAndSweepGeometry = {
             val activeBuffers = collectActiveMeshBuffers()
             primCache.trim(aggressive = true, activeFaces = activeBuffers)
@@ -1793,6 +1815,9 @@ internal fun GlesWorldRenderer.destroyImpl() {
     lightSyncGate.invalidate()
     lastMaterialCompletionVersion = -1L
     lastLegacyMaterialCompletionVersion = -1L
+    lastSyncedMeshDecodeVersion = -1L
+    lastSyncedMaterialCompletionVersion = -1L
+    lastSyncedLegacyMaterialCompletionVersion = -1L
     lastBomMaterialVersion = -1L
     lastSplitSpecularReadyGeneration = -1L
     lastSplitTransmissionThicknessReadyGeneration = -1L

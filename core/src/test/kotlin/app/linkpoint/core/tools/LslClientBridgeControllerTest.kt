@@ -272,4 +272,191 @@ class LslClientBridgeControllerTest {
         assertEquals(1, sent.size)
         assertTrue(sent[0].second.endsWith("|lslBridgeVersion"))
     }
+
+    @Test
+    fun syncLocomotionStateReleasesMoveLockOnSitWhenNotFlyingAndReEngagesOnStandUp() {
+        var nowMs = 1_000L
+        val sent = mutableListOf<Pair<Int, String>>()
+        val controller = LslClientBridgeController(
+            clock = { nowMs },
+            commandThrottleMs = 200L,
+            onSendCommand = { ch, msg -> sent += ch to msg },
+        )
+
+        controller.onSessionConnected(agentId)
+        val _ = controller.handleOwnerSay(bridgeObjectId, "#Firestorm LSL Bridge v2.27", agentId, "<bridgeVer>2.27</bridgeVer>")
+        sent.clear()
+
+        controller.setMoveLockEnabled(true)
+        assertTrue(controller.status.value.moveLockActive)
+        assertEquals(1, sent.size)
+        assertTrue(sent[0].second.endsWith("|lslMoveLock|1"))
+
+        // Sit on an object while NOT flying -> must release MoveLock immediately on negative channel.
+        nowMs += 300L
+        controller.syncLocomotionState(
+            isFlying = false,
+            isSeated = true,
+            isMovingIntentionally = false,
+            rlvaCanFly = true,
+            altitudeMeters = 25f,
+        )
+        assertFalse(controller.status.value.moveLockActive)
+        assertFalse(controller.status.value.moveLockTemporarilyReleased)
+        assertEquals(2, sent.size)
+        assertTrue(sent[1].first < 0)
+        assertTrue(sent[1].second.endsWith("|lslMoveLock|0"))
+
+        // Even if intentional movement toggles while seated, MoveLock must stay released.
+        nowMs += 300L
+        controller.syncLocomotionState(
+            isFlying = false,
+            isSeated = true,
+            isMovingIntentionally = true,
+            rlvaCanFly = true,
+            altitudeMeters = 25f,
+        )
+        assertFalse(controller.status.value.moveLockActive)
+        assertFalse(controller.status.value.moveLockTemporarilyReleased)
+        assertEquals(2, sent.size)
+
+        // Stand up with no directional movement held -> MoveLock re-engages immediately.
+        nowMs += 300L
+        controller.syncLocomotionState(
+            isFlying = false,
+            isSeated = false,
+            isMovingIntentionally = false,
+            rlvaCanFly = true,
+            altitudeMeters = 25f,
+        )
+        assertTrue(controller.status.value.moveLockActive)
+        assertFalse(controller.status.value.moveLockTemporarilyReleased)
+        assertEquals(3, sent.size)
+        assertTrue(sent[2].first < 0)
+        assertTrue(sent[2].second.endsWith("|lslMoveLock|1"))
+    }
+
+    @Test
+    fun syncLocomotionStateEvaluatesFlightAssistAndMoveLockTogetherWithoutShortCircuiting() {
+        var nowMs = 1_000L
+        val sent = mutableListOf<Pair<Int, String>>()
+        val controller = LslClientBridgeController(
+            clock = { nowMs },
+            commandThrottleMs = 200L,
+            onSendCommand = { ch, msg -> sent += ch to msg },
+        )
+
+        controller.onSessionConnected(agentId)
+        val _ = controller.handleOwnerSay(bridgeObjectId, "#Firestorm LSL Bridge v2.27", agentId, "<bridgeVer>2.27</bridgeVer>")
+        sent.clear()
+
+        controller.updateConfig(
+            LslBridgeConfig(
+                enabled = true,
+                flightAssistEnabled = true,
+                moveLockEnabled = true,
+                moveLockAutoRelease = true,
+            ),
+        )
+        assertTrue(controller.status.value.moveLockActive)
+        sent.clear()
+
+        // Start flying at 300m with intentional movement held -> Flight Assist activates AND MoveLock releases.
+        nowMs += 300L
+        controller.syncLocomotionState(
+            isFlying = true,
+            isSeated = false,
+            isMovingIntentionally = true,
+            rlvaCanFly = true,
+            altitudeMeters = 300f,
+        )
+        assertTrue(controller.status.value.flightAssistBoostActive)
+        assertFalse(controller.status.value.moveLockActive)
+        assertTrue(controller.status.value.moveLockTemporarilyReleased)
+        assertTrue(sent.any { it.second.contains("|lslFlightAssist|") })
+        assertTrue(sent.any { it.second.endsWith("|lslMoveLock|0") })
+        sent.clear()
+
+        // Altitude update while still moving must NOT re-engage MoveLock.
+        nowMs += 300L
+        controller.syncLocomotionState(
+            isFlying = true,
+            isSeated = false,
+            isMovingIntentionally = true,
+            rlvaCanFly = true,
+            altitudeMeters = 350f,
+        )
+        assertTrue(controller.status.value.flightAssistBoostActive)
+        assertFalse(controller.status.value.moveLockActive)
+        assertTrue(sent.isEmpty())
+
+        // Stopping movement re-engages MoveLock while keeping Flight Assist active.
+        nowMs += 300L
+        controller.syncLocomotionState(
+            isFlying = true,
+            isSeated = false,
+            isMovingIntentionally = false,
+            rlvaCanFly = true,
+            altitudeMeters = 350f,
+        )
+        assertTrue(controller.status.value.flightAssistBoostActive)
+        assertTrue(controller.status.value.moveLockActive)
+        assertFalse(controller.status.value.moveLockTemporarilyReleased)
+        assertEquals(1, sent.size)
+        assertTrue(sent[0].second.endsWith("|lslMoveLock|1"))
+        sent.clear()
+
+        // Altitude update reporting seated=true via legacy onAltitudeChanged still evaluates MoveLock
+        // and does not prevent subsequent unseated re-lock.
+        nowMs += 300L
+        controller.onAltitudeChanged(altitudeMeters = 351f, isFlying = false, isSeated = true, rlvaCanFly = true)
+        assertFalse(controller.status.value.flightAssistBoostActive)
+        assertFalse(controller.status.value.moveLockActive)
+        assertTrue(sent.any { it.second.endsWith("|lslFlightAssist|0") })
+        assertTrue(sent.any { it.second.endsWith("|lslMoveLock|0") })
+        sent.clear()
+
+        nowMs += 300L
+        controller.onIntentionalMovementChanged(isMoving = false, isSeated = false)
+        assertTrue(controller.status.value.moveLockActive)
+        assertEquals(1, sent.size)
+        assertTrue(sent[0].second.endsWith("|lslMoveLock|1"))
+    }
+
+    @Test
+    fun throttledSitTransitionFlushesMoveLockWithoutMarkingTemporarilyReleased() {
+        var nowMs = 1_000L
+        val sent = mutableListOf<Pair<Int, String>>()
+        val controller = LslClientBridgeController(
+            clock = { nowMs },
+            commandThrottleMs = 250L,
+            onSendCommand = { ch, msg -> sent += ch to msg },
+        )
+
+        controller.onSessionConnected(agentId)
+        val _ = controller.handleOwnerSay(bridgeObjectId, "#Firestorm LSL Bridge v2.27", agentId, "<bridgeVer>2.27</bridgeVer>")
+        sent.clear()
+
+        controller.setMoveLockEnabled(true)
+        assertEquals(1, sent.size)
+        assertTrue(controller.status.value.moveLockActive)
+
+        // Sit within the throttle window: command is queued for trailing flush.
+        nowMs += 50L
+        controller.syncLocomotionState(
+            isFlying = false,
+            isSeated = true,
+            isMovingIntentionally = false,
+            rlvaCanFly = true,
+            altitudeMeters = 25f,
+        )
+        assertEquals(1, sent.size)
+
+        nowMs += 300L
+        controller.flushPendingCommands()
+        assertEquals(2, sent.size)
+        assertTrue(sent[1].second.endsWith("|lslMoveLock|0"))
+        assertFalse(controller.status.value.moveLockActive)
+        assertFalse(controller.status.value.moveLockTemporarilyReleased)
+    }
 }

@@ -349,7 +349,10 @@
     <string name="offline_grid_iar_limit_total_size">O arquivo excede o limite total descompactado (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">O arquivo contém um caminho inseguro ou inválido.</string>
     <string name="offline_grid_iar_open_failed">Não foi possível abrir o arquivo .iar selecionado.</string>
+    <string name="offline_grid_iar_select_all_btn">Selecionar tudo</string>
     <string name="offline_grid_iar_select_folders">Selecione pastas para importar</string>
+    <string name="offline_grid_iar_select_none_btn">Desmarcar tudo</string>
+    <string name="offline_grid_iar_selected_count">Selecionadas: %1$s / %2$s</string>
     <string name="offline_grid_iar_server_required">Inicie o servidor de grid local antes de importar um arquivo .iar.</string>
     <string name="offline_grid_iar_summary">Versão %1$s · Pastas: %2$s · Itens: %3$s · Recursos: %4$s</string>
     <string name="offline_grid_iar_working">Lendo arquivo .iar…</string>
@@ -1169,6 +1172,8 @@
     <string name="shell_state_off">DESL.</string>
     <string name="shell_state_on">LIG.</string>
     <string name="shell_subview_cache">Memória cache</string>
+    <string name="shell_subview_destinations_categories">Categorias</string>
+    <string name="shell_subview_destinations_featured">Destaques</string>
     <string name="shell_subview_world_camera_short">CÂM</string>
     <string name="shell_subview_world_graphics_short">GRÁF</string>
     <plurals name="shell_tab_unread_count">
