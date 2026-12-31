@@ -597,6 +597,8 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" はコピー不可です。このオブジェクトに移動するとインベントリから削除されます。</string>
     <string name="world_build_studio_move_no_copy_confirm">オブジェクトへ移動</string>
     <string name="world_build_studio_move_no_copy_title">コピー不可アイテムを移動しますか？</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_body">\"%1$s\" はコピー不可です。インベントリに移動するとこのオブジェクトから削除されます。</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_confirm">インベントリへ移動</string>
     <string name="world_build_studio_multi_select">複数選択</string>
     <string name="world_build_studio_new_script">新しいスクリプト</string>
     <string name="world_build_studio_next_part">次のパーツ</string>

@@ -597,6 +597,8 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" n\'est pas copiable. Le déplacer dans cet objet le retirera de votre inventaire.</string>
     <string name="world_build_studio_move_no_copy_confirm">Déplacer dans l\'objet</string>
     <string name="world_build_studio_move_no_copy_title">Déplacer l\'objet sans copie ?</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_body">\"%1$s\" n\'est pas copiable. Le déplacer vers votre inventaire le retirera de cet objet.</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_confirm">Déplacer vers l\'inventaire</string>
     <string name="world_build_studio_multi_select">Sélection multiple</string>
     <string name="world_build_studio_new_script">Nouveau scénario</string>
     <string name="world_build_studio_next_part">Partie suivante</string>

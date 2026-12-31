@@ -597,6 +597,8 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" ist nicht kopierbar. Durch das Verschieben in dieses Objekt wird es aus deinem Inventar entfernt.</string>
     <string name="world_build_studio_move_no_copy_confirm">In Objekt verschieben</string>
     <string name="world_build_studio_move_no_copy_title">Nicht kopierbares Objekt verschieben?</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_body">\"%1$s\" ist nicht kopierbar. Durch das Verschieben in dein Inventar wird es aus diesem Objekt entfernt.</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_confirm">Ins Inventar verschieben</string>
     <string name="world_build_studio_multi_select">Mehrfachauswahl</string>
     <string name="world_build_studio_new_script">Neues Skript</string>
     <string name="world_build_studio_next_part">Nächstes Teil</string>

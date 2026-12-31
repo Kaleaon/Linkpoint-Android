@@ -597,6 +597,8 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" غير قابل للنسخ. سيؤدي نقله إلى هذا الكائن إلى إزالته من مخزونك.</string>
     <string name="world_build_studio_move_no_copy_confirm">نقل إلى الكائن</string>
     <string name="world_build_studio_move_no_copy_title">نقل عنصر غير قابل للنسخ؟</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_body">\"%1$s\" غير قابل للنسخ. سيؤدي نقله إلى مخزونك إلى إزالته من هذا الكائن.</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_confirm">نقل إلى المخزون</string>
     <string name="world_build_studio_multi_select">الانتقاء المتعدد</string>
     <string name="world_build_studio_new_script">شريحة جديدة</string>
     <string name="world_build_studio_next_part">الجزء التالي</string>

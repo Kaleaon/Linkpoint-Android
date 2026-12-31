@@ -597,6 +597,8 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" 不可复制。将其移入此物体会将其从您的库存中移除。</string>
     <string name="world_build_studio_move_no_copy_confirm">移入物体</string>
     <string name="world_build_studio_move_no_copy_title">移动不可复制物品？</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_body">\"%1$s\" 不可复制。将其移入您的库存会将其从此物体中移除。</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_confirm">移入库存</string>
     <string name="world_build_studio_multi_select">多选择</string>
     <string name="world_build_studio_new_script">新建脚本</string>
     <string name="world_build_studio_next_part">下一个部件</string>
