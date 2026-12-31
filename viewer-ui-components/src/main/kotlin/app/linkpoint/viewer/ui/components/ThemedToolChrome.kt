@@ -1324,8 +1324,9 @@ fun ThemedToolPanel(
                     constraints.hasBoundedHeight &&
                     (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
                     (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
+                val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
                 val innerModifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
-                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides shouldUnpinChrome) {
+                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || shouldUnpinChrome)) {
                     renderAdaptiveLayout(
                         innerModifier,
                         shouldUnpinChrome,
@@ -1632,16 +1633,21 @@ fun PanelChromeHeader(
                 }
             }
         } else {
-            Row(
+            Box(
                 modifier = measureModifier
                     .fillMaxWidth()
-                    .testTag("tool_panel_chrome_header_content")
-                    .then(interactiveHeaderModifier)
-                    .padding(style.headerPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = headerRowArrangement,
+                    .testTag("tool_panel_chrome_header_content"),
             ) {
-                headerPrimaryContent(true)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(interactiveHeaderModifier)
+                        .padding(style.headerPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = headerRowArrangement,
+                ) {
+                    headerPrimaryContent(true)
+                }
             }
         }
     }
