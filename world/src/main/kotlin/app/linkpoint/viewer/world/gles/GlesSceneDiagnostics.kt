@@ -666,6 +666,7 @@ internal fun runGlesMemoryTrim(
     releaseWeatherBuffers: () -> Unit,
     releaseTerrainStagingBuffers: () -> Unit,
     releaseGeometryScratchBuffers: () -> Unit,
+    onScratchLifecycleTrim: (MemoryTrimTier) -> Unit = {},
     clearSculptFaceCache: () -> Unit,
     releasePostTargets: () -> Unit,
     releaseShadowTargets: () -> Unit,
@@ -690,6 +691,7 @@ internal fun runGlesMemoryTrim(
     releaseWeatherBuffers()
     releaseTerrainStagingBuffers()
     releaseGeometryScratchBuffers()
+    onScratchLifecycleTrim(tier)
     trimSkyIbl(aggressive)
     if (aggressive) {
         clearSculptFaceCache()
@@ -717,6 +719,7 @@ internal fun runGlesRegionChangeCacheEviction(
     releaseParticleBuffers: () -> Unit,
     releaseWeatherBuffers: () -> Unit,
     releaseGeometryScratchBuffers: () -> Unit,
+    onScratchLifecycleRegionChange: () -> Unit = {},
 ) {
     clearRetainedDrawCache()
     trimAndSweepGeometry()
@@ -727,6 +730,7 @@ internal fun runGlesRegionChangeCacheEviction(
     releaseParticleBuffers()
     releaseWeatherBuffers()
     releaseGeometryScratchBuffers()
+    onScratchLifecycleRegionChange()
 }
 
 /**

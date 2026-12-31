@@ -12,6 +12,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 
 enum class ChromeSurfaceDecorationKind {
     FROSTED,
@@ -26,12 +27,13 @@ fun resolveChromeSurfaceDecorationKind(
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
     highContrast: Boolean = false,
+    inFrostedHost: Boolean = false,
 ): ChromeSurfaceDecorationKind {
     // Keep hasContainerColorOverride for API stability; both FROSTED and GLOSS pass
     // containerColorOverride through as a custom tint instead of skipping their surface decoration.
     val _ = hasContainerColorOverride
     return when (LookResolver.effectiveSurfaceTreatment(pack, highContrast)) {
-        SurfaceTreatment.FROSTED -> if (glassEnabled) {
+        SurfaceTreatment.FROSTED -> if (glassEnabled && !inFrostedHost) {
             ChromeSurfaceDecorationKind.FROSTED
         } else {
             ChromeSurfaceDecorationKind.STANDARD
@@ -52,16 +54,25 @@ fun resolveChromeSurfaceDecorationKind(
  * Keyed on [resolveChromeSurfaceDecorationKind] (which delegates to [LookResolver.effectiveSurfaceTreatment]),
  * returning `true` when an `onDrawBehind` shader owns the container fill.
  *
- * When [hasContainerColorOverride] is `true` or [glassEnabled] is `false` on a
- * [SurfaceTreatment.FROSTED] pack, or when [highContrast] is `true`, the shader is disabled so
- * the caller's opaque container color owns the fill (`false`).
+ * When [glassEnabled] is `false`, [inFrostedHost] is `true` on a [SurfaceTreatment.FROSTED] pack,
+ * or [highContrast] is `true`, the frosted shader is disabled so the caller's container color owns
+ * the fill (`false`).
  */
 fun chromeSurfaceUsesShaderBackdrop(
     pack: LayoutPack,
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
     highContrast: Boolean = false,
-): Boolean = when (resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride, glassEnabled, highContrast)) {
+    inFrostedHost: Boolean = false,
+): Boolean = when (
+    resolveChromeSurfaceDecorationKind(
+        pack = pack,
+        hasContainerColorOverride = hasContainerColorOverride,
+        glassEnabled = glassEnabled,
+        highContrast = highContrast,
+        inFrostedHost = inFrostedHost,
+    )
+) {
     ChromeSurfaceDecorationKind.FROSTED,
     ChromeSurfaceDecorationKind.GLOSS,
     -> true
@@ -86,6 +97,7 @@ fun resolveChromeSurfaceContainerColor(
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
     highContrast: Boolean = false,
+    inFrostedHost: Boolean = false,
 ): Color {
     val baseTreatment = LookResolver.effectiveSurfaceTreatment(pack, highContrast = false)
     val promoteOpaque = ((!glassEnabled || highContrast) && (baseTreatment == SurfaceTreatment.FROSTED || baseTreatment == SurfaceTreatment.AQUA_PORCELAIN)) ||
@@ -96,6 +108,7 @@ fun resolveChromeSurfaceContainerColor(
             hasContainerColorOverride = hasContainerColorOverride,
             glassEnabled = glassEnabled,
             highContrast = highContrast,
+            inFrostedHost = inFrostedHost,
         ) -> Color.Transparent
 
         promoteOpaque && fallbackContainerColor != Color.Transparent ->
@@ -109,8 +122,8 @@ fun resolveChromeSurfaceContainerColor(
  * Resolves the `Surface` border for a chrome surface decorated by [themedChromeSurfaceDecoration],
  * omitting the outer `Surface` border whenever the frosted shader or a frame-owned corner frame
  * (such as Stargate tactical framing or Art Deco stepped framing) already paints its own perimeter
- * stroke, and restoring [border] when glass effects are disabled or an opaque override is active
- * on frosted packs.
+ * stroke, and restoring [border] when glass effects are disabled, an opaque override is active, or
+ * the surface is nested inside an existing frosted backdrop host ([inFrostedHost]).
  */
 fun resolveChromeSurfaceBorder(
     pack: LayoutPack,
@@ -118,13 +131,52 @@ fun resolveChromeSurfaceBorder(
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
     highContrast: Boolean = false,
+    inFrostedHost: Boolean = false,
 ): BorderStroke? = if (
     LookResolver.toolPanelChromeFor(pack).frameOwnsOuterBorder ||
-    resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride, glassEnabled, highContrast) == ChromeSurfaceDecorationKind.FROSTED
+    resolveChromeSurfaceDecorationKind(
+        pack = pack,
+        hasContainerColorOverride = hasContainerColorOverride,
+        glassEnabled = glassEnabled,
+        highContrast = highContrast,
+        inFrostedHost = inFrostedHost,
+    ) == ChromeSurfaceDecorationKind.FROSTED
 ) {
     null
 } else {
     border
+}
+
+/**
+ * Resolves a contrast-calibrated 1dp hairline border for nested chrome surfaces ([ThemedToolPanel]
+ * and [ThemedHudSurface]) downgraded to tonal inset containers inside an active frosted backdrop
+ * host, meeting [ResolvedLook.chromeFloor] (>= 3.0:1 standard, >= 4.5:1 high contrast) against the
+ * worst-case nested frosted inset composite envelope.
+ */
+fun resolveNestedFrostedChromeInsetBorder(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isLight: Boolean,
+    insetColor: Color = resolveFrostedInsetContainerColor(colorScheme, isLight),
+): BorderStroke {
+    val rawBorderColor = if (look.liquidGlassRimBorder != Color.Unspecified) {
+        look.liquidGlassRimBorder
+    } else {
+        colorScheme.outlineVariant
+    }
+    val calibratedBorder = calibrateNestedFrostedForeground(
+        rawForeground = rawBorderColor,
+        look = look,
+        colorScheme = colorScheme,
+        isLight = isLight,
+        insetColor = insetColor,
+        minRatio = look.chromeFloor,
+    )
+    return look.borderStroke(
+        color = calibratedBorder,
+        width = 1.dp,
+        enforceContrast = false,
+    )
 }
 
 fun resolvePanelChromeBorder(

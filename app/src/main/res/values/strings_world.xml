@@ -2781,6 +2781,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">Safety &amp; Integrations</string>
     <string name="world_tools_sheet_title">World Tools</string>
+    <string name="world_tools_teleport_history_back">Back</string>
+    <string name="world_tools_teleport_history_open_full">Open Full History</string>
+    <string name="world_tools_teleport_history_rlva_blocked">Teleport unavailable while offline or restricted by RLVa</string>
+    <string name="world_tools_teleport_history_title">Teleport History</string>
     <string name="world_touch_cockpit_disconnected_state">Disconnected</string>
     <string name="world_touch_cockpit_exit">Exit Theater</string>
     <string name="world_touch_cockpit_exit_cd">Exit Theater Mode and return 3D world to this screen</string>

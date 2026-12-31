@@ -2284,9 +2284,9 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_tools_parcel_budget">Budget particella</string>
     <string name="world_tools_pip">Immagine nell\'immagine</string>
     <string name="world_tools_pip_on">Immagine nell\'immagine · ATTIVO</string>
-    <string name="world_tools_quick_routines">Routine rapide</string>
+    <string name="world_tools_quick_routines">Preferenze rapide</string>
     <string name="world_tools_quick_touch">Tocco rapido</string>
-    <string name="world_tools_section_more">Apri in Altro</string>
+    <string name="world_tools_section_more">Altri strumenti</string>
     <string name="world_tools_section_quick_tools">Strumenti rapidi</string>
     <string name="world_tools_snapshot">Istantanea</string>
     <string name="world_tools_stats">Statistiche</string>

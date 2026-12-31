@@ -43,6 +43,8 @@ internal class ViewerSessionInventoryDelegate(
     override val selfName: String? get() = session.selfName
     override val inventoryCrawlProgress: StateFlow<InventoryCrawlProgress> get() = with(session) { _inventoryCrawlProgress }
     override val inventory: StateFlow<InventoryState> get() = with(session) { _inventory }
+    override val receivedItemsCount: StateFlow<Int> by lazy(LazyThreadSafetyMode.PUBLICATION) { with(session) { _receivedItemsCount.asStateFlow() } }
+    override val inventoryCreatorNamesRevision: StateFlow<Long> by lazy(LazyThreadSafetyMode.PUBLICATION) { with(session) { _inventoryCreatorNamesRevision.asStateFlow() } }
     override val marketplaceListings: StateFlow<MarketplaceListingsState> get() = with(session) { _marketplaceListings }
     override val favoriteLandmarks: StateFlow<List<InventoryItem>> get() = with(session) { _favoriteLandmarks }
     override val resolvedFavoriteLandmarks: StateFlow<ResolvedFavoritesSnapshot> get() = with(session) { _resolvedFavoriteLandmarks }
