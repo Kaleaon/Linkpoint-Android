@@ -1841,10 +1841,27 @@ class RlvaEngine(
     fun visionSphereState(): RlvaVisionSphereState = if (!enabled) RlvaVisionSphereState.INACTIVE else mergeVisionSphereStates(store, sphereParamsByObject)
 
     /** Maximum touch distance in meters (`@fartouch` / `@fartouch:<dist>`), or null if unrestricted. */
-    fun maxTouchDistanceMeters(): Float? = if (!enabled) null else resolveRlvaMinDistanceLimitMeters(store, "fartouch", 1.5f)
+    fun maxTouchDistanceMeters(): Float? = minDistanceLimitMeters("fartouch", 1.5f)
 
     /** Maximum sit-teleport distance in meters (`@sittp` / `@sittp:<dist>`), or null if unrestricted. */
-    fun maxSitDistanceMeters(): Float? = if (!enabled) null else resolveRlvaMinDistanceLimitMeters(store, "sittp", 1.5f)
+    fun maxSitDistanceMeters(): Float? = minDistanceLimitMeters("sittp", 1.5f)
+
+    private fun minDistanceLimitMeters(behaviour: String, defaultMeters: Float): Float? {
+        if (!enabled) return null
+        var limit: Float? = null
+        val prefix = "$behaviour:"
+        store.forEachRestrictionKey { k ->
+            if (k == behaviour) {
+                limit = minOf(limit ?: defaultMeters, defaultMeters)
+            } else if (k.startsWith(prefix)) {
+                val d = k.substringAfter(':').toFloatOrNull()
+                if (d != null && d.isFinite() && d >= 0f) {
+                    limit = minOf(limit ?: d, d)
+                }
+            }
+        }
+        return limit
+    }
 
     // ---- #RLV shared folder tree resolution, worn-state bitmasks, and queries ----
 
