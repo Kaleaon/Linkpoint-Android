@@ -200,6 +200,7 @@ from ui_semantic_token_invariants import (  # noqa: E402
     find_unconditional_rounded_corner_shape_dp_violations,
     find_unexempted_circle_shape_violations,
     find_unshaped_modal_violations,
+    find_unthemed_audio_interactive_violations,
     find_unweighted_max_height_scrollable_in_non_scrollable_modal_violations,
     find_viewport_overlay_violations,
     find_zero_content_padding_violations,

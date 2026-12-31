@@ -2,11 +2,14 @@ package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AttachmentOccupancySnapshot
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.EndpointPolicy
@@ -1208,6 +1211,305 @@ class CrowdDietCoreTest {
                         .flatMap { decodeRezMultipleAttachmentsItemIds(it.second) }
                     assertEquals(listOf(unlockedItemId), attachedIds)
                 } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun revertToTryOnSnapshotResultBudgetsPartialFitRestoreAndRecordsLinkAndTargetSkippedIds() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+
+        val admittedItemId = UUID.randomUUID()
+        val skippedTargetId = UUID.randomUUID()
+        val skippedLinkId = UUID.randomUUID()
+        val wornIds = List(AttachmentOccupancySnapshot.MAX_ATTACHMENTS - 1) { UUID.randomUUID() }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(stubHttp(), scope)
+                val notices = CopyOnWriteArrayList<ViewerNotice>()
+                val noticeJob = scope.launch {
+                    session.notices.collect { notices += it }
+                }
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(InventoryFolder(objectsId, rootId, "Objects", 6, 1)),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                    val wornItems = wornIds.mapIndexed { idx, id ->
+                        InventoryItem(
+                            id = id,
+                            parentId = objectsId,
+                            name = "Worn Item $idx",
+                            description = "",
+                            assetType = 6,
+                            invType = 6,
+                            flags = 0,
+                            assetId = UUID.randomUUID(),
+                        )
+                    }
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                objectsId to (
+                                    wornItems + listOf(
+                                        InventoryItem(
+                                            id = admittedItemId,
+                                            parentId = objectsId,
+                                            name = "Admitted Wings",
+                                            description = "",
+                                            assetType = 6,
+                                            invType = 6,
+                                            flags = 0,
+                                            assetId = UUID.randomUUID(),
+                                        ),
+                                        InventoryItem(
+                                            id = skippedTargetId,
+                                            parentId = objectsId,
+                                            name = "Skipped Cape Target",
+                                            description = "",
+                                            assetType = 6,
+                                            invType = 6,
+                                            flags = 0,
+                                            assetId = UUID.randomUUID(),
+                                        ),
+                                        InventoryItem(
+                                            id = skippedLinkId,
+                                            parentId = objectsId,
+                                            name = "Skipped Cape Link",
+                                            description = "",
+                                            assetType = 24,
+                                            invType = 6,
+                                            flags = 0,
+                                            assetId = skippedTargetId,
+                                        ),
+                                    )
+                                    ),
+                                cofId to emptyList(),
+                            ),
+                            loaded = setOf(rootId, cofId, objectsId),
+                        ),
+                    )
+
+                    for (id in wornIds) {
+                        session.wornAttachmentTracker.recordFallback(id, POINT_SKULL)
+                    }
+
+                    val baseline = TryOnOutfitSnapshot(
+                        capturedAtMs = 1_000L,
+                        baseOutfitFolderId = null,
+                        cofTargetIds = setOf(admittedItemId, skippedTargetId),
+                        wearableOrderDescriptions = emptyMap(),
+                        wearablesBySlot = emptyMap(),
+                        attachmentsByItemId = linkedMapOf(
+                            admittedItemId to TryOnAttachmentRecord(
+                                itemId = admittedItemId,
+                                name = "Admitted Wings",
+                                pointId = POINT_SPINE,
+                                pointLabel = "Spine",
+                                arcScore = 30_000,
+                            ),
+                            skippedLinkId to TryOnAttachmentRecord(
+                                itemId = skippedLinkId,
+                                name = "Skipped Cape Link",
+                                pointId = POINT_NECK,
+                                pointLabel = "Neck",
+                                arcScore = 40_000,
+                            ),
+                        ),
+                    )
+
+                    val packetsBefore = sim.packets.size
+                    val result = session.revertToTryOnSnapshotResult(
+                        snapshot = baseline,
+                        onlyRestoreAttachmentIds = setOf(admittedItemId, skippedLinkId),
+                    )
+
+                    assertFalse("Partial-fit restore must not report full revert", result.isFullRevert)
+                    assertTrue("Partial-fit restore must report partial revert", result.isPartialRevert)
+                    assertEquals(1, result.restoredAttachmentCount)
+                    assertTrue(skippedLinkId in result.skippedAttachmentIds)
+                    assertTrue(skippedTargetId in result.skippedAttachmentIds)
+                    assertFalse(admittedItemId in result.skippedAttachmentIds)
+                    assertEquals(
+                        "Attachment limit reached (38 / 38). Skipped 1 attachment.",
+                        result.attachmentLimitMessage,
+                    )
+
+                    val attachedIds = sim.packets
+                        .drop(packetsBefore)
+                        .filter { it.first == Msg.RezMultipleAttachmentsFromInv }
+                        .flatMap { decodeRezMultipleAttachmentsItemIds(it.second) }
+                    assertEquals(listOf(admittedItemId), attachedIds)
+
+                    assertNull(
+                        "Skipped attachment must not record a fallback attachment point",
+                        session.wornAttachmentTracker.fallbackPointId(skippedTargetId),
+                    )
+                    assertEquals(POINT_SPINE, session.wornAttachmentTracker.fallbackPointId(admittedItemId))
+
+                    val cofTargets = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                    assertTrue("Admitted item should be linked in COF", admittedItemId in cofTargets)
+                    assertFalse("Skipped item must not write a phantom COF link", skippedTargetId in cofTargets)
+
+                    val capNotices = notices.filterIsInstance<ViewerNotice.Error>()
+                        .filter { it.typedReason is SessionNoticeReason.AttachmentLimitReached }
+                    assertEquals(1, capNotices.size)
+                    assertEquals(result.attachmentLimitMessage, capNotices.single().text)
+                } finally {
+                    noticeJob.cancelAndJoin()
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun revertToTryOnSnapshotResultSkipsTransmissionAndCofLinksOnZeroFitAtAttachmentCap() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+
+        val shedOneId = UUID.randomUUID()
+        val shedTwoId = UUID.randomUUID()
+        val wornIds = List(AttachmentOccupancySnapshot.MAX_ATTACHMENTS) { UUID.randomUUID() }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(stubHttp(), scope)
+                val notices = CopyOnWriteArrayList<ViewerNotice>()
+                val noticeJob = scope.launch {
+                    session.notices.collect { notices += it }
+                }
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(InventoryFolder(objectsId, rootId, "Objects", 6, 1)),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                    val wornItems = wornIds.mapIndexed { idx, id ->
+                        InventoryItem(
+                            id = id,
+                            parentId = objectsId,
+                            name = "Worn Item $idx",
+                            description = "",
+                            assetType = 6,
+                            invType = 6,
+                            flags = 0,
+                            assetId = UUID.randomUUID(),
+                        )
+                    }
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                objectsId to (
+                                    wornItems + listOf(
+                                        InventoryItem(
+                                            id = shedOneId,
+                                            parentId = objectsId,
+                                            name = "Shed Wings",
+                                            description = "",
+                                            assetType = 6,
+                                            invType = 6,
+                                            flags = 0,
+                                            assetId = UUID.randomUUID(),
+                                        ),
+                                        InventoryItem(
+                                            id = shedTwoId,
+                                            parentId = objectsId,
+                                            name = "Shed Cape",
+                                            description = "",
+                                            assetType = 6,
+                                            invType = 6,
+                                            flags = 0,
+                                            assetId = UUID.randomUUID(),
+                                        ),
+                                    )
+                                    ),
+                                cofId to emptyList(),
+                            ),
+                            loaded = setOf(rootId, cofId, objectsId),
+                        ),
+                    )
+
+                    for (id in wornIds) {
+                        session.wornAttachmentTracker.recordFallback(id, POINT_SKULL)
+                    }
+
+                    val baseline = TryOnOutfitSnapshot(
+                        capturedAtMs = 1_000L,
+                        baseOutfitFolderId = null,
+                        cofTargetIds = setOf(shedOneId, shedTwoId),
+                        wearableOrderDescriptions = emptyMap(),
+                        wearablesBySlot = emptyMap(),
+                        attachmentsByItemId = linkedMapOf(
+                            shedOneId to TryOnAttachmentRecord(
+                                itemId = shedOneId,
+                                name = "Shed Wings",
+                                pointId = POINT_SPINE,
+                                pointLabel = "Spine",
+                                arcScore = 30_000,
+                            ),
+                            shedTwoId to TryOnAttachmentRecord(
+                                itemId = shedTwoId,
+                                name = "Shed Cape",
+                                pointId = POINT_NECK,
+                                pointLabel = "Neck",
+                                arcScore = 40_000,
+                            ),
+                        ),
+                    )
+
+                    val packetsBefore = sim.packets.size
+                    val result = session.revertToTryOnSnapshotResult(
+                        snapshot = baseline,
+                        onlyRestoreAttachmentIds = setOf(shedOneId, shedTwoId),
+                    )
+
+                    assertFalse("Zero-fit restore must not report full revert", result.isFullRevert)
+                    assertTrue("Zero-fit restore must report partial revert", result.isPartialRevert)
+                    assertEquals(0, result.restoredAttachmentCount)
+                    assertEquals(setOf(shedOneId, shedTwoId), result.skippedAttachmentIds)
+                    assertEquals(
+                        "Attachment limit reached (38 / 38). Detach an item before adding more attachments.",
+                        result.attachmentLimitMessage,
+                    )
+
+                    val rezPackets = sim.packets
+                        .drop(packetsBefore)
+                        .filter { it.first == Msg.RezMultipleAttachmentsFromInv }
+                    assertTrue("Zero-fit restore must not transmit empty batch attach packets", rezPackets.isEmpty())
+
+                    assertNull(session.wornAttachmentTracker.fallbackPointId(shedOneId))
+                    assertNull(session.wornAttachmentTracker.fallbackPointId(shedTwoId))
+                    assertTrue(
+                        "Zero-fit restore must not write phantom COF links",
+                        session.inventory.value.items[cofId].orEmpty().isEmpty(),
+                    )
+
+                    val capNotices = notices.filterIsInstance<ViewerNotice.Error>()
+                        .filter { it.typedReason is SessionNoticeReason.AttachmentLimitReached }
+                    assertEquals(1, capNotices.size)
+                    assertEquals(result.attachmentLimitMessage, capNotices.single().text)
+                } finally {
+                    noticeJob.cancelAndJoin()
                     session.logout()
                 }
             }
