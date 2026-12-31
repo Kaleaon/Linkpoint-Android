@@ -259,7 +259,7 @@ def _run_git_with_retry(
 ) -> subprocess.CompletedProcess[str]:
     """Run a remote git command via `_run_git` with bounded exponential backoff on transient errors."""
     attempts = max(1, max_attempts)
-    op_label = operation or (f"git {args[0]}" if args else "git")
+    op_label = operation or "git"
     last_proc: subprocess.CompletedProcess[str] | None = None
 
     for attempt in range(1, attempts + 1):
@@ -808,7 +808,7 @@ def _mirror_tests_only_to_external_repo(
             cwd=mirror_repo,
             env=env,
             secret=token,
-            operation=f"external mirror git ls-remote ({external_repo})",
+            operation="external mirror git ls-remote",
         )
         if ls_proc.returncode != 0:
             raise ExportError(
@@ -831,7 +831,7 @@ def _mirror_tests_only_to_external_repo(
                 cwd=mirror_repo,
                 env=env,
                 secret=token,
-                operation=f"external mirror git fetch ({external_repo})",
+                operation="external mirror git fetch",
             )
             if fetch_proc.returncode != 0:
                 raise ExportError(
@@ -888,7 +888,7 @@ def _mirror_tests_only_to_external_repo(
             cwd=mirror_repo,
             env=env,
             secret=token,
-            operation=f"external mirror git push ({external_repo})",
+            operation="external mirror git push",
         )
         if push_proc.returncode != 0:
             raise ExportError(
