@@ -188,10 +188,11 @@ fun ColorScheme.resolveTintedSurfaceText(
  * [ResolvedLook.glossCardSurface] for [SurfaceTreatment.GLOSS] and
  * [ResolvedLook.frostedCardEnvelope] for [SurfaceTreatment.FROSTED]), and any [extraBackdrops].
  *
- * In [ChromeProfile.BRUTALIST], enforces the Brutalist box contract by returning an opaque
+ * When [ResolvedLook.usesWireframeChromePolicy] is active ([ChromeProfile.BRUTALIST] and
+ * [ChromeProfile.TERMINAL_CRT]), enforces the wireframe box contract by returning an opaque
  * [ColorScheme.surfaceContainerLowest] container fill, WCAG-clamped foregrounds against that
  * container, and an opaque non-null [TintedSurfaceContentColors.borderColor] clamped against
- * the container and backdrop surfaces.
+ * the container and backdrop surfaces (falling back to [ResolvedLook.wireframeInactiveBorderColor]).
  */
 fun ColorScheme.resolveTintedSurfaceText(
     look: ResolvedLook,
@@ -204,7 +205,7 @@ fun ColorScheme.resolveTintedSurfaceText(
     highContrast: Boolean = look.highContrast,
 ): TintedSurfaceContentColors {
     val effectiveHighContrast = highContrast || look.highContrast
-    if (look.chromeProfile == ChromeProfile.BRUTALIST) {
+    if (look.usesWireframeChromePolicy) {
         val textFloor = ColorContrast.textFloor(effectiveHighContrast)
         val chromeFloor = ColorContrast.chromeFloor(effectiveHighContrast)
         val containerColor = surfaceContainerLowest.copy(alpha = 1f)
@@ -231,7 +232,7 @@ fun ColorScheme.resolveTintedSurfaceText(
         }
         val rawBorder = preferredBorderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
             ?: tintColor.takeIf { it != Color.Transparent && it != Color.Unspecified }
-            ?: outlineVariant
+            ?: look.wireframeInactiveBorderColor(this)
         val borderBackdrops = buildList(4 + look.cardContrastBackdrops.size + extraBackdrops.size) {
             add(containerColor)
             add(surface)
