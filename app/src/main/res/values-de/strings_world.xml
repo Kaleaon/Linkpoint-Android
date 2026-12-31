@@ -1181,6 +1181,7 @@
         <item quantity="other">Zeige die obersten %1$d von %2$d Texturen</item>
     </plurals>
     <string name="texture_console_vram_summary">Grafikspeicher %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">Stelle dein Outfit aus der Crowd-Diät wieder her, bevor du eine Anprobe startest.</string>
     <string name="unpack_banner_done_title">%1$s entpackt</string>
     <string name="unpack_banner_error_title">%1$s konnte nicht entpackt werden</string>
     <string name="unpack_banner_unconfirmed_title">Kopie unbestätigt — Box blieb in der Welt</string>
@@ -2274,6 +2275,10 @@
         <item quantity="other">Medienaktualisierungen sind bei %1$d Prims fehlgeschlagen.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Führe den Abgleich erneut aus, um unvollständige Aktualisierungen zu wiederholen.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">Physik-/Temporär-Flags wurden bei %1$d Prim übersprungen.</item>
+        <item quantity="other">Physik-/Temporär-Flags wurden bei %1$d Prims übersprungen.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d Linkset wurde übersprungen, da ein Prim noch mit einem anderen Stamm verknüpft ist.</item>
         <item quantity="other">%1$d Linksets wurden übersprungen, da ein Prim noch mit einem anderen Stamm verknüpft ist.</item>

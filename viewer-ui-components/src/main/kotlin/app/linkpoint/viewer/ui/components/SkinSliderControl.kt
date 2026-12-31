@@ -102,18 +102,23 @@ fun resolveSkinSliderTrackStrokeWidth(
     -> resolved.controlBorderWidth
 }
 
+fun resolveInsetSharpSliderBevelStrokeWidth(
+    resolved: ResolvedLook,
+    highContrast: Boolean = resolved.highContrast,
+): Dp = if (highContrast) {
+    resolveSkinSliderTrackStrokeWidth(resolved, SliderTrackStyle.SHARP).coerceAtLeast(2.dp)
+} else {
+    1.dp
+}
+
 fun resolveSharpInsetSliderGrooveBevelWidth(
     resolved: ResolvedLook,
-    highContrast: Boolean,
+    highContrast: Boolean = resolved.highContrast,
     trackHeight: Dp = 6.dp,
-): Dp {
-    val baseStroke = if (highContrast) {
-        resolved.controlBorderWidth.coerceAtLeast(2.dp)
-    } else {
-        1.dp
-    }
-    return baseStroke.coerceAtMost(trackHeight / 2f)
-}
+): Dp = resolveInsetSharpSliderBevelStrokeWidth(
+    resolved = resolved,
+    highContrast = highContrast,
+).coerceAtMost(trackHeight / 2f)
 
 fun resolveChamferedSliderInactiveStrokeColor(
     controlBorder: Color,
@@ -760,6 +765,8 @@ fun SkinSlider(
                                         specularHighlight = lp.specularHighlight,
                                         surfaceBright = cs.surfaceBright,
                                         scrim = cs.scrim,
+                                        hostSurfaces = bevel3DHostSurfaceEnvelope(cs),
+                                        highContrast = highContrast,
                                     )
                                     // Sunken 3D beveled groove: dark top and left edges, light bottom and right edges
                                     translate(top = top) {

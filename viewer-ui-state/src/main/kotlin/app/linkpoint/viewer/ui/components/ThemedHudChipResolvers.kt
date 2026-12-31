@@ -667,6 +667,29 @@ fun hudChipBorder(
     }
 }
 
+/**
+ * Resolves the corner radius passed to [resolveMacAquaHudChipGel] from a chip's [shape].
+ *
+ * Delegates to [resolveThemedSurfaceUniformCornerRadius] for [RectangleShape], [CircleShape],
+ * and symmetric [CornerBasedShape] instances. Asymmetric [CornerBasedShape] instances use their
+ * smallest corner radius so the gel fill never pulls away from sharper corners (paired with
+ * `Modifier.clip(shape)` to trim more-rounded corners). Custom non-corner shapes fall back to
+ * [fallback].
+ */
+fun resolveMacAquaHudChipCornerRadius(
+    shape: Shape,
+    fallback: Dp = 24.dp,
+): Dp {
+    resolveThemedSurfaceUniformCornerRadius(shape)?.let { return it }
+    val asymmetric = resolveThemedSurfaceCornerRadii(shape) ?: return fallback
+    return minOf(
+        asymmetric.topStart,
+        asymmetric.topEnd,
+        asymmetric.bottomEnd,
+        asymmetric.bottomStart,
+    )
+}
+
 fun resolveMacAquaHudChipGel(
     accent: Color,
     preferredForeground: Color,
@@ -675,6 +698,7 @@ fun resolveMacAquaHudChipGel(
     enabled: Boolean = true,
     highContrast: Boolean = false,
     glassEnabled: Boolean = true,
+    cornerRadius: Dp = 24.dp,
     policy: MacAquaAccessibilityPolicy = MacAquaAccessibilityPolicy.from(
         highContrast = highContrast,
         glassEnabled = glassEnabled,
@@ -688,7 +712,7 @@ fun resolveMacAquaHudChipGel(
         foreground = preferredForeground,
         alternateForeground = colorScheme.onSurface,
         minContrastRatio = policy.textFloor,
-        cornerRadius = 24.dp,
+        cornerRadius = cornerRadius,
         allowSpecular = policy.allowGelSpecular,
     )
     if (enabled) return resolved
@@ -716,7 +740,7 @@ fun resolveMacAquaHudChipGel(
         ),
         alternateForeground = colorScheme.onSurface,
         minContrastRatio = disabledFloor,
-        cornerRadius = 24.dp,
+        cornerRadius = cornerRadius,
         allowSpecular = policy.allowGelSpecular,
     )
 }

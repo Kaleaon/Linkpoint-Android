@@ -28,7 +28,55 @@ data class NeighborRenderCaps(
     val maxNeighborObjects: Int,
     val maxNeighborAvatars: Int,
     val maxNeighborRegions: Int,
-)
+) {
+    companion object {
+        val ZERO = NeighborRenderCaps(
+            maxNeighborObjects = 0,
+            maxNeighborAvatars = 0,
+            maxNeighborRegions = 0,
+        )
+    }
+}
+
+internal const val NEIGHBOR_TRIM_COOLDOWN_NS: Long = 30L * 1_000_000_000L
+
+/**
+ * Bounded, wraparound-safe suppression window activated by [app.linkpoint.core.MemoryTrimTier.AGGRESSIVE]
+ * so active frames do not immediately rebuild evicted neighbor terrains and neighbor objects.
+ * Cleared on region change, renderer teardown, or when [durationNanos] elapses.
+ */
+internal class NeighborTrimCooldown(
+    private val durationNanos: Long = NEIGHBOR_TRIM_COOLDOWN_NS,
+) {
+    private var active: Boolean = false
+    private var suppressUntilNanos: Long = 0L
+
+    val isActive: Boolean
+        get() = active
+
+    fun activate(nowNanos: Long) {
+        if (durationNanos <= 0L) {
+            active = false
+            return
+        }
+        active = true
+        suppressUntilNanos = nowNanos + durationNanos
+    }
+
+    fun clear() {
+        active = false
+        suppressUntilNanos = 0L
+    }
+
+    fun isSuppressed(nowNanos: Long): Boolean {
+        if (!active) return false
+        if (nowNanos - suppressUntilNanos >= 0L) {
+            active = false
+            return false
+        }
+        return true
+    }
+}
 
 /** One culled, offset-positioned neighbor object or avatar ready for Filament or GLES sync. */
 data class NeighborRenderCandidate(
@@ -52,22 +100,40 @@ object MultiRegionRenderPolicy {
         deviceTier: DeviceTier,
         budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         batterySaverEnabled: Boolean = false,
+        thermalThrottling: Boolean = false,
+        gpuOverloaded: Boolean = false,
+        memoryTrimSuppressed: Boolean = false,
     ): NeighborRenderCaps {
+        val conserve = budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE
+        if (memoryTrimSuppressed) return NeighborRenderCaps.ZERO
+        if (deviceTier == DeviceTier.CONSTRAINED &&
+            (thermalThrottling || gpuOverloaded || batterySaverEnabled || conserve)
+        ) {
+            return NeighborRenderCaps.ZERO
+        }
+        if (conserve && (thermalThrottling || gpuOverloaded)) {
+            return NeighborRenderCaps.ZERO
+        }
+
         val (baseObjects, baseAvatars, baseRegions) = when (deviceTier) {
             DeviceTier.CONSTRAINED -> Triple(64, 8, 3)
             DeviceTier.STANDARD -> Triple(160, 16, 8)
             DeviceTier.HIGH_END -> Triple(320, 32, 8)
         }
-        val scale = when {
-            batterySaverEnabled -> 0.5f
-            budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> 0.35f
-            budgetTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> 0.65f
-            else -> 1.0f
+        var scale = when (budgetTier) {
+            AdaptiveFrameGovernor.BudgetTier.CONSERVE -> 0.35f
+            AdaptiveFrameGovernor.BudgetTier.BALANCED -> 0.65f
+            AdaptiveFrameGovernor.BudgetTier.FULL -> 1.0f
         }
+        if (batterySaverEnabled) scale = min(scale, 0.5f)
+        if (thermalThrottling) scale = min(scale, 0.35f)
+        if (gpuOverloaded) scale = min(scale, 0.5f)
+
+        val anyPressure = batterySaverEnabled || thermalThrottling || gpuOverloaded || conserve
         return NeighborRenderCaps(
             maxNeighborObjects = max(16, (baseObjects * scale).toInt()),
             maxNeighborAvatars = max(4, (baseAvatars * scale).toInt()),
-            maxNeighborRegions = if (batterySaverEnabled || budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE) {
+            maxNeighborRegions = if (anyPressure) {
                 min(baseRegions, 3)
             } else {
                 baseRegions
@@ -134,7 +200,7 @@ object MultiRegionRenderPolicy {
         nowNanos: Long,
     ): List<NeighborRenderCandidate> {
         if (rootHandle == 0L || drawDistanceMeters <= 0f) return emptyList()
-        if (caps.maxNeighborObjects <= 0 && caps.maxNeighborAvatars <= 0) return emptyList()
+        if (caps.maxNeighborRegions <= 0 || (caps.maxNeighborObjects <= 0 && caps.maxNeighborAvatars <= 0)) return emptyList()
         val neighbors = worldRegions.neighborEntries(excludeHandle = rootHandle)
         if (neighbors.isEmpty()) return emptyList()
 
