@@ -440,6 +440,7 @@ enum class DialogFooterDividerKind {
     SWISS_HAIRLINE,
     ART_DECO_RULE,
     CYBERPUNK_RULE,
+    STARGATE_RULE,
 }
 
 /**
@@ -509,6 +510,7 @@ enum class SectionTitleDividerKind {
     SINGLE,
     DOUBLE_EDITORIAL,
     ART_DECO_RULE,
+    STARGATE_TACTICAL_RULE,
 }
 
 /**

@@ -15,6 +15,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.time.ZoneOffset
 import java.util.UUID
 
@@ -248,5 +249,184 @@ class FormInputAccessibilityTest {
 
         val lslSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(lslSrc.contains("contentDescription = lslSourceCd"))
+    }
+
+    @Test
+    fun allProductionPasswordFieldsConfigureExplicitSecureKeyboardOptions() {
+        val unprotectedSample = """
+            ThemedTextField(
+                value = secret,
+                onValueChange = { secret = it },
+                visualTransformation = PasswordVisualTransformation(),
+            )
+        """.trimIndent()
+        assertEquals(
+            1,
+            findPasswordFieldCallsMissingSecureKeyboardOptions(unprotectedSample).size,
+        )
+
+        val protectedSample = """
+            ThemedTextField(
+                value = secret,
+                onValueChange = { secret = it },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                ),
+            )
+        """.trimIndent()
+        assertTrue(findPasswordFieldCallsMissingSecureKeyboardOptions(protectedSample).isEmpty())
+
+        val repoRoot = KotlinPackageSourceLookup.findRepoRoot()
+        val modulesToScan = (KotlinPackageSourceLookup.DEFAULT_ANDROID_MODULES + "wear").distinct()
+        val violations = mutableListOf<String>()
+        var auditedPasswordFields = 0
+
+        for (moduleDir in modulesToScan) {
+            val mainKotlinDir = File(repoRoot, "$moduleDir/src/main/kotlin")
+            if (!mainKotlinDir.isDirectory) continue
+            val ktFiles = mainKotlinDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.relativeTo(repoRoot).invariantSeparatorsPath }
+                .toList()
+            for (file in ktFiles) {
+                if (file.name == "ThemedTextFields.kt") continue
+                val source = file.readText()
+                if (!source.contains("PasswordVisualTransformation")) continue
+                val calls = extractPasswordTextFieldCalls(source)
+                auditedPasswordFields += calls.size
+                for (call in calls) {
+                    if (!hasSecurePasswordKeyboardOptions(call.arguments)) {
+                        val relPath = file.relativeTo(repoRoot).invariantSeparatorsPath
+                        violations += "$relPath:${call.lineNumber}"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Expected at least 6 audited masked password fields across production modules, found $auditedPasswordFields",
+            auditedPasswordFields >= 6,
+        )
+        assertTrue(
+            "Masked password fields missing explicit secure KeyboardOptions: ${violations.joinToString()}",
+            violations.isEmpty(),
+        )
+
+        val flickrSrc = KotlinPackageSourceLookup.readSymbolSource(
+            "app",
+            "app.linkpoint.viewer.ui",
+            "SnapshotPreviewFlickrSection",
+        )
+        val flickrKeyBlock = extractTextFieldCallContaining(flickrSrc, "snapshot_preview_flickr_api_key")
+        assertNotNull("Expected snapshot_preview_flickr_api_key text field", flickrKeyBlock)
+        assertTrue(
+            "Expected snapshot_preview_flickr_api_key to disable autocorrect",
+            flickrKeyBlock!!.contains("autoCorrectEnabled = false"),
+        )
+
+        val firebaseSrc = KotlinPackageSourceLookup.readSymbolSource(
+            "app",
+            "app.linkpoint.viewer.ui",
+            "FirebaseAccountSettingsPanel",
+        )
+        val firebaseEmailBlock = extractTextFieldCallContaining(firebaseSrc, "settings_firebase_account_email")
+        assertNotNull("Expected settings_firebase_account_email text field", firebaseEmailBlock)
+        assertTrue(
+            "Expected settings_firebase_account_email to use KeyboardType.Email",
+            firebaseEmailBlock!!.contains("KeyboardType.Email"),
+        )
+        assertTrue(
+            "Expected settings_firebase_account_email to disable autocorrect",
+            firebaseEmailBlock.contains("autoCorrectEnabled = false"),
+        )
+
+        val settingsPanelsSrc = KotlinPackageSourceLookup.readPackageSource("feature-settings", "app.linkpoint.viewer.ui")
+        listOf("settings_lovense_http_port_field", "settings_lovense_https_port_field").forEach { tag ->
+            val portBlock = extractTextFieldCallContaining(settingsPanelsSrc, tag)
+            assertNotNull("Expected $tag text field", portBlock)
+            assertTrue(
+                "Expected $tag to use KeyboardType.Number",
+                portBlock!!.contains("KeyboardType.Number"),
+            )
+        }
+    }
+
+    private data class TextFieldCall(
+        val lineNumber: Int,
+        val arguments: String,
+    )
+
+    private fun findPasswordFieldCallsMissingSecureKeyboardOptions(source: String): List<TextFieldCall> = extractPasswordTextFieldCalls(source).filterNot { hasSecurePasswordKeyboardOptions(it.arguments) }
+
+    private fun extractPasswordTextFieldCalls(source: String): List<TextFieldCall> = extractTextFieldCalls(source).filter { it.arguments.contains("PasswordVisualTransformation") }
+
+    private fun extractTextFieldCallContaining(source: String, marker: String): String? = extractTextFieldCalls(source).firstOrNull { it.arguments.contains(marker) }?.arguments
+
+    private fun hasSecurePasswordKeyboardOptions(arguments: String): Boolean {
+        if (!arguments.contains("keyboardOptions")) return false
+        if (arguments.contains("LoginCredentialInputDefaults.passwordKeyboardOptions")) return true
+        val hasPasswordType = arguments.contains("KeyboardType.Password") ||
+            arguments.contains("KeyboardType.NumberPassword")
+        val disablesAutoCorrect = Regex("""autoCorrectEnabled\s*=\s*false""").containsMatchIn(arguments)
+        return hasPasswordType && disablesAutoCorrect
+    }
+
+    private fun extractTextFieldCalls(source: String): List<TextFieldCall> {
+        val callPattern = Regex("""\b(?:ThemedTextField|OutlinedTextField|BasicTextField|TextField)\s*\(""")
+        val calls = mutableListOf<TextFieldCall>()
+        for (match in callPattern.findAll(source)) {
+            val openParen = match.range.last
+            var depth = 1
+            var i = openParen + 1
+            while (i < source.length && depth > 0) {
+                when {
+                    source.startsWith("//", i) -> {
+                        val nl = source.indexOf('\n', i + 2)
+                        i = if (nl == -1) source.length else nl + 1
+                    }
+
+                    source.startsWith("/*", i) -> {
+                        val end = source.indexOf("*/", i + 2)
+                        i = if (end == -1) source.length else end + 2
+                    }
+
+                    source[i] == '"' -> {
+                        i++
+                        while (i < source.length) {
+                            if (source[i] == '\\') {
+                                i += 2
+                            } else if (source[i] == '"') {
+                                i++
+                                break
+                            } else {
+                                i++
+                            }
+                        }
+                    }
+
+                    source[i] == '(' -> {
+                        depth++
+                        i++
+                    }
+
+                    source[i] == ')' -> {
+                        depth--
+                        i++
+                    }
+
+                    else -> i++
+                }
+            }
+            if (depth == 0) {
+                val lineNumber = source.substring(0, match.range.first).count { it == '\n' } + 1
+                calls += TextFieldCall(
+                    lineNumber = lineNumber,
+                    arguments = source.substring(openParen + 1, i - 1),
+                )
+            }
+        }
+        return calls
     }
 }

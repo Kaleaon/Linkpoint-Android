@@ -975,4 +975,200 @@ class KeypadModeComposeRobolectricTest {
             composeRule.onAllNodesWithTag("soft_key_bar").fetchSemanticsNodes().isNotEmpty(),
         )
     }
+
+    @Test
+    fun worldInlineModesRightSoftKeyClearsDiagnosticPickAndRecentersDecoupledCameraBeforeExitingToChat() {
+        val softKeyHost = SoftKeyHost()
+        var composeHudFocused by mutableStateOf(false)
+        var diagnosticPickMode by mutableStateOf(true)
+        var isCameraDecoupled by mutableStateOf(true)
+        var recenterCount = 0
+        var exitToChatCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides KeypadModeState(
+                    hasNoTouchscreen = true,
+                    hasDpadNavigation = true,
+                    has12KeyKeyboard = true,
+                ),
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("obsidian"),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    RegisterWorldViewportSoftKeys(
+                        isActive = true,
+                        isInPip = false,
+                        zenMode = false,
+                        theaterCockpitActive = false,
+                        anyOverlayOpen = false,
+                        textInputFocused = false,
+                        imeVisible = false,
+                        composeHudFocused = composeHudFocused,
+                        isCameraDecoupled = isCameraDecoupled,
+                        chatMiniFeedExpanded = false,
+                        hudEditLayoutMode = false,
+                        hud2dEditLayoutMode = false,
+                        diagnosticPickMode = diagnosticPickMode,
+                        onRequestViewportFocus = { composeHudFocused = false },
+                        onReleaseViewportFocusToHud = { composeHudFocused = true },
+                        onRecenterCamera = {
+                            recenterCount++
+                            isCameraDecoupled = false
+                        },
+                        onExitToChat = { exitToChatCount++ },
+                        onDismissChatMiniFeed = {},
+                        onDismissHudEditLayoutMode = {},
+                        onExitHud2dEditLayoutMode = {},
+                        onDismissDiagnosticPickMode = { diagnosticPickMode = false },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // While diagnosticPickMode is active, its override sits on top (left = null, right = Back).
+        assertEquals(null, softKeyHost.activeEntry.value?.left)
+        assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
+
+        // 1st right soft key clears diagnosticPickMode without recentering camera or exiting to Chat.
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertFalse(diagnosticPickMode)
+        assertTrue(isCameraDecoupled)
+        assertEquals(0, recenterCount)
+        assertEquals(0, exitToChatCount)
+
+        // Base left soft key (HUD/Move) stays active while camera is decoupled.
+        assertEquals("HUD", softKeyHost.activeEntry.value?.left?.label)
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertTrue(composeHudFocused)
+        assertEquals("Move", softKeyHost.activeEntry.value?.left?.label)
+
+        // 2nd right soft key recenters the decoupled camera without exiting to Chat.
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertFalse(isCameraDecoupled)
+        assertEquals(1, recenterCount)
+        assertEquals(0, exitToChatCount)
+
+        // 3rd right soft key exits World to Chat once inline modes are cleared.
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, recenterCount)
+        assertEquals(1, exitToChatCount)
+    }
+
+    @Test
+    fun worldDockedToolSoftKeyStaysAboveBaseEntryWhenCameraDecouples() {
+        val softKeyHost = SoftKeyHost()
+        var dockedToolOpen by mutableStateOf(true)
+        var isCameraDecoupled by mutableStateOf(false)
+        var dockedCloseCount = 0
+        var recenterCount = 0
+        var exitToChatCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides KeypadModeState(
+                    hasNoTouchscreen = true,
+                    hasDpadNavigation = true,
+                    has12KeyKeyboard = true,
+                ),
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("obsidian"),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    RegisterWorldViewportSoftKeys(
+                        isActive = true,
+                        isInPip = false,
+                        zenMode = false,
+                        theaterCockpitActive = false,
+                        anyOverlayOpen = false,
+                        textInputFocused = false,
+                        imeVisible = false,
+                        composeHudFocused = false,
+                        isCameraDecoupled = isCameraDecoupled,
+                        chatMiniFeedExpanded = false,
+                        hudEditLayoutMode = false,
+                        hud2dEditLayoutMode = false,
+                        diagnosticPickMode = false,
+                        onRequestViewportFocus = {},
+                        onReleaseViewportFocusToHud = {},
+                        onRecenterCamera = {
+                            recenterCount++
+                            isCameraDecoupled = false
+                        },
+                        onExitToChat = { exitToChatCount++ },
+                        onDismissChatMiniFeed = {},
+                        onDismissHudEditLayoutMode = {},
+                        onExitHud2dEditLayoutMode = {},
+                        onDismissDiagnosticPickMode = {},
+                    )
+                    if (dockedToolOpen) {
+                        RegisterSoftKeys(
+                            left = null,
+                            center = SoftKeyAction(label = "Select", legendOnly = true),
+                            right = SoftKeyAction(
+                                label = "Close",
+                                allowDuringTextInput = true,
+                                onInvoke = {
+                                    dockedCloseCount++
+                                    dockedToolOpen = false
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals("Close", softKeyHost.activeEntry.value?.right?.label)
+
+        // Decoupling the camera while a docked tool is open updates the base entry in place
+        // without jumping above the docked tool override on the LIFO stack.
+        composeRule.runOnUiThread { isCameraDecoupled = true }
+        composeRule.waitForIdle()
+        assertEquals("Close", softKeyHost.activeEntry.value?.right?.label)
+
+        // 1st right soft key closes the docked tool first.
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertFalse(dockedToolOpen)
+        assertEquals(1, dockedCloseCount)
+        assertEquals(0, recenterCount)
+        assertEquals(0, exitToChatCount)
+        assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
+
+        // 2nd right soft key recenters the decoupled camera.
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertFalse(isCameraDecoupled)
+        assertEquals(1, recenterCount)
+        assertEquals(0, exitToChatCount)
+
+        // 3rd right soft key exits World to Chat.
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, exitToChatCount)
+    }
 }

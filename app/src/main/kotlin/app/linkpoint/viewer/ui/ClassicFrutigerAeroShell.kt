@@ -305,6 +305,8 @@ internal fun FrutigerAeroShell(
                     }
                 }
                 val aeroRailItems = state.navLayout.wideItems.filterNot { it == NavDestination.MORE }
+                val effectiveFontScale = currentEffectiveFontScale()
+                val railLabelLineHeight = currentRailLabelLineHeight()
                 ScrollableShellRail(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -320,7 +322,12 @@ internal fun FrutigerAeroShell(
                     itemCount = aeroRailItems.size,
                     baseItemHeight = 58.dp,
                     baseHeaderHeight = 48.dp,
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = effectiveFontScale,
+                        labelLineHeight = railLabelLineHeight,
+                    ),
                     minHeaderHeight = 48.dp,
+                    labelLineHeight = railLabelLineHeight,
                     horizontalAlignment = Alignment.CenterHorizontally,
                     overflowFadeColor = cs.surfaceContainerHigh,
                 ) {

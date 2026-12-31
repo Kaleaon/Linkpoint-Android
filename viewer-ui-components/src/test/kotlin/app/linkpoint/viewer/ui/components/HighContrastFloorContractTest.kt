@@ -133,7 +133,7 @@ class HighContrastFloorContractTest {
                 val hcChevrons = resolveStargateChevronStripColors(
                     colorScheme = cs,
                     surfaceBackground = cs.surfaceContainerLow,
-                    chromeFloor = hcLook.chromeFloor,
+                    highContrast = hcLook.highContrast,
                 )
                 assertTrue(
                     "${pack.key}/${palette.key}: HC Stargate active chevron highlight must meet >= 4.5:1",
