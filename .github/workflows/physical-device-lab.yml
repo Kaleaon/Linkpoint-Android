@@ -1164,6 +1164,7 @@ jobs:
               --require-run-provenance \
               --require-max-spread \
               --require-renderer-trace-baselines \
+              --require-scene-rez-baselines \
               "${CANDIDATE_ALIGNMENT_ARGS[@]}"
           elif [ "${REFRESH_BASELINES}" = "true" ] && [ "${STEP_OUTCOME}" = "success" ]; then
             echo "::error::Expected candidate macrobenchmark baseline artifact in refresh_baselines=true mode."

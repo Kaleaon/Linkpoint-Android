@@ -73,13 +73,13 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.isSwissGridLayout
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.ui.components.DESKTOP_MIN_TARGET_SIZE
 import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
 import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LcarsPillCap
-import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -130,6 +130,8 @@ internal fun DesktopMenuBar(
     val isArtDeco = state.layout.navChrome == NavChrome.LEFT_RAIL
     val isCyberpunk = state.layout.navChrome == NavChrome.CYBERPUNK
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
+    val isSwissGrid = isSwissGridLayout(state.layout)
+    val showFullBleedSwissDivider = isSwissGrid && !useFrostedCapsuleChrome && !showFullBleedFrostedDivider
     val isOrbitalHud = state.layout.navChrome == NavChrome.ORBITAL_HUD
     val showLcarsSweep = menuBarChrome.showElbowBar
     val triggerMinHeight = menuBarChrome.height.coerceAtLeast(DESKTOP_MIN_TARGET_SIZE)
@@ -189,7 +191,10 @@ internal fun DesktopMenuBar(
     } else {
         baseBarColors
     }
-    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val chromeRuleWidth = resolveHighContrastShellRuleWidth(
+        layoutBorderWidth = state.layout.borderWidth,
+        controlBorderWidth = state.look.controlBorderWidth,
+    )
     val orbitalAccentBorderColor = if (isOrbitalHud) {
         resolveOrbitalCapsuleBorderColor(cs, highContrast = state.look.highContrast)
     } else {
@@ -199,7 +204,7 @@ internal fun DesktopMenuBar(
         orbitalAccentBorderColor != null ->
             state.look.borderStroke(orbitalAccentBorderColor, width = chromeRuleWidth)
 
-        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand ->
+        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand || showFullBleedSwissDivider ->
             null
 
         else ->
@@ -325,6 +330,7 @@ internal fun DesktopMenuBar(
                     isArtDeco = isArtDeco,
                     isCyberpunk = isCyberpunk,
                     showFullBleedFrostedDivider = showFullBleedFrostedDivider,
+                    showFullBleedSwissDivider = showFullBleedSwissDivider,
                     chromeRuleWidth = chromeRuleWidth,
                     barContainerColor = barContainerColor,
                 )
@@ -807,9 +813,9 @@ internal fun DesktopMenuButtonsRow(
                         items.forEachIndexed { itemIdx, item ->
                             if (item.isSeparator) {
                                 ThemedHorizontalDivider(
-                                    modifier = Modifier.padding(vertical = 2.dp),
-                                    color = cs.outlineVariant,
-                                    style = ThemedDividerStyle.SUBTLE,
+                                    modifier = Modifier
+                                        .padding(vertical = 2.dp)
+                                        .testTag("desktop_menu_separator_${item.id}"),
                                 )
                             } else {
                                 val isActive = navState.activeItemIndex == itemIdx
