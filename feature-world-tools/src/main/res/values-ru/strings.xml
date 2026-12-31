@@ -817,6 +817,10 @@
     <string name="phototools_scene_preset_skip_not_saved">Не сохранено</string>
     <string name="phototools_scene_preset_skip_rlva">Заблокировано RLVa</string>
     <string name="phototools_scene_preset_skip_thermal">Термотроттлинг</string>
+    <string name="phototools_video_hyperlapse_start">Начать гиперлапс</string>
+    <string name="phototools_video_mode_sky_hyperlapse">Небесный гиперлапс</string>
+    <string name="phototools_video_mode_timelapse">Таймлапс</string>
+    <string name="phototools_video_mode_video">Видео</string>
     <string name="phototools_video_record">Записать клип</string>
     <string name="phototools_video_replay_arm">Мгновенный повтор</string>
     <string name="phototools_video_replay_armed">Повтор активен</string>
@@ -830,6 +834,8 @@
     <string name="phototools_video_status_stopped_thermal">Запись остановлена для охлаждения устройства (сильный нагрев)</string>
     <string name="phototools_video_stop">Остановить запись</string>
     <string name="phototools_video_stopping">Сохранение клипа…</string>
+    <string name="phototools_video_timelapse_start">Начать таймлапс</string>
+    <string name="phototools_video_timelapse_stop">Остановить таймлапс</string>
     <string name="privacy_shield_topbar_pill_cd">Щит приватности</string>
     <string name="privacy_shield_topbar_pill_label">Щит</string>
     <string name="privacy_shield_topbar_recording_action">Показать статус защиты при записи экрана</string>

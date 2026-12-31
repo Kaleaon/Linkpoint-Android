@@ -766,6 +766,10 @@
     <string name="phototools_scene_preset_skip_not_saved">未保存</string>
     <string name="phototools_scene_preset_skip_rlva">已被 RLVa 锁定</string>
     <string name="phototools_scene_preset_skip_thermal">温控降频</string>
+    <string name="phototools_video_hyperlapse_start">开始天空延时</string>
+    <string name="phototools_video_mode_sky_hyperlapse">天空移动延时</string>
+    <string name="phototools_video_mode_timelapse">延时摄影</string>
+    <string name="phototools_video_mode_video">视频</string>
     <string name="phototools_video_record">录制片段</string>
     <string name="phototools_video_replay_arm">即时回放</string>
     <string name="phototools_video_replay_armed">回放已就绪</string>
@@ -779,6 +783,8 @@
     <string name="phototools_video_status_stopped_thermal">设备过热，录制已自动停止以保护散热</string>
     <string name="phototools_video_stop">停止录制</string>
     <string name="phototools_video_stopping">正在保存片段…</string>
+    <string name="phototools_video_timelapse_start">开始延时摄影</string>
+    <string name="phototools_video_timelapse_stop">停止延时摄影</string>
     <string name="privacy_shield_topbar_pill_cd">隐私护盾</string>
     <string name="privacy_shield_topbar_pill_label">护盾</string>
     <string name="privacy_shield_topbar_recording_action">查看录屏保护状态</string>

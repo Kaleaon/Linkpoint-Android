@@ -787,6 +787,10 @@
     <string name="phototools_scene_preset_skip_not_saved">Not saved</string>
     <string name="phototools_scene_preset_skip_rlva">RLVa locked</string>
     <string name="phototools_scene_preset_skip_thermal">Thermal throttling</string>
+    <string name="phototools_video_hyperlapse_start">Start Hyperlapse</string>
+    <string name="phototools_video_mode_sky_hyperlapse">Sky Hyperlapse</string>
+    <string name="phototools_video_mode_timelapse">Time-lapse</string>
+    <string name="phototools_video_mode_video">Video</string>
     <string name="phototools_video_record">Record Clip</string>
     <string name="phototools_video_replay_arm">Instant Replay</string>
     <string name="phototools_video_replay_armed">Replay Armed</string>
@@ -800,6 +804,8 @@
     <string name="phototools_video_status_stopped_thermal">Recording stopped to cool device (severe thermal state)</string>
     <string name="phototools_video_stop">Stop Recording</string>
     <string name="phototools_video_stopping">Saving Clip…</string>
+    <string name="phototools_video_timelapse_start">Start Time-lapse</string>
+    <string name="phototools_video_timelapse_stop">Stop Time-lapse</string>
     <string name="privacy_shield_topbar_pill_cd">Privacy Shield</string>
     <string name="privacy_shield_topbar_pill_label">Shield</string>
     <string name="privacy_shield_topbar_recording_action">Show screen recording protection status</string>

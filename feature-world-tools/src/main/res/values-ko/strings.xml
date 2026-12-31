@@ -766,6 +766,10 @@
     <string name="phototools_scene_preset_skip_not_saved">저장되지 않음</string>
     <string name="phototools_scene_preset_skip_rlva">RLVa로 잠김</string>
     <string name="phototools_scene_preset_skip_thermal">발열 제한</string>
+    <string name="phototools_video_hyperlapse_start">하이퍼랩스 시작</string>
+    <string name="phototools_video_mode_sky_hyperlapse">하늘 하이퍼랩스</string>
+    <string name="phototools_video_mode_timelapse">타임랩스</string>
+    <string name="phototools_video_mode_video">동영상</string>
     <string name="phototools_video_record">클립 녹화</string>
     <string name="phototools_video_replay_arm">인스턴트 리플레이</string>
     <string name="phototools_video_replay_armed">리플레이 대기 중</string>
@@ -779,6 +783,8 @@
     <string name="phototools_video_status_stopped_thermal">기기 발열 보호를 위해 녹화가 중지되었습니다</string>
     <string name="phototools_video_stop">녹화 중지</string>
     <string name="phototools_video_stopping">클립 저장 중…</string>
+    <string name="phototools_video_timelapse_start">타임랩스 시작</string>
+    <string name="phototools_video_timelapse_stop">타임랩스 중지</string>
     <string name="privacy_shield_topbar_pill_cd">개인정보 보호막</string>
     <string name="privacy_shield_topbar_pill_label">보호막</string>
     <string name="privacy_shield_topbar_recording_action">화면 녹화 보호 상태 표시</string>

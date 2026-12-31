@@ -460,6 +460,25 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         onHaptic = performHaptic,
     )
     LaunchedEffect(renderer) {
+        renderer.videoRecordingState.collect { snapshot ->
+            if (!snapshot.isRecording && !snapshot.isBusy) {
+                if (skyHyperlapseRestoreState != null) {
+                    restoreSkyHyperlapseEnvironment()
+                }
+                if (timelapseDimScreenDismissed) {
+                    timelapseDimScreenDismissed = false
+                }
+            }
+        }
+    }
+    DisposableEffect(renderer) {
+        onDispose {
+            if (skyHyperlapseRestoreState != null) {
+                restoreSkyHyperlapseEnvironment()
+            }
+        }
+    }
+    LaunchedEffect(renderer) {
         renderer.freezeFrameEnabled = freezeFrameEnabled
     }
     LaunchedEffect(activeTeleport) {

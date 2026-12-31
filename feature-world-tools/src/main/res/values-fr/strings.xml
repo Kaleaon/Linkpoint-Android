@@ -800,6 +800,10 @@
     <string name="phototools_scene_preset_skip_not_saved">Non enregistré</string>
     <string name="phototools_scene_preset_skip_rlva">Verrouillé par RLVa</string>
     <string name="phototools_scene_preset_skip_thermal">Limitation thermique</string>
+    <string name="phototools_video_hyperlapse_start">Lancer l\'hyperlapse</string>
+    <string name="phototools_video_mode_sky_hyperlapse">Hyperlapse céleste</string>
+    <string name="phototools_video_mode_timelapse">Time-lapse</string>
+    <string name="phototools_video_mode_video">Vidéo</string>
     <string name="phototools_video_record">Enregistrer un clip</string>
     <string name="phototools_video_replay_arm">Relecture instantanée</string>
     <string name="phototools_video_replay_armed">Relecture armée</string>
@@ -813,6 +817,8 @@
     <string name="phototools_video_status_stopped_thermal">Enregistrement arrêté pour refroidir l\'appareil (surchauffe sévère)</string>
     <string name="phototools_video_stop">Arrêter l\'enregistrement</string>
     <string name="phototools_video_stopping">Enregistrement du clip…</string>
+    <string name="phototools_video_timelapse_start">Lancer le time-lapse</string>
+    <string name="phototools_video_timelapse_stop">Arrêter le time-lapse</string>
     <string name="privacy_shield_topbar_pill_cd">Bouclier de confidentialité</string>
     <string name="privacy_shield_topbar_pill_label">Bouclier</string>
     <string name="privacy_shield_topbar_recording_action">Afficher l’état de la protection d’enregistrement d’écran</string>

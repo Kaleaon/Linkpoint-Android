@@ -783,6 +783,10 @@
     <string name="phototools_scene_preset_skip_not_saved">Nicht gespeichert</string>
     <string name="phototools_scene_preset_skip_rlva">Durch RLVa gesperrt</string>
     <string name="phototools_scene_preset_skip_thermal">Thermische Drosselung</string>
+    <string name="phototools_video_hyperlapse_start">Hyperlapse starten</string>
+    <string name="phototools_video_mode_sky_hyperlapse">Himmel-Hyperlapse</string>
+    <string name="phototools_video_mode_timelapse">Zeitraffer</string>
+    <string name="phototools_video_mode_video">Video</string>
     <string name="phototools_video_record">Clip aufnehmen</string>
     <string name="phototools_video_replay_arm">Sofortwiedergabe</string>
     <string name="phototools_video_replay_armed">Replay aktiv</string>
@@ -796,6 +800,8 @@
     <string name="phototools_video_status_stopped_thermal">Aufnahme wegen starker Wärmeentwicklung gestoppt</string>
     <string name="phototools_video_stop">Aufnahme stoppen</string>
     <string name="phototools_video_stopping">Clip wird gespeichert…</string>
+    <string name="phototools_video_timelapse_start">Zeitraffer starten</string>
+    <string name="phototools_video_timelapse_stop">Zeitraffer stoppen</string>
     <string name="privacy_shield_topbar_pill_cd">Datenschutzschild</string>
     <string name="privacy_shield_topbar_pill_label">Schild</string>
     <string name="privacy_shield_topbar_recording_action">Status des Bildschirmaufnahme-Schutzes anzeigen</string>
