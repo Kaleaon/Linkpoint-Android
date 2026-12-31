@@ -284,6 +284,8 @@ class ViewerSession private constructor(
     @Volatile
     internal var tierDefaults: DeviceTierDefaults = DeviceTierDefaults.forTier(deviceTier)
 
+    @Volatile internal var batterySaverEnabled: Boolean = false
+
     internal val teleportState = ViewerSessionTeleportState()
 
     internal val mediaState = ViewerSessionMediaState()
@@ -645,7 +647,10 @@ class ViewerSession private constructor(
      * terrain, scene objects/avatars, terrain metadata, water height, region size, and coarse
      * locations from child simulators (and demoted departed regions until `DisableSimulator`).
      */
-    val worldRegions = RegionWorldStore(selfIdProvider = { agentIdBacking })
+    val worldRegions = RegionWorldStore(
+        selfIdProvider = { agentIdBacking },
+        initialBudget = tierDefaults.resolveNeighborStorageBudget(batterySaverEnabled = batterySaverEnabled),
+    )
 
     internal val gestureHandler = ViewerSessionGestureHandler(this)
 

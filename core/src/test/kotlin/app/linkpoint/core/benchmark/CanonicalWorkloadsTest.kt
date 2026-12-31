@@ -32,6 +32,8 @@ class CanonicalWorkloadsTest {
         assertEquals(3, sparse.textureBudgetPerRegion)
         assertEquals(0, sparse.particleEmitterCount)
         assertFalse(sparse.usesPbrMaterials)
+        assertFalse(sparse.usesMultiAvatarSession)
+        assertFalse(sparse.usesMultiLodMeshes)
 
         val dense = CanonicalWorkloads.tierById("dense-pbr")
         assertEquals(1, dense.regionCount)
@@ -45,6 +47,8 @@ class CanonicalWorkloadsTest {
         assertEquals(18, dense.textureBudgetPerRegion)
         assertEquals(8, dense.particleEmitterCount)
         assertTrue(dense.usesPbrMaterials)
+        assertFalse(dense.usesMultiAvatarSession)
+        assertTrue(dense.usesMultiLodMeshes)
 
         val crowded = CanonicalWorkloads.tierById("crowded-avatars")
         assertEquals(1, crowded.regionCount)
@@ -58,6 +62,8 @@ class CanonicalWorkloadsTest {
         assertEquals(4, crowded.bomWearableCount)
         assertEquals(10, crowded.textureBudgetPerRegion)
         assertEquals(4, crowded.particleEmitterCount)
+        assertTrue(crowded.usesMultiAvatarSession)
+        assertFalse(crowded.usesMultiLodMeshes)
         assertTrue(crowded.usesWearableBakedVisualParams)
 
         val churn = CanonicalWorkloads.tierById("teleport-churn")
@@ -68,6 +74,8 @@ class CanonicalWorkloadsTest {
         assertEquals(4, churn.meshCount)
         assertEquals(28, churn.textureBudgetPerRegion)
         assertEquals(4, churn.particleEmitterCount)
+        assertFalse(churn.usesMultiAvatarSession)
+        assertTrue(churn.usesMultiLodMeshes)
         assertFalse(churn.usesBorderCrossing)
 
         val heavy = CanonicalWorkloads.tierById("heavy-combined")
@@ -86,6 +94,8 @@ class CanonicalWorkloadsTest {
         assertEquals(11, heavy.opensimAccountCount)
         assertEquals(4, heavy.bomWearableCount)
         assertTrue(heavy.usesPbrMaterials)
+        assertTrue(heavy.usesMultiAvatarSession)
+        assertTrue(heavy.usesMultiLodMeshes)
         assertTrue(heavy.usesWearableBakedVisualParams)
 
         val crossing = CanonicalWorkloads.tierById("region-crossing")
@@ -102,6 +112,8 @@ class CanonicalWorkloadsTest {
         assertEquals(CanonicalWorkloadTier.TRANSITION_MODE_BORDER_CROSSING, crossing.transitionMode)
         assertEquals(2, crossing.crossingCycles)
         assertEquals(12_000L, crossing.crossingBudgetMs)
+        assertFalse(crossing.usesMultiAvatarSession)
+        assertTrue(crossing.usesMultiLodMeshes)
         assertTrue(crossing.usesBorderCrossing)
 
         for (tier in CanonicalWorkloads.tiers) {
@@ -152,5 +164,202 @@ class CanonicalWorkloadsTest {
             "8b21dd0d5581e13d717bf130c279fe7cf71bddffe7037ac207d2b83d0f523919",
             fingerprintsA[CanonicalWorkloads.HEAVY_COMBINED_ID],
         )
+    }
+
+    @Test
+    fun validateOpenSimWorkloadReportPassesForAllSixCanonicalTiers() {
+        val validReports =
+            mapOf(
+                CanonicalWorkloads.SPARSE_BASELINE_ID to
+                    OpenSimWorkloadReportSnapshot(
+                        accountsConnected = 1,
+                        avatarObjectsCount = 1,
+                        nonAvatarObjectsCount = 14,
+                        texturesDecoded = 3,
+                    ),
+                CanonicalWorkloads.DENSE_PBR_ID to
+                    OpenSimWorkloadReportSnapshot(
+                        accountsConnected = 1,
+                        avatarObjectsCount = 1,
+                        nonAvatarObjectsCount = 160,
+                        texturesDecoded = 18,
+                        multiLodVerifiedCount = 4,
+                        sculptsDecoded = 20,
+                        materialsRequested = 6,
+                        materialsDecoded = 6,
+                    ),
+                CanonicalWorkloads.CROWDED_AVATARS_ID to
+                    OpenSimWorkloadReportSnapshot(
+                        accountsConnected = 6,
+                        avatarObjectsCount = 6,
+                        nonAvatarObjectsCount = 25,
+                        animeshObjectsCount = 8,
+                        texturesDecoded = 10,
+                        riggedMeshesDecoded = 4,
+                        bomWearablesBakedCount = 24,
+                    ),
+                CanonicalWorkloads.TELEPORT_CHURN_ID to
+                    OpenSimWorkloadReportSnapshot(
+                        accountsConnected = 1,
+                        avatarObjectsCount = 1,
+                        nonAvatarObjectsCount = 29,
+                        texturesDecoded = 28,
+                        multiLodVerifiedCount = 2,
+                        teleportCyclesCompleted = 2,
+                        teleportDistinctTexturesSeen = 84,
+                        teleportCacheEvictions = 20,
+                    ),
+                CanonicalWorkloads.HEAVY_COMBINED_ID to
+                    OpenSimWorkloadReportSnapshot(
+                        accountsConnected = 11,
+                        avatarObjectsCount = 11,
+                        nonAvatarObjectsCount = 144,
+                        animeshObjectsCount = 8,
+                        texturesDecoded = 24,
+                        riggedMeshesDecoded = 4,
+                        multiLodVerifiedCount = 4,
+                        sculptsDecoded = 12,
+                        materialsRequested = 8,
+                        materialsDecoded = 8,
+                        bomWearablesBakedCount = 44,
+                    ),
+                CanonicalWorkloads.REGION_CROSSING_ID to
+                    OpenSimWorkloadReportSnapshot(
+                        accountsConnected = 1,
+                        avatarObjectsCount = 1,
+                        nonAvatarObjectsCount = 31,
+                        texturesDecoded = 28,
+                        multiLodVerifiedCount = 2,
+                        borderCrossingCyclesCompleted = 2,
+                        borderCrossingCount = 8,
+                        borderCrossingDistinctTexturesSeen = 84,
+                        borderCrossingCacheEvictions = 32,
+                    ),
+            )
+
+        for (tier in CanonicalWorkloads.tiers) {
+            val report = requireNotNull(validReports[tier.id]) { "Missing valid report fixture for ${tier.id}" }
+            val violations = CanonicalWorkloads.validateOpenSimWorkloadReport(tier, report)
+            assertTrue("Expected zero violations for '${tier.id}', got $violations", violations.isEmpty())
+        }
+    }
+
+    @Test
+    fun validateOpenSimWorkloadReportEnforcesHeavyCombinedCompositeCapabilities() {
+        val heavy = CanonicalWorkloads.tierById(CanonicalWorkloads.HEAVY_COMBINED_ID)
+        val baselineValid =
+            OpenSimWorkloadReportSnapshot(
+                accountsConnected = 11,
+                avatarObjectsCount = 11,
+                nonAvatarObjectsCount = 144,
+                animeshObjectsCount = 8,
+                texturesDecoded = 24,
+                riggedMeshesDecoded = 4,
+                multiLodVerifiedCount = 4,
+                sculptsDecoded = 12,
+                materialsRequested = 8,
+                materialsDecoded = 8,
+                bomWearablesBakedCount = 44,
+            )
+
+        assertTrue(CanonicalWorkloads.validateOpenSimWorkloadReport(heavy, baselineValid).isEmpty())
+
+        // Simulating the pre-fix regression: 1 account, 0 multi-LOD, 0 BoM bakes.
+        val regressed =
+            baselineValid.copy(
+                accountsConnected = 1,
+                avatarObjectsCount = 1,
+                multiLodVerifiedCount = 0,
+                bomWearablesBakedCount = 0,
+            )
+        val regressedViolations = CanonicalWorkloads.validateOpenSimWorkloadReport(heavy, regressed)
+        assertTrue(
+            "Expected connected-accounts violation in $regressedViolations",
+            regressedViolations.any { "11 active accounts connected" in it },
+        )
+        assertTrue(
+            "Expected scene-avatars violation in $regressedViolations",
+            regressedViolations.any { "11 avatar objects" in it },
+        )
+        assertTrue(
+            "Expected multi-LOD violation in $regressedViolations",
+            regressedViolations.any { "4 multi-LOD meshes" in it },
+        )
+        assertTrue(
+            "Expected BoM baking violation in $regressedViolations",
+            regressedViolations.any { "BoM wearable baking" in it },
+        )
+
+        // Missing PBR materials, sculpts, Animesh, rigged meshes, and scene density are also caught.
+        val missingSceneAssets =
+            baselineValid.copy(
+                nonAvatarObjectsCount = 20,
+                sculptsDecoded = 0,
+                materialsRequested = 6,
+                materialsDecoded = 5,
+                materialsFailed = 1,
+                material404Count = 1,
+                animeshObjectsCount = 4,
+                riggedMeshesDecoded = 0,
+                bomWearablesBakedCount = 43,
+            )
+        val assetViolations = CanonicalWorkloads.validateOpenSimWorkloadReport(heavy, missingSceneAssets)
+        assertTrue(assetViolations.any { "high-density scene (>= 120 prims)" in it })
+        assertTrue(assetViolations.any { "sculpt decoded" in it })
+        assertTrue(assetViolations.any { "zero PBR material 404s" in it })
+        assertTrue(assetViolations.any { "zero PBR material decode failures" in it })
+        assertTrue(assetViolations.any { ">= 8 PBR materials requested" in it })
+        assertTrue(assetViolations.any { "requested PBR materials to decode cleanly" in it })
+        assertTrue(assetViolations.any { ">= 8 Animesh objects" in it })
+        assertTrue(assetViolations.any { "rigged mesh decoded" in it })
+        assertTrue(assetViolations.any { ">= 44" in it })
+    }
+
+    @Test
+    fun validateOpenSimWorkloadReportEnforcesTransitionAndSparseGuards() {
+        val sparse = CanonicalWorkloads.tierById(CanonicalWorkloads.SPARSE_BASELINE_ID)
+        val sparseViolations =
+            CanonicalWorkloads.validateOpenSimWorkloadReport(
+                sparse,
+                OpenSimWorkloadReportSnapshot(nonAvatarObjectsCount = 120, texturesDecoded = 1),
+            )
+        assertTrue(sparseViolations.any { "low-object baseline scene" in it })
+        assertTrue(sparseViolations.any { "baseline textures decoded" in it })
+
+        val churn = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID)
+        val churnViolations =
+            CanonicalWorkloads.validateOpenSimWorkloadReport(
+                churn,
+                OpenSimWorkloadReportSnapshot(
+                    texturesDecoded = 28,
+                    multiLodVerifiedCount = 1,
+                    teleportCyclesCompleted = 1,
+                    teleportDistinctTexturesSeen = 20,
+                    teleportCacheEvictions = 0,
+                ),
+            )
+        assertTrue(churnViolations.any { "2 multi-LOD meshes" in it })
+        assertTrue(churnViolations.any { "2 teleport cycles" in it })
+        assertTrue(churnViolations.any { "distinct textures across multiple regions" in it })
+        assertTrue(churnViolations.any { "cache turnover/evictions" in it })
+
+        val crossing = CanonicalWorkloads.tierById(CanonicalWorkloads.REGION_CROSSING_ID)
+        val crossingViolations =
+            CanonicalWorkloads.validateOpenSimWorkloadReport(
+                crossing,
+                OpenSimWorkloadReportSnapshot(
+                    texturesDecoded = 28,
+                    multiLodVerifiedCount = 0,
+                    borderCrossingCyclesCompleted = 1,
+                    borderCrossingCount = 0,
+                    borderCrossingDistinctTexturesSeen = 10,
+                    borderCrossingCacheEvictions = 0,
+                ),
+            )
+        assertTrue(crossingViolations.any { "2 multi-LOD meshes" in it })
+        assertTrue(crossingViolations.any { "2 border-crossing cycles" in it })
+        assertTrue(crossingViolations.any { "borderCrossingCount > 0" in it })
+        assertTrue(crossingViolations.any { "distinct textures across adjacent regions" in it })
+        assertTrue(crossingViolations.any { "during region crossings" in it })
     }
 }

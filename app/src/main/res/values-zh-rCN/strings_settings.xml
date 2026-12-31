@@ -1986,6 +1986,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">按体验名称搜索或输入体验 UUID。</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">输入要添加到此列表的体验 UUID。</string>
     <string name="settings_land_experiences_add_dialog_title">添加体验</string>
+    <string name="settings_land_experiences_add_failed">无法添加此体验。请重试。</string>
     <string name="settings_land_experiences_add_item_action">添加</string>
     <string name="settings_land_experiences_already_in_list">此体验已在所选列表中。</string>
     <string name="settings_land_experiences_chip_allowed">已允许 (%1$d)</string>
@@ -2006,7 +2007,11 @@
     <string name="settings_land_experiences_read_only_notice">只读视图。只有土地所有者或经授权的管理员才能修改体验。</string>
     <string name="settings_land_experiences_remove">移除</string>
     <string name="settings_land_experiences_remove_cd">移除体验 %1$s</string>
+    <string name="settings_land_experiences_remove_confirm_body">要从此列表中移除“%1$s”吗？属于此体验的脚本将不再使用此列表项。</string>
+    <string name="settings_land_experiences_remove_confirm_title">移除体验？</string>
+    <string name="settings_land_experiences_remove_failed">无法移除此体验。请重试。</string>
     <string name="settings_land_experiences_search_empty">未找到与“%1$s”匹配的体验。</string>
+    <string name="settings_land_experiences_search_failed">无法搜索体验。请重试。</string>
     <string name="settings_land_experiences_search_label">体验名称或 UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">体验 UUID</string>
     <string name="settings_land_experiences_searching">正在搜索体验…</string>

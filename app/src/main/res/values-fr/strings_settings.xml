@@ -2074,6 +2074,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">Recherchez par nom d\'expérience ou saisissez un UUID d\'expérience.</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">Saisissez un UUID d\'expérience à ajouter à cette liste.</string>
     <string name="settings_land_experiences_add_dialog_title">Ajouter une expérience</string>
+    <string name="settings_land_experiences_add_failed">Impossible d\'ajouter cette expérience. Veuillez réessayer.</string>
     <string name="settings_land_experiences_add_item_action">Ajouter</string>
     <string name="settings_land_experiences_already_in_list">Cette expérience figure déjà dans la liste sélectionnée.</string>
     <string name="settings_land_experiences_chip_allowed">Autorisées (%1$d)</string>
@@ -2094,7 +2095,11 @@
     <string name="settings_land_experiences_read_only_notice">Affichage en lecture seule. Seul le propriétaire du terrain ou un gestionnaire autorisé peut modifier les expériences.</string>
     <string name="settings_land_experiences_remove">Retirer</string>
     <string name="settings_land_experiences_remove_cd">Retirer l\'expérience %1$s</string>
+    <string name="settings_land_experiences_remove_confirm_body">Supprimer « %1$s » de cette liste ? Les scripts de cette expérience n\'utiliseront plus cette entrée.</string>
+    <string name="settings_land_experiences_remove_confirm_title">Supprimer l\'expérience ?</string>
+    <string name="settings_land_experiences_remove_failed">Impossible de supprimer cette expérience. Veuillez réessayer.</string>
     <string name="settings_land_experiences_search_empty">Aucune expérience trouvée correspondant à \"%1$s\".</string>
+    <string name="settings_land_experiences_search_failed">Impossible de rechercher des expériences. Veuillez réessayer.</string>
     <string name="settings_land_experiences_search_label">Nom d\'expérience ou UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">UUID d\'expérience</string>
     <string name="settings_land_experiences_searching">Recherche d\'expériences…</string>
