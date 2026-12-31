@@ -5,6 +5,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.RADIAL_PIE_FROSTED_BACKDROP_ALPHA
 import app.linkpoint.viewer.ui.RADIAL_PIE_FROSTED_BACKDROP_REFRACTION
@@ -12,6 +13,7 @@ import app.linkpoint.viewer.ui.components.LiquidGlassDrawCache
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveEtchedDividerColors
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
 import app.linkpoint.viewer.ui.components.resolveLiquidGlassCanvasTokens
@@ -736,6 +738,78 @@ class SystemHighContrastPropagationTest {
                 assertContrast(
                     "$ctx hc secondaryColor/cardContrastSurface",
                     hcStyle.secondaryColor,
+                    hcLook.cardContrastSurface,
+                    HIGH_CONTRAST_CHROME_FLOOR,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun retroBevelDividersDisableEtchedBevelInHighContrastAndMeet3To1StandardAcrossAllPalettes() {
+        assertEquals(64, Palettes.ALL.size)
+        for (layout in listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)) {
+            for (palette in Palettes.ALL) {
+                val baseScheme = buildLinkpointColorScheme(palette, layout, highContrast = false)
+                val baseExtra = buildLinkpointExtraColors(palette, layout, baseScheme, highContrast = false)
+                val baseLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = baseScheme,
+                    extra = baseExtra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = false,
+                )
+                val stdSingle = resolveThemedDividerStyle(baseLook, style = ThemedDividerStyle.SINGLE)
+                assertTrue("${layout.key}/${palette.key} standard SINGLE must enable isEtchedBevel", stdSingle.isEtchedBevel)
+
+                val etched = resolveEtchedDividerColors(
+                    isLight = baseExtra.isLight,
+                    colorScheme = baseScheme,
+                    specularHighlight = baseExtra.specularHighlight,
+                )
+                val primaryEdge = if (baseExtra.isLight) etched.outerDark else etched.outerLight
+                val surfaces = listOf(
+                    "surface" to baseScheme.surface,
+                    "surfaceContainer" to baseScheme.surfaceContainer,
+                    "surfaceContainerHigh" to baseScheme.surfaceContainerHigh,
+                    "surfaceContainerHighest" to baseScheme.surfaceContainerHighest,
+                )
+                for ((surfName, surf) in surfaces) {
+                    assertContrast(
+                        "${layout.key}/${palette.key} etched/$surfName",
+                        primaryEdge.compositeOver(surf),
+                        surf,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+
+                val explicitHc = resolveThemedDividerStyle(baseLook, style = ThemedDividerStyle.SINGLE, highContrast = true)
+                assertFalse("${layout.key}/${palette.key} explicit HC must disable isEtchedBevel", explicitHc.isEtchedBevel)
+                assertTrue("${layout.key}/${palette.key} explicit HC thickness must be >= 2.dp", explicitHc.thickness >= 2.dp)
+                assertContrast(
+                    "${layout.key}/${palette.key} explicit HC color/cardContrastSurface",
+                    explicitHc.color,
+                    baseLook.cardContrastSurface,
+                    HIGH_CONTRAST_CHROME_FLOOR,
+                )
+
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
+                val hcLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = hcScheme,
+                    extra = hcExtra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = true,
+                )
+                val hcSingle = resolveThemedDividerStyle(hcLook, style = ThemedDividerStyle.SINGLE)
+                assertFalse("${layout.key}/${palette.key} look HC must disable isEtchedBevel", hcSingle.isEtchedBevel)
+                assertTrue("${layout.key}/${palette.key} look HC thickness must be >= 2.dp", hcSingle.thickness >= 2.dp)
+                assertContrast(
+                    "${layout.key}/${palette.key} look HC color/cardContrastSurface",
+                    hcSingle.color,
                     hcLook.cardContrastSurface,
                     HIGH_CONTRAST_CHROME_FLOOR,
                 )

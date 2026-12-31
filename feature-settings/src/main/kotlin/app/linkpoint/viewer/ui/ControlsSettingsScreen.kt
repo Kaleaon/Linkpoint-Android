@@ -547,7 +547,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(viewerStringResource("settings_controls_settings_reset_sl_defaults", "Reset SL Defaults"))
                         }
                     }
@@ -555,7 +555,10 @@ fun ControlsSettingsScreen(host: ViewerHost) {
 
                 for (cat in ActionCategory.entries) {
                     item(key = "cat_${cat.name}") {
-                        ThemedSectionTitle(stringResource(cat.labelRes), modifier = Modifier.padding(top = 6.dp))
+                        ThemedSectionTitle(
+                            stringResource(cat.labelRes),
+                            modifier = Modifier.padding(top = LocalLinkpointDensity.current.compactSpacing),
+                        )
                     }
                     val actionsInCat = WorldAction.entries.filter { it.category == cat }
                     items(actionsInCat, key = { it.name }) { action ->
