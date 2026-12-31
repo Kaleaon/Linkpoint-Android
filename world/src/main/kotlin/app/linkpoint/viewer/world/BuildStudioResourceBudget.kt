@@ -17,7 +17,13 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
+import app.linkpoint.viewer.world.shared.SheenChannelMask
+import app.linkpoint.viewer.world.shared.SplitClearcoatKey
+import app.linkpoint.viewer.world.shared.SplitSheenKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.canPackSplitClearcoatTransforms
+import app.linkpoint.viewer.world.shared.canPackSplitSheenTransforms
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
 import java.util.UUID
@@ -106,30 +112,54 @@ internal fun resolveBuildStudioExtendedPbrPlan(
     val ccRoughKhr = pbr.transforms[TextureSlot.CLEARCOAT_ROUGHNESS] ?: TextureTransform()
     val clearcoatId: UUID?
     val clearcoatKhr: TextureTransform?
+    val clearcoatRoughnessId: UUID?
+    val clearcoatRoughnessKhr: TextureTransform?
+    val clearcoatNeedsPacked: Boolean
     val clearcoatChannelMask: Float
     when {
         ccId != null && ccId == ccRoughId && ccKhr == ccRoughKhr -> {
             clearcoatId = ccId
             clearcoatKhr = ccKhr
-            clearcoatChannelMask = 3f
+            clearcoatRoughnessId = null
+            clearcoatRoughnessKhr = null
+            clearcoatNeedsPacked = false
+            clearcoatChannelMask = ClearcoatChannelMask.CLEARCOAT_AND_ROUGHNESS
+        }
+
+        ccId != null && ccRoughId != null && canPackSplitClearcoatTransforms(ccKhr, ccRoughKhr) -> {
+            clearcoatId = ccId
+            clearcoatKhr = ccKhr
+            clearcoatRoughnessId = ccRoughId
+            clearcoatRoughnessKhr = ccRoughKhr
+            clearcoatNeedsPacked = true
+            clearcoatChannelMask = ClearcoatChannelMask.CLEARCOAT_AND_ROUGHNESS
         }
 
         ccId != null -> {
             clearcoatId = ccId
             clearcoatKhr = ccKhr
-            clearcoatChannelMask = 1f
+            clearcoatRoughnessId = null
+            clearcoatRoughnessKhr = null
+            clearcoatNeedsPacked = false
+            clearcoatChannelMask = ClearcoatChannelMask.CLEARCOAT
         }
 
         ccRoughId != null -> {
             clearcoatId = ccRoughId
             clearcoatKhr = ccRoughKhr
-            clearcoatChannelMask = 2f
+            clearcoatRoughnessId = null
+            clearcoatRoughnessKhr = null
+            clearcoatNeedsPacked = false
+            clearcoatChannelMask = ClearcoatChannelMask.CLEARCOAT_ROUGHNESS
         }
 
         else -> {
             clearcoatId = null
             clearcoatKhr = null
-            clearcoatChannelMask = 0f
+            clearcoatRoughnessId = null
+            clearcoatRoughnessKhr = null
+            clearcoatNeedsPacked = false
+            clearcoatChannelMask = ClearcoatChannelMask.NONE
         }
     }
     val ccNormalId = pbr.textures[TextureSlot.CLEARCOAT_NORMAL]?.takeUnless { it == FaceAppearance.NULL_ID }
@@ -140,34 +170,59 @@ internal fun resolveBuildStudioExtendedPbrPlan(
     val shRoughKhr = pbr.transforms[TextureSlot.SHEEN_ROUGHNESS] ?: TextureTransform()
     val sheenId: UUID?
     val sheenKhr: TextureTransform?
+    val sheenRoughnessId: UUID?
+    val sheenRoughnessKhr: TextureTransform?
+    val sheenNeedsPacked: Boolean
     val sheenChannelMask: Float
     val sheenUsesSrgb: Boolean
     when {
         shColorId != null && shColorId == shRoughId && shColorKhr == shRoughKhr -> {
             sheenId = shColorId
             sheenKhr = shColorKhr
-            sheenChannelMask = 3f
+            sheenRoughnessId = null
+            sheenRoughnessKhr = null
+            sheenNeedsPacked = false
+            sheenChannelMask = SheenChannelMask.SHEEN_COLOR_AND_ROUGHNESS
+            sheenUsesSrgb = true
+        }
+
+        shColorId != null && shRoughId != null && canPackSplitSheenTransforms(shColorKhr, shRoughKhr) -> {
+            sheenId = shColorId
+            sheenKhr = shColorKhr
+            sheenRoughnessId = shRoughId
+            sheenRoughnessKhr = shRoughKhr
+            sheenNeedsPacked = true
+            sheenChannelMask = SheenChannelMask.SHEEN_COLOR_AND_ROUGHNESS
             sheenUsesSrgb = true
         }
 
         shColorId != null -> {
             sheenId = shColorId
             sheenKhr = shColorKhr
-            sheenChannelMask = 1f
+            sheenRoughnessId = null
+            sheenRoughnessKhr = null
+            sheenNeedsPacked = false
+            sheenChannelMask = SheenChannelMask.SHEEN_COLOR
             sheenUsesSrgb = true
         }
 
         shRoughId != null -> {
             sheenId = shRoughId
             sheenKhr = shRoughKhr
-            sheenChannelMask = 2f
+            sheenRoughnessId = null
+            sheenRoughnessKhr = null
+            sheenNeedsPacked = false
+            sheenChannelMask = SheenChannelMask.SHEEN_ROUGHNESS
             sheenUsesSrgb = false
         }
 
         else -> {
             sheenId = null
             sheenKhr = null
-            sheenChannelMask = 0f
+            sheenRoughnessId = null
+            sheenRoughnessKhr = null
+            sheenNeedsPacked = false
+            sheenChannelMask = SheenChannelMask.NONE
             sheenUsesSrgb = false
         }
     }
@@ -176,11 +231,17 @@ internal fun resolveBuildStudioExtendedPbrPlan(
     return ExtendedPbrPlan(
         clearcoatId = clearcoatId,
         clearcoatKhr = clearcoatKhr,
+        clearcoatRoughnessId = clearcoatRoughnessId,
+        clearcoatRoughnessKhr = clearcoatRoughnessKhr,
+        clearcoatNeedsPacked = clearcoatNeedsPacked,
         clearcoatChannelMask = clearcoatChannelMask,
         clearcoatNormalId = ccNormalId,
         clearcoatNormalKhr = ccNormalKhr,
         sheenId = sheenId,
         sheenKhr = sheenKhr,
+        sheenRoughnessId = sheenRoughnessId,
+        sheenRoughnessKhr = sheenRoughnessKhr,
+        sheenNeedsPacked = sheenNeedsPacked,
         sheenChannelMask = sheenChannelMask,
         sheenUsesSrgb = sheenUsesSrgb,
         anisotropyId = anisoId,
@@ -345,11 +406,13 @@ internal fun collectActiveBuildStudioTextureColorSpaces(
                             allowExtendedPbr = true,
                         )
                         record(extPlan.clearcoatId, TextureColorSpace.LINEAR)
+                        record(extPlan.clearcoatRoughnessId, TextureColorSpace.LINEAR)
                         record(extPlan.clearcoatNormalId, TextureColorSpace.LINEAR)
                         record(
                             extPlan.sheenId,
                             if (extPlan.sheenUsesSrgb) TextureColorSpace.SRGB else TextureColorSpace.LINEAR,
                         )
+                        record(extPlan.sheenRoughnessId, TextureColorSpace.LINEAR)
                         record(extPlan.anisotropyId, TextureColorSpace.LINEAR)
                     }
                 }
@@ -367,6 +430,101 @@ internal fun collectActiveBuildStudioTextureColorSpaces(
         }
     }
     return active
+}
+
+internal data class BuildStudioSplitExtendedPbrKeys(
+    val clearcoatKeys: Set<SplitClearcoatKey> = emptySet(),
+    val sheenKeys: Set<SplitSheenKey> = emptySet(),
+) {
+    val isEmpty: Boolean
+        get() = clearcoatKeys.isEmpty() && sheenKeys.isEmpty()
+}
+
+internal fun collectActiveBuildStudioSplitExtendedPbrKeys(
+    objects: Iterable<SimObject>,
+    targetMaxDimension: Int,
+    overridesForObject: (Long) -> Map<Int, MaterialOverride>? = { null },
+    baseMaterialLookup: (UUID) -> GltfMaterial? = { null },
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    allowLit: Boolean = true,
+    allowLitRefraction: Boolean = false,
+): BuildStudioSplitExtendedPbrKeys {
+    if (!isBuildStudioExtendedPbrEnabled(deviceTier = deviceTier, allowLit = allowLit)) {
+        return BuildStudioSplitExtendedPbrKeys()
+    }
+    val clearcoatKeys = LinkedHashSet<SplitClearcoatKey>()
+    val sheenKeys = LinkedHashSet<SplitSheenKey>()
+    val dim = targetMaxDimension.coerceAtLeast(1)
+    for (obj in objects) {
+        if (obj.isAvatar || obj.pcode != PCode.PRIM) continue
+        val textures = obj.textures
+        val overrides = overridesForObject(obj.localId)
+        val matIds = obj.materialIds
+        if (matIds.isEmpty() && overrides.isNullOrEmpty()) continue
+        val faceIndices = LinkedHashSet<Int>(matIds.size + (overrides?.size ?: 0))
+        for (idx in matIds.indices) {
+            if (matIds[idx] != FaceAppearance.NULL_ID) {
+                val _ = faceIndices.add(idx)
+            }
+        }
+        if (overrides != null) {
+            for (faceIdx in overrides.keys) {
+                val _ = faceIndices.add(faceIdx)
+            }
+        }
+        for (faceIdx in faceIndices) {
+            val baseId = matIds.getOrNull(faceIdx)?.takeUnless { it == FaceAppearance.NULL_ID }
+            val override = overrides?.get(faceIdx)
+            if (baseId == null && override == null) continue
+            val baseMat = baseId?.let(baseMaterialLookup)
+            val resolved = ResolvedPbr.resolve(baseMat, override)
+            if (!resolved.hasExtendedPbrTextures) continue
+            val faceApp = textures?.face(faceIdx) ?: DEFAULT_BUILD_STUDIO_COLLECTION_FACE_APPEARANCE
+            val decision = resolveBuildStudioFaceDecision(
+                faceApp = faceApp,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
+                allowLit = allowLit,
+                pbrAlphaMode = resolved.alphaMode,
+                pbrAlphaCutoff = resolved.alphaCutoff,
+                pbrBaseColorAlpha = resolved.baseColor.getOrElse(3) { 1f },
+                transmissionFactor = resolved.transmissionFactor,
+                allowLitRefraction = allowLitRefraction,
+                isUnlit = resolved.unlit,
+            )
+            if (!shaderSupportsBuildStudioExtendedPbr(decision.shader)) continue
+            val extPlan = resolveBuildStudioExtendedPbrPlan(
+                pbr = resolved,
+                allowExtendedPbr = true,
+            )
+            if (extPlan.clearcoatNeedsPacked && extPlan.clearcoatId != null && extPlan.clearcoatRoughnessId != null) {
+                val _ = clearcoatKeys.add(
+                    SplitClearcoatKey(
+                        clearcoatTextureId = extPlan.clearcoatId,
+                        clearcoatTransform = extPlan.clearcoatKhr ?: TextureTransform(),
+                        clearcoatRoughnessTextureId = extPlan.clearcoatRoughnessId,
+                        clearcoatRoughnessTransform = extPlan.clearcoatRoughnessKhr ?: TextureTransform(),
+                        targetMaxDimension = dim,
+                    ),
+                )
+            }
+            if (extPlan.sheenNeedsPacked && extPlan.sheenId != null && extPlan.sheenRoughnessId != null) {
+                val _ = sheenKeys.add(
+                    SplitSheenKey(
+                        sheenColorTextureId = extPlan.sheenId,
+                        sheenColorTransform = extPlan.sheenKhr ?: TextureTransform(),
+                        sheenRoughnessTextureId = extPlan.sheenRoughnessId,
+                        sheenRoughnessTransform = extPlan.sheenRoughnessKhr ?: TextureTransform(),
+                        targetMaxDimension = dim,
+                    ),
+                )
+            }
+        }
+    }
+    return BuildStudioSplitExtendedPbrKeys(
+        clearcoatKeys = clearcoatKeys,
+        sheenKeys = sheenKeys,
+    )
 }
 
 /**

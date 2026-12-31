@@ -24,9 +24,11 @@ class MemoryBudgetProfileSettingsAssetTest {
 
         assertEquals(SettingsAssetFetcher.DEFAULT_MAX_SETTINGS_CACHE_BYTES, profile.settingsAssetCacheBytes)
         val breakdown = profile.jvmHeapCacheBreakdownBytes
-        assertEquals(23, breakdown.size)
+        assertEquals(25, breakdown.size)
         assertEquals(profile.settingsAssetCacheBytes, breakdown["settingsAssetCacheBytes"])
         assertEquals(profile.ormRepackPackCacheBytes, breakdown["ormRepackPackCacheBytes"])
+        assertEquals(profile.splitClearcoatPackCacheBytes, breakdown["splitClearcoatPackCacheBytes"])
+        assertEquals(profile.splitSheenPackCacheBytes, breakdown["splitSheenPackCacheBytes"])
         assertEquals(breakdown.values.sum(), profile.totalJvmHeapCacheBytes)
     }
 

@@ -504,8 +504,10 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                     }
                     if (staticExtPlan.hasAnyId) {
                         staticExtPlan.clearcoatId?.let { referencedTextures += it }
+                        staticExtPlan.clearcoatRoughnessId?.let { referencedTextures += it }
                         staticExtPlan.clearcoatNormalId?.let { referencedTextures += it }
                         staticExtPlan.sheenId?.let { referencedTextures += it }
+                        staticExtPlan.sheenRoughnessId?.let { referencedTextures += it }
                         staticExtPlan.anisotropyId?.let { referencedTextures += it }
                         val _ = fetchExtendedPbrTextures(
                             plan = staticExtPlan,
@@ -572,7 +574,7 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                         packedTexture = staticPackedEntry?.let { FilamentSpecularBinding(it.texture, it.requiresShaderSrgbDecode, false) },
                         packedTransform = staticPackedEntry?.outputTransform,
                     )
-                    val liveStaticExtPbr = peekResidentExtendedPbrTextures(staticExtPlan)
+                    val liveStaticExtPbr = peekResidentExtendedPbrTextures(staticExtPlan, secondaryTargetMaxDimension)
                     val staticOrmSel = resolveOrmRepackForFace(
                         pbr = pbr,
                         wantsExtendedPbr = staticExtPlan.hasAnyId,

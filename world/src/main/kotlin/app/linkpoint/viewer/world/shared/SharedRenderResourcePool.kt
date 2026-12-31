@@ -312,6 +312,16 @@ class SharedRenderResourcePool(
         workerPermitLimiter = splitPackWorkerPermitLimiter,
     )
 
+    /** Shared bounded LRU background cache for CPU-packed linear RG8 clearcoat textures. */
+    val splitClearcoatPackCache: SplitClearcoatPackCache = SplitClearcoatPackCache(
+        workerPermitLimiter = splitPackWorkerPermitLimiter,
+    )
+
+    /** Shared bounded LRU background cache for CPU-packed sRGB RGBA8 sheen textures. */
+    val splitSheenPackCache: SplitSheenPackCache = SplitSheenPackCache(
+        workerPermitLimiter = splitPackWorkerPermitLimiter,
+    )
+
     internal fun currentTextureEpoch(): Long = textureEpoch.get()
 
     internal fun advanceTextureEpoch(): Long = synchronized(textureLock) {
@@ -438,6 +448,14 @@ class SharedRenderResourcePool(
         ormRepackPackCache.resize(
             newMaxEntries = profile.ormRepackPackCacheEntries,
             newMaxBytes = profile.ormRepackPackCacheBytes,
+        )
+        splitClearcoatPackCache.resize(
+            newMaxEntries = profile.splitClearcoatPackCacheEntries,
+            newMaxBytes = profile.splitClearcoatPackCacheBytes,
+        )
+        splitSheenPackCache.resize(
+            newMaxEntries = profile.splitSheenPackCacheEntries,
+            newMaxBytes = profile.splitSheenPackCacheBytes,
         )
         splitPackWorkerPermitLimiter.updateConcurrency(profile.deviceTier)
         textureStreamer.updateWorkerConcurrency(profile.deviceTier)
@@ -894,6 +912,8 @@ class SharedRenderResourcePool(
         splitSpecularPackCache.trimMemory(aggressive)
         splitTransmissionThicknessPackCache.trimMemory(aggressive)
         ormRepackPackCache.trimMemory(aggressive)
+        splitClearcoatPackCache.trimMemory(aggressive)
+        splitSheenPackCache.trimMemory(aggressive)
         if (aggressive) {
             synchronized(textureLock) {
                 val _ = textureEpoch.incrementAndGet()
@@ -926,6 +946,8 @@ class SharedRenderResourcePool(
         splitSpecularPackCache.clear()
         splitTransmissionThicknessPackCache.clear()
         ormRepackPackCache.clear()
+        splitClearcoatPackCache.clear()
+        splitSheenPackCache.clear()
         textureStreamer.clear()
         textureStagingPool.clear()
         geometryScratchPool.clear()
@@ -940,6 +962,8 @@ class SharedRenderResourcePool(
         splitSpecularPackCache.close()
         splitTransmissionThicknessPackCache.close()
         ormRepackPackCache.close()
+        splitClearcoatPackCache.close()
+        splitSheenPackCache.close()
         textureStreamer.shutdown()
         clear()
     }

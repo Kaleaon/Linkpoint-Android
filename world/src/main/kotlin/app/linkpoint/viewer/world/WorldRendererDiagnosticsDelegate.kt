@@ -131,6 +131,12 @@ internal class WorldRendererDiagnosticsDelegate(
             if (ormRepackGpuCacheLazy.isInitialized()) {
                 ormRepackGpuCache.trimMemory(aggressive)
             }
+            if (splitClearcoatGpuCacheLazy.isInitialized()) {
+                splitClearcoatGpuCache.trimMemory(aggressive)
+            }
+            if (splitSheenGpuCacheLazy.isInitialized()) {
+                splitSheenGpuCache.trimMemory(aggressive)
+            }
             terrainCoordinator.trimMemory(tier)
             materials.trimCaches(aggressive)
             preparedStaticCandidateCache.clear()
@@ -439,6 +445,18 @@ internal class WorldRendererDiagnosticsDelegate(
                     newMaxBytes = budget.gpuOrmRepackCacheBytes,
                 )
             }
+            if (splitClearcoatGpuCacheLazy.isInitialized()) {
+                splitClearcoatGpuCache.resize(
+                    newMaxEntries = budget.gpuSplitClearcoatCacheEntries,
+                    newMaxBytes = budget.gpuSplitClearcoatCacheBytes,
+                )
+            }
+            if (splitSheenGpuCacheLazy.isInitialized()) {
+                splitSheenGpuCache.resize(
+                    newMaxEntries = budget.gpuSplitSheenCacheEntries,
+                    newMaxBytes = budget.gpuSplitSheenCacheBytes,
+                )
+            }
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
             materials.resizeCaches(
                 maxUnlit = minOf(budget.maxUnlitMaterials, tierPolicy.maxUnlitMaterialInstances),
@@ -574,6 +592,12 @@ internal class WorldRendererDiagnosticsDelegate(
                 if (ormRepackGpuCacheLazy.isInitialized()) {
                     ormRepackGpuCache.clear()
                 }
+                if (splitClearcoatGpuCacheLazy.isInitialized()) {
+                    splitClearcoatGpuCache.clear()
+                }
+                if (splitSheenGpuCacheLazy.isInitialized()) {
+                    splitSheenGpuCache.clear()
+                }
                 terrainCoordinator.resetPbrCaches()
                 terrainCoordinator.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
             }
@@ -631,6 +655,12 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             if (ormRepackGpuCacheLazy.isInitialized()) {
                 ormRepackGpuCache.clear()
+            }
+            if (splitClearcoatGpuCacheLazy.isInitialized()) {
+                splitClearcoatGpuCache.clear()
+            }
+            if (splitSheenGpuCacheLazy.isInitialized()) {
+                splitSheenGpuCache.clear()
             }
             val activeFaces = collectActiveGpuFaces()
             val activeMorphBuffers = collectActiveMorphTargetBuffers()

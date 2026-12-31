@@ -1169,35 +1169,58 @@ internal object PostFrameGovernorReconciliation {
 internal data class ExtendedPbrPlan(
     val clearcoatId: UUID? = null,
     val clearcoatKhr: TextureTransform? = null,
+    val clearcoatRoughnessId: UUID? = null,
+    val clearcoatRoughnessKhr: TextureTransform? = null,
+    val clearcoatNeedsPacked: Boolean = false,
     val clearcoatChannelMask: Float = 0f,
     val clearcoatNormalId: UUID? = null,
     val clearcoatNormalKhr: TextureTransform? = null,
     val sheenId: UUID? = null,
     val sheenKhr: TextureTransform? = null,
+    val sheenRoughnessId: UUID? = null,
+    val sheenRoughnessKhr: TextureTransform? = null,
+    val sheenNeedsPacked: Boolean = false,
     val sheenChannelMask: Float = 0f,
     val sheenUsesSrgb: Boolean = false,
     val anisotropyId: UUID? = null,
     val anisotropyKhr: TextureTransform? = null,
 ) {
     val hasAnyId: Boolean
-        get() = clearcoatId != null || clearcoatNormalId != null || sheenId != null || anisotropyId != null
+        get() = clearcoatId != null ||
+            clearcoatRoughnessId != null ||
+            clearcoatNormalId != null ||
+            sheenId != null ||
+            sheenRoughnessId != null ||
+            anisotropyId != null
 }
 
 internal data class ResolvedExtendedPbrTextures(
     val clearcoatTex: GpuTexture? = null,
+    val clearcoatTextureOverride: Texture? = null,
     val clearcoatKhr: TextureTransform? = null,
     val clearcoatChannelMask: Float = 0f,
+    val clearcoatUsingPackedRg: Boolean = false,
+    val clearcoatRoughnessResident: Boolean = false,
     val clearcoatNormalTex: GpuTexture? = null,
     val clearcoatNormalKhr: TextureTransform? = null,
     val sheenTex: GpuTexture? = null,
+    val sheenTextureOverride: Texture? = null,
+    val sheenRequiresShaderSrgbDecodeOverride: Boolean? = null,
     val sheenKhr: TextureTransform? = null,
     val sheenChannelMask: Float = 0f,
     val sheenUsesSrgb: Boolean = false,
+    val sheenUsingPackedRgba: Boolean = false,
+    val sheenRoughnessResident: Boolean = false,
     val anisotropyTex: GpuTexture? = null,
     val anisotropyKhr: TextureTransform? = null,
 ) {
     val hasAnyTexture: Boolean
-        get() = clearcoatTex != null || clearcoatNormalTex != null || sheenTex != null || anisotropyTex != null
+        get() = clearcoatTex != null ||
+            clearcoatTextureOverride != null ||
+            clearcoatNormalTex != null ||
+            sheenTex != null ||
+            sheenTextureOverride != null ||
+            anisotropyTex != null
 
     val hasPreviewMip: Boolean
         get() = clearcoatTex?.isPreviewMip == true ||
@@ -1284,11 +1307,15 @@ internal fun computeTrackedGpuTextureBytes(
     splitTransmissionThicknessBytes: Long,
     terrainTextureBytes: Long,
     ormRepackBytes: Long = 0L,
+    splitClearcoatBytes: Long = 0L,
+    splitSheenBytes: Long = 0L,
 ): Long = textureBytesUsed.coerceAtLeast(0L) +
     mediaTextureBytesUsed.coerceAtLeast(0L) +
     splitSpecularBytes.coerceAtLeast(0L) +
     splitTransmissionThicknessBytes.coerceAtLeast(0L) +
     ormRepackBytes.coerceAtLeast(0L) +
+    splitClearcoatBytes.coerceAtLeast(0L) +
+    splitSheenBytes.coerceAtLeast(0L) +
     terrainTextureBytes.coerceAtLeast(0L)
 
 /**

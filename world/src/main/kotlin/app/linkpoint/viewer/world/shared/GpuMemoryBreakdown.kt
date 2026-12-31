@@ -58,6 +58,8 @@ class GpuMemoryBreakdown {
             planarMirrorTargetBytes: Long = 0L,
             splitTransmissionThicknessTextureBytes: Long = 0L,
             ormRepackTextureBytes: Long = 0L,
+            splitClearcoatTextureBytes: Long = 0L,
+            splitSheenTextureBytes: Long = 0L,
             refractionTargetBytes: Long = 0L,
             sceneDepthTargetBytes: Long = 0L,
             projectorGoboAtlasTargetBytes: Long = 0L,
@@ -75,6 +77,8 @@ class GpuMemoryBreakdown {
                 splitSpecularTextureBytes.coerceAtLeast(0L) +
                 splitTransmissionThicknessTextureBytes.coerceAtLeast(0L) +
                 ormRepackTextureBytes.coerceAtLeast(0L) +
+                splitClearcoatTextureBytes.coerceAtLeast(0L) +
+                splitSheenTextureBytes.coerceAtLeast(0L) +
                 environmentTextureBytes.coerceAtLeast(0L) +
                 pboStagingBytes.coerceAtLeast(0L),
             geometryBytes =

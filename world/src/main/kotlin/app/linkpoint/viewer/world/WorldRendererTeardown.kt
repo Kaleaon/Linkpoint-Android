@@ -196,6 +196,14 @@ internal fun WorldRenderer.destroyWorldRenderer() {
                 ormRepackGpuCache.onBeforeDestroyTexture = null
                 ormRepackGpuCache.destroy()
             }
+            if (splitClearcoatGpuCacheLazy.isInitialized()) {
+                splitClearcoatGpuCache.onBeforeDestroyTexture = null
+                splitClearcoatGpuCache.destroy()
+            }
+            if (splitSheenGpuCacheLazy.isInitialized()) {
+                splitSheenGpuCache.onBeforeDestroyTexture = null
+                splitSheenGpuCache.destroy()
+            }
             planarMirrorPass.destroy()
             waterPlanarReflectionPass.destroy()
             projectorShadowPass.destroy()

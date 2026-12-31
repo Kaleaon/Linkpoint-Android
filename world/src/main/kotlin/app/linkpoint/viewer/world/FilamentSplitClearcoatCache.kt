@@ -1,0 +1,130 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.viewer.world.shared.BoundedGpuLruCache
+import app.linkpoint.viewer.world.shared.PackedClearcoatResult
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
+import app.linkpoint.viewer.world.shared.SplitClearcoatKey
+import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
+import app.linkpoint.viewer.world.shared.hasUnsupportedTransforms
+import com.google.android.filament.Engine
+import com.google.android.filament.Texture
+
+/**
+ * Per-renderer bounded LRU cache of Filament synthetic linear `RG8` GPU textures uploaded from
+ * [PackedClearcoatResult] for split `KHR_materials_clearcoat` (`clearcoatTexture` +
+ * `clearcoatRoughnessTexture`) materials.
+ *
+ * Evicted or destroyed synthetic textures invoke [onBeforeDestroyTexture] before disposal so live
+ * [com.google.android.filament.MaterialInstance] bindings are rebound cleanly before Filament's
+ * next `commit()`.
+ */
+internal open class FilamentSplitClearcoatCacheBase<T>(
+    maxEntries: Int = FilamentSplitClearcoatCache.DEFAULT_MAX_ENTRIES,
+    maxBytes: Long = FilamentSplitClearcoatCache.DEFAULT_MAX_BYTES,
+    private val uploadTexture: (PackedClearcoatResult) -> Entry<T>?,
+    private val destroyTextureFn: (texture: T, immediate: Boolean) -> Unit,
+) {
+    internal data class Entry<T>(
+        val texture: T,
+        val outputTransform: TextureTransform,
+        val gpuBytes: Long,
+    )
+
+    private val lru = BoundedGpuLruCache<SplitClearcoatKey, Entry<T>>(
+        maxEntries = maxEntries,
+        maxBytes = maxBytes,
+        bytesOf = { it.gpuBytes },
+        onEvict = { entry ->
+            onBeforeDestroyTexture?.invoke(entry.texture)
+            destroyTextureFn(entry.texture, false)
+        },
+    )
+
+    val maxEntries: Int get() = lru.maxEntries
+    val maxBytes: Long get() = lru.maxBytes
+
+    /** Invoked immediately before an evicted/cleared/destroyed synthetic texture is disposed. */
+    var onBeforeDestroyTexture: ((oldTexture: T) -> Unit)? = null
+
+    val size: Int get() = lru.size
+    val estimatedGpuBytes: Long get() = lru.estimatedBytes
+
+    fun getOrUpload(key: SplitClearcoatKey, packed: PackedClearcoatResult): Entry<T>? {
+        if (key.hasDisallowedTextureId() || key.hasUnsupportedTransforms()) return null
+        lru.get(key)?.let { return it }
+        val uploaded = uploadTexture(packed) ?: return null
+        lru.put(key, uploaded)
+        return uploaded
+    }
+
+    fun peek(key: SplitClearcoatKey): Entry<T>? = if (key.hasUnsupportedTransforms()) null else lru.get(key)
+
+    fun clear() {
+        val entries = lru.drainAll()
+        for (entry in entries) {
+            onBeforeDestroyTexture?.invoke(entry.texture)
+            destroyTextureFn(entry.texture, false)
+        }
+    }
+
+    fun clearCpuOnly() {
+        val _ = lru.drainAll()
+    }
+
+    fun resize(newMaxEntries: Int, newMaxBytes: Long) {
+        lru.resize(newMaxEntries, newMaxBytes)
+    }
+
+    fun trimMemory(aggressive: Boolean) {
+        lru.trimMemory(aggressive)
+    }
+
+    fun destroy() {
+        val entries = lru.drainAll()
+        for (entry in entries) {
+            onBeforeDestroyTexture?.invoke(entry.texture)
+            destroyTextureFn(entry.texture, true)
+        }
+    }
+}
+
+internal class FilamentSplitClearcoatCache(
+    engine: Engine,
+    textureDestroyer: FilamentTextureDestroyer? = null,
+    maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    maxBytes: Long = DEFAULT_MAX_BYTES,
+    stagingPool: NativeBufferPool? = null,
+) : FilamentSplitClearcoatCacheBase<Texture>(
+    maxEntries = maxEntries,
+    maxBytes = maxBytes,
+    uploadTexture = { packed -> uploadPackedRg(engine, stagingPool, packed) },
+    destroyTextureFn = { tex, immediate -> destroyFilamentTexture(engine, textureDestroyer, tex, immediate) },
+) {
+    companion object {
+        const val DEFAULT_MAX_ENTRIES: Int = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_ENTRIES
+        const val DEFAULT_MAX_BYTES: Long = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_BYTES
+
+        private fun uploadPackedRg(
+            engine: Engine,
+            stagingPool: NativeBufferPool?,
+            packed: PackedClearcoatResult,
+        ): Entry<Texture>? {
+            val uploaded = uploadPackedFilamentTexture(
+                engine = engine,
+                data = packed.data,
+                expectedPixelFormat = TexturePixelFormat.RG8,
+                internalFormat = Texture.InternalFormat.RG8,
+                uploadFormat = Texture.Format.RG,
+                bytesPerPixel = 2,
+                stagingPool = stagingPool,
+            ) ?: return null
+            return Entry(
+                texture = uploaded.texture,
+                outputTransform = packed.outputTransform,
+                gpuBytes = uploaded.gpuBytes,
+            )
+        }
+    }
+}
