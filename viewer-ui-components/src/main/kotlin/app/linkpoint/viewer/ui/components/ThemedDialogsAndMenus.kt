@@ -61,6 +61,7 @@ import androidx.compose.ui.window.PopupProperties
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -449,6 +450,7 @@ private fun PopupOverlaySoftKeyHost(
             SoftKeyAction(
                 label = closeSoftKeyLabel,
                 sound = null,
+                allowDuringTextInput = true,
                 onInvoke = onDismiss,
             )
         } else {
@@ -541,23 +543,27 @@ fun ThemedDropdownMenu(
             dpadCaptureCoordinator = dpadCaptureCoordinator,
             onDismiss = handleDismissRequest,
         ) {
-            FrostedBackdropScope(
-                active = surfacePolicy.useShaderBackdrop && look.surfaceTreatment == SurfaceTreatment.FROSTED,
-                containerTint = containerColor,
-                rawContentColor = cs.onSurface,
-                glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            ) {
-                Column(
-                    modifier = Modifier.popupOverlayPreviewKeyEvent(
-                        softKeyRegistry = softKeyRegistry,
-                        focusedView = popupView,
-                        dpadCaptureCoordinator = dpadCaptureCoordinator,
-                        canDismiss = properties.dismissOnBackPress,
-                        onDismiss = handleDismissRequest,
-                    ),
+            val isAeroGlossHost = style.surfaceTreatment == SurfaceTreatment.GLOSS &&
+                containerColor != Color.Transparent
+            CompositionLocalProvider(LocalAeroGlossHost provides isAeroGlossHost) {
+                FrostedBackdropScope(
+                    active = surfacePolicy.useShaderBackdrop && look.surfaceTreatment == SurfaceTreatment.FROSTED,
+                    containerTint = containerColor,
+                    rawContentColor = cs.onSurface,
+                    glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                 ) {
-                    content()
+                    Column(
+                        modifier = Modifier.popupOverlayPreviewKeyEvent(
+                            softKeyRegistry = softKeyRegistry,
+                            focusedView = popupView,
+                            dpadCaptureCoordinator = dpadCaptureCoordinator,
+                            canDismiss = properties.dismissOnBackPress,
+                            onDismiss = handleDismissRequest,
+                        ),
+                    ) {
+                        content()
+                    }
                 }
             }
         }
@@ -767,23 +773,27 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
             dpadCaptureCoordinator = dpadCaptureCoordinator,
             onDismiss = handleDismissRequest,
         ) {
-            FrostedBackdropScope(
-                active = surfacePolicy.useShaderBackdrop && look.surfaceTreatment == SurfaceTreatment.FROSTED,
-                containerTint = containerColor,
-                rawContentColor = cs.onSurface,
-                glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            ) {
-                Column(
-                    modifier = Modifier.popupOverlayPreviewKeyEvent(
-                        softKeyRegistry = softKeyRegistry,
-                        focusedView = popupView,
-                        dpadCaptureCoordinator = dpadCaptureCoordinator,
-                        canDismiss = true,
-                        onDismiss = handleDismissRequest,
-                    ),
+            val isAeroGlossHost = style.surfaceTreatment == SurfaceTreatment.GLOSS &&
+                containerColor != Color.Transparent
+            CompositionLocalProvider(LocalAeroGlossHost provides isAeroGlossHost) {
+                FrostedBackdropScope(
+                    active = surfacePolicy.useShaderBackdrop && look.surfaceTreatment == SurfaceTreatment.FROSTED,
+                    containerTint = containerColor,
+                    rawContentColor = cs.onSurface,
+                    glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                 ) {
-                    content()
+                    Column(
+                        modifier = Modifier.popupOverlayPreviewKeyEvent(
+                            softKeyRegistry = softKeyRegistry,
+                            focusedView = popupView,
+                            dpadCaptureCoordinator = dpadCaptureCoordinator,
+                            canDismiss = true,
+                            onDismiss = handleDismissRequest,
+                        ),
+                    ) {
+                        content()
+                    }
                 }
             }
         }

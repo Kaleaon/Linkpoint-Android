@@ -1153,7 +1153,7 @@ internal fun AvatarHealthCrowdDietCard(
                     .testTag("avatar_health_crowd_diet_summary"),
             )
 
-            if (isTryOnActive && !crowdDietState.active) {
+            if (isTryOnActive) {
                 Text(
                     text = stringResource(R.string.crowd_diet_notice_try_on_active),
                     style = MaterialTheme.typography.labelMedium,
@@ -1182,7 +1182,7 @@ internal fun AvatarHealthCrowdDietCard(
                 ThemedButton(
                     onClick = onRestoreOutfit,
                     variant = ThemedButtonVariant.PRIMARY,
-                    enabled = canMutateOutfit && !crowdDietState.isBusy,
+                    enabled = canMutateOutfit && !isTryOnActive && !crowdDietState.isBusy,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
@@ -1221,7 +1221,6 @@ private fun AvatarHealthCharacterTestCard(
     onRequestCharacterTest: (CharacterTestGender) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
 
@@ -1230,6 +1229,9 @@ private fun AvatarHealthCharacterTestCard(
             .fillMaxWidth()
             .testTag("avatar_health_character_test_card"),
     ) {
+        // Re-read inside the frosted host lambda so foreground colors
+        // track the frosted surface's color scheme.
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1335,7 +1337,6 @@ private fun AvatarHealthCharacterTestConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val titleRes = when (gender) {
         CharacterTestGender.MALE -> R.string.world_avatar_health_character_test_dialog_title_male
         CharacterTestGender.FEMALE -> R.string.world_avatar_health_character_test_dialog_title_female
@@ -1385,6 +1386,9 @@ private fun AvatarHealthCharacterTestConfirmDialog(
             }
         },
     ) {
+        // Re-read inside the frosted host lambda so foreground colors
+        // track the frosted surface's color scheme.
+        val cs = MaterialTheme.colorScheme
         Text(
             text = stringResource(bodyRes),
             style = MaterialTheme.typography.bodyMedium,

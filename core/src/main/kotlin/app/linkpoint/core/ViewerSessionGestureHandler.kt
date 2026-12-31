@@ -200,44 +200,20 @@ internal class ViewerSessionGestureHandler(
     }
 
     private fun requireWritableGestureFolder(folderId: UUID) {
-        val inv = session._inventory.value
-        if (inv.isLibraryFolder(folderId)) {
-            val msg = "Cannot create gestures inside the Library."
-            val _ = session._notices.tryEmit(
-                ViewerNotice.Error(
-                    text = msg,
-                    typedReason = SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.GESTURE),
-                ),
-            )
+        session.requireCreationDestinationAllowed(
+            folderId = folderId,
+            kind = InventoryCreationKind.GESTURE,
+            libraryMessage = "Cannot create gestures inside the Library.",
+            trashMessage = "Cannot create gestures inside Trash.",
+            currentOutfitMessage = "Cannot create gestures inside Current Outfit.",
+        ) { rejection, msg ->
+            val error = when (rejection) {
+                CreationDestinationRejection.LIBRARY -> GestureAuthoringError.LIBRARY_FOLDER_READ_ONLY
+                CreationDestinationRejection.TRASH -> GestureAuthoringError.TRASH_FOLDER_READ_ONLY
+                CreationDestinationRejection.CURRENT_OUTFIT -> GestureAuthoringError.CURRENT_OUTFIT_FOLDER_READ_ONLY
+            }
             throw GestureAuthoringValidationException(
-                error = GestureAuthoringError.LIBRARY_FOLDER_READ_ONLY,
-                message = msg,
-            )
-        }
-        val trashId = inv.trashFolderId()
-        if ((trashId != null && folderId == trashId) || inv.isFolderInTrash(folderId)) {
-            val msg = "Cannot create gestures inside Trash."
-            val _ = session._notices.tryEmit(
-                ViewerNotice.Error(
-                    text = msg,
-                    typedReason = SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.GESTURE),
-                ),
-            )
-            throw GestureAuthoringValidationException(
-                error = GestureAuthoringError.TRASH_FOLDER_READ_ONLY,
-                message = msg,
-            )
-        }
-        if (inv.isCurrentOutfitFolder(folderId)) {
-            val msg = "Cannot create gestures inside Current Outfit."
-            val _ = session._notices.tryEmit(
-                ViewerNotice.Error(
-                    text = msg,
-                    typedReason = SessionNoticeReason.CannotCreateInCurrentOutfit,
-                ),
-            )
-            throw GestureAuthoringValidationException(
-                error = GestureAuthoringError.CURRENT_OUTFIT_FOLDER_READ_ONLY,
+                error = error,
                 message = msg,
             )
         }
