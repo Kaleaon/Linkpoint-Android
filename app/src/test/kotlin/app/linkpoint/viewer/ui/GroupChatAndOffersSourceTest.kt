@@ -1,14 +1,14 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FlightTakeoff
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.PersonAdd
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NotificationOfferSubtype
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.viewer.theme.icons.filled.FlightTakeoff
+import app.linkpoint.viewer.theme.icons.filled.Groups
+import app.linkpoint.viewer.theme.icons.filled.Inventory2
+import app.linkpoint.viewer.theme.icons.filled.PersonAdd
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

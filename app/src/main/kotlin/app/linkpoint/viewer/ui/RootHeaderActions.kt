@@ -116,6 +116,8 @@ import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -1145,8 +1147,7 @@ internal fun rememberResolvedSubViewState(
         unreadGroupTotal = 0
     }
     val inventoryInboxCount = if (isInventory) {
-        val inv by host.session.inventory.collectAsStateWithLifecycle()
-        inv.receivedItemsFolderId()?.let { inv.items[it]?.size ?: 0 } ?: 0
+        host.session.receivedItemsCount.collectAsStateWithLifecycle().value
     } else {
         0
     }
@@ -1337,7 +1338,14 @@ internal fun SubViewBarHost(
         false
     }
     val hasInventoryContent = if (isInventoryScreen) {
-        host.session.inventory.collectAsStateWithLifecycle().value.rootId != null
+        val hasInventoryFlow = remember(host.session.inventory) {
+            host.session.inventory
+                .map { it.rootId != null }
+                .distinctUntilChanged()
+        }
+        hasInventoryFlow.collectAsStateWithLifecycle(
+            initialValue = host.session.inventory.value.rootId != null,
+        ).value
     } else {
         false
     }

@@ -23,6 +23,28 @@
     <string name="offline_build_collada_format_single_dae">Fichier .dae unique</string>
     <string name="offline_build_collada_inspecting_faces">Vérification des limites de faces des prims…</string>
     <string name="offline_build_collada_scope_title">Portée de l\'export</string>
+    <string name="offline_build_error_group_deed_unsupported">L\'attribution et la cession à un groupe nécessitent une connexion active au simulateur</string>
+    <string name="offline_build_error_linkset_span_exceeded">Impossible de lier les prims : l\'envergure du linkset (%1$s) dépasse la limite Second Life de %2$d m.</string>
+    <string name="offline_build_error_linkset_span_non_finite">distance non finie</string>
+    <plurals name="offline_build_error_linkset_too_many_prims">
+        <item quantity="one">Impossible de lier %1$d prim : les linksets Second Life ne peuvent pas dépasser %2$d prims.</item>
+        <item quantity="many">Impossible de lier %1$d prims : les linksets Second Life ne peuvent pas dépasser %2$d prims.</item>
+        <item quantity="other">Impossible de lier %1$d prims : les linksets Second Life ne peuvent pas dépasser %2$d prims.</item>
+    </plurals>
+    <string name="offline_build_error_local_texture_base_material">Les textures d\'image locales ne peuvent pas être attribuées comme matériau de base PBR. Utilisez un matériau vide ou un UUID de matériau glTF.</string>
+    <string name="offline_build_error_locked_object">L\'objet est verrouillé. Déverrouillez-le dans l\'onglet Permissions avant de le modifier.</string>
+    <plurals name="offline_build_error_max_prims_exceeded">
+        <item quantity="one">La duplication de %1$d prim dépasserait la limite de %2$d prims de la scène hors ligne.</item>
+        <item quantity="many">La duplication de %1$d prims dépasserait la limite de %2$d prims de la scène hors ligne.</item>
+        <item quantity="other">La duplication de %1$d prims dépasserait la limite de %2$d prims de la scène hors ligne.</item>
+    </plurals>
+    <plurals name="offline_build_error_notecard_body_too_large">
+        <item quantity="one">Le contenu de la note fait %1$d octet, ce qui dépasse la limite de %2$d octets.</item>
+        <item quantity="many">Le contenu de la note fait %1$d octets, ce qui dépasse la limite de %2$d octets.</item>
+        <item quantity="other">Le contenu de la note fait %1$d octets, ce qui dépasse la limite de %2$d octets.</item>
+    </plurals>
+    <string name="offline_build_error_script_execution_unsupported">L\'exécution, la réinitialisation et la recompilation des scripts nécessitent une connexion active au simulateur</string>
+    <string name="offline_build_error_simulator_only">Nécessite une connexion active au simulateur</string>
     <string name="offline_build_li_breakdown_hide">Masquer les poids</string>
     <string name="offline_build_li_breakdown_show">Poids</string>
     <string name="offline_build_outbox_conflict_overwrite">Écraser à distance</string>

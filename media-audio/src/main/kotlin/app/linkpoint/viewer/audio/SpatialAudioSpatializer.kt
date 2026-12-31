@@ -394,6 +394,8 @@ interface SpatialAudioEngine {
         spatial: ChannelSpatialState,
     )
 
+    fun setVoiceLoop(channel: Int, loop: Boolean): Boolean = false
+
     fun stopVoice(channel: Int)
 
     fun stopAllVoices()
@@ -427,6 +429,8 @@ class NoOpSpatialAudioEngine : SpatialAudioEngine {
         channel: Int,
         spatial: ChannelSpatialState,
     ) = Unit
+
+    override fun setVoiceLoop(channel: Int, loop: Boolean): Boolean = false
 
     override fun stopVoice(channel: Int) = Unit
 
@@ -497,7 +501,7 @@ class AndroidSpatialAudioEngine(
         val channel: Int,
         val soundId: UUID,
         val pcm: ShortArray,
-        val loop: Boolean,
+        @Volatile var loop: Boolean,
         var framePos: Int = 0,
         @Volatile var gains: FloatArray = FloatArray(Spatial51Panning.CHANNEL_COUNT),
     )
@@ -576,6 +580,12 @@ class AndroidSpatialAudioEngine(
             val v = voices[channel] ?: return
             v.gains = nextGains
         }
+    }
+
+    override fun setVoiceLoop(channel: Int, loop: Boolean): Boolean = synchronized(lock) {
+        val v = voices[channel] ?: return false
+        v.loop = loop
+        true
     }
 
     override fun stopVoice(channel: Int) {
