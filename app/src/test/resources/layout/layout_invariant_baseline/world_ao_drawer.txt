@@ -1,6 +1,3 @@
-world_ao_drawer|overlay_catalog_foldable_book_600dp|horizontal_overflow|node#1 (child='themed_segmented_subview_bar', ancestor='world_ao_drawer')
-world_ao_drawer|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='tool_panel_chrome_header'
-world_ao_drawer|overlay_catalog_foldable_tabletop_600dp|vertical_clipping|node#1 (child='themed_segmented_subview_bar', ancestor='world_ao_drawer')
 world_ao_drawer|overlay_matrix_foldable_book_600dp|horizontal_overflow|node#1 (child='themed_segmented_subview_bar', ancestor='world_ao_drawer')
 world_ao_drawer|overlay_matrix_foldable_book_600dp|horizontal_overflow|tag='tool_panel_chrome_header'
 world_ao_drawer|overlay_matrix_foldable_book_840dp|horizontal_overflow|node#1 (child='themed_segmented_subview_bar', ancestor='world_ao_drawer')

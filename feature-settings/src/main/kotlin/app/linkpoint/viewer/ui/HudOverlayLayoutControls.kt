@@ -115,7 +115,7 @@ fun resolveHudOverlayLayoutPreviewStyle(
     val safeAreaBorderColor = ColorContrast.ensureMinContrast(
         fg = rawSafeAreaBorder,
         bg = frameFillColor,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     return when (cornerStyle) {
         HudOverlayCornerStyle.CHAMFER -> HudOverlayLayoutPreviewStyle(

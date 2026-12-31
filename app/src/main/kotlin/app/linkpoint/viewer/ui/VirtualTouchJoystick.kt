@@ -259,10 +259,11 @@ object VirtualJoystickAccessibility {
     fun resolveFocusRingColor(
         preferredFocusColor: Color,
         surface: Color,
+        chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
     ): Color = ColorContrast.ensureMinContrast(
         fg = preferredFocusColor,
         bg = surface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
 }
 
@@ -701,7 +702,7 @@ fun VirtualTouchJoystick(
                     container = knobBorderColor,
                     preferred = lp.reticleHalo,
                     alternate = cs.surface,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                    minRatio = look.chromeFloor,
                 )
                 drawCyberpunkJoystickReticle(
                     center = center,

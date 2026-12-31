@@ -1877,7 +1877,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_qr_mcp_hint">Les codes QR MCP sont scannés par votre client IA externe.</string>
     <string name="shell_login_qr_pass_signin_hint">Connectez-vous pour ouvrir le pass résident scanné.</string>
     <string name="shell_login_qr_pay_signin_hint">Connectez-vous pour vérifier la demande de paiement scannée de L$ %1$d.</string>
-    <string name="shell_login_qr_routine_hint">Connectez-vous d\’abord pour exécuter des tags de déclenchement de routine.</string>
+    <string name="shell_login_qr_routine_hint">Connectez-vous d’abord pour exécuter des tags de déclenchement de routine.</string>
     <string name="shell_login_read_the_terms_of_service">Lire les termes de service %1$s</string>
     <string name="shell_login_refresh_grid_health_cd">Actualiser la santé des grilles</string>
     <string name="shell_login_region_region_x_y_z">Région, Région/x/y/z, ou SLurl</string>

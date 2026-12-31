@@ -1325,15 +1325,7 @@ fun ThemedHudChip(
                 )
             },
             modifier = modifier
-                .defaultMinSize(minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                .themedInteractiveState(
-                    interactionSource = interactionSource,
-                    enabled = enabled,
-                    shape = hairlineTokens.shape,
-                    pointerIcon = PointerIcon.Hand,
-                    stateTokens = stateTokens,
-                    drawBorder = false,
-                ),
+                .defaultMinSize(minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
             selected = isActive,
             enabled = enabled,
             playInteractionSound = playInteractionSound,

@@ -1365,6 +1365,7 @@ fun WorldMinimapOverlay(
                             scratchPipHaloPath = scratchPipHaloPath,
                             scratchPipFillPath = scratchPipFillPath,
                             colorVisionMode = colorVisionMode,
+                            chromeFloor = look.chromeFloor,
                         )
 
                         // Self dot at projected user avatar position
