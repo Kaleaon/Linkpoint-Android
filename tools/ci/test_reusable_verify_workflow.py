@@ -1414,6 +1414,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             f"{job_label}: expected {expected_gradle_steps} ./gradlew step(s)",
         )
         primary_gradle_run = str(steps[gradle_indices[0]].get("run") or "")
+        effective_gradle_run = primary_gradle_run
+        if "tools/ci/run_gmd_slices.py" in primary_gradle_run:
+            effective_gradle_run = (
+                primary_gradle_run
+                + "\n"
+                + (REPO_ROOT / "tools" / "ci" / "run_gmd_slices.py").read_text(encoding="utf-8")
+            )
         if required_gradle_step_id is not None:
             self.assertEqual(
                 steps[gradle_indices[0]].get("id"),
@@ -1432,12 +1439,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 0,
                 f"{job_label}: GMD refresh job must not save Gradle configuration cache",
             )
-            self.assertNotIn("snapshot_config_cache()", primary_gradle_run)
-            self.assertNotIn("save_config_cache=", primary_gradle_run)
-            self.assertIn("--no-configuration-cache", primary_gradle_run)
-            self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", primary_gradle_run)
-            self.assertIn("--dependency-verification=strict", primary_gradle_run)
-            self.assertIn("--build-cache", primary_gradle_run)
+            self.assertNotIn("snapshot_config_cache()", effective_gradle_run)
+            self.assertNotIn("save_config_cache=", effective_gradle_run)
+            self.assertIn("--no-configuration-cache", effective_gradle_run)
+            self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", effective_gradle_run)
+            self.assertIn("--dependency-verification=strict", effective_gradle_run)
+            self.assertIn("--build-cache", effective_gradle_run)
             for gradle_idx in gradle_indices:
                 self.assertLess(build_restore_idx, gradle_idx)
             return
@@ -4736,7 +4743,11 @@ fi
                 gradle_runs = [
                     str(s.get("run") or "")
                     for s in steps
-                    if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+                    if isinstance(s, dict)
+                    and (
+                        "./gradlew" in str(s.get("run") or "")
+                        or "tools/ci/run_gmd_slices.py" in str(s.get("run") or "")
+                    )
                 ]
                 self.assertTrue(len(gradle_runs) >= 1)
                 self.assertTrue(all("-Plinkpoint.ccachePath=" not in r for r in gradle_runs))
@@ -4820,18 +4831,26 @@ fi
         gradle_run = next(
             str(s.get("run") or "")
             for s in steps
-            if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+            if isinstance(s, dict) and s.get("id") == "pss-soak-tests"
         )
-        self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", gradle_run)
+        self.assertIn("tools/ci/run_gmd_slices.py", gradle_run)
+        self.assertIn("--suite pss-soak", gradle_run)
+        self.assertIn(":app:pixel6Api34AtdSetup", gradle_run)
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
         self.assertIn("MultiTeleportPssSoakInstrumentationTest", gradle_run)
         self.assertIn("-Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true", gradle_run)
-        self.assertIn("tee build/reports/pss-soak-gradle.log", gradle_run)
-        self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
-        self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
-        self.assertIn("--dependency-verification=strict", gradle_run)
-        self.assertIn("--no-configuration-cache", gradle_run)
-        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", gradle_run)
+        runner_text = (REPO_ROOT / "tools" / "ci" / "run_gmd_slices.py").read_text(encoding="utf-8")
+        for expected_flag in (
+            "tools/ci/gradle-cache-retention.init.gradle.kts",
+            "-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect",
+            "-Plinkpoint.enableSpotless=false",
+            "--dependency-verification=strict",
+            "--build-cache",
+            "--no-configuration-cache",
+            "--no-daemon",
+            "-Dorg.gradle.unsafe.isolated-projects=false",
+        ):
+            self.assertIn(expected_flag, runner_text)
 
         report_run = next(
             str(s.get("run") or "")
@@ -4955,18 +4974,26 @@ fi
         gradle_run = next(
             str(s.get("run") or "")
             for s in steps
-            if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+            if isinstance(s, dict) and s.get("id") == "thermal-stability-tests"
         )
-        self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", gradle_run)
+        self.assertIn("tools/ci/run_gmd_slices.py", gradle_run)
+        self.assertIn("--suite thermal-stability", gradle_run)
+        self.assertIn(":app:pixel6Api34AtdSetup", gradle_run)
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
         self.assertIn("app.linkpoint.viewer.ThermalStabilityInstrumentationTest", gradle_run)
         self.assertIn("-Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true", gradle_run)
-        self.assertIn("tee build/reports/thermal-stability-gradle.log", gradle_run)
-        self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
-        self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
-        self.assertIn("--dependency-verification=strict", gradle_run)
-        self.assertIn("--no-configuration-cache", gradle_run)
-        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", gradle_run)
+        runner_text = (REPO_ROOT / "tools" / "ci" / "run_gmd_slices.py").read_text(encoding="utf-8")
+        for expected_flag in (
+            "tools/ci/gradle-cache-retention.init.gradle.kts",
+            "-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect",
+            "-Plinkpoint.enableSpotless=false",
+            "--dependency-verification=strict",
+            "--build-cache",
+            "--no-configuration-cache",
+            "--no-daemon",
+            "-Dorg.gradle.unsafe.isolated-projects=false",
+        ):
+            self.assertIn(expected_flag, runner_text)
 
         report_run = next(
             str(s.get("run") or "")
@@ -6251,16 +6278,18 @@ fi
             steps = next(iter(wf["jobs"].values()))["steps"]
             test_step = next(s for s in steps if isinstance(s, dict) and s.get("id") == step_id)
             run_script = str(test_step.get("run") or "")
+            self.assertIn("tools/ci/run_gmd_slices.py", run_script)
             self.assertIn(":app:pixel6Api34AtdSetup", run_script)
-            self.assertIn("wipe_and_reinstall_gmd", run_script)
+            self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", run_script)
             self.assertIn(filament_method, run_script)
             self.assertIn(gles_method, run_script)
-            self.assertIn(slice_dir, run_script)
-            self.assertIn("preserve_slice_outputs", run_script)
-            if workflow_path == PSS_SOAK_BASELINE_REFRESH_YML:
-                self.assertIn("tools/ci/capture_gmd_logcat_diagnostics.py", run_script)
-                self.assertIn("--buffers crash,events", run_script)
-                self.assertIn("/diagnostics", run_script)
+
+            junit_step = next(
+                s
+                for s in steps
+                if isinstance(s, dict) and "tools/ci/report_junit.py" in str(s.get("run") or "")
+            )
+            self.assertIn(f"--slices-dir {slice_dir}", str(junit_step.get("run") or ""))
 
             stub_gradlew = (
                 "#!/usr/bin/env bash\n"
@@ -6300,6 +6329,8 @@ fi
                 with self.subTest(workflow=workflow_path.name, scenario=scenario_name):
                     with tempfile.TemporaryDirectory() as tmp:
                         tmp_path = Path(tmp)
+                        (tmp_path / "tools").mkdir(parents=True, exist_ok=True)
+                        (tmp_path / "tools" / "ci").symlink_to(REPO_ROOT / "tools" / "ci")
                         gradlew_path = tmp_path / "gradlew"
                         gradlew_path.write_text(stub_gradlew, encoding="utf-8")
                         gradlew_path.chmod(0o755)
@@ -6335,6 +6366,19 @@ fi
                             expected_slice_rc = slice_rcs[rc_env_key]
                             self.assertIn(f"STUB_SLICE={slice_name} RC={expected_slice_rc}", log_text)
                             self.assertIn(f"Finished slice: {slice_name} (rc={expected_slice_rc})", log_text)
+                            slice_root = tmp_path / slice_dir / slice_name
+                            self.assertTrue(
+                                (slice_root / "diagnostics").is_dir(),
+                                msg=f"Missing diagnostics directory for slice {slice_name}",
+                            )
+                            self.assertTrue(
+                                (slice_root / "gradle.log").is_file(),
+                                msg=f"Missing per-slice gradle.log for slice {slice_name}",
+                            )
+                            self.assertIn(
+                                f"STUB_SLICE={slice_name} RC={expected_slice_rc}",
+                                (slice_root / "gradle.log").read_text(encoding="utf-8"),
+                            )
                             self.assertTrue(
                                 (
                                     tmp_path
