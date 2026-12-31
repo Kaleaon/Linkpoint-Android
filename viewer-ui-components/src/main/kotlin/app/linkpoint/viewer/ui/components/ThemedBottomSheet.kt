@@ -522,7 +522,7 @@ fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = when (pack
 
 /**
  * Resolves the clip shape for [SheetDragHandleStyle.ROUNDED_PILL] via [ResolvedLook.badgeShape]
- * and [SheetDragHandleStyle.CHAMFERED_BAR] via [LookResolver.sheetChamferDragHandleShape],
+ * and [SheetDragHandleStyle.CHAMFERED_BAR] via [LookResolver.sheetChamferDragHandleShapeFor],
  * keeping pack-native geometry routed through [LookResolver].
  */
 fun sheetDragHandleShapeFor(
@@ -531,7 +531,7 @@ fun sheetDragHandleShapeFor(
 ): Shape? = when (style) {
     SheetDragHandleStyle.ROUNDED_PILL -> resolvedLook.badgeShape
 
-    SheetDragHandleStyle.CHAMFERED_BAR -> LookResolver.sheetChamferDragHandleShape
+    SheetDragHandleStyle.CHAMFERED_BAR -> LookResolver.sheetChamferDragHandleShapeFor(resolvedLook)
 
     SheetDragHandleStyle.SHARP_BAR,
     SheetDragHandleStyle.LCARS_DUAL_CAPSULE,
@@ -581,7 +581,10 @@ fun ThemedSheetDragHandle(
                 Modifier
                     .width(44.dp)
                     .height(4.dp)
-                    .clip(sheetDragHandleShapeFor(style, resolvedLook) ?: LookResolver.sheetChamferDragHandleShape)
+                    .clip(
+                        sheetDragHandleShapeFor(style, resolvedLook)
+                            ?: LookResolver.sheetChamferDragHandleShapeFor(resolvedLook),
+                    )
                     .background(color),
             )
 

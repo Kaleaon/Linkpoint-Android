@@ -48,6 +48,9 @@ data class ResolvedSurfaceAndBorderTokens(
 /** Canonical 8dp two-corner asymmetric chamfer cut size for [LayoutPacks.CYBERPUNK]. */
 val CYBERPUNK_CHAMFER_CUT_SIZE: Dp = 8.dp
 
+/** Canonical 2dp chamfer cut size for micro-chrome indicators (drag handles, taskbar focus indicators). */
+val MICRO_CHROME_CHAMFER_CUT_SIZE: Dp = 2.dp
+
 /** Semantic surface roles for resolving pack-specific chamfer cut sizes. */
 enum class ChamferSurfaceRole {
     CARD,
@@ -126,6 +129,77 @@ fun resolveChamferShape(
     ChamferMode.SYMMETRIC_FOUR_CORNER,
     ChamferMode.NONE,
     -> CutCornerShape(symmetricCutSize)
+}
+
+/**
+ * Resolves top-edge chamfer geometry for bottom sheets and flat-bottom headers:
+ * [ChamferMode.ASYMMETRIC_TWO_CORNER] cuts only `topEnd` at [cutSize] (`topStart` flat `0.dp`),
+ * while [ChamferMode.SYMMETRIC_FOUR_CORNER] cuts both `topStart` and `topEnd` at [cutSize].
+ * Uses Compose logical corners so RTL locales mirror automatically.
+ */
+fun resolveTopEdgeChamferShape(
+    chamferMode: ChamferMode,
+    cutSize: Dp = CYBERPUNK_CHAMFER_CUT_SIZE,
+): CutCornerShape = when (chamferMode) {
+    ChamferMode.ASYMMETRIC_TWO_CORNER -> CutCornerShape(
+        topStart = 0.dp,
+        topEnd = cutSize,
+        bottomEnd = 0.dp,
+        bottomStart = 0.dp,
+    )
+
+    ChamferMode.SYMMETRIC_FOUR_CORNER,
+    ChamferMode.NONE,
+    -> CutCornerShape(
+        topStart = cutSize,
+        topEnd = cutSize,
+        bottomEnd = 0.dp,
+        bottomStart = 0.dp,
+    )
+}
+
+/**
+ * Resolves leading-edge chamfer geometry for trailing side sheets and end-aligned docked drawers:
+ * [ChamferMode.ASYMMETRIC_TWO_CORNER] cuts only `bottomStart` at [cyberpunkCutSize] (`topStart`
+ * flat `0.dp`), while [ChamferMode.SYMMETRIC_FOUR_CORNER] cuts both `topStart` and `bottomStart`
+ * at [symmetricCutSize]. Uses Compose logical corners so RTL locales mirror automatically.
+ */
+fun resolveLeadingEdgeChamferShape(
+    chamferMode: ChamferMode,
+    cyberpunkCutSize: Dp = CYBERPUNK_CHAMFER_CUT_SIZE,
+    symmetricCutSize: Dp = cyberpunkCutSize,
+): CutCornerShape = when (chamferMode) {
+    ChamferMode.ASYMMETRIC_TWO_CORNER -> CutCornerShape(
+        topStart = 0.dp,
+        topEnd = 0.dp,
+        bottomEnd = 0.dp,
+        bottomStart = cyberpunkCutSize,
+    )
+
+    ChamferMode.SYMMETRIC_FOUR_CORNER,
+    ChamferMode.NONE,
+    -> CutCornerShape(
+        topStart = symmetricCutSize,
+        topEnd = 0.dp,
+        bottomEnd = 0.dp,
+        bottomStart = symmetricCutSize,
+    )
+}
+
+/**
+ * Resolves micro-chrome chamfer geometry (`2.dp` drag handles and desktop taskbar focus indicators):
+ * two-corner asymmetric [cyberpunkChamferShape] for [ChamferMode.ASYMMETRIC_TWO_CORNER] and
+ * symmetric four-corner [CutCornerShape] for [ChamferMode.SYMMETRIC_FOUR_CORNER].
+ */
+fun resolveMicroChromeChamferShape(
+    chamferMode: ChamferMode,
+    cutSize: Dp = MICRO_CHROME_CHAMFER_CUT_SIZE,
+): CutCornerShape = when (chamferMode) {
+    ChamferMode.ASYMMETRIC_TWO_CORNER -> cyberpunkChamferShape(cutSize)
+
+    ChamferMode.SYMMETRIC_FOUR_CORNER,
+    ChamferMode.NONE,
+    -> CutCornerShape(cutSize)
 }
 
 /**
@@ -1035,12 +1109,7 @@ fun resolveSheetTopShape(layout: LayoutPack): Shape = when (layout.look.card) {
 
     CardStyle.CAP -> LcarsChromeTokens.Default.sheetTopShape
 
-    CardStyle.CHAMFER -> CutCornerShape(
-        topStart = 8.dp,
-        topEnd = 8.dp,
-        bottomStart = 0.dp,
-        bottomEnd = 0.dp,
-    )
+    CardStyle.CHAMFER -> resolveTopEdgeChamferShape(layout.chamferMode)
 
     CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) {
         RectangleShape
@@ -1093,12 +1162,7 @@ fun resolveSheetLeadingEdgeShape(layout: LayoutPack): Shape = when (layout.look.
 
     CardStyle.CAP -> LcarsChromeTokens.Default.sheetLeadingEdgeShape
 
-    CardStyle.CHAMFER -> CutCornerShape(
-        topStart = 8.dp,
-        topEnd = 0.dp,
-        bottomEnd = 0.dp,
-        bottomStart = 8.dp,
-    )
+    CardStyle.CHAMFER -> resolveLeadingEdgeChamferShape(layout.chamferMode)
 
     CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) {
         RectangleShape
@@ -1145,8 +1209,8 @@ fun resolveSheetLeadingEdgeShape(layout: LayoutPack): Shape = when (layout.look.
     }
 }
 
-/** Canonical chamfered drag handle shape for `CardStyle.CHAMFER` bottom sheets. */
-val sheetChamferDragHandleShape: Shape = CutCornerShape(2.dp)
+/** Resolves the chamfered drag handle shape for `CardStyle.CHAMFER` bottom sheets from [resolvedLook]. */
+fun resolveSheetChamferDragHandleShape(resolvedLook: ResolvedLook): CutCornerShape = resolveMicroChromeChamferShape(resolvedLook.chamferMode)
 
 /** Resolves input field shape modeled on `look.js` and the Stitch LCARS mockup. */
 fun resolveInputShape(layout: LayoutPack): Shape = when (layout.look.card) {

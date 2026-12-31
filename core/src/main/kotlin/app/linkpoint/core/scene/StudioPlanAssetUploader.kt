@@ -109,9 +109,7 @@ internal class StudioPlanAssetUploader(
         val missingMaterials = ArrayList<UUID>()
         for (matId in referencedMaterials) {
             currentCoroutineContext().ensureActive()
-            val hasPayload = matId in project.pbrMaterials ||
-                project.assets[matId]?.bytes?.isNotEmpty() == true
-            if (!hasPayload) {
+            if (!hasValidMaterialPayload(matId, project)) {
                 missingMaterials += matId
             } else {
                 quoteRequests += AssetQuoteRequest.Material(matId)
@@ -229,12 +227,7 @@ internal class StudioPlanAssetUploader(
             emptyList()
         }
         val missingMaterialIds = referencedMaterialIds.filterNot { matId ->
-            matId in project.pbrMaterials || project.assets[matId]
-                ?.takeIf { it.bytes.isNotEmpty() }
-                ?.let { asset ->
-                    asset.kind != PfsAssetKind.GLTF_MATERIAL ||
-                        runCatching { GltfMaterial.parseGltf(String(asset.bytes, Charsets.UTF_8)) }.isSuccess
-                } == true
+            hasValidMaterialPayload(matId, project)
         }
         val materialUploadQueue = referencedMaterialIds - missingMaterialIds.toSet()
 
@@ -249,6 +242,16 @@ internal class StudioPlanAssetUploader(
             bundledSculptIds = bundledSculptIds,
         )
     }
+
+    private fun hasValidMaterialPayload(
+        matId: UUID,
+        project: PrimforgeProject,
+    ): Boolean = matId in project.pbrMaterials || project.assets[matId]
+        ?.takeIf { it.bytes.isNotEmpty() }
+        ?.let { asset ->
+            asset.kind != PfsAssetKind.GLTF_MATERIAL ||
+                runCatching { GltfMaterial.parseGltf(String(asset.bytes, Charsets.UTF_8)) }.isSuccess
+        } == true
 
     fun validateUploadQuotesAndFeeApproval(
         textureUploadQueue: List<StudioPlanLocalTexture>,

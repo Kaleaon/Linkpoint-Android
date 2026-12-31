@@ -1,5 +1,0 @@
-eep_editor_dialog|overlay_catalog_foldable_book_600dp|horizontal_overflow|node#1 (child='eep_tab_sky', ancestor='eep_editor_dialog')
-eep_editor_dialog|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='eep_pinned_footer'
-eep_editor_dialog|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='eep_tab_body'
-eep_editor_dialog|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='tool_panel_chrome_header'
-eep_editor_dialog|overlay_catalog_foldable_tabletop_600dp|vertical_clipping|tag='eep_tab_body'

@@ -43,6 +43,7 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -62,6 +63,7 @@ internal data class Hud2dSnapGridStyle(
     val cornerStyle: HudOverlayCornerStyle,
     val outerCornerDp: Dp,
     val activeCellCornerDp: Dp,
+    val chamferMode: ChamferMode = ChamferMode.NONE,
 )
 
 internal fun resolveHud2dSnapDeflectionRawCellStrokeWidth(highContrast: Boolean): Dp = resolveHighContrastHairlineWidth(highContrast = highContrast, baseWidth = 1.25.dp)
@@ -76,6 +78,7 @@ internal fun resolveHud2dSnapGridStyle(
         cornerStyle = cornerStyle,
         outerCornerDp = layout.cornerMedium.coerceAtLeast(8.dp),
         activeCellCornerDp = layout.cornerSmall.coerceAtLeast(4.dp),
+        chamferMode = resolveHudOverlayChamferMode(layout, look),
     )
 
     HudOverlayCornerStyle.SHARP -> Hud2dSnapGridStyle(
@@ -372,6 +375,7 @@ internal fun Hud2dSnapGridOverlay(
             size = Size(rectW, rectH),
             cornerSizePx = cornerRad,
             stroke = outerDashedHaloStroke,
+            chamferMode = gridStyle.chamferMode,
         )
         drawHudOverlayFrame(
             cornerStyle = gridStyle.cornerStyle,
@@ -381,6 +385,7 @@ internal fun Hud2dSnapGridOverlay(
             size = Size(rectW, rectH),
             cornerSizePx = cornerRad,
             stroke = outerDashedStroke,
+            chamferMode = gridStyle.chamferMode,
         )
 
         // Interior dashed grid lines (halo pass then foreground pass for clean intersections)
@@ -424,7 +429,7 @@ internal fun Hud2dSnapGridOverlay(
             val cutPx = cornerRad.coerceIn(0f, minOf(rectW, rectH) * 0.25f)
             val maxTickReach = minOf(rectW, rectH) * 0.45f
             val armEnd = maxOf(minOf(tickLen, maxTickReach), cutPx + 6.dp.toPx()).coerceAtMost(minOf(rectW, rectH) * 0.5f)
-            drawSnapGridChamferTicks(
+            drawChamferedCornerTicks(
                 color = colors.cornerTickHalo,
                 strokeWidth = tickHaloStroke,
                 left = left,
@@ -433,8 +438,10 @@ internal fun Hud2dSnapGridOverlay(
                 bottom = bottom,
                 cutPx = cutPx,
                 armEnd = armEnd,
+                chamferMode = gridStyle.chamferMode,
+                layoutDirection = layoutDirection,
             )
-            drawSnapGridChamferTicks(
+            drawChamferedCornerTicks(
                 color = colors.cornerTick,
                 strokeWidth = tickStroke,
                 left = left,
@@ -443,6 +450,8 @@ internal fun Hud2dSnapGridOverlay(
                 bottom = bottom,
                 cutPx = cutPx,
                 armEnd = armEnd,
+                chamferMode = gridStyle.chamferMode,
+                layoutDirection = layoutDirection,
             )
         } else {
             drawSnapGridStandardTicks(
@@ -505,6 +514,7 @@ internal fun Hud2dSnapGridOverlay(
                         size = Size(rawW, rawH),
                         cornerSizePx = gridStyle.activeCellCornerDp.toPx(),
                         stroke = Stroke(width = rawCellStrokePx, pathEffect = deflectDash),
+                        chamferMode = gridStyle.chamferMode,
                     )
                     val rawCenter = Offset(rawLeft + rawW * 0.5f, rawTop + rawH * 0.5f)
                     val resolvedCenter = Offset(highlightLeft + highlightW * 0.5f, highlightTop + highlightH * 0.5f)
@@ -532,6 +542,7 @@ internal fun Hud2dSnapGridOverlay(
                 topLeft = Offset(highlightLeft, highlightTop),
                 size = Size(highlightW, highlightH),
                 cornerSizePx = gridStyle.activeCellCornerDp.toPx(),
+                chamferMode = gridStyle.chamferMode,
             )
             if (guideGeometry.wasDeflected && highlightW > 0f && highlightH > 0f) {
                 val highlightStrokePx = 2.dp.toPx()
@@ -544,6 +555,7 @@ internal fun Hud2dSnapGridOverlay(
                     size = Size(highlightW, highlightH),
                     cornerSizePx = gridStyle.activeCellCornerDp.toPx(),
                     stroke = Stroke(width = highlightStrokePx + haloPadPx, pathEffect = highlightDash),
+                    chamferMode = gridStyle.chamferMode,
                 )
                 drawHudOverlayFrame(
                     cornerStyle = gridStyle.cornerStyle,
@@ -553,6 +565,7 @@ internal fun Hud2dSnapGridOverlay(
                     size = Size(highlightW, highlightH),
                     cornerSizePx = gridStyle.activeCellCornerDp.toPx(),
                     stroke = Stroke(width = highlightStrokePx, pathEffect = highlightDash),
+                    chamferMode = gridStyle.chamferMode,
                 )
             }
             val snapStrokePx = 1.5.dp.toPx()
@@ -638,34 +651,6 @@ private fun DrawScope.drawSnapGridInteriorLines(
             pathEffect = pathEffect,
         )
     }
-}
-
-private fun DrawScope.drawSnapGridChamferTicks(
-    color: Color,
-    strokeWidth: Float,
-    left: Float,
-    top: Float,
-    right: Float,
-    bottom: Float,
-    cutPx: Float,
-    armEnd: Float,
-) {
-    // Top-left chamfer bevel + aligned ticks
-    drawLine(color, Offset(left, top + cutPx), Offset(left + cutPx, top), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left, top + cutPx), Offset(left, top + armEnd), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left + cutPx, top), Offset(left + armEnd, top), strokeWidth, cap = StrokeCap.Square)
-    // Top-right chamfer bevel + aligned ticks
-    drawLine(color, Offset(right - cutPx, top), Offset(right, top + cutPx), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right - armEnd, top), Offset(right - cutPx, top), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right, top + cutPx), Offset(right, top + armEnd), strokeWidth, cap = StrokeCap.Square)
-    // Bottom-left chamfer bevel + aligned ticks
-    drawLine(color, Offset(left, bottom - cutPx), Offset(left + cutPx, bottom), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left, bottom - armEnd), Offset(left, bottom - cutPx), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left + cutPx, bottom), Offset(left + armEnd, bottom), strokeWidth, cap = StrokeCap.Square)
-    // Bottom-right chamfer bevel + aligned ticks
-    drawLine(color, Offset(right - cutPx, bottom), Offset(right, bottom - cutPx), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right - armEnd, bottom), Offset(right - cutPx, bottom), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right, bottom - armEnd), Offset(right, bottom - cutPx), strokeWidth, cap = StrokeCap.Square)
 }
 
 private fun DrawScope.drawSnapGridStandardTicks(
