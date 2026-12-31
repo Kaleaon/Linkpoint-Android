@@ -1543,24 +1543,24 @@ internal fun PinnedQuickPrefsSection(
             .testTag("quick_prefs_pinned_section"),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_edit_pinned_header))
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                val contentCs = MaterialTheme.colorScheme
-                Text(
-                    text = resolved.size.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentCs.primary,
-                )
-            }
-        }
+        AdaptiveCompactEntityHeader(
+            title = {
+                ThemedSectionTitle(stringResource(R.string.world_quick_prefs_edit_pinned_header))
+            },
+            trailing = {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    val contentCs = MaterialTheme.colorScheme
+                    Text(
+                        text = resolved.size.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentCs.primary,
+                    )
+                }
+            },
+        )
 
         for ((pinned, entry) in resolved) {
             val label = pinned.customLabel ?: stringResource(entry.titleRes)
