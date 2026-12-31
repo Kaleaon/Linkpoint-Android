@@ -5814,6 +5814,7 @@ class LookTokenAndControlContractTest {
                             colorScheme = scheme,
                             accentColor = accent,
                             surfaceBackground = chrome.windowSurface,
+                            highContrast = false,
                         )
                         assertMinContrast(
                             "$tag stargate tactical frame border on windowSurface",

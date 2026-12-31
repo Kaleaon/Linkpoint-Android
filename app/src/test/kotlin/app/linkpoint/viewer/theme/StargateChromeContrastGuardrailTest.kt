@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.graphics.Color
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceFramingSpec
 import app.linkpoint.viewer.ui.components.resolveSegmentedSelectorVisualTokens
 import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -8,6 +9,7 @@ import app.linkpoint.viewer.ui.resolveStargateChevronStripColors
 import app.linkpoint.viewer.ui.resolveStargateTabChromeColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -47,6 +49,7 @@ class StargateChromeContrastGuardrailTest {
                 activeSurface = activeTabColors.container,
                 inactiveSurface = railInactiveSurface,
                 outerSurface = outerSurface,
+                highContrast = false,
             )
             checkContrast(failures, "$tag rail active border (inner)", railChrome.activeBorder, railChrome.activeContainer)
             checkContrast(failures, "$tag rail active border (outer)", railChrome.activeBorder, outerSurface)
@@ -66,6 +69,7 @@ class StargateChromeContrastGuardrailTest {
                 activeSurface = activeTabColors.container,
                 inactiveSurface = outerSurface,
                 outerSurface = outerSurface,
+                highContrast = false,
             )
             checkContrast(failures, "$tag dock active border (inner)", dockChrome.activeBorder, dockChrome.activeContainer)
             checkContrast(failures, "$tag dock active border (outer)", dockChrome.activeBorder, outerSurface)
@@ -91,6 +95,7 @@ class StargateChromeContrastGuardrailTest {
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = surface,
+                    highContrast = false,
                 )
                 checkContrast(failures, "$tag $surfaceName chevronActive", tactical.chevronActive, surface)
                 checkContrast(failures, "$tag $surfaceName chevronIdle", tactical.chevronIdle, surface)
@@ -112,7 +117,11 @@ class StargateChromeContrastGuardrailTest {
                 "surfaceContainer" to railInactiveSurface,
                 "cardSurface" to resolved.cardSurface.copy(alpha = 1f),
             )) {
-                val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = stripSurface)
+                val stripColors = resolveStargateChevronStripColors(
+                    colorScheme = cs,
+                    surfaceBackground = stripSurface,
+                    highContrast = false,
+                )
                 checkContrast(failures, "$tag strip($stripSurfaceName) active", stripColors.active, stripSurface)
                 checkContrast(failures, "$tag strip($stripSurfaceName) engaged", stripColors.engaged, stripSurface)
                 checkContrast(failures, "$tag strip($stripSurfaceName) idle", stripColors.idle, stripSurface)
@@ -151,6 +160,7 @@ class StargateChromeContrastGuardrailTest {
                 activeSurface = activeTabColors.container,
                 inactiveSurface = cs.surfaceContainer,
                 outerSurface = outerSurface,
+                highContrast = false,
             )
 
             assertEquals("$paletteKey activeBorder must be opaque", 1f, chrome.activeBorder.alpha, 0f)
@@ -186,6 +196,7 @@ class StargateChromeContrastGuardrailTest {
                 activeSurface = activeTabColors.container,
                 inactiveSurface = cs.surfaceContainer,
                 outerSurface = outerSurface,
+                highContrast = false,
             )
             val singleSurfaceBorder = ColorContrast.ensureMinContrast(
                 fg = cs.primary,
@@ -254,6 +265,7 @@ class StargateChromeContrastGuardrailTest {
                     accentColor = cs.primary,
                     containerColor = opaqueContainer,
                     colorScheme = cs,
+                    highContrast = false,
                 )
                 checkContrast(
                     failures = failures,
@@ -288,6 +300,165 @@ class StargateChromeContrastGuardrailTest {
 
         assertTrue(
             "Stargate segmented selector chrome failed WCAG 2.2 AA contrast across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun allStargateChromeSurfacesMeetHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.STARGATE
+        val chromeFloor = ColorContrast.chromeFloor(highContrast = true)
+        val textFloor = ColorContrast.textFloor(highContrast = true)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, layout, scheme = cs, highContrast = true)
+            val resolved = LookResolver.resolve(layout, cs, extra, highContrast = true)
+            val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+            val outerSurface = cs.surfaceContainerLow.copy(alpha = 1f)
+            val railInactiveSurface = cs.surfaceContainer.copy(alpha = 1f)
+            val tag = palette.key
+
+            // 1. Stargate rail tab chrome in High Contrast
+            val railChrome = resolveStargateTabChromeColors(
+                colorScheme = cs,
+                activeSurface = activeTabColors.container,
+                inactiveSurface = railInactiveSurface,
+                outerSurface = outerSurface,
+                highContrast = true,
+            )
+            checkContrast(failures, "$tag HC rail active border (inner)", railChrome.activeBorder, railChrome.activeContainer, minRatio = chromeFloor)
+            checkContrast(failures, "$tag HC rail active border (outer)", railChrome.activeBorder, outerSurface, minRatio = chromeFloor)
+            checkContrast(failures, "$tag HC rail active content", railChrome.activeContent, railChrome.activeContainer, minRatio = textFloor)
+            checkContrast(failures, "$tag HC rail inactive border", railChrome.inactiveBorder, railInactiveSurface, minRatio = chromeFloor)
+            checkContrast(failures, "$tag HC rail inactive lock bar", railChrome.inactiveLockBar, railInactiveSurface, minRatio = chromeFloor)
+
+            // 2. Stargate compact dock tab chrome in High Contrast
+            val dockChrome = resolveStargateTabChromeColors(
+                colorScheme = cs,
+                activeSurface = activeTabColors.container,
+                inactiveSurface = outerSurface,
+                outerSurface = outerSurface,
+                highContrast = true,
+            )
+            checkContrast(failures, "$tag HC dock active border (inner)", dockChrome.activeBorder, dockChrome.activeContainer, minRatio = chromeFloor)
+            checkContrast(failures, "$tag HC dock active border (outer)", dockChrome.activeBorder, outerSurface, minRatio = chromeFloor)
+            checkContrast(failures, "$tag HC dock active content", dockChrome.activeContent, dockChrome.activeContainer, minRatio = textFloor)
+            checkContrast(failures, "$tag HC dock inactive border", dockChrome.inactiveBorder, outerSurface, minRatio = chromeFloor)
+            checkContrast(failures, "$tag HC dock inactive lock bar", dockChrome.inactiveLockBar, outerSurface, minRatio = chromeFloor)
+
+            // 3. Stargate tactical colors and shared framing specs across key surfaces in High Contrast
+            val surfaces = listOf(
+                "surfaceContainerLow" to cs.surfaceContainerLow,
+                "surfaceContainer" to cs.surfaceContainer,
+                "panelSurface" to resolved.panelSurface,
+                "cardSurface" to resolved.cardSurface,
+            )
+            for ((surfaceName, surface) in surfaces) {
+                val tactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = surface,
+                    highContrast = true,
+                )
+                checkContrast(failures, "$tag HC $surfaceName chevronActive", tactical.chevronActive, surface, minRatio = chromeFloor)
+                checkContrast(failures, "$tag HC $surfaceName chevronIdle", tactical.chevronIdle, surface, minRatio = chromeFloor)
+                checkContrast(failures, "$tag HC $surfaceName chevronUnengaged", tactical.chevronUnengaged, surface, minRatio = chromeFloor)
+                checkContrast(failures, "$tag HC $surfaceName border", tactical.border, surface, minRatio = chromeFloor)
+                checkContrast(failures, "$tag HC $surfaceName divider", tactical.divider, surface, minRatio = chromeFloor)
+                checkContrast(failures, "$tag HC $surfaceName labelColor", tactical.labelColor, surface, minRatio = textFloor)
+
+                val framingSpec = resolveChromeSurfaceFramingSpec(
+                    pack = layout,
+                    colorScheme = cs,
+                    containerColor = surface,
+                    highContrast = true,
+                )
+                val specTactical = framingSpec.stargateTacticalColors
+                assertNotNull("$tag HC $surfaceName must resolve stargateTacticalColors", specTactical)
+                assertEquals("$tag HC $surfaceName framingSpec must match stargateTacticalColors", tactical, specTactical)
+            }
+
+            // 4. Stargate chevron strip colors in High Contrast
+            for ((stripSurfaceName, stripSurface) in listOf(
+                "surfaceContainerLow" to outerSurface,
+                "surfaceContainer" to railInactiveSurface,
+                "cardSurface" to resolved.cardSurface.copy(alpha = 1f),
+            )) {
+                val stripColors = resolveStargateChevronStripColors(
+                    colorScheme = cs,
+                    surfaceBackground = stripSurface,
+                    highContrast = true,
+                )
+                checkContrast(failures, "$tag HC strip($stripSurfaceName) active", stripColors.active, stripSurface, minRatio = chromeFloor)
+                checkContrast(failures, "$tag HC strip($stripSurfaceName) engaged", stripColors.engaged, stripSurface, minRatio = chromeFloor)
+                checkContrast(failures, "$tag HC strip($stripSurfaceName) idle", stripColors.idle, stripSurface, minRatio = chromeFloor)
+                checkContrast(failures, "$tag HC strip($stripSurfaceName) activeHighlight", stripColors.activeHighlight, stripColors.active, minRatio = chromeFloor)
+                checkContrast(failures, "$tag HC strip($stripSurfaceName) engagedHighlight", stripColors.engagedHighlight, stripColors.engaged, minRatio = chromeFloor)
+            }
+
+            // 5. Stargate segmented selector lock bars & tactical frames in High Contrast
+            for (useHudScrim in listOf(false, true)) {
+                val mode = if (useHudScrim) "hudScrim" else "standard"
+                val tokens = resolveSegmentedSelectorVisualTokens(
+                    look = resolved,
+                    colorScheme = cs,
+                    isLight = extra.isLight,
+                    trackOutline = extra.trackOutline,
+                    glassEnabled = false,
+                    useHudScrim = useHudScrim,
+                )
+                val opaqueContainer = tokens.containerColor.copy(alpha = 1f)
+                checkContrast(
+                    failures = failures,
+                    label = "$tag HC ($mode) segmented active lock bar",
+                    fg = tokens.stargateActiveLockBarColor,
+                    bg = tokens.activeContainer,
+                    minRatio = chromeFloor,
+                )
+                checkContrast(
+                    failures = failures,
+                    label = "$tag HC ($mode) segmented inactive lock bar",
+                    fg = tokens.stargateInactiveLockBarColor,
+                    bg = opaqueContainer,
+                    minRatio = chromeFloor,
+                )
+                val frameColors = resolveStargateTacticalFrameColors(
+                    accentColor = cs.primary,
+                    containerColor = opaqueContainer,
+                    colorScheme = cs,
+                    topSurfaceColor = cs.surfaceContainerHigh,
+                    highContrast = true,
+                )
+                checkContrast(
+                    failures = failures,
+                    label = "$tag HC ($mode) tactical frame bottomBorder",
+                    fg = frameColors.bottomBorderColor,
+                    bg = opaqueContainer,
+                    minRatio = chromeFloor,
+                )
+                checkContrast(
+                    failures = failures,
+                    label = "$tag HC ($mode) tactical frame topBorder",
+                    fg = frameColors.topBorderColor,
+                    bg = cs.surfaceContainerHigh,
+                    minRatio = chromeFloor,
+                )
+                checkContrast(
+                    failures = failures,
+                    label = "$tag HC ($mode) tactical frame chevron",
+                    fg = frameColors.chevronColor,
+                    bg = cs.surfaceContainerHigh,
+                    minRatio = chromeFloor,
+                )
+            }
+        }
+
+        assertTrue(
+            "Stargate chrome failed High Contrast (4.5:1 chrome / 7.0:1 text) across 64 palettes:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )

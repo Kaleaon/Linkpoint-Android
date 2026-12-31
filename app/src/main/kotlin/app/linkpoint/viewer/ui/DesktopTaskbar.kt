@@ -187,7 +187,11 @@ internal fun DesktopTaskbar(
         null
     }
     val stargateColors = if (isStargateCommand) {
-        stargateTacticalColors(cs, surfaceBackground = barContainerColor)
+        stargateTacticalColors(
+            colorScheme = cs,
+            surfaceBackground = barContainerColor,
+            highContrast = state.look.highContrast,
+        )
     } else {
         null
     }

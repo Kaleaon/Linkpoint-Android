@@ -240,6 +240,7 @@ fun WorldTouchCockpit(
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = cs.background,
+            highContrast = look.highContrast,
         )
     } else {
         null

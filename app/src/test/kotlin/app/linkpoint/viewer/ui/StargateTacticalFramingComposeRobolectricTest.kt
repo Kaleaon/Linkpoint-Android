@@ -232,6 +232,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = opaqueBg,
+                    highContrast = false,
                 )
                 assertTrue(
                     "Border contrast < 3.0:1 for palette=${palette.key}",
@@ -304,6 +305,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             val stripColors = resolveStargateChevronStripColors(
                 colorScheme = colorScheme,
                 surfaceBackground = colorScheme.surfaceContainerLow,
+                highContrast = false,
             )
             val stripActiveRatio = ColorContrast.contrastRatio(stripColors.active, refBg)
             val stripEngagedRatio = ColorContrast.contrastRatio(stripColors.engaged, refBg)
@@ -324,6 +326,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             val loginColors = stargateTacticalColors(
                 colorScheme = colorScheme,
                 surfaceBackground = colorScheme.surfaceContainerLow,
+                highContrast = false,
             )
             val loginActiveRatio = ColorContrast.contrastRatio(loginColors.chevronActive, refBg)
             val loginIdleRatio = ColorContrast.contrastRatio(loginColors.chevronIdle, refBg)
@@ -452,6 +455,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     colorScheme = cs,
                     accentColor = cs.secondary,
                     surfaceBackground = surfaceConfig.containerColor,
+                    highContrast = false,
                 )
                 WorldChatBar(
                     host = app.host,
@@ -657,6 +661,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             colorScheme = stargateCs,
             accentColor = stargateCs.primary,
             surfaceBackground = stargateCs.background,
+            highContrast = false,
         )
         val backdropColor = Color(0xFFFF00FF)
 
@@ -1115,6 +1120,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = look.panelSurface.copy(alpha = pillAlpha),
+                    highContrast = look.highContrast,
                 )
                 NearbyChatOverlayStrip(
                     toasts = listOf(sampleToast),
@@ -1222,6 +1228,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = cardColor,
+                    highContrast = false,
                 )
                 Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                     LiveDesignPreviewCard(
@@ -1382,11 +1389,13 @@ class StargateTacticalFramingComposeRobolectricTest {
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = hubChrome.profileSurfaceColor,
+                    highContrast = false,
                 )
                 expectedTileTactical = stargateTacticalColors(
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = hubChrome.tileSurfaceColor,
+                    highContrast = false,
                 )
                 Box(modifier = Modifier.fillMaxSize()) {
                     MoreScreen(host = app.host)
@@ -1462,6 +1471,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                         containerColor = bottomBg,
                         colorScheme = cs,
                         topSurfaceColor = chrome.titleBarBackground,
+                        highContrast = false,
                     )
 
                     val topBorderRatio = ColorContrast.contrastRatio(frameColors.topBorderColor, titleBarBg)
@@ -1695,6 +1705,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                 colorScheme = stargateCs,
                 accentColor = stargateCs.primary,
                 surfaceBackground = stargateLook.cardSurface,
+                highContrast = stargateLook.highContrast,
             )
             val opaqueCardBg = stargateLook.cardSurface.copy(alpha = 1f)
             assertTrue(
@@ -1783,6 +1794,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = look.panelSurface,
+                    highContrast = look.highContrast,
                 )
                 WorldChatBar(
                     host = app.host,
@@ -2299,6 +2311,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = cs.surfaceContainerLow,
+            highContrast = false,
         ).chevronActive.toArgb()
 
         var showDragHandle by mutableStateOf(true)
@@ -2464,11 +2477,13 @@ class StargateTacticalFramingComposeRobolectricTest {
             containerColor = darkContainer,
             colorScheme = cs,
             topSurfaceColor = brightTopSurface,
+            highContrast = false,
         )
         val bottomOnly = stargateTacticalColors(
             colorScheme = cs,
             accentColor = accentColor,
             surfaceBackground = darkContainer,
+            highContrast = false,
         )
         assertNotEquals(
             "Test fixture requires topSurfaceColor to resolve a distinct chevron color from darkContainer",
@@ -2553,11 +2568,13 @@ class StargateTacticalFramingComposeRobolectricTest {
             containerColor = darkContainer,
             colorScheme = cs,
             topSurfaceColor = brightTopSurface,
+            highContrast = false,
         )
         val bottomOnly = stargateTacticalColors(
             colorScheme = cs,
             accentColor = accentColor,
             surfaceBackground = darkContainer,
+            highContrast = false,
         )
         assertNotEquals(
             "Test fixture requires topSurfaceColor to resolve a distinct top border color from darkContainer",
@@ -2674,6 +2691,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     containerColor = resolvedLook.panelSurface,
                     colorScheme = cs,
                     topSurfaceColor = headerTopSurface,
+                    highContrast = resolvedLook.highContrast,
                 )
                 compositedHeaderBg = if (headerTopSurface != null) {
                     ColorContrast.compositeOver(
@@ -2771,6 +2789,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     containerColor = tokens.opaqueSurfaceRef,
                     colorScheme = cs,
                     topSurfaceColor = headerTopSurface,
+                    highContrast = false,
                 )
                 compositedHeaderBg = if (headerTopSurface != null) {
                     ColorContrast.compositeOver(
@@ -3139,6 +3158,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                         accentColor = cs.primary,
                         containerColor = look.segInactiveContainer.copy(alpha = 1f),
                         colorScheme = cs,
+                        highContrast = look.highContrast,
                     ).bottomBorderColor
                     Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                         ThemedSegmentedSelector(

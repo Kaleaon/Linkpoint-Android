@@ -679,15 +679,16 @@ fun resolveSegmentedSelectorVisualTokens(
     } else {
         colorScheme.surfaceContainer.copy(alpha = 1f)
     }
+    val stargateChromeFloor = ColorContrast.chromeFloor(look.highContrast)
     val stargateActiveLockBarColor = ColorContrast.ensureMinContrast(
         fg = activeContent,
         bg = activeContainer.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = stargateChromeFloor,
     )
     val stargateInactiveLockBarColor = ColorContrast.ensureMinContrast(
         fg = colorScheme.outlineVariant,
         bg = stargateOpaqueContainerColor,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = stargateChromeFloor,
     )
     val containerShape = when {
         isPipBoy -> RectangleShape
@@ -859,6 +860,7 @@ fun <T> ThemedSegmentedSelector(
                     colorScheme = cs,
                     chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
                     showChevronNotches = false,
+                    highContrast = look.highContrast,
                 )
 
                 isRetroBevel && segStyle == SegStyle.FILL -> Modifier.retroBevelChrome(
