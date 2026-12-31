@@ -12,7 +12,7 @@ class NavigationAndSplitCockpitTest {
     private fun uiSource(fileName: String): String = KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$fileName")
 
     @Test
-    fun navDestination_hasCanonicalTwelveItemsAndSixCompactItems() {
+    fun navDestination_hasCanonicalTwelveItemsAndFiveCompactItems() {
         assertEquals(12, NavDestination.ALL_ITEMS.size)
         assertEquals(
             listOf(
@@ -81,6 +81,7 @@ class NavigationAndSplitCockpitTest {
             assertEquals(primary, primary.compactSelection())
         }
         assertEquals(NavDestination.FRIENDS, NavDestination.RADAR.compactSelection())
+        assertEquals(NavDestination.MORE, NavDestination.INVENTORY.compactSelection())
         assertEquals(NavDestination.MORE, NavDestination.GROUPS.compactSelection())
         assertNull(NavDestination.RADAR.toCompatMoreSubscreen())
         assertEquals("GROUPS", NavDestination.GROUPS.toCompatMoreSubscreen())
@@ -319,7 +320,6 @@ class NavigationAndSplitCockpitTest {
             NavDestination.MAP,
             NavDestination.WORLD,
             NavDestination.INVENTORY,
-            NavDestination.GROUPS,
         )
         assertEquals(NavDestination.COMPACT_ITEMS, projection.compactItems)
         assertEquals(NavDestination.PRIMARY_ITEMS, projection.wideItems)

@@ -475,19 +475,19 @@ class SplitSpecularPackCache(
         fetchUncompressed: suspend (id: UUID, targetMaxDimension: Int) -> TextureData?,
         onReady: ((SplitSpecularKey) -> Unit)? = null,
     ): PackedSpecularResult? = delegate.getOrEnqueue(key = key, onReady = onReady) { k ->
-        val colorData = fetchUncompressed(k.specularColorTextureId, k.targetMaxDimension)
-        val alphaData = fetchUncompressed(k.specularTextureId, k.targetMaxDimension)
-        if (colorData != null && alphaData != null) {
-            packSplitSpecularRgba(
-                colorData = colorData,
-                alphaData = alphaData,
-                colorTransform = k.specularColorTextureTransform,
-                alphaTransform = k.specularTextureTransform,
-                maxDimension = k.targetMaxDimension,
-            )
-        } else {
-            null
-        }
+        val (colorData, alphaData) = fetchTexturePairConcurrently(
+            firstId = k.specularColorTextureId,
+            secondId = k.specularTextureId,
+            targetMaxDimension = k.targetMaxDimension,
+            fetchUncompressed = fetchUncompressed,
+        ) ?: return@getOrEnqueue null
+        packSplitSpecularRgba(
+            colorData = colorData,
+            alphaData = alphaData,
+            colorTransform = k.specularColorTextureTransform,
+            alphaTransform = k.specularTextureTransform,
+            maxDimension = k.targetMaxDimension,
+        )
     }
 
     /** Updates entry and byte limits and immediately evicts eldest entries exceeding the new budget. */

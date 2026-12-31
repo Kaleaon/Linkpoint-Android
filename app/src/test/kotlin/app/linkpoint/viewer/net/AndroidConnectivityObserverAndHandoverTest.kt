@@ -1678,4 +1678,64 @@ class AndroidConnectivityObserverAndHandoverTest {
             runCurrent()
         }
     }
+
+    @Test
+    fun disconnectedNetworkHandoverReconnectsActiveOfflineAudioAndSkipsWhenIdle() = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        var offlineAudioActive = false
+        val events = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val fakeWake = FakeWakeLockHandle()
+        val locks = PowerAndWifiLockManager(wifiLockFactory = { null }, wakeLockFactory = { fakeWake })
+
+        val coordinator = NetworkHandoverCoordinator(
+            scope = sc,
+            networkMonitor = monitor,
+            debounceMs = 0L,
+            connectionStateProvider = { ConnectionState.DISCONNECTED },
+            isOfflineAudioActiveProvider = { offlineAudioActive },
+            onHandoverBreadcrumb = { gen, st -> events += "breadcrumb:$gen:${st.name}" },
+            withWakeLock = { reason, block ->
+                events += "wake_lock:$reason"
+                locks.withWakeLock(reason) {
+                    block()
+                }
+            },
+            onEvictHttpConnections = { events += "evict_http" },
+            probeOrReconnect = { events += "probe" },
+            rebindTransport = { events += "rebind" },
+            onVoiceHandover = { events += "voice" },
+            onParcelAudioReconnect = { events += "parcel_audio" },
+        )
+        coordinator.start()
+
+        try {
+            // Idle disconnected handover must do nothing and acquire zero wake locks.
+            monitor.notifyNetworkHandover()
+            runCurrent()
+            assertTrue("Expected no handover work while disconnected and idle", events.isEmpty())
+            assertEquals(0, fakeWake.acquireCalls.get())
+
+            // Active offline audio handover must evict HTTP connections and reconnect parcel audio under a wake lock.
+            offlineAudioActive = true
+            monitor.notifyNetworkHandover()
+            runCurrent()
+            assertEquals(
+                listOf(
+                    "breadcrumb:2:DISCONNECTED",
+                    "wake_lock:network_handover_audio",
+                    "evict_http",
+                    "parcel_audio",
+                ),
+                events,
+            )
+            assertEquals(1, fakeWake.acquireCalls.get())
+            assertEquals(1, fakeWake.releaseCalls.get())
+            assertFalse(locks.isWakeLockHeld)
+        } finally {
+            coordinator.stop()
+            sc.cancel()
+            runCurrent()
+        }
+    }
 }

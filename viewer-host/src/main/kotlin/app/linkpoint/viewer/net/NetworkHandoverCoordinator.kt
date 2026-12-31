@@ -28,6 +28,7 @@ class NetworkHandoverCoordinator(
     private val networkMonitor: NetworkMonitor,
     private val debounceMs: Long = DEFAULT_DEBOUNCE_MS,
     private val connectionStateProvider: () -> ConnectionState,
+    private val isOfflineAudioActiveProvider: () -> Boolean = { false },
     private val onHandoverBreadcrumb: (gen: Long, state: ConnectionState) -> Unit = { _, _ -> },
     private val withWakeLock: suspend (reason: String, block: suspend () -> Unit) -> Unit,
     private val onEvictHttpConnections: () -> Unit = {},
@@ -85,6 +86,16 @@ class NetworkHandoverCoordinator(
                     rebindTransport()
                     onVoiceHandover()
                     onParcelAudioReconnect()
+                }
+            }
+
+            ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> {
+                if (isOfflineAudioActiveProvider()) {
+                    onHandoverBreadcrumb(gen, st)
+                    withWakeLock("network_handover_audio") {
+                        onEvictHttpConnections()
+                        onParcelAudioReconnect()
+                    }
                 }
             }
 
