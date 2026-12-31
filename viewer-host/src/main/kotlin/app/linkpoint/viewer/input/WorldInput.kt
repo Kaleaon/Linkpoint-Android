@@ -372,7 +372,7 @@ class WorldInputController(
     private val _textInputFocusedState = MutableStateFlow(false)
 
     /** Observable state mirror of [textInputFocused] for Compose effects such as pointer-capture gating. */
-    val textInputFocusedState: StateFlow<Boolean> = _textInputFocusedState.asStateFlow()
+    override val textInputFocusedState: StateFlow<Boolean> = _textInputFocusedState.asStateFlow()
 
     private val _overlayOpenState = MutableStateFlow(false)
 

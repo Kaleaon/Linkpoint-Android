@@ -2642,6 +2642,10 @@
     <string name="world_build_studio_flag_physical">Physique</string>
     <string name="world_build_studio_flag_shadows">Ombres</string>
     <string name="world_build_studio_flag_temporary">Temporaire</string>
+    <string name="world_build_studio_flip_h">Inverser H</string>
+    <string name="world_build_studio_flip_h_cd">Inverser la texture horizontalement</string>
+    <string name="world_build_studio_flip_v">Inverser V</string>
+    <string name="world_build_studio_flip_v_cd">Inverser la texture verticalement</string>
     <string name="world_build_studio_fullbright">Pleine lumière</string>
     <string name="world_build_studio_glossiness">Lustre</string>
     <string name="world_build_studio_glow">Lueur</string>

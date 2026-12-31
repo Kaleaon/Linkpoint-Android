@@ -566,6 +566,7 @@
     <string name="inventory_smart_collection_deleted_notice">Intelligente Sammlung „%1$s“ gelöscht.</string>
     <string name="inventory_smart_collection_limit_reached">Du kannst bis zu %1$d intelligente Sammlungen pro Konto speichern.</string>
     <string name="inventory_smart_collection_manage_action">Vorlage umbenennen oder löschen</string>
+    <string name="inventory_smart_collection_manage_cd">Intelligente Sammlung %1$s verwalten</string>
     <string name="inventory_smart_collection_manage_title">Intelligente Sammlung verwalten</string>
     <string name="inventory_smart_collection_name_label">Vorlagenname</string>
     <string name="inventory_smart_collection_name_placeholder">z. B. Rollenspiel-Outfits</string>
@@ -589,6 +590,10 @@
     <string name="inventory_tags_editor_title">Schlagwörter &amp; Label: %1$s</string>
     <string name="inventory_tags_input_label">Neuer Tag</string>
     <string name="inventory_tags_input_placeholder">z. B. formell, cyber, mesh</string>
+    <plurals name="inventory_tags_overflow_cd">
+        <item quantity="one">%1$d weiterer Tag</item>
+        <item quantity="other">%1$d weitere Tags</item>
+    </plurals>
     <string name="inventory_tags_overflow_count">+%1$d</string>
     <string name="inventory_tags_remove_cd">Tag %1$s entfernen</string>
     <string name="inventory_tags_section_color_label">Farblabel</string>
