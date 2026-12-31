@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -266,7 +267,7 @@ class ParcelAdminVisitorCardsComposeRobolectricTest {
         val _ = returnBtn.performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_confirm_return_others").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.action_cancel)).performClick()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.action_cancel)).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("parcel_confirm_return_others").assertDoesNotExist()
 

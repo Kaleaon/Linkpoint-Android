@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.Box
@@ -43,7 +44,6 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.tools.TeleportRallyMember
 import app.linkpoint.core.tools.TeleportRallyMemberStatus
 import app.linkpoint.core.tools.TeleportRallyState
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
@@ -376,7 +376,7 @@ class PinnedModalFootersWeightedListsComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val dialogBounds = composeRule.onNodeWithTag("balance_and_payments_dialog").getBoundsInRoot()
-        val closeLabel = app.getString(R.string.commerce_inventory_shopping_too_close)
+        val closeLabel = app.getString(UiComponentsR.string.commerce_inventory_shopping_too_close)
         val closeBounds = composeRule
             .onNodeWithText(closeLabel)
             .assertIsDisplayed()

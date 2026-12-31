@@ -1,5 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
@@ -399,7 +404,7 @@ internal fun RadarScreenContent(
         }
         confirmRemoveFriendId?.let { (fid, fname) ->
             ThemedDialog(
-                title = stringResource(R.string.social_people_remove_friend),
+                title = stringResource(SocialR.string.social_people_remove_friend),
                 onDismissRequest = { confirmRemoveFriendId = null },
                 confirmButton = {
                     val contentCs = MaterialTheme.colorScheme
@@ -415,17 +420,17 @@ internal fun RadarScreenContent(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = contentCs.error),
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    ) { Text(stringResource(R.string.social_people_remove)) }
+                    ) { Text(stringResource(SocialR.string.social_people_remove)) }
                 },
                 dismissButton = {
                     ThemedButton(
                         onClick = { confirmRemoveFriendId = null },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         variant = ThemedButtonVariant.TEXT,
-                    ) { Text(stringResource(R.string.social_info_cancel)) }
+                    ) { Text(stringResource(UiComponentsR.string.social_info_cancel)) }
                 },
             ) {
-                Text(stringResource(R.string.social_people_remove_from_your_friends_list, LocaleFormatters.isolateBidi(fname)))
+                Text(stringResource(SocialR.string.social_people_remove_from_your_friends_list, LocaleFormatters.isolateBidi(fname)))
             }
         }
         HostTeleportPromptDispatcher(host, pendingTeleportPrompt) { pendingTeleportPrompt = null }
@@ -733,9 +738,9 @@ internal fun RadarScreenContent(
                     val availH = maxHeight
                     val isCompactHeight = availH < 460.dp || (currentEffectiveFontScale() >= 1.5f && availH < 680.dp)
                     var portraitPlotExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
-                    val radarTitle = stringResource(R.string.tab_radar)
+                    val radarTitle = stringResource(UiStateR.string.tab_radar)
                     val toggleStateDesc = stringResource(
-                        if (portraitPlotExpanded) R.string.settings_panel_state_expanded else R.string.settings_panel_state_collapsed,
+                        if (portraitPlotExpanded) UiComponentsR.string.settings_panel_state_expanded else UiComponentsR.string.settings_panel_state_collapsed,
                     )
                     val scopeSize = minOf(availW * 0.32f, availH * 0.22f, 112.dp).coerceAtLeast(72.dp)
                     val chipBelowScope = availW < 280.dp
@@ -755,7 +760,7 @@ internal fun RadarScreenContent(
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Nav.ExpandLess,
-                                    contentDescription = stringResource(R.string.settings_panel_collapse_cd, radarTitle),
+                                    contentDescription = stringResource(UiComponentsR.string.settings_panel_collapse_cd, radarTitle),
                                 )
                             }
                         }
@@ -816,10 +821,10 @@ internal fun RadarScreenContent(
                                     }
                                     val collapsedNearestBandLabel = collapsedNearestDistMeters?.let { dist ->
                                         when (RadarAccessibility.classifyDistanceBand(dist)) {
-                                            RadarDistanceBand.WHISPER -> stringResource(R.string.radar_band_whisper)
-                                            RadarDistanceBand.CHAT -> stringResource(R.string.radar_band_chat)
-                                            RadarDistanceBand.SHOUT -> stringResource(R.string.radar_band_shout)
-                                            RadarDistanceBand.OUT_OF_RANGE -> stringResource(R.string.radar_band_far)
+                                            RadarDistanceBand.WHISPER -> stringResource(WorldToolsR.string.radar_band_whisper)
+                                            RadarDistanceBand.CHAT -> stringResource(WorldToolsR.string.radar_band_chat)
+                                            RadarDistanceBand.SHOUT -> stringResource(WorldToolsR.string.radar_band_shout)
+                                            RadarDistanceBand.OUT_OF_RANGE -> stringResource(WorldToolsR.string.radar_band_far)
                                         }
                                     }
                                     val collapsedNearestMeters = collapsedNearestDistMeters?.let {
@@ -870,7 +875,7 @@ internal fun RadarScreenContent(
                                                 ) {
                                                     Icon(
                                                         imageVector = LinkpointIcons.Nav.ExpandMore,
-                                                        contentDescription = stringResource(R.string.settings_panel_expand_cd, radarTitle),
+                                                        contentDescription = stringResource(UiComponentsR.string.settings_panel_expand_cd, radarTitle),
                                                     )
                                                 }
                                             }
@@ -956,7 +961,7 @@ private fun RadarNearbyFilterHeader(
             )
         }
         val autoPilotStoppedMessage =
-            stringResource(R.string.world_chat_status_autopilot_stopped)
+            stringResource(UiComponentsR.string.world_chat_status_autopilot_stopped)
         AutoPilotStatusBanner(
             autoPilot = autoPilot,
             onStop = { host.session.stopAutoPilot(autoPilotStoppedMessage) },
@@ -1008,7 +1013,7 @@ private fun RadarNearbyFilterHeader(
         ) {
             if (!isObjectMode && hideNearby) {
                 Text(
-                    text = stringResource(R.string.outfits_action_blocked_by_rlva),
+                    text = stringResource(ViewerHostR.string.outfits_action_blocked_by_rlva),
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.testTag("radar_nearby_restricted_notice"),
                 )
@@ -1070,9 +1075,9 @@ private fun RadarNearbyFilterHeader(
             )
             val chipItems: List<@Composable () -> Unit> = if (isObjectMode) {
                 val activeObjectSortLabel = when (effectiveObjectSort) {
-                    RadarObjectSort.DISTANCE -> stringResource(R.string.radar_sort_distance)
-                    RadarObjectSort.NAME -> stringResource(R.string.radar_sort_name)
-                    RadarObjectSort.ALTITUDE -> stringResource(R.string.radar_sort_altitude)
+                    RadarObjectSort.DISTANCE -> stringResource(UiComponentsR.string.radar_sort_distance)
+                    RadarObjectSort.NAME -> stringResource(UiComponentsR.string.radar_sort_name)
+                    RadarObjectSort.ALTITUDE -> stringResource(UiComponentsR.string.radar_sort_altitude)
                 }
                 listOf(
                     {
@@ -1136,7 +1141,7 @@ private fun RadarNearbyFilterHeader(
                                     )
                                 },
                                 label = {
-                                    Text(stringResource(R.string.radar_sort_chip_label, activeObjectSortLabel))
+                                    Text(stringResource(UiComponentsR.string.radar_sort_chip_label, activeObjectSortLabel))
                                 },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -1147,7 +1152,7 @@ private fun RadarNearbyFilterHeader(
                                 onDismissRequest = { sortMenuExpanded = false },
                             ) {
                                 ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.radar_sort_distance)) },
+                                    text = { Text(stringResource(UiComponentsR.string.radar_sort_distance)) },
                                     selected = effectiveObjectSort == RadarObjectSort.DISTANCE,
                                     trailingIcon = if (effectiveObjectSort == RadarObjectSort.DISTANCE) {
                                         { Icon(LinkpointIcons.Status.Confirm, contentDescription = null) }
@@ -1161,7 +1166,7 @@ private fun RadarNearbyFilterHeader(
                                     modifier = Modifier.testTag("radar_sort_option_distance"),
                                 )
                                 ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.radar_sort_name)) },
+                                    text = { Text(stringResource(UiComponentsR.string.radar_sort_name)) },
                                     selected = effectiveObjectSort == RadarObjectSort.NAME,
                                     trailingIcon = if (effectiveObjectSort == RadarObjectSort.NAME) {
                                         { Icon(LinkpointIcons.Status.Confirm, contentDescription = null) }
@@ -1175,7 +1180,7 @@ private fun RadarNearbyFilterHeader(
                                     modifier = Modifier.testTag("radar_sort_option_name"),
                                 )
                                 ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.radar_sort_altitude)) },
+                                    text = { Text(stringResource(UiComponentsR.string.radar_sort_altitude)) },
                                     selected = effectiveObjectSort == RadarObjectSort.ALTITUDE,
                                     enabled = !hideLocation,
                                     trailingIcon = if (effectiveObjectSort == RadarObjectSort.ALTITUDE) {
@@ -1195,11 +1200,11 @@ private fun RadarNearbyFilterHeader(
                 )
             } else {
                 val activeAvatarSortLabel = when (effectiveAvatarSort) {
-                    RadarAvatarSort.DISTANCE -> stringResource(R.string.radar_sort_distance)
-                    RadarAvatarSort.NAME -> stringResource(R.string.radar_sort_name)
-                    RadarAvatarSort.ALTITUDE -> stringResource(R.string.radar_sort_altitude)
-                    RadarAvatarSort.FRIENDS_FIRST -> stringResource(R.string.radar_sort_friends_first)
-                    RadarAvatarSort.COMPLEXITY -> stringResource(R.string.radar_sort_complexity)
+                    RadarAvatarSort.DISTANCE -> stringResource(UiComponentsR.string.radar_sort_distance)
+                    RadarAvatarSort.NAME -> stringResource(UiComponentsR.string.radar_sort_name)
+                    RadarAvatarSort.ALTITUDE -> stringResource(UiComponentsR.string.radar_sort_altitude)
+                    RadarAvatarSort.FRIENDS_FIRST -> stringResource(UiComponentsR.string.radar_sort_friends_first)
+                    RadarAvatarSort.COMPLEXITY -> stringResource(UiComponentsR.string.radar_sort_complexity)
                 }
                 listOf(
                     {
@@ -1278,7 +1283,7 @@ private fun RadarNearbyFilterHeader(
                     {
                         ThemedChip(
                             label = stringResource(
-                                if (conferenceSelectMode) R.string.social_conference_cancel else R.string.social_conference_select,
+                                if (conferenceSelectMode) WorldToolsR.string.social_conference_cancel else WorldToolsR.string.social_conference_select,
                             ),
                             icon = LinkpointIcons.Avatar.NearbyGroup,
                             checked = conferenceSelectMode,

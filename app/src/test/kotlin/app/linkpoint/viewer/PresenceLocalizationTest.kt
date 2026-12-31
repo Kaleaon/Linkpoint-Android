@@ -1,5 +1,7 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
@@ -44,12 +46,12 @@ class PresenceLocalizationTest {
         prefs.sp.edit().clear().commit()
 
         assertEquals(
-            app.getString(R.string.social_presence_default_away_message),
+            app.getString(WorldToolsR.string.social_presence_default_away_message),
             prefs.awayMessage,
         )
         assertNotEquals(PresenceConfig.DEFAULT_AWAY_MESSAGE, prefs.awayMessage)
         assertEquals(
-            app.getString(R.string.social_presence_default_busy_message),
+            app.getString(WorldToolsR.string.social_presence_default_busy_message),
             prefs.busyMessage,
         )
         assertNotEquals(PresenceConfig.DEFAULT_BUSY_MESSAGE, prefs.busyMessage)
@@ -82,7 +84,7 @@ class PresenceLocalizationTest {
         val jaPrefs = Prefs(sp = prefs.sp, defaultContext = jaContext)
         assertEquals("Bin kurz im Meeting", jaPrefs.awayMessage)
         assertEquals(
-            jaContext.getString(R.string.social_presence_default_busy_message),
+            jaContext.getString(WorldToolsR.string.social_presence_default_busy_message),
             jaPrefs.busyMessage,
         )
     }
@@ -95,25 +97,25 @@ class PresenceLocalizationTest {
 
         assertEquals(
             app.getString(
-                R.string.social_presence_notice_status_set,
+                ViewerHostR.string.social_presence_notice_status_set,
                 PresenceStatus.BUSY.localizedLabel(app),
             ),
             formatter.formatStatusTransition(PresenceStatus.BUSY, PresenceTransitionReason.MANUAL),
         )
         assertEquals(
-            app.getString(R.string.social_presence_notice_auto_away_inactivity),
+            app.getString(ViewerHostR.string.social_presence_notice_auto_away_inactivity),
             formatter.formatStatusTransition(PresenceStatus.AWAY, PresenceTransitionReason.AUTO_AWAY_INACTIVITY),
         )
         assertEquals(
-            app.getString(R.string.social_presence_notice_auto_away_background),
+            app.getString(ViewerHostR.string.social_presence_notice_auto_away_background),
             formatter.formatStatusTransition(PresenceStatus.AWAY, PresenceTransitionReason.AUTO_AWAY_BACKGROUND),
         )
         assertEquals(
-            app.getString(R.string.social_presence_notice_auto_restore_online),
+            app.getString(ViewerHostR.string.social_presence_notice_auto_restore_online),
             formatter.formatStatusTransition(PresenceStatus.ONLINE, PresenceTransitionReason.AUTO_RESTORE_ONLINE),
         )
         assertEquals(
-            app.getString(R.string.social_presence_notice_auto_busy_os_dnd),
+            app.getString(ViewerHostR.string.social_presence_notice_auto_busy_os_dnd),
             formatter.formatStatusTransition(PresenceStatus.BUSY, PresenceTransitionReason.AUTO_BUSY_OS_DND),
         )
 
@@ -123,14 +125,14 @@ class PresenceLocalizationTest {
                 PresenceAutoReplyDecision(mode = mode, message = "Hallo"),
             )
             assertEquals(
-                app.getString(R.string.social_presence_auto_reply_echo_format, expectedModeLabel, "Hallo"),
+                app.getString(ViewerHostR.string.social_presence_auto_reply_echo_format, expectedModeLabel, "Hallo"),
                 echo,
             )
             assertTrue("Echo should not leak English [Auto-Reply prefix: $echo", !echo.startsWith("[Auto-Reply"))
         }
 
         assertEquals(
-            app.getString(R.string.social_chat_group_roster_status_you),
+            app.getString(ViewerHostR.string.social_chat_group_roster_status_you),
             formatter.fallbackSelfSenderName(),
         )
         assertNotEquals("You", formatter.fallbackSelfSenderName())

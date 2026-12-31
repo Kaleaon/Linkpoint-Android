@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -28,8 +29,6 @@ import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostMipmapKey
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.notifications.ChatDirectReply
 import app.linkpoint.viewer.notifications.DirectReplyRequest
 import app.linkpoint.viewer.notifications.DirectReplyTarget
@@ -445,12 +444,12 @@ class AndroidBackgroundNotificationPoster(
         val hasQueuedOutgoing = effectiveSnapshot.messages.any { it.queued }
         val latestMessage = effectiveSnapshot.messages.lastOrNull()
         val queuedStatus = if (hasQueuedOutgoing) {
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_QUEUED_STATUS))
+            localized.getString(ViewerHostR.string.notif_direct_reply_queued_status)
         } else {
             null
         }
         val contentText = if (latestMessage != null && latestMessage.queued && queuedStatus != null) {
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_QUEUED_MESSAGE), latestMessage.text, queuedStatus)
+            localized.getString(ViewerHostR.string.notif_direct_reply_queued_message, latestMessage.text, queuedStatus)
         } else {
             effectiveSnapshot.latestLine
         }
@@ -552,14 +551,14 @@ class AndroidBackgroundNotificationPoster(
             snapshot.baseChannel == BackgroundNotificationChannel.GROUP_CHAT ||
             snapshot.baseChannel == BackgroundNotificationChannel.LOCAL_CHAT
         val redactedTitle = if (isChat) {
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_CHAT_SENDER))
+            localized.getString(ViewerHostR.string.privacy_shield_redacted_chat_sender)
         } else {
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_NOTIFICATION_TITLE))
+            localized.getString(ViewerHostR.string.privacy_shield_redacted_notification_title)
         }
         val redactedBody = if (isChat) {
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_CHAT_BODY))
+            localized.getString(ViewerHostR.string.privacy_shield_redacted_chat_body)
         } else {
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_NOTIFICATION_BODY))
+            localized.getString(ViewerHostR.string.privacy_shield_redacted_notification_body)
         }
         return snapshot.copy(
             title = redactedTitle,
@@ -614,12 +613,12 @@ class AndroidBackgroundNotificationPoster(
         return DirectReplyPrivacyState(
             isActive = active,
             redactedSender = if (active) {
-                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_CHAT_SENDER))
+                localized.getString(ViewerHostR.string.privacy_shield_redacted_chat_sender)
             } else {
                 null
             },
             redactedBody = if (active) {
-                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_CHAT_BODY))
+                localized.getString(ViewerHostR.string.privacy_shield_redacted_chat_body)
             } else {
                 null
             },
@@ -750,10 +749,10 @@ class AndroidBackgroundNotificationPoster(
         val conversationTitle = privacy.resolveTitle(
             effectiveSnapshot?.title ?: request.target.resolveConversationTitle(localized),
         )
-        val queuedStatus = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_QUEUED_STATUS))
+        val queuedStatus = localized.getString(ViewerHostR.string.notif_direct_reply_queued_status)
         val queuedMessage = privacy.resolveBody(
             localized.getString(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_QUEUED_MESSAGE),
+                ViewerHostR.string.notif_direct_reply_queued_message,
                 request.replyText,
                 queuedStatus,
             ),
@@ -868,8 +867,8 @@ class AndroidBackgroundNotificationPoster(
             requestCode = reconnectRequestCodeFor(request.notificationId),
             deepLink = privacy.redactDeepLink(request.target.toDeepLink(reconnect = true)),
         )
-        val failureText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_DISCONNECTED_TEXT))
-        val reconnectLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_DISCONNECTED_ACTION))
+        val failureText = localized.getString(ViewerHostR.string.notif_direct_reply_disconnected_text)
+        val reconnectLabel = localized.getString(ViewerHostR.string.notif_direct_reply_disconnected_action)
         val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
 
         val builder = NotificationCompat.Builder(localized, targetChannelId)
@@ -903,7 +902,7 @@ class AndroidBackgroundNotificationPoster(
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
         val privacy = resolveDirectReplyPrivacyState(localized)
 
-        val staleText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_SESSION_CHANGED_TEXT))
+        val staleText = localized.getString(ViewerHostR.string.notif_direct_reply_session_changed_text)
         val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
 
         val builder = NotificationCompat.Builder(localized, targetChannelId)
@@ -931,7 +930,7 @@ class AndroidBackgroundNotificationPoster(
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
         val privacy = resolveDirectReplyPrivacyState(localized)
 
-        val blockedText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_BLOCKED_TEXT))
+        val blockedText = localized.getString(ViewerHostR.string.notif_direct_reply_blocked_text)
         val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
         val contentTitle = privacy.resolveTitle(request.target.resolveConversationTitle(localized))
 
@@ -972,14 +971,14 @@ class AndroidBackgroundNotificationPoster(
             .setGroupConversation(isGroup)
         if (!catchUpSummary.isNullOrBlank()) {
             val catchUpPerson = Person.Builder()
-                .setName(localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_CATCH_UP_SENDER_LABEL)))
+                .setName(localized.getString(ViewerHostR.string.notif_catch_up_sender_label))
                 .build()
             val summaryTs = snapshot.messages.firstOrNull()?.timestampMs ?: snapshot.latestTimestampMs
             style.addMessage(catchUpSummary, summaryTs, catchUpPerson)
         }
         if (snapshot.messages.isNotEmpty()) {
             val queuedStatus = if (snapshot.messages.any { it.queued }) {
-                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_QUEUED_STATUS))
+                localized.getString(ViewerHostR.string.notif_direct_reply_queued_status)
             } else {
                 null
             }
@@ -994,7 +993,7 @@ class AndroidBackgroundNotificationPoster(
                         .build()
                 }
                 val messageText = if (msg.queued && queuedStatus != null) {
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_QUEUED_MESSAGE), msg.text, queuedStatus)
+                    localized.getString(ViewerHostR.string.notif_direct_reply_queued_message, msg.text, queuedStatus)
                 } else {
                     msg.text
                 }
@@ -1096,7 +1095,7 @@ class AndroidBackgroundNotificationPoster(
         IconCompat.createWithResource(context, ViewerHostBridge.mipmapRes(ViewerHostMipmapKey.IC_LAUNCHER))
     }
 
-    private fun resolveSelfReplyLabel(localized: Context): String = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_YOU))
+    private fun resolveSelfReplyLabel(localized: Context): String = localized.getString(ViewerHostR.string.notif_direct_reply_you)
 
     override fun postSummary(snapshot: UnreadSummarySnapshot) {
         if (!canPostNotifications()) return
@@ -1108,7 +1107,7 @@ class AndroidBackgroundNotificationPoster(
             redactSummarySnapshotForPrivacyShield(
                 snapshot = snapshot,
                 redactedBody = localized.getString(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_NOTIFICATION_BODY),
+                    ViewerHostR.string.privacy_shield_redacted_notification_body,
                 ),
             )
         } else {
@@ -1116,12 +1115,12 @@ class AndroidBackgroundNotificationPoster(
         }
         val pendingIntent = buildContentIntent(effectiveSnapshot.notificationId, effectiveSnapshot.deepLink)
         val summaryTitle = localized.resources.getQuantityString(
-            ViewerHostBridge.pluralRes(ViewerHostPluralKey.NOTIF_UNREAD_NOTIFICATIONS_COUNT),
+            ViewerHostR.plurals.notif_unread_notifications_count,
             effectiveSnapshot.totalUnreadCount,
             effectiveSnapshot.totalUnreadCount,
         )
         val conversationSummary = localized.resources.getQuantityString(
-            ViewerHostBridge.pluralRes(ViewerHostPluralKey.NOTIF_CONVERSATIONS_COUNT),
+            ViewerHostR.plurals.notif_conversations_count,
             effectiveSnapshot.conversationCount,
             effectiveSnapshot.conversationCount,
         )
@@ -1242,13 +1241,13 @@ class AndroidBackgroundNotificationPoster(
         count: Int,
     ): String = when (channel) {
         BackgroundNotificationChannel.WORLD_ALERTS ->
-            localized.resources.getQuantityString(ViewerHostBridge.pluralRes(ViewerHostPluralKey.NOTIF_PENDING_ALERTS_COUNT), count, count)
+            localized.resources.getQuantityString(ViewerHostR.plurals.notif_pending_alerts_count, count, count)
 
         BackgroundNotificationChannel.INVENTORY_OFFERS ->
-            localized.resources.getQuantityString(ViewerHostBridge.pluralRes(ViewerHostPluralKey.NOTIF_PENDING_OFFERS_COUNT), count, count)
+            localized.resources.getQuantityString(ViewerHostR.plurals.notif_pending_offers_count, count, count)
 
         else ->
-            localized.resources.getQuantityString(ViewerHostBridge.pluralRes(ViewerHostPluralKey.NOTIF_UNREAD_MESSAGES_COUNT), count, count)
+            localized.resources.getQuantityString(ViewerHostR.plurals.notif_unread_messages_count, count, count)
     }
 
     companion object {

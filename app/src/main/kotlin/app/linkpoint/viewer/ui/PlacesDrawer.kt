@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipData
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
@@ -140,7 +144,7 @@ fun PlacesDrawer(
     val cs = MaterialTheme.colorScheme
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     val favorites by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
     val allLandmarks by host.session.allLandmarks.collectAsStateWithLifecycle()
     val placesSnapshot by host.session.placesInventorySnapshot.collectAsStateWithLifecycle()
@@ -215,21 +219,21 @@ fun PlacesDrawer(
     val hasTrashFolder = placesSnapshot.hasTrashFolder
     val landmarkTree = placesSnapshot.landmarkTree
 
-    val homeSetSuccessMsg = stringResource(R.string.world_map_home_set_success)
-    val homeSetFailedMsg = stringResource(R.string.world_map_home_set_failed)
+    val homeSetSuccessMsg = stringResource(UiComponentsR.string.world_map_home_set_success)
+    val homeSetFailedMsg = stringResource(UiComponentsR.string.world_map_home_set_failed)
     val createdMsg = stringResource(R.string.world_places_landmark_created)
     val createdPinnedMsg = stringResource(R.string.world_places_landmark_created_pinned)
     val createFailedMsg = stringResource(R.string.world_places_landmark_create_failed)
-    val updatedMsg = stringResource(R.string.world_places_landmark_updated)
-    val updateFailedMsg = stringResource(R.string.world_places_landmark_update_failed)
-    val deletedMsg = stringResource(R.string.world_places_landmark_deleted)
+    val updatedMsg = stringResource(UiComponentsR.string.world_places_landmark_updated)
+    val updateFailedMsg = stringResource(UiComponentsR.string.world_places_landmark_update_failed)
+    val deletedMsg = stringResource(UiComponentsR.string.world_places_landmark_deleted)
     val deletedPermanentlyMsg = stringResource(R.string.world_places_landmark_deleted_permanently)
-    val deleteFailedMsg = stringResource(R.string.world_places_landmark_delete_failed)
-    val slurlCopiedMsg = stringResource(R.string.world_places_slurl_copied)
+    val deleteFailedMsg = stringResource(UiComponentsR.string.world_places_landmark_delete_failed)
+    val slurlCopiedMsg = stringResource(InventoryR.string.world_places_slurl_copied)
     val invalidSlurlMsg = stringResource(R.string.world_places_invalid_slurl)
     val pendingMsg = stringResource(R.string.world_places_landmark_pending)
-    val unresolvedMsg = stringResource(R.string.world_places_landmark_unresolved)
-    val readOnlyMsg = stringResource(R.string.world_places_landmark_readonly)
+    val unresolvedMsg = stringResource(UiComponentsR.string.world_places_landmark_unresolved)
+    val readOnlyMsg = stringResource(UiComponentsR.string.world_places_landmark_readonly)
     val otherFoldersLabel = stringResource(R.string.world_places_folder_other)
     val defaultTourName = stringResource(R.string.hop_itinerary_default_name)
     val addedToTourTemplate = stringResource(R.string.hop_itinerary_added_stop_status)
@@ -552,7 +556,7 @@ fun PlacesDrawer(
         else -> PanelContentWidthPolicy.READING
     }
 
-    val placesTitle = stringResource(R.string.world_map_places)
+    val placesTitle = stringResource(UiComponentsR.string.world_map_places)
     val placesPanelFocusController = rememberMovableFocusController(embeddedInSheet)
     val currentPlacesPanelContent = rememberUpdatedState<
         @Composable (
@@ -565,7 +569,7 @@ fun PlacesDrawer(
         val density = LocalLinkpointDensity.current
         ThemedToolPanel(
             title = placesTitle,
-            subtitle = "${favorites.size} ${stringResource(R.string.world_places_tab_favorites)} · ${allLandmarks.size} ${stringResource(R.string.world_places_tab_landmarks)}",
+            subtitle = "${favorites.size} ${stringResource(R.string.world_places_tab_favorites)} · ${allLandmarks.size} ${stringResource(WorldToolsR.string.world_places_tab_landmarks)}",
             accentColor = cs.primary,
             onClose = onCloseAction,
             closeTestTag = "places_drawer_close",
@@ -877,7 +881,7 @@ fun PlacesDrawer(
                     val stateTokens = rememberThemedControlStateTokens()
                     Icon(
                         imageVector = LinkpointIcons.Action.PlaylistAdd,
-                        contentDescription = stringResource(R.string.hop_itinerary_add_to_tour),
+                        contentDescription = stringResource(WorldToolsR.string.hop_itinerary_add_to_tour),
                         tint = if (slurlInput.isNotBlank()) cs.primary else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
@@ -1296,13 +1300,13 @@ fun PlacesDrawer(
 
     landmarkToDelete?.let { (displayItem, targetItem) ->
         ConfirmDestructiveDialog(
-            title = stringResource(R.string.world_places_delete_landmark_title),
+            title = stringResource(UiComponentsR.string.world_places_delete_landmark_title),
             message = if (hasTrashFolder) {
-                stringResource(R.string.world_places_delete_landmark_message, targetItem.name)
+                stringResource(UiComponentsR.string.world_places_delete_landmark_message, targetItem.name)
             } else {
                 stringResource(R.string.world_places_delete_landmark_permanent_message, targetItem.name)
             },
-            confirmLabel = stringResource(R.string.world_places_action_delete),
+            confirmLabel = stringResource(UiComponentsR.string.world_places_action_delete),
             confirmTestTag = "places_delete_landmark_confirm",
             dismissTestTag = "places_delete_landmark_dismiss",
             onDismiss = { landmarkToDelete = null },
@@ -1352,14 +1356,14 @@ fun PlacesDrawer(
 
     qrLocationToShare?.let { (displayLabel, slurl) ->
         QrPairingSheet(
-            title = stringResource(R.string.qr_sheet_title_slurl),
+            title = stringResource(UiComponentsR.string.qr_sheet_title_slurl),
             qrPayload = slurl,
             summaryRows = listOf(
-                QrSummaryRow(stringResource(R.string.qr_summary_destination), displayLabel),
-                QrSummaryRow(stringResource(R.string.qr_summary_slurl), slurl),
+                QrSummaryRow(stringResource(UiComponentsR.string.qr_summary_destination), displayLabel),
+                QrSummaryRow(stringResource(UiComponentsR.string.qr_summary_slurl), slurl),
             ),
             isSensitive = false,
-            copyActionLabel = stringResource(R.string.qr_copy_slurl),
+            copyActionLabel = stringResource(UiComponentsR.string.qr_copy_slurl),
             onCopyClick = {
                 scope.launch {
                     clipboard.setClipEntry(
@@ -1384,7 +1388,7 @@ internal fun clearRecentTeleportHistoryWithUndo(
         snapshot.size,
         snapshot.size,
     )
-    val undoLabel = context.getString(R.string.shell_undo_action)
+    val undoLabel = context.getString(UiComponentsR.string.shell_undo_action)
     host.scope.launch(Dispatchers.Main.immediate) {
         val _ = showUndoSnackbar(snack, msg, undoLabel) {
             host.restoreRecentTeleportLocations(gridKey, snapshot)
@@ -1401,7 +1405,7 @@ internal fun deleteHopItineraryWithUndo(
 ) {
     val deleted = controller.deleteItineraryWithUndo(itineraryId) ?: return
     val msg = context.getString(R.string.hop_itinerary_deleted_undo_message, deleted.itinerary.name)
-    val undoLabel = context.getString(R.string.shell_undo_action)
+    val undoLabel = context.getString(UiComponentsR.string.shell_undo_action)
     scope.launch(Dispatchers.Main.immediate) {
         val _ = showUndoSnackbar(snack, msg, undoLabel) {
             val _ = controller.restoreItinerary(deleted)
@@ -1419,7 +1423,7 @@ internal fun removeHopStopWithUndo(
 ) {
     val deleted = controller.removeStopWithUndo(itineraryId, stopId) ?: return
     val msg = context.getString(R.string.hop_itinerary_stop_removed_undo_message, deleted.stop.title)
-    val undoLabel = context.getString(R.string.shell_undo_action)
+    val undoLabel = context.getString(UiComponentsR.string.shell_undo_action)
     scope.launch(Dispatchers.Main.immediate) {
         val _ = showUndoSnackbar(snack, msg, undoLabel) {
             val _ = controller.restoreStop(deleted)
@@ -1472,9 +1476,9 @@ private fun PlacesTabStrip(
     onSelectTab: (PlacesTab) -> Unit,
 ) {
     val favoritesLabel = stringResource(R.string.world_places_tab_favorites)
-    val landmarksLabel = stringResource(R.string.world_places_tab_landmarks)
-    val historyLabel = stringResource(R.string.world_places_tab_history)
-    val destinationsLabel = stringResource(R.string.world_places_tab_destinations)
+    val landmarksLabel = stringResource(WorldToolsR.string.world_places_tab_landmarks)
+    val historyLabel = stringResource(ViewerHostR.string.world_places_tab_history)
+    val destinationsLabel = stringResource(ViewerHostR.string.world_places_tab_destinations)
     val itinerariesLabel = stringResource(R.string.world_places_tab_itineraries)
     val trackerLabel = stringResource(R.string.world_places_tab_tracker)
     val tabEntries = remember(

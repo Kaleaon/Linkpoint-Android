@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.annotation.StringRes
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
@@ -9,8 +10,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import app.linkpoint.core.worlds.MoveInput
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 data class PlanetPadDescriptor(
     val glyph: String,
@@ -67,9 +66,9 @@ object PlanetScreenAccessibility {
      */
     @StringRes
     fun viewportContentDescriptionRes(planetName: String): Int = if (planetName.trim().isNotEmpty()) {
-        ViewerResourceBridge.stringRes(ViewerHostStringKey.PLANET_VIEWPORT_CONTENT_DESCRIPTION_NAMED)
+        UiStateR.string.planet_viewport_content_description_named
     } else {
-        ViewerResourceBridge.stringRes(ViewerHostStringKey.PLANET_VIEWPORT_CONTENT_DESCRIPTION)
+        UiStateR.string.planet_viewport_content_description
     }
 
     fun flyStateDescription(flying: Boolean): String = if (flying) FLY_STATE_ON else FLY_STATE_OFF

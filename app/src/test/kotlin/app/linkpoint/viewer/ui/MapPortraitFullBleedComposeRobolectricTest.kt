@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,7 +47,6 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.SlurlParser
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -468,7 +468,7 @@ class MapPortraitFullBleedComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("map_search_result_health_1000_1000", useUnmergedTree = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("map_search_result_health_1001_1000", useUnmergedTree = true).assertIsDisplayed()
 
-        val selectedCd = RuntimeEnvironment.getApplication().getString(R.string.world_map_selected_region_cd)
+        val selectedCd = RuntimeEnvironment.getApplication().getString(UiComponentsR.string.world_map_selected_region_cd)
         val _ = composeRule.onNodeWithContentDescription(selectedCd, useUnmergedTree = true).assertIsDisplayed()
 
         val containerBounds = composeRule.onNodeWithTag("map_search_rows_container").getUnclippedBoundsInRoot()

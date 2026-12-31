@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.update
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -139,7 +140,7 @@ internal fun UpdateGate(
 
         is UpdateUiState.ReadyToInstall -> ThemedAlertDialog(
             onDismissRequest = { controller.dismiss() },
-            title = { Text(stringResource(R.string.shell_update_ready_title)) },
+            title = { Text(stringResource(ViewerHostR.string.shell_update_ready_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(

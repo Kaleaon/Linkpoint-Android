@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -486,8 +487,8 @@ class BuildStudioMediaComposeRobolectricTest {
                 ),
             ),
         )
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
         val deleteActionLabel = app.getString(R.string.world_build_studio_media_whitelist_delete_cd)
 
         composeRule.setContent {

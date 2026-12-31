@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -1733,8 +1735,8 @@ class FrostedHostScopeAndInkContrastTest {
     fun worldChatMiniFeedConsumesCalibratedTokensWhenFrosted() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val palette = findPaletteWithCalibratedSemanticRoles(LayoutPacks.LIQUID_GLASS)
-        val headerLabel = app.getString(R.string.world_world_chat_bar_local_chat)
-        val emptyLabel = app.getString(R.string.world_world_chat_bar_no_nearby_chat_yet)
+        val headerLabel = app.getString(SocialR.string.world_world_chat_bar_local_chat)
+        val emptyLabel = app.getString(SocialR.string.world_world_chat_bar_no_nearby_chat_yet)
         val rawScheme = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
 
         composeRule.setContent {
@@ -1772,8 +1774,8 @@ class FrostedHostScopeAndInkContrastTest {
     fun worldChatMiniFeedPreservesRawTokensWhenGlassDisabled() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val palette = findPaletteWithCalibratedSemanticRoles(LayoutPacks.LIQUID_GLASS)
-        val headerLabel = app.getString(R.string.world_world_chat_bar_local_chat)
-        val emptyLabel = app.getString(R.string.world_world_chat_bar_no_nearby_chat_yet)
+        val headerLabel = app.getString(SocialR.string.world_world_chat_bar_local_chat)
+        val emptyLabel = app.getString(SocialR.string.world_world_chat_bar_no_nearby_chat_yet)
         val rawScheme = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
 
         composeRule.setContent {
@@ -1813,7 +1815,7 @@ class FrostedHostScopeAndInkContrastTest {
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
         )
-        val loudnessLabel = app.getString(R.string.world_sound_live_mixer_loudness_label)
+        val loudnessLabel = app.getString(WorldToolsR.string.world_sound_live_mixer_loudness_label)
         val highActivityLabel = app.getString(R.string.world_sound_live_mixer_activity_high)
         val mutedActivityLabel = app.getString(R.string.world_sound_live_mixer_activity_muted)
 
@@ -1877,7 +1879,7 @@ class FrostedHostScopeAndInkContrastTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val palette = findPaletteWithCalibratedSemanticRoles(LayoutPacks.LIQUID_GLASS)
         val rawScheme = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
-        val loudnessLabel = app.getString(R.string.world_sound_live_mixer_loudness_label)
+        val loudnessLabel = app.getString(WorldToolsR.string.world_sound_live_mixer_loudness_label)
         val highActivityLabel = app.getString(R.string.world_sound_live_mixer_activity_high)
         val mutedActivityLabel = app.getString(R.string.world_sound_live_mixer_activity_muted)
 
@@ -2388,7 +2390,7 @@ class FrostedHostScopeAndInkContrastTest {
         val pack = LayoutPacks.LIQUID_GLASS
         val palette = findPaletteWithCalibratedSemanticRoles(pack)
         val rawScheme = buildLinkpointColorScheme(palette, pack)
-        val bannerBody = app.getString(R.string.privacy_shield_screenshot_banner_body)
+        val bannerBody = app.getString(WorldToolsR.string.privacy_shield_screenshot_banner_body)
 
         composeRule.setContent {
             LinkpointTheme(palette = palette, layout = pack) {

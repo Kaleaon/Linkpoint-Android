@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CutCornerShape
@@ -181,7 +182,7 @@ internal fun Composer(
     val dictationState by dictationController.state.collectAsStateWithLifecycle()
     var dictationBaseText by rememberSaveable { mutableStateOf("") }
     var lastHandledDictationSeq by remember(dictationController) { mutableLongStateOf(0L) }
-    val micPermissionDeniedMsg = stringResource(R.string.world_world_chat_bar_dictate_permission_denied)
+    val micPermissionDeniedMsg = stringResource(SocialR.string.world_world_chat_bar_dictate_permission_denied)
 
     DisposableEffect(lifecycleOwner, dictationController) {
         lifecycleOwner.lifecycle.addObserver(dictationController)
@@ -349,19 +350,19 @@ internal fun Composer(
                 )
                 val isListening = dictationState is DictationState.Listening
                 val dictateStateLabel = if (isListening) {
-                    stringResource(R.string.world_world_chat_bar_dictate_state_listening)
+                    stringResource(SocialR.string.world_world_chat_bar_dictate_state_listening)
                 } else {
-                    stringResource(R.string.world_world_chat_bar_dictate_state_idle)
+                    stringResource(SocialR.string.world_world_chat_bar_dictate_state_idle)
                 }
                 val dictateActionLabel = if (isListening) {
-                    stringResource(R.string.world_world_chat_bar_dictate_stop)
+                    stringResource(SocialR.string.world_world_chat_bar_dictate_stop)
                 } else {
-                    stringResource(R.string.world_world_chat_bar_dictate_start)
+                    stringResource(SocialR.string.world_world_chat_bar_dictate_start)
                 }
-                val historyRecallLabel = stringResource(R.string.social_chat_history_prev_cd)
-                val emojiPickerLabel = stringResource(R.string.social_chat_emoji_picker_cd)
-                val replyTranslateLabel = stringResource(R.string.social_chat_reply_translate_toggle_cd)
-                val roleplayToggleLabel = stringResource(R.string.roleplay_strip_toggle_cd)
+                val historyRecallLabel = stringResource(SocialR.string.social_chat_history_prev_cd)
+                val emojiPickerLabel = stringResource(SocialR.string.social_chat_emoji_picker_cd)
+                val replyTranslateLabel = stringResource(SocialR.string.social_chat_reply_translate_toggle_cd)
+                val roleplayToggleLabel = stringResource(SocialR.string.roleplay_strip_toggle_cd)
                 val composerSecondaryActions = buildList {
                     if (composerAssist.hasHistory && !composerAssist.isRecalling && text.isEmpty()) {
                         add(

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -86,9 +87,9 @@ internal fun RegionRestartEvacuationSheet(
     val cs = MaterialTheme.colorScheme
     val regionName = restartState?.regionName?.takeIf { it.isNotBlank() }
     val headline = if (regionName != null) {
-        stringResource(R.string.region_restart_title_region, regionName)
+        stringResource(UiComponentsR.string.region_restart_title_region, regionName)
     } else {
-        record.title.ifBlank { stringResource(R.string.system_dialog_region_restart_fallback) }
+        record.title.ifBlank { stringResource(UiComponentsR.string.system_dialog_region_restart_fallback) }
     }
     val bodyText = restartState?.rawMessage?.takeIf { it.isNotBlank() } ?: record.body
     val announcementText = stringResource(R.string.system_dialog_estate_message_announcement, headline, bodyText)
@@ -178,7 +179,7 @@ internal fun RegionRestartEvacuationSheet(
                         .testTag("region_restart_teleport_landmark"),
                 ) {
                     Text(
-                        text = stringResource(R.string.region_restart_teleport_landmark),
+                        text = stringResource(UiComponentsR.string.region_restart_teleport_landmark),
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -192,7 +193,7 @@ internal fun RegionRestartEvacuationSheet(
                             modifier = actionModifier.testTag("region_restart_teleport_home"),
                         ) {
                             Text(
-                                text = stringResource(R.string.region_restart_teleport_home),
+                                text = stringResource(UiComponentsR.string.region_restart_teleport_home),
                                 color = cs.primary,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -208,7 +209,7 @@ internal fun RegionRestartEvacuationSheet(
                             modifier = actionModifier.testTag("region_restart_stay"),
                         ) {
                             Text(
-                                text = stringResource(R.string.region_restart_stay),
+                                text = stringResource(UiComponentsR.string.region_restart_stay),
                                 color = cs.onSurfaceVariant,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -225,7 +226,7 @@ internal fun RegionRestartEvacuationSheet(
                         .testTag("region_restart_teleport_home"),
                 ) {
                     Text(
-                        text = stringResource(R.string.region_restart_teleport_home),
+                        text = stringResource(UiComponentsR.string.region_restart_teleport_home),
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -238,7 +239,7 @@ internal fun RegionRestartEvacuationSheet(
                             modifier = actionModifier.testTag("region_restart_stay"),
                         ) {
                             Text(
-                                text = stringResource(R.string.region_restart_stay),
+                                text = stringResource(UiComponentsR.string.region_restart_stay),
                                 color = cs.primary,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -252,7 +253,7 @@ internal fun RegionRestartEvacuationSheet(
                             modifier = actionModifier.testTag("region_restart_dismiss"),
                         ) {
                             Text(
-                                text = stringResource(R.string.region_restart_dismiss),
+                                text = stringResource(UiComponentsR.string.region_restart_dismiss),
                                 color = cs.onSurfaceVariant,
                             )
                         }
@@ -309,7 +310,7 @@ internal fun SimulatorAlertSheetContent(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("simulator_alert_dismiss"),
             ) {
-                Text(stringResource(R.string.shell_notification_center_dismiss))
+                Text(stringResource(UiComponentsR.string.shell_notification_center_dismiss))
             }
         }
     }

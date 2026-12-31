@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -58,7 +59,6 @@ import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.viewer.ChatConversationKey
 import app.linkpoint.viewer.ChatNavigationStateStore
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -374,9 +374,9 @@ fun TranscriptSearchHeaderButton(
     val cs = MaterialTheme.colorScheme
     val stateLabel = stringResource(
         if (isOpen) {
-            ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded")
+            UiComponentsR.string.a11y_state_expanded
         } else {
-            ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed")
+            UiComponentsR.string.a11y_state_collapsed
         },
     )
     ThemedIconButton(
@@ -391,9 +391,9 @@ fun TranscriptSearchHeaderButton(
             imageVector = LinkpointIcons.Action.Search,
             contentDescription = stringResource(
                 if (isOpen) {
-                    ViewerResourceBridge.stringResByName("chat_inline_search_close_cd", "Close search")
+                    UiComponentsR.string.chat_inline_search_close_cd
                 } else {
-                    ViewerResourceBridge.stringResByName("chat_inline_search_open_cd", "Search in conversation")
+                    UiComponentsR.string.chat_inline_search_open_cd
                 },
             ),
             tint = if (isOpen) cs.primary else cs.onSurfaceVariant,

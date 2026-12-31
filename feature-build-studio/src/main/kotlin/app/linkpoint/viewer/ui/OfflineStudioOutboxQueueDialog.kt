@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,7 +23,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.StudioBuildConflictResolution
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -243,7 +243,7 @@ fun OfflineStudioOutboxQueueDialog(
 }
 
 fun StudioBuildConflictResolution.offlineOutboxLabelRes(): Int = when (this) {
-    StudioBuildConflictResolution.PAUSE_ON_CONFLICT -> ViewerResourceBridge.stringResByName("offline_build_outbox_conflict_pause", "Pause on Conflict")
-    StudioBuildConflictResolution.SKIP_CONFLICTS -> ViewerResourceBridge.stringResByName("offline_build_outbox_conflict_skip", "Skip Conflicts")
-    StudioBuildConflictResolution.OVERWRITE_REMOTE -> ViewerResourceBridge.stringResByName("offline_build_outbox_conflict_overwrite", "Overwrite Remote")
+    StudioBuildConflictResolution.PAUSE_ON_CONFLICT -> BuildStudioR.string.offline_build_outbox_conflict_pause
+    StudioBuildConflictResolution.SKIP_CONFLICTS -> BuildStudioR.string.offline_build_outbox_conflict_skip
+    StudioBuildConflictResolution.OVERWRITE_REMOTE -> BuildStudioR.string.offline_build_outbox_conflict_overwrite
 }

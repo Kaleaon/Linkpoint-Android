@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.locale
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.LocaleManager
 import android.app.Notification
@@ -317,7 +319,7 @@ class LocaleLifecycleHardeningRobolectricTest {
                 enabled = true,
             )
 
-            val enTitle = app.getString(R.string.settings_mcp_hud_agent_action_request)
+            val enTitle = app.getString(ViewerHostR.string.settings_mcp_hud_agent_action_request)
             val enNotification = shadowOf(nm).getNotification(NotificationIdAllocator.MCP_APPROVAL_NOTIFICATION_ID)
             assertNotNull(enNotification)
             assertEquals(enTitle, enNotification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
@@ -331,7 +333,7 @@ class LocaleLifecycleHardeningRobolectricTest {
 
             // Create a Japanese target context while host.app itself remains in English (IMMEDIATE_WITH_TARGET_CONTEXT).
             val jaTargetContext = AppLocaleController.createTargetLocaleContext(app, "ja")
-            val jaExpectedMcpTitle = jaTargetContext.getString(R.string.settings_mcp_hud_agent_action_request)
+            val jaExpectedMcpTitle = jaTargetContext.getString(ViewerHostR.string.settings_mcp_hud_agent_action_request)
             assertNotEquals(enTitle, jaExpectedMcpTitle)
 
             LocaleRefreshCoordinator.refresh(jaTargetContext)
@@ -344,7 +346,7 @@ class LocaleLifecycleHardeningRobolectricTest {
                 refreshedMcp.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
             )
             assertEquals(
-                jaTargetContext.getString(R.string.settings_mcp_hud_approve),
+                jaTargetContext.getString(ViewerHostR.string.settings_mcp_hud_approve),
                 refreshedMcp.actions?.getOrNull(0)?.title?.toString(),
             )
             assertTrue(
@@ -356,7 +358,7 @@ class LocaleLifecycleHardeningRobolectricTest {
             val presenceConfig = host.session.presenceConfig.value
             assertEquals("Custom away note", presenceConfig.awayMessage)
             assertEquals(
-                jaTargetContext.getString(R.string.social_presence_default_busy_message),
+                jaTargetContext.getString(WorldToolsR.string.social_presence_default_busy_message),
                 presenceConfig.busyMessage,
             )
             assertEquals(
@@ -611,11 +613,11 @@ class LocaleLifecycleHardeningRobolectricTest {
 
         val dynamicById = ShortcutManagerCompat.getDynamicShortcuts(app).associateBy { it.id }
         assertEquals(
-            jaTargetContext.getString(R.string.shortcut_switch_account_long, "Alice Resident", "Second Life"),
+            jaTargetContext.getString(ViewerHostR.string.shortcut_switch_account_long, "Alice Resident", "Second Life"),
             dynamicById[LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT]?.longLabel?.toString(),
         )
         assertEquals(
-            jaTargetContext.getString(R.string.shortcut_teleport_landmark_long, "Ahern Welcome Hub"),
+            jaTargetContext.getString(ViewerHostR.string.shortcut_teleport_landmark_long, "Ahern Welcome Hub"),
             dynamicById[LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK]?.longLabel?.toString(),
         )
         assertEquals("Maya", dynamicById[unmanagedId]?.shortLabel?.toString())
@@ -624,10 +626,10 @@ class LocaleLifecycleHardeningRobolectricTest {
         val pinnedById = app.getSystemService(ShortcutManager::class.java)!!.pinnedShortcuts
             .associateBy { it.id }
         val pinnedRoutineId = LauncherShortcutPlanner.pinnedRoutineShortcutId(builtInRoutine.id)
-        val jaRoutineName = jaTargetContext.getString(R.string.quick_routine_photo_studio_name)
+        val jaRoutineName = jaTargetContext.getString(ViewerHostR.string.quick_routine_photo_studio_name)
         assertEquals(jaRoutineName, pinnedById[pinnedRoutineId]?.shortLabel?.toString())
         assertEquals(
-            jaTargetContext.getString(R.string.shortcut_run_routine_long, jaRoutineName),
+            jaTargetContext.getString(ViewerHostR.string.shortcut_run_routine_long, jaRoutineName),
             pinnedById[pinnedRoutineId]?.longLabel?.toString(),
         )
     }
@@ -670,21 +672,21 @@ class LocaleLifecycleHardeningRobolectricTest {
             val jaContext = AppLocaleController.createTargetLocaleContext(app, "ja")
             val dynamicById = ShortcutManagerCompat.getDynamicShortcuts(app).associateBy { it.id }
             assertEquals(
-                jaContext.getString(R.string.shortcut_switch_account_long, "Alice Resident", "Second Life"),
+                jaContext.getString(ViewerHostR.string.shortcut_switch_account_long, "Alice Resident", "Second Life"),
                 dynamicById[LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT]?.longLabel?.toString(),
             )
             assertEquals(
-                jaContext.getString(R.string.shortcut_teleport_landmark_long, "Ahern Welcome Hub"),
+                jaContext.getString(ViewerHostR.string.shortcut_teleport_landmark_long, "Ahern Welcome Hub"),
                 dynamicById[LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK]?.longLabel?.toString(),
             )
 
             val pinnedById = app.getSystemService(ShortcutManager::class.java)!!.pinnedShortcuts
                 .associateBy { it.id }
             val pinnedRoutineId = LauncherShortcutPlanner.pinnedRoutineShortcutId(builtInRoutine.id)
-            val jaRoutineName = jaContext.getString(R.string.quick_routine_photo_studio_name)
+            val jaRoutineName = jaContext.getString(ViewerHostR.string.quick_routine_photo_studio_name)
             assertEquals(jaRoutineName, pinnedById[pinnedRoutineId]?.shortLabel?.toString())
             assertEquals(
-                jaContext.getString(R.string.shortcut_run_routine_long, jaRoutineName),
+                jaContext.getString(ViewerHostR.string.shortcut_run_routine_long, jaRoutineName),
                 pinnedById[pinnedRoutineId]?.longLabel?.toString(),
             )
         }
@@ -704,10 +706,10 @@ class LocaleLifecycleHardeningRobolectricTest {
         val pinnedById = app.getSystemService(ShortcutManager::class.java)!!.pinnedShortcuts
             .associateBy { it.id }
         val pinnedRoutineId = LauncherShortcutPlanner.pinnedRoutineShortcutId(builtInRoutine.id)
-        val jaRoutineName = jaTargetContext.getString(R.string.quick_routine_photo_studio_name)
+        val jaRoutineName = jaTargetContext.getString(ViewerHostR.string.quick_routine_photo_studio_name)
         assertEquals(jaRoutineName, pinnedById[pinnedRoutineId]?.shortLabel?.toString())
         assertEquals(
-            jaTargetContext.getString(R.string.shortcut_run_routine_long, jaRoutineName),
+            jaTargetContext.getString(ViewerHostR.string.shortcut_run_routine_long, jaRoutineName),
             pinnedById[pinnedRoutineId]?.longLabel?.toString(),
         )
     }

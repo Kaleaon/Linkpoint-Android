@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,7 +37,6 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -136,9 +136,9 @@ fun BuildStudioEditLinkedBar(
         }
     val toggleCd = stringResource(
         if (outlinerExpanded) {
-            ViewerResourceBridge.stringResByName("world_inspector_linkset_toggle_collapse_cd", "Collapse linkset parts")
+            BuildStudioR.string.world_inspector_linkset_toggle_collapse_cd
         } else {
-            ViewerResourceBridge.stringResByName("world_inspector_linkset_toggle_expand_cd", "Expand linkset parts")
+            BuildStudioR.string.world_inspector_linkset_toggle_expand_cd
         },
     )
     ThemedSurface(
@@ -297,7 +297,7 @@ fun BuildStudioObjectNameDescSection(
         onClick = {
             if (backend.renameObject(selectedObject.localId, name, desc, onError = { onStatus(it, true) })) {
                 onMetadataSaved(name, desc)
-                onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_saved_object_info", "Saved object info")), false)
+                onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_saved_object_info), false)
             }
         },
         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_meta"),
@@ -355,7 +355,7 @@ fun BuildStudioQuickPermissionsSection(
                 onError = { onStatus(it, true) },
             )
         ) {
-            onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_next_owner_perms", "Updated Next Owner permissions")), false)
+            onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_next_owner_perms), false)
         }
     }
     val effectiveOwner = if (ownerMask == 0L) ObjectPermissionsLogic.PERM_ALL else ownerMask
@@ -420,11 +420,11 @@ fun BuildStudioPlanarAlignButton(
         variant = ThemedButtonVariant.OUTLINED,
         onClick = {
             if (!isPlanarMapping) {
-                onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_align_planar_requires_planar", "Switch mapping to Planar before aligning faces")), true)
+                onStatus(resources.getString(BuildStudioR.string.world_build_studio_align_planar_requires_planar), true)
                 return@ThemedButton
             }
             if (effectiveSelectedIds.size < 2) {
-                onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_align_planar_need_selection", "Select at least two prims with Planar mapping to align")), true)
+                onStatus(resources.getString(BuildStudioR.string.world_build_studio_align_planar_need_selection), true)
                 return@ThemedButton
             }
             val alignResult = backend.applyPlanarTextureAlign(
@@ -433,7 +433,7 @@ fun BuildStudioPlanarAlignButton(
                 onError = { onStatus(it, true) },
             ) ?: return@ThemedButton
             if (alignResult.updates.isEmpty()) {
-                onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_align_planar_no_changes", "No planar faces required alignment")), false)
+                onStatus(resources.getString(BuildStudioR.string.world_build_studio_align_planar_no_changes), false)
                 return@ThemedButton
             }
             val selfUpdate = alignResult.updates.firstOrNull { it.localId == liveObject.localId }
@@ -451,7 +451,7 @@ fun BuildStudioPlanarAlignButton(
             }
             onStatus(
                 resources.getQuantityString(
-                    ViewerResourceBridge.pluralResByName("world_build_studio_align_planar_applied_status", "Aligned planar faces on %1\$d object", "Aligned planar faces on %1\$d objects"),
+                    BuildStudioR.plurals.world_build_studio_align_planar_applied_status,
                     alignResult.updates.size,
                     alignResult.updates.size,
                 ),
@@ -490,7 +490,7 @@ fun BuildStudioGridFrameSection(
             val obj = backend.scene.get(localId)
             val label = obj?.fullId?.let { propsMap[it]?.name?.ifBlank { null } }
                 ?: backend.inspectInfoFor(localId)?.name?.ifBlank { null }
-                ?: resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_prim_number", "Prim #%1\$d"), localId)
+                ?: resources.getString(BuildStudioR.string.world_build_studio_prim_number, localId)
             BuildReferenceCandidate(localId = localId, label = label)
         }
     }

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -816,7 +817,7 @@ private fun PhototoolsFreezeFrameAndHideHudRow(
                 .testTag("phototools_freeze_frame"),
         )
         ThemedChip(
-            label = stringResource(R.string.phototools_action_hide_hud),
+            label = stringResource(WorldToolsR.string.phototools_action_hide_hud),
             icon = LinkpointIcons.Action.VisibilityOff,
             onClick = onHideHud,
             modifier = Modifier

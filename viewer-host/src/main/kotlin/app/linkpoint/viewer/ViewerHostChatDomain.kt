@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
@@ -534,25 +535,25 @@ internal class ViewerHostChatDomainImpl(
         LocalizedContextProvider.wrap(app).getString(
             when (error) {
                 ChatTranslationError.TRANSLATION_FAILED ->
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_TRANSLATION_FAILED)
+                    ViewerHostR.string.social_chat_translation_error_translation_failed
 
                 ChatTranslationError.LANGUAGE_DETECTION_UNAVAILABLE ->
                     ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_LANGUAGE_DETECTION_UNAVAILABLE)
 
                 ChatTranslationError.DOWNLOAD_FAILED ->
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_DOWNLOAD_FAILED)
+                    ViewerHostR.string.social_chat_translation_error_download_failed
 
                 ChatTranslationError.DELETE_FAILED ->
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_DELETE_FAILED)
+                    ViewerHostR.string.social_chat_translation_error_delete_failed
 
                 ChatTranslationError.INSUFFICIENT_STORAGE ->
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_INSUFFICIENT_STORAGE)
+                    ViewerHostR.string.social_chat_translation_error_insufficient_storage
 
                 ChatTranslationError.INSUFFICIENT_STORAGE_DOWNLOAD ->
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_INSUFFICIENT_STORAGE_DOWNLOAD)
+                    ViewerHostR.string.social_chat_translation_error_insufficient_storage_download
 
                 ChatTranslationError.OFFLINE_PACK_REQUIRED ->
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_OFFLINE_PACK_REQUIRED)
+                    ViewerHostR.string.social_chat_translation_error_offline_pack_required
             },
         )
     }
@@ -974,7 +975,7 @@ internal class ViewerHostChatDomainImpl(
      */
     override fun importCustomThemeJson(json: String): ThemeValidationResult {
         with(host) {
-            val validation = CustomThemeJsonCodec.validateThemeJson(json, localizedDefaultName = localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_NAME_PLACEHOLDER)))
+            val validation = CustomThemeJsonCodec.validateThemeJson(json, localizedDefaultName = localizedHostString(ViewerHostR.string.theme_studio_name_placeholder))
             val validTheme = validation.theme
             if (validation.valid && validTheme != null) {
                 saveCustomTheme(validTheme)

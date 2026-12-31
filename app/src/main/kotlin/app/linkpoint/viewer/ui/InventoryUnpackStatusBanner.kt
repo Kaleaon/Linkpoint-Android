@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -205,7 +207,7 @@ fun InventoryUnpackStatusBanner(
                         ?.takeIf { it.failedCount > 0 || it.failureDetails.isNotEmpty() }
                         ?.let { result ->
                             result.failureDetails.joinToString("\n").ifBlank {
-                                stringResource(R.string.world_action_error_request_failed)
+                                stringResource(ViewerHostR.string.world_action_error_request_failed)
                             }
                         }
                 } else {
@@ -239,16 +241,16 @@ fun InventoryUnpackStatusBanner(
                     lastTriageResult?.takeIf { it.failedCount > 0 }?.let { result ->
                         Text(
                             text = if (result.folderMoveFailed) {
-                                stringResource(R.string.core_notice_inv_move_folder_failed)
+                                stringResource(UiComponentsR.string.core_notice_inv_move_folder_failed)
                             } else {
-                                stringResource(R.string.world_action_error_request_failed)
+                                stringResource(ViewerHostR.string.world_action_error_request_failed)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = content,
                         )
                         if (result.folderMoveFailed && result.failedCount > 1) {
                             Text(
-                                text = stringResource(R.string.world_action_error_request_failed),
+                                text = stringResource(ViewerHostR.string.world_action_error_request_failed),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = content,
                             )
@@ -302,7 +304,7 @@ fun InventoryUnpackStatusBanner(
                                     .testTag("inventory_unpack_banner_undo"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
-                                Text(stringResource(R.string.action_undo), color = content)
+                                Text(stringResource(UiComponentsR.string.action_undo), color = content)
                             }
                         }
                     }

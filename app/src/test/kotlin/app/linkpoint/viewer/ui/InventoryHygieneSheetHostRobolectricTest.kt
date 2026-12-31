@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -408,7 +409,7 @@ class InventoryHygieneSheetHostRobolectricTest {
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("outfit_lookbook_status_banner")
                 .assertIsDisplayed()
-                .assertTextContains(app.getString(R.string.inventory_bulk_past_trashed), substring = true)
+                .assertTextContains(app.getString(UiComponentsR.string.inventory_bulk_past_trashed), substring = true)
             val _ = composeRule.onNodeWithTag("outfit_lookbook_hygiene_undo")
                 .assertIsDisplayed()
                 .performClick()

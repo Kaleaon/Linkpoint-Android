@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -287,8 +291,8 @@ internal fun ProfileScreen(
         activeTargetId != null && activeTargetId in mutedIds
     }
     val privacyPolicy = LocalDisplayPrivacyPolicy.current
-    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
-    val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
+    val anonymousResidentLabel = stringResource(UiComponentsR.string.system_dialog_anonymous_resident)
+    val hiddenLocationLabel = stringResource(UiComponentsR.string.shell_root_location_hidden)
     val avatarNameEntry = activeTargetId?.let { avatarNames[it] }
     val residentFallback = stringResource(R.string.social_profile_resident_profile)
     val rawDisplayName = if (isOwnProfile || activeTargetId == null) {
@@ -449,7 +453,7 @@ internal fun ProfileScreen(
         profileOnlineFlag || (friendRecord?.online == true)
     }
     val onlineLabel = stringResource(
-        if (isOnline) R.string.presence_status_online else R.string.presence_status_offline,
+        if (isOnline) ViewerHostR.string.presence_status_online else ViewerHostR.string.presence_status_offline,
     )
     val resolvedRegionName = resolveProfileRegionName(
         activeRegionName = activeRegion?.name,
@@ -634,13 +638,13 @@ internal fun ProfileScreen(
                             val id = activeTargetId ?: return@ProfileActionBar
                             val res = runCatching { host.session.sendFriendRequest(id) }
                             if (res.isSuccess) {
-                                emitFeedback(context.getString(R.string.social_profile_status_sent_friend_request, displayName))
+                                emitFeedback(context.getString(UiComponentsR.string.social_profile_status_sent_friend_request, displayName))
                             } else {
                                 val err = res.exceptionOrNull()
                                 if (err is CancellationException) throw err
                                 emitFeedback(
-                                    err?.toUserFacingError(context, fallbackResId = R.string.social_profile_error_send_friend_request)
-                                        ?: context.getString(R.string.social_profile_error_send_friend_request),
+                                    err?.toUserFacingError(context, fallbackResId = UiComponentsR.string.social_profile_error_send_friend_request)
+                                        ?: context.getString(UiComponentsR.string.social_profile_error_send_friend_request),
                                     isError = true,
                                 )
                             }
@@ -983,7 +987,7 @@ private fun ProfileHeroHeader(
                 ProfileTexturePreview(
                     host = host,
                     textureId = portraitId,
-                    contentDescription = stringResource(R.string.social_profile_extras_picture_cd, displayName),
+                    contentDescription = stringResource(SocialR.string.social_profile_extras_picture_cd, displayName),
                     isAvatarPortrait = true,
                     previewSize = 76.dp,
                     modifier = Modifier
@@ -1158,7 +1162,7 @@ private fun ProfileActionBar(
     } else {
         listOf(
             AdaptiveCardButtonAction(
-                label = stringResource(R.string.social_profile_action_im),
+                label = stringResource(ViewerHostR.string.social_profile_action_im),
                 icon = LinkpointIcons.Comms.ChatThread,
                 enabled = canShareProfile,
                 variant = ThemedButtonVariant.PRIMARY,
@@ -1204,9 +1208,9 @@ private fun ProfileActionBar(
                                 Text(
                                     stringResource(
                                         if (isFriendOfferSent) {
-                                            R.string.commerce_grid_search_badge_offered
+                                            UiComponentsR.string.commerce_grid_search_badge_offered
                                         } else {
-                                            R.string.social_profile_extras_add_friend
+                                            UiComponentsR.string.social_profile_extras_add_friend
                                         },
                                     ),
                                 )
@@ -1222,7 +1226,7 @@ private fun ProfileActionBar(
                         )
                     } else {
                         ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.social_profile_friend_controls)) },
+                            text = { Text(stringResource(SocialR.string.social_profile_friend_controls)) },
                             leadingIcon = {
                                 Icon(LinkpointIcons.Avatar.ManageAccounts, contentDescription = null, modifier = Modifier.size(18.dp))
                             },
@@ -1293,7 +1297,7 @@ private fun ProfileActionBar(
                         text = {
                             Text(
                                 stringResource(
-                                    if (isBlocked) R.string.chat_action_unblock else R.string.shell_more_block,
+                                    if (isBlocked) UiComponentsR.string.chat_action_unblock else UiComponentsR.string.shell_more_block,
                                 ),
                             )
                         },
@@ -1308,7 +1312,7 @@ private fun ProfileActionBar(
                     )
                 }
                 ThemedDropdownMenuItem(
-                    text = { Text(stringResource(R.string.social_profile_tab_classifieds)) },
+                    text = { Text(stringResource(UiStateR.string.social_profile_tab_classifieds)) },
                     leadingIcon = {
                         Icon(LinkpointIcons.Comms.GroupNotice, contentDescription = null, modifier = Modifier.size(18.dp))
                     },
@@ -1319,7 +1323,7 @@ private fun ProfileActionBar(
                         .testTag("profile_menu_classifieds"),
                 )
                 ThemedDropdownMenuItem(
-                    text = { Text(stringResource(R.string.social_profile_tab_notes)) },
+                    text = { Text(stringResource(UiStateR.string.social_profile_tab_notes)) },
                     leadingIcon = {
                         Icon(LinkpointIcons.Action.RenameAnnotate, contentDescription = null, modifier = Modifier.size(18.dp))
                     },
@@ -1365,7 +1369,7 @@ private fun ProfileActionBar(
                 )
                 if (!isOwnProfile) {
                     ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.report_abuse_title)) },
+                        text = { Text(stringResource(UiComponentsR.string.report_abuse_title)) },
                         leadingIcon = {
                             Icon(LinkpointIcons.Status.ReportAbuse, contentDescription = null, modifier = Modifier.size(18.dp))
                         },
@@ -1545,7 +1549,7 @@ private fun ProfileSecondLifeCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
         ) {
-            ThemedSectionTitle(stringResource(R.string.social_profile_card_second_life))
+            ThemedSectionTitle(stringResource(ViewerHostR.string.social_profile_card_second_life))
             if (profile.about.isNotBlank()) {
                 TranslatableTextBlock(
                     contentKey = "profile_about:$residentKey",
@@ -1739,7 +1743,7 @@ private fun ProfileRezzedCard(
                     variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(
-                        text = stringResource(R.string.social_profile_extras_partner, resolvedPartner),
+                        text = stringResource(SocialR.string.social_profile_extras_partner, resolvedPartner),
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1749,9 +1753,9 @@ private fun ProfileRezzedCard(
             Text(
                 text = stringResource(
                     if (published) {
-                        R.string.social_profile_listed_in_search
+                        SocialR.string.social_profile_listed_in_search
                     } else {
-                        R.string.social_profile_hidden_from_search
+                        SocialR.string.social_profile_hidden_from_search
                     },
                 ),
                 style = MaterialTheme.typography.labelSmall,
@@ -1868,7 +1872,7 @@ private fun ProfilePickRowCard(
                                         .testTag("profile_pick_detail_retry"),
                                     variant = ThemedButtonVariant.OUTLINED,
                                 ) {
-                                    Text(stringResource(R.string.action_retry))
+                                    Text(stringResource(UiComponentsR.string.action_retry))
                                 }
                             }
                         }

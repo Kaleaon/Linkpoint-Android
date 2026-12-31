@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.Manifest
 import android.content.ComponentName
 import android.content.IntentFilter
@@ -864,7 +865,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
             capturedSounds,
         )
 
-        val expectedLongClickLabel = app.getString(R.string.world_command_palette_voice_cd)
+        val expectedLongClickLabel = app.getString(UiComponentsR.string.world_command_palette_voice_cd)
         val customActions = dictateNode.fetchSemanticsNode().config[SemanticsActions.CustomActions]
         val voiceCommandAction = customActions.firstOrNull { it.label == expectedLongClickLabel }
         assertTrue(

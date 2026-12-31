@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.KotlinPackageSourceLookup
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.shouldScrollSegmentedSubViewBar
@@ -197,9 +197,9 @@ class FontScaleAdaptiveShellTest {
 
     @Test
     fun navDestinationCompactShortLabel_usesShortLabelsOnNarrowAndMonospaceNonScrollableBars() {
-        assertEquals(R.string.tab_chat_compact, NavDestination.CHAT.compactShortLabelRes)
-        assertEquals(R.string.tab_people_compact, NavDestination.FRIENDS.compactShortLabelRes)
-        assertEquals(R.string.tab_inventory, NavDestination.INVENTORY.compactShortLabelRes)
+        assertEquals(UiStateR.string.tab_chat_compact, NavDestination.CHAT.compactShortLabelRes)
+        assertEquals(UiStateR.string.tab_people_compact, NavDestination.FRIENDS.compactShortLabelRes)
+        assertEquals(UiStateR.string.tab_inventory, NavDestination.INVENTORY.compactShortLabelRes)
         val destinationsWithCompactShortLabel = setOf(
             NavDestination.CHAT,
             NavDestination.FRIENDS,
@@ -217,15 +217,15 @@ class FontScaleAdaptiveShellTest {
         assertTrue(shouldUseCompactShortTabLabel(windowWidthDp = 360.dp, isScrollable = false))
         assertTrue(shouldUseCompactShortTabLabel(windowWidthDp = 399.dp, isScrollable = false))
         assertEquals(
-            R.string.tab_inventory,
+            UiStateR.string.tab_inventory,
             resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = false, useCompactShortLabel = true),
         )
         assertEquals(
-            R.string.tab_people_compact,
+            UiStateR.string.tab_people_compact,
             resolveTabLabelRes(NavDestination.FRIENDS, useRailLabel = false, useCompactShortLabel = true),
         )
         assertEquals(
-            R.string.tab_chat_compact,
+            UiStateR.string.tab_chat_compact,
             resolveTabLabelRes(NavDestination.CHAT, useRailLabel = false, useCompactShortLabel = true),
         )
 
@@ -280,11 +280,11 @@ class FontScaleAdaptiveShellTest {
         )
 
         assertEquals(
-            R.string.tab_inventory,
+            UiStateR.string.tab_inventory,
             resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = false, useCompactShortLabel = false),
         )
         assertEquals(
-            R.string.tab_inventory,
+            UiStateR.string.tab_inventory,
             resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = true, useCompactShortLabel = false),
         )
     }

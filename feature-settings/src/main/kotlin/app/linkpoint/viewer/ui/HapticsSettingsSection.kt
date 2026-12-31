@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -7,7 +8,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.HapticsFacade
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -31,9 +31,9 @@ fun WorldAndBeatHapticsSettingsControls(
         summary =
         stringResource(
             if (gamepadRumbleEnabled) {
-                ViewerResourceBridge.stringResByName("settings_gamepad_rumble_summary_on", "Enabled — routes dual-motor rumble to the active Bluetooth controller on Android 12+")
+                SettingsR.string.settings_gamepad_rumble_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_gamepad_rumble_summary_off", "Disabled — world event haptics stay on the phone even while using a gamepad")
+                SettingsR.string.settings_gamepad_rumble_summary_off
             },
         ),
         checked = gamepadRumbleEnabled,
@@ -58,9 +58,9 @@ fun WorldAndBeatHapticsSettingsControls(
         summary =
         stringResource(
             if (worldHapticsQuietMode) {
-                ViewerResourceBridge.stringResByName("settings_world_haptics_quiet_mode_summary_on", "Active — silences world event vibrations while keeping basic UI touch feedback")
+                SettingsR.string.settings_world_haptics_quiet_mode_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_world_haptics_quiet_mode_summary_off", "Off — world event vibrations follow your intensity slider and Do Not Disturb status")
+                SettingsR.string.settings_world_haptics_quiet_mode_summary_off
             },
         ),
         checked = worldHapticsQuietMode,
@@ -97,9 +97,9 @@ fun WayfindingHapticsSettingsControls(
         title = viewerStringResource("settings_wayfinding_haptics_title", "Haptic Spatial Compass"),
         summary = stringResource(
             if (wayfindingEnabled) {
-                ViewerResourceBridge.stringResByName("settings_wayfinding_haptics_summary_on", "Bearing-lock detent, proximity pulses, and arrival cue for beacons, friends, and tour stops")
+                SettingsR.string.settings_wayfinding_haptics_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_wayfinding_haptics_summary_off", "Off — beacons, tracked friends, and tour stops will not trigger compass haptics")
+                SettingsR.string.settings_wayfinding_haptics_summary_off
             },
         ),
         checked = wayfindingEnabled,
@@ -139,9 +139,9 @@ fun MusicBeatHapticsSettingsControls(
         title = viewerStringResource("settings_music_beat_haptics_title", "Beat-Reactive Music Haptics"),
         summary = stringResource(
             if (beatHapticsEnabled) {
-                ViewerResourceBridge.stringResByName("settings_music_beat_haptics_summary_on", "Enabled — live parcel music bass onsets pulse on your phone or gamepad while in the foreground")
+                SettingsR.string.settings_music_beat_haptics_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_music_beat_haptics_summary_off", "Off — parcel music streams will not trigger rhythmic beat vibrations")
+                SettingsR.string.settings_music_beat_haptics_summary_off
             },
         ),
         checked = beatHapticsEnabled,

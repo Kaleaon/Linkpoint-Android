@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.ui.graphics.Color
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
@@ -395,8 +396,8 @@ class ProjectedWorldLabelsTest {
         assertTrue(prefs.contains("var showAvatarNameplates: Boolean"))
         assertTrue(host.contains("fun setShowHoverText("))
         assertTrue(host.contains("fun setShowAvatarNameplates("))
-        assertTrue(quickPrefs.contains("R.string.world_quick_prefs_hover_text"))
-        assertTrue(quickPrefs.contains("R.string.world_quick_prefs_avatar_nameplates"))
+        assertTrue(quickPrefs.contains("WorldToolsR.string.world_quick_prefs_hover_text"))
+        assertTrue(quickPrefs.contains("WorldToolsR.string.world_quick_prefs_avatar_nameplates"))
         assertTrue(quickPrefs.contains("quick_prefs_hover_text"))
         assertTrue(quickPrefs.contains("quick_prefs_avatar_nameplates"))
     }

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
@@ -21,8 +22,6 @@ import app.linkpoint.core.tools.TeleportRallyTracker
 import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.UploadQuoteState
 import kotlinx.coroutines.CancellationException
@@ -51,9 +50,9 @@ enum class TeleportLiveUpdateStage(
     fun label(context: Context): String {
         val localized = LocalizedContextProvider.wrap(context)
         return when (this) {
-            REQUESTING -> localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_TELEPORT_STAGE_REQUESTING))
-            HANDSHAKING -> localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_TELEPORT_STAGE_HANDSHAKING))
-            LOADING_REGION -> localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_TELEPORT_STAGE_LOADING_REGION))
+            REQUESTING -> localized.getString(ViewerHostR.string.service_teleport_stage_requesting)
+            HANDSHAKING -> localized.getString(ViewerHostR.string.service_teleport_stage_handshaking)
+            LOADING_REGION -> localized.getString(ViewerHostR.string.service_teleport_stage_loading_region)
         }
     }
 
@@ -119,7 +118,7 @@ data class RegionRestartLiveUpdateState(
 ) {
     fun formatContentText(context: Context): String {
         val localized = LocalizedContextProvider.wrap(context)
-        val prefix = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_REGION_RESTART_CONTENT))
+        val prefix = localized.getString(ViewerHostR.string.service_region_restart_content)
         val cleanRegion = regionName.trim()
         return if (cleanRegion.isNotEmpty()) {
             "$prefix · $cleanRegion"
@@ -136,9 +135,9 @@ data class RegionRestartLiveUpdateState(
         val remainingMs = (restartAtMs - nowMs).coerceAtLeast(0L)
         return if (remainingMs >= 60_000L) {
             val minutes = ceil(remainingMs / 60_000.0).toInt().coerceAtLeast(1)
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_REGION_RESTART_MINS), minutes)
+            localized.getString(ViewerHostR.string.service_live_update_chip_region_restart_mins, minutes)
         } else {
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_REGION_RESTART_SOON))
+            localized.getString(ViewerHostR.string.service_live_update_chip_region_restart_soon)
         }
     }
 
@@ -185,24 +184,24 @@ enum class UnpackLiveUpdateStage(
     fun label(context: Context): String {
         val localized = LocalizedContextProvider.wrap(context)
         return when (this) {
-            REZ -> localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_UNPACK_STAGE_REZ))
-            INSPECT -> localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_UNPACK_STAGE_INSPECT))
-            COPY -> localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_UNPACK_STAGE_COPY))
-            VERIFY -> localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_UNPACK_STAGE_VERIFY))
+            REZ -> localized.getString(ViewerHostR.string.service_unpack_stage_rez)
+            INSPECT -> localized.getString(ViewerHostR.string.service_unpack_stage_inspect)
+            COPY -> localized.getString(ViewerHostR.string.service_unpack_stage_copy)
+            VERIFY -> localized.getString(ViewerHostR.string.service_unpack_stage_verify)
         }
     }
 
     companion object {
         fun inferFromStepLabel(stepLabel: UiText): UnpackLiveUpdateStage = when (stepLabel) {
             is UiText.StringResource -> when (stepLabel.resId) {
-                ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_REZZING_BOX) -> REZ
-                ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_READING_BOX_CONTENTS), ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_READING_NAMED_BOX_CONTENTS) -> INSPECT
-                ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_VERIFYING_INVENTORY), ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_VERIFYING_PROGRESS), ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_RETURNING_BOX) -> VERIFY
+                ViewerHostR.string.unpack_rezzing_box -> REZ
+                ViewerHostR.string.unpack_reading_box_contents, ViewerHostR.string.unpack_reading_named_box_contents -> INSPECT
+                ViewerHostR.string.unpack_verifying_inventory, ViewerHostR.string.unpack_verifying_progress, ViewerHostR.string.unpack_returning_box -> VERIFY
                 else -> COPY
             }
 
             is UiText.PluralResource -> when (stepLabel.resId) {
-                ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_CREATING_FOLDER_AND_COPYING), ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_COPYING_TO_INVENTORY) -> COPY
+                ViewerHostR.plurals.unpack_creating_folder_and_copying, ViewerHostR.plurals.unpack_copying_to_inventory -> COPY
                 else -> VERIFY
             }
 
@@ -226,8 +225,8 @@ enum class AssetUploadLiveUpdateStage(
     fun label(context: Context): String {
         val localized = LocalizedContextProvider.wrap(context)
         return when (this) {
-            PREPARING -> localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_UPLOAD_STAGE_PREPARING))
-            UPLOADING -> localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_UPLOAD_STAGE_UPLOADING))
+            PREPARING -> localized.getString(ViewerHostR.string.service_upload_stage_preparing)
+            UPLOADING -> localized.getString(ViewerHostR.string.service_upload_stage_uploading)
         }
     }
 }
@@ -297,7 +296,7 @@ sealed interface BackgroundTaskLiveUpdateState {
             stage: UnpackLiveUpdateStage,
         ): Int {
             if (stepLabel is UiText.StringResource &&
-                stepLabel.resId == ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_VERIFYING_PROGRESS) &&
+                stepLabel.resId == ViewerHostR.string.unpack_verifying_progress &&
                 stepLabel.args.size >= 2
             ) {
                 val verified = (stepLabel.args[0] as? Number)?.toInt() ?: 0
@@ -307,7 +306,7 @@ sealed interface BackgroundTaskLiveUpdateState {
                     return (75 + (fraction * 24f).toInt()).coerceIn(75, 99)
                 }
             }
-            if (stepLabel is UiText.StringResource && stepLabel.resId == ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_RETURNING_BOX)) {
+            if (stepLabel is UiText.StringResource && stepLabel.resId == ViewerHostR.string.unpack_returning_box) {
                 return 96
             }
             return stage.defaultProgress
@@ -331,7 +330,7 @@ data class EventCountdownLiveUpdateState(
         val localized = LocalizedContextProvider.wrap(context)
         val cleanTitle = title.trim()
         val cleanRegion = regionName.trim().ifEmpty {
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_UNKNOWN_REGION))
+            localized.getString(ViewerHostR.string.event_reminder_unknown_region)
         }
         return if (cleanTitle.isNotEmpty()) "$cleanTitle · $cleanRegion" else cleanRegion
     }
@@ -401,9 +400,9 @@ data class TeleportRallyLiveUpdateState(
         val total = totalOnlineCount.coerceAtLeast(1)
         val arrived = arrivedCount.coerceIn(0, total)
         return if (cleanRegion.isNotEmpty()) {
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_LIVE_UPDATE_RALLY_CONTENT), cleanRegion, arrived, total)
+            localized.getString(ViewerHostR.string.service_live_update_rally_content, cleanRegion, arrived, total)
         } else {
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_LIVE_UPDATE_RALLY_CONTENT_SHORT), arrived, total)
+            localized.getString(ViewerHostR.string.service_live_update_rally_content_short, arrived, total)
         }
     }
 
@@ -609,16 +608,16 @@ object LiveUpdateNotificationSupport {
             backgroundTaskState = backgroundTaskState,
             eventCountdownState = activeEvent,
             nowMs = nowMs,
-            teleportShortText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_TELEPORT)),
-            voiceShortText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_VOICE)),
-            voiceConnectingShortText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_VOICE_CONNECTING)),
-            voiceMutedShortText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_VOICE_MUTED)),
-            voiceListenOnlyShortText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_VOICE_LISTEN_ONLY)),
+            teleportShortText = localized.getString(ViewerHostR.string.service_live_update_chip_teleport),
+            voiceShortText = localized.getString(ViewerHostR.string.service_live_update_chip_voice),
+            voiceConnectingShortText = localized.getString(ViewerHostR.string.service_live_update_chip_voice_connecting),
+            voiceMutedShortText = localized.getString(ViewerHostR.string.service_live_update_chip_voice_muted),
+            voiceListenOnlyShortText = localized.getString(ViewerHostR.string.service_live_update_chip_voice_listen_only),
             regionRestartShortText = activeRestart?.formatShortChip(localized, nowMs)
-                ?: localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_REGION_RESTART_SOON)),
-            unpackShortText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_UNPACK)),
-            uploadShortText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_UPLOAD)),
-            eventShortText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_EVENT)),
+                ?: localized.getString(ViewerHostR.string.service_live_update_chip_region_restart_soon),
+            unpackShortText = localized.getString(ViewerHostR.string.service_live_update_chip_unpack),
+            uploadShortText = localized.getString(ViewerHostR.string.service_live_update_chip_upload),
+            eventShortText = localized.getString(ViewerHostR.string.service_live_update_chip_event),
             teleportRallyState = activeRally,
         )
     }
@@ -1012,7 +1011,7 @@ class ViewerHostTeleportRallyController(
         val hostSlurl = if (rlvaHidesLocation) "" else currentHostSlurl()
         val cleanMessage = truncateUtf8Bytes(
             message.trim().ifEmpty {
-                host.localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_TELEPORT_DEFAULT_OFFER_MESSAGE))
+                host.localizedHostString(ViewerHostR.string.social_teleport_default_offer_message)
             },
             254,
         )
@@ -1125,7 +1124,7 @@ class ViewerHostTeleportRallyController(
         val displayNameById = rally.members.associate { it.agentId to it.displayName }
         val cleanMessage = truncateUtf8Bytes(
             rally.inviteMessage.trim().ifEmpty {
-                host.localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_TELEPORT_DEFAULT_OFFER_MESSAGE))
+                host.localizedHostString(ViewerHostR.string.social_teleport_default_offer_message)
             },
             254,
         )

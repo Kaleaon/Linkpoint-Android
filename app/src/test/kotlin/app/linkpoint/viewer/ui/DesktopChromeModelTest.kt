@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -15,7 +16,6 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.sim.LocalGridServer
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.resolveLocaleCatalogFile
@@ -64,12 +64,12 @@ class DesktopChromeModelTest {
     fun menuGroupsMatchSixCanonicalFmenuEntriesAndTwentyViewFloaters() {
         assertEquals(
             listOf(
-                R.string.shell_desktop_menu_file,
-                R.string.shell_desktop_menu_edit,
-                R.string.shell_desktop_menu_view,
-                R.string.shell_desktop_menu_world,
-                R.string.shell_desktop_menu_build,
-                R.string.shell_desktop_menu_help,
+                UiStateR.string.shell_desktop_menu_file,
+                UiStateR.string.shell_desktop_menu_edit,
+                UiStateR.string.shell_desktop_menu_view,
+                UiStateR.string.shell_desktop_menu_world,
+                UiStateR.string.shell_desktop_menu_build,
+                UiStateR.string.shell_desktop_menu_help,
             ),
             DesktopMenuId.entries.map { it.labelRes },
         )
@@ -172,37 +172,37 @@ class DesktopChromeModelTest {
         ).flatMap { buildDesktopMenuItems(it, floaters) }
         assertEquals(
             mapOf(
-                "file_upload" to R.string.shell_desktop_menu_item_file_upload,
-                "file_snapshot" to R.string.shell_desktop_menu_item_file_snapshot,
-                "file_preferences" to R.string.shell_desktop_menu_item_file_preferences,
-                "file_appearance" to R.string.shell_desktop_menu_item_file_appearance,
-                "file_logout" to R.string.shell_desktop_menu_item_file_logout,
-                "edit_undo" to R.string.shell_desktop_menu_item_edit_undo,
-                "edit_redo" to R.string.shell_desktop_menu_item_edit_redo,
-                "edit_profile" to R.string.shell_desktop_menu_item_edit_profile,
-                "edit_outfits" to R.string.shell_desktop_menu_item_edit_outfits,
-                "edit_ao" to R.string.shell_desktop_menu_item_edit_ao,
-                "edit_gestures" to R.string.shell_desktop_menu_item_edit_gestures,
-                "world_teleport_home" to R.string.shell_desktop_menu_item_world_teleport_home,
-                "world_map" to R.string.shell_desktop_menu_item_world_map,
-                "world_minimap" to R.string.shell_desktop_menu_item_world_minimap,
-                "world_places" to R.string.shell_desktop_menu_item_world_places,
-                "world_fly" to R.string.shell_desktop_menu_item_world_fly,
-                "world_sit" to R.string.shell_desktop_menu_item_world_sit,
-                "world_environment" to R.string.shell_desktop_menu_item_world_environment,
-                "world_parcel" to R.string.shell_desktop_menu_item_world_parcel,
-                "build_tools" to R.string.shell_desktop_menu_item_build_tools,
-                "build_focus" to R.string.shell_desktop_menu_item_build_focus,
-                "build_move" to R.string.shell_desktop_menu_item_build_move,
-                "build_rotate" to R.string.shell_desktop_menu_item_build_rotate,
-                "build_stretch" to R.string.shell_desktop_menu_item_build_stretch,
-                "build_script_debug" to R.string.shell_desktop_menu_item_build_script_debug,
-                "build_area_search" to R.string.shell_desktop_menu_item_build_area_search,
-                "help_shortcuts" to R.string.shell_desktop_menu_item_help_shortcuts,
-                "help_diagnostics" to R.string.shell_desktop_menu_item_help_diagnostics,
-                "help_avatar_health" to R.string.shell_desktop_menu_item_help_avatar_health,
-                "help_cache" to R.string.shell_desktop_menu_item_help_cache,
-                "help_about" to R.string.shell_desktop_menu_item_help_about,
+                "file_upload" to UiStateR.string.shell_desktop_menu_item_file_upload,
+                "file_snapshot" to UiStateR.string.shell_desktop_menu_item_file_snapshot,
+                "file_preferences" to UiStateR.string.shell_desktop_menu_item_file_preferences,
+                "file_appearance" to UiStateR.string.shell_desktop_menu_item_file_appearance,
+                "file_logout" to UiStateR.string.shell_desktop_menu_item_file_logout,
+                "edit_undo" to UiStateR.string.shell_desktop_menu_item_edit_undo,
+                "edit_redo" to UiStateR.string.shell_desktop_menu_item_edit_redo,
+                "edit_profile" to UiStateR.string.shell_desktop_menu_item_edit_profile,
+                "edit_outfits" to UiStateR.string.shell_desktop_menu_item_edit_outfits,
+                "edit_ao" to UiStateR.string.shell_desktop_menu_item_edit_ao,
+                "edit_gestures" to UiStateR.string.shell_desktop_menu_item_edit_gestures,
+                "world_teleport_home" to UiStateR.string.shell_desktop_menu_item_world_teleport_home,
+                "world_map" to UiStateR.string.shell_desktop_menu_item_world_map,
+                "world_minimap" to UiStateR.string.shell_desktop_menu_item_world_minimap,
+                "world_places" to UiStateR.string.shell_desktop_menu_item_world_places,
+                "world_fly" to UiStateR.string.shell_desktop_menu_item_world_fly,
+                "world_sit" to UiStateR.string.shell_desktop_menu_item_world_sit,
+                "world_environment" to UiStateR.string.shell_desktop_menu_item_world_environment,
+                "world_parcel" to UiStateR.string.shell_desktop_menu_item_world_parcel,
+                "build_tools" to UiStateR.string.shell_desktop_menu_item_build_tools,
+                "build_focus" to UiStateR.string.shell_desktop_menu_item_build_focus,
+                "build_move" to UiStateR.string.shell_desktop_menu_item_build_move,
+                "build_rotate" to UiStateR.string.shell_desktop_menu_item_build_rotate,
+                "build_stretch" to UiStateR.string.shell_desktop_menu_item_build_stretch,
+                "build_script_debug" to UiStateR.string.shell_desktop_menu_item_build_script_debug,
+                "build_area_search" to UiStateR.string.shell_desktop_menu_item_build_area_search,
+                "help_shortcuts" to UiStateR.string.shell_desktop_menu_item_help_shortcuts,
+                "help_diagnostics" to UiStateR.string.shell_desktop_menu_item_help_diagnostics,
+                "help_avatar_health" to UiStateR.string.shell_desktop_menu_item_help_avatar_health,
+                "help_cache" to UiStateR.string.shell_desktop_menu_item_help_cache,
+                "help_about" to UiStateR.string.shell_desktop_menu_item_help_about,
             ),
             staticItems.filter { !it.isSeparator }.associate { it.id to it.labelRes },
         )
@@ -212,26 +212,26 @@ class DesktopChromeModelTest {
         val viewItems = buildDesktopMenuItems(DesktopMenuId.VIEW, floaters)
         assertEquals(
             mapOf(
-                "view_floater_radar" to R.string.shell_desktop_floater_radar,
-                "view_floater_map" to R.string.shell_desktop_floater_map,
-                "view_floater_teleport" to R.string.shell_desktop_floater_teleport,
-                "view_floater_parcel" to R.string.shell_desktop_floater_parcel,
-                "view_floater_objects" to R.string.shell_desktop_floater_objects,
-                "view_floater_chat" to R.string.shell_desktop_floater_chat,
-                "view_floater_friends" to R.string.shell_desktop_floater_friends,
-                "view_floater_groups" to R.string.shell_desktop_floater_groups,
-                "view_floater_notices" to R.string.shell_desktop_floater_notices,
-                "view_floater_mute_list" to R.string.shell_desktop_floater_mute_list,
-                "view_floater_inventory" to R.string.shell_desktop_floater_inventory,
-                "view_floater_outfits" to R.string.shell_desktop_floater_outfits,
-                "view_floater_profile" to R.string.shell_desktop_floater_profile,
-                "view_floater_transactions" to R.string.shell_desktop_floater_transactions,
-                "view_floater_search" to R.string.shell_desktop_floater_search,
-                "view_floater_settings" to R.string.shell_desktop_floater_settings,
-                "view_floater_cache" to R.string.shell_desktop_floater_cache,
-                "view_floater_diagnostics" to R.string.shell_desktop_floater_diagnostics,
-                "view_floater_offline_grid" to R.string.shell_desktop_floater_offline_grid,
-                "view_floater_grid_console" to R.string.shell_desktop_floater_grid_console,
+                "view_floater_radar" to UiStateR.string.shell_desktop_floater_radar,
+                "view_floater_map" to UiStateR.string.shell_desktop_floater_map,
+                "view_floater_teleport" to UiStateR.string.shell_desktop_floater_teleport,
+                "view_floater_parcel" to UiStateR.string.shell_desktop_floater_parcel,
+                "view_floater_objects" to UiStateR.string.shell_desktop_floater_objects,
+                "view_floater_chat" to UiStateR.string.shell_desktop_floater_chat,
+                "view_floater_friends" to UiStateR.string.shell_desktop_floater_friends,
+                "view_floater_groups" to UiStateR.string.shell_desktop_floater_groups,
+                "view_floater_notices" to UiStateR.string.shell_desktop_floater_notices,
+                "view_floater_mute_list" to UiStateR.string.shell_desktop_floater_mute_list,
+                "view_floater_inventory" to UiStateR.string.shell_desktop_floater_inventory,
+                "view_floater_outfits" to UiStateR.string.shell_desktop_floater_outfits,
+                "view_floater_profile" to UiStateR.string.shell_desktop_floater_profile,
+                "view_floater_transactions" to UiStateR.string.shell_desktop_floater_transactions,
+                "view_floater_search" to UiStateR.string.shell_desktop_floater_search,
+                "view_floater_settings" to UiStateR.string.shell_desktop_floater_settings,
+                "view_floater_cache" to UiStateR.string.shell_desktop_floater_cache,
+                "view_floater_diagnostics" to UiStateR.string.shell_desktop_floater_diagnostics,
+                "view_floater_offline_grid" to UiStateR.string.shell_desktop_floater_offline_grid,
+                "view_floater_grid_console" to UiStateR.string.shell_desktop_floater_grid_console,
             ),
             viewItems.associate { it.id to it.labelRes },
         )
@@ -277,18 +277,18 @@ class DesktopChromeModelTest {
     fun dockButtonsCarryLocalizedLabelAndContentDescriptionResources() {
         assertEquals(
             mapOf(
-                "fly" to (R.string.shell_desktop_dock_fly to R.string.shell_desktop_dock_fly_cd),
-                "sit" to (R.string.shell_desktop_dock_sit to R.string.shell_desktop_dock_sit_cd),
-                "snap" to (R.string.shell_desktop_dock_snap to R.string.shell_desktop_dock_snap_cd),
-                "mini" to (R.string.shell_desktop_dock_mini to R.string.shell_desktop_dock_mini_cd),
-                "inv" to (R.string.shell_desktop_dock_inv to R.string.shell_desktop_dock_inv_cd),
-                "home" to (R.string.shell_desktop_dock_home to R.string.shell_desktop_dock_home_cd),
-                "ao" to (R.string.shell_desktop_dock_ao to R.string.shell_desktop_dock_ao_cd),
-                "sun" to (R.string.shell_desktop_dock_sun to R.string.shell_desktop_dock_sun_cd),
-                "build" to (R.string.shell_desktop_dock_build to R.string.shell_desktop_dock_build_cd),
-                "map" to (R.string.shell_desktop_dock_map to R.string.shell_desktop_dock_map_cd),
-                "radar" to (R.string.shell_desktop_dock_radar to R.string.shell_desktop_dock_radar_cd),
-                "voice" to (R.string.shell_desktop_dock_voice to R.string.shell_desktop_dock_voice_cd),
+                "fly" to (UiStateR.string.shell_desktop_dock_fly to UiStateR.string.shell_desktop_dock_fly_cd),
+                "sit" to (UiStateR.string.shell_desktop_dock_sit to UiStateR.string.shell_desktop_dock_sit_cd),
+                "snap" to (UiStateR.string.shell_desktop_dock_snap to UiStateR.string.shell_desktop_dock_snap_cd),
+                "mini" to (UiStateR.string.shell_desktop_dock_mini to UiStateR.string.shell_desktop_dock_mini_cd),
+                "inv" to (UiStateR.string.shell_desktop_dock_inv to UiStateR.string.shell_desktop_dock_inv_cd),
+                "home" to (UiStateR.string.shell_desktop_dock_home to UiStateR.string.shell_desktop_dock_home_cd),
+                "ao" to (UiStateR.string.shell_desktop_dock_ao to UiStateR.string.shell_desktop_dock_ao_cd),
+                "sun" to (UiStateR.string.shell_desktop_dock_sun to UiStateR.string.shell_desktop_dock_sun_cd),
+                "build" to (UiStateR.string.shell_desktop_dock_build to UiStateR.string.shell_desktop_dock_build_cd),
+                "map" to (UiStateR.string.shell_desktop_dock_map to UiStateR.string.shell_desktop_dock_map_cd),
+                "radar" to (UiStateR.string.shell_desktop_dock_radar to UiStateR.string.shell_desktop_dock_radar_cd),
+                "voice" to (UiStateR.string.shell_desktop_dock_voice to UiStateR.string.shell_desktop_dock_voice_cd),
             ),
             DesktopDockButtonId.entries.associate { it.id to (it.labelRes to it.contentDescriptionRes) },
         )
@@ -925,11 +925,11 @@ class DesktopChromeModelTest {
         val toggleSit = requireNotNull(pairedEntries.firstOrNull { it.action == DesktopMenuAction.ToggleSit })
         assertEquals(DesktopShortcutCatalog.SIT_OR_STAND_CHORD, toggleSit.chord)
         assertEquals(DesktopShortcutSheetGroup.DESKTOP_MENU, toggleSit.sheetGroup)
-        assertEquals(R.string.shell_desktop_shortcut_sit_stand, toggleSit.sheetLabelRes)
+        assertEquals(UiStateR.string.shell_desktop_shortcut_sit_stand, toggleSit.sheetLabelRes)
 
         val futurePairedEntry = DesktopShortcutEntry(
             action = DesktopMenuAction.ToggleSit,
-            labelRes = R.string.shell_desktop_menu_item_world_sit,
+            labelRes = UiStateR.string.shell_desktop_menu_item_world_sit,
             chord = app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_K, alt = true),
             pairedWorldAction = app.linkpoint.viewer.input.WorldAction.SIT_ON_GROUND,
         )
@@ -939,7 +939,7 @@ class DesktopChromeModelTest {
         try {
             DesktopShortcutEntry(
                 action = DesktopMenuAction.ToggleSit,
-                labelRes = R.string.shell_desktop_menu_item_world_sit,
+                labelRes = UiStateR.string.shell_desktop_menu_item_world_sit,
                 chord = app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_K, alt = true),
                 pairedWorldAction = app.linkpoint.viewer.input.WorldAction.SIT_ON_GROUND,
                 dispatchInCompose = true,
@@ -968,53 +968,53 @@ class DesktopChromeModelTest {
         val sitStandChord = DesktopShortcutCatalog.SIT_OR_STAND_CHORD
         assertNull(DesktopShortcutCatalog.findConflict(app.linkpoint.viewer.input.WorldAction.SIT_OR_STAND, sitStandChord))
         assertEquals(
-            R.string.shell_desktop_menu_item_world_sit,
+            UiStateR.string.shell_desktop_menu_item_world_sit,
             DesktopShortcutCatalog.findConflict(app.linkpoint.viewer.input.WorldAction.SIT_ON_GROUND, sitStandChord)?.labelRes,
         )
         assertEquals(
-            R.string.shell_desktop_menu_item_file_snapshot,
+            UiStateR.string.shell_desktop_menu_item_file_snapshot,
             DesktopShortcutCatalog.findConflict(
                 app.linkpoint.viewer.input.WorldAction.SIT_OR_STAND,
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_S, shift = true, ctrl = true),
             )?.labelRes,
         )
         assertEquals(
-            R.string.shell_split_cockpit_pane_search,
+            UiStateR.string.shell_split_cockpit_pane_search,
             DesktopShortcutCatalog.findConflict(
                 app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_F, ctrl = true),
             )?.labelRes,
         )
         assertEquals(
-            R.string.shell_desktop_shortcut_cycle_side_pane,
+            UiStateR.string.shell_desktop_shortcut_cycle_side_pane,
             DesktopShortcutCatalog.findConflict(
                 app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_TAB, ctrl = true),
             )?.labelRes,
         )
         assertEquals(
-            R.string.shell_desktop_shortcut_cycle_windows_panes_reverse,
+            UiStateR.string.shell_desktop_shortcut_cycle_windows_panes_reverse,
             DesktopShortcutCatalog.findConflict(
                 app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_TAB, shift = true, ctrl = true),
             )?.labelRes,
         )
         assertEquals(
-            R.string.shell_desktop_menu_item_file_logout,
+            UiStateR.string.shell_desktop_menu_item_file_logout,
             DesktopShortcutCatalog.findConflict(
                 app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_Q, ctrl = true),
             )?.labelRes,
         )
         assertEquals(
-            R.string.shell_desktop_menu_item_edit_undo,
+            UiStateR.string.shell_desktop_menu_item_edit_undo,
             DesktopShortcutCatalog.findConflict(
                 app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_Z, ctrl = true),
             )?.labelRes,
         )
         assertEquals(
-            R.string.shell_desktop_menu_item_edit_gestures,
+            UiStateR.string.shell_desktop_menu_item_edit_gestures,
             DesktopShortcutCatalog.findConflict(
                 app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_G, ctrl = true),
@@ -1362,9 +1362,9 @@ class DesktopChromeModelTest {
         assertTrue(nonDestinationFloaterIds.isNotEmpty())
 
         for (floaterId in destinationFloaterIds) {
-            val focused = DesktopFloaterEntry(id = floaterId, titleRes = R.string.shell_desktop_floater_chat, isOpen = true, isMinimized = false, isFocused = true)
-            val minimized = DesktopFloaterEntry(id = floaterId, titleRes = R.string.shell_desktop_floater_chat, isOpen = true, isMinimized = true, isFocused = false)
-            val unfocused = DesktopFloaterEntry(id = floaterId, titleRes = R.string.shell_desktop_floater_chat, isOpen = true, isMinimized = false, isFocused = false)
+            val focused = DesktopFloaterEntry(id = floaterId, titleRes = UiStateR.string.shell_desktop_floater_chat, isOpen = true, isMinimized = false, isFocused = true)
+            val minimized = DesktopFloaterEntry(id = floaterId, titleRes = UiStateR.string.shell_desktop_floater_chat, isOpen = true, isMinimized = true, isFocused = false)
+            val unfocused = DesktopFloaterEntry(id = floaterId, titleRes = UiStateR.string.shell_desktop_floater_chat, isOpen = true, isMinimized = false, isFocused = false)
 
             // Focused pill minimizes in both modes -> DRAWER_CLOSE
             assertEquals(UiInteractionSound.DRAWER_CLOSE, resolveDesktopFloaterPillSound(focused, isDesktopFloatersMode = false))
@@ -1380,9 +1380,9 @@ class DesktopChromeModelTest {
         }
 
         for (floaterId in nonDestinationFloaterIds) {
-            val focused = DesktopFloaterEntry(id = floaterId, titleRes = R.string.shell_desktop_floater_settings, isOpen = true, isMinimized = false, isFocused = true)
-            val minimized = DesktopFloaterEntry(id = floaterId, titleRes = R.string.shell_desktop_floater_settings, isOpen = true, isMinimized = true, isFocused = false)
-            val unfocused = DesktopFloaterEntry(id = floaterId, titleRes = R.string.shell_desktop_floater_settings, isOpen = true, isMinimized = false, isFocused = false)
+            val focused = DesktopFloaterEntry(id = floaterId, titleRes = UiStateR.string.shell_desktop_floater_settings, isOpen = true, isMinimized = false, isFocused = true)
+            val minimized = DesktopFloaterEntry(id = floaterId, titleRes = UiStateR.string.shell_desktop_floater_settings, isOpen = true, isMinimized = true, isFocused = false)
+            val unfocused = DesktopFloaterEntry(id = floaterId, titleRes = UiStateR.string.shell_desktop_floater_settings, isOpen = true, isMinimized = false, isFocused = false)
 
             for (floatersMode in listOf(false, true)) {
                 assertEquals(UiInteractionSound.DRAWER_CLOSE, resolveDesktopFloaterPillSound(focused, isDesktopFloatersMode = floatersMode))

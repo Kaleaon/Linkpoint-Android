@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
@@ -643,7 +646,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("upload_parse_error")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.upload_camera_unavailable))
+            .assertTextContains(app.getString(BuildStudioR.string.upload_camera_unavailable))
         composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
     }
 
@@ -693,7 +696,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_texture_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.camera_permission_recovery_texture_title)).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
@@ -743,7 +746,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("mic_permission_recovery_dialog").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.mic_permission_recovery_sound_upload_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.mic_permission_recovery_sound_upload_title)).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("mic_permission_open_settings_button")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
@@ -787,7 +790,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("local_texture_picker_error")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.upload_camera_unavailable))
+            .assertTextContains(app.getString(BuildStudioR.string.upload_camera_unavailable))
         composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
     }
 
@@ -890,7 +893,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
 
         assertEquals(1, runtimeLaunchCount)
         val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_texture_title))
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.camera_permission_recovery_texture_title))
             .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button")
             .assertHeightIsAtLeast(48.dp)
@@ -942,7 +945,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("upload_parse_error")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.upload_camera_permission_denied))
+            .assertTextContains(app.getString(BuildStudioR.string.upload_camera_permission_denied))
 
         // Mic recovery dismiss -> upload_mic_permission_denied
         val _ = composeRule.onNodeWithTag("upload_kind_sound").performClick()
@@ -955,7 +958,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("upload_parse_error")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.upload_mic_permission_denied))
+            .assertTextContains(app.getString(WorldToolsR.string.upload_mic_permission_denied))
     }
 
     @Test
@@ -989,7 +992,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("local_texture_picker_error")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.upload_camera_permission_denied))
+            .assertTextContains(app.getString(BuildStudioR.string.upload_camera_permission_denied))
     }
 
     @Test
@@ -1039,7 +1042,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
         // Error stays visible with localized copy (never raw Throwable.message), CameraX does not rebind, and Snap remains enabled for retry.
         composeRule.onNodeWithTag("camera_capture_error")
             .assertIsDisplayed()
-            .assertTextEquals(app.getString(R.string.upload_camera_unavailable))
+            .assertTextEquals(app.getString(BuildStudioR.string.upload_camera_unavailable))
         assertEquals(1, bindCount)
         composeRule.onNodeWithTag("camera_capture_snap_btn")
             .assertIsEnabled()
@@ -1075,7 +1078,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
         assertEquals(1, bindCount)
         composeRule.onNodeWithTag("camera_capture_error")
             .assertIsDisplayed()
-            .assertTextEquals(app.getString(R.string.upload_camera_unavailable))
+            .assertTextEquals(app.getString(BuildStudioR.string.upload_camera_unavailable))
         composeRule.onNodeWithTag("camera_capture_snap_btn").assertIsNotEnabled()
     }
 
@@ -1466,7 +1469,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
             composeRule.waitForIdle()
 
             val expectedNotice = app.getString(
-                R.string.world_build_studio_local_texture_removed_status,
+                BuildStudioR.string.world_build_studio_local_texture_removed_status,
                 "Wood Plank",
             )
             composeRule.onNodeWithTag("local_texture_picker_status")

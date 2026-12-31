@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
@@ -21,7 +22,6 @@ import app.linkpoint.core.model.ParcelPurchaseSubmissionResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.RlvaRestriction
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -122,9 +122,9 @@ class RlvaLandCommerceUiComposeRobolectricTest {
         composeRule.onNodeWithTag("buy_land_rlva_warning_banner").assertDoesNotExist()
 
         val cases = listOf(
-            "@buy=n" to R.string.core_notice_rlva_buy_restricted,
-            "@pay=n" to R.string.core_notice_rlva_pay_restricted,
-            "@interact=n" to R.string.core_notice_rlva_interact_restricted,
+            "@buy=n" to UiComponentsR.string.core_notice_rlva_buy_restricted,
+            "@pay=n" to UiComponentsR.string.core_notice_rlva_pay_restricted,
+            "@interact=n" to UiComponentsR.string.core_notice_rlva_interact_restricted,
         )
         for ((command, expectedStringRes) in cases) {
             applyRlvaCommand(host, "@clear")
@@ -184,7 +184,7 @@ class RlvaLandCommerceUiComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("buy_land_confirm_btn").assertIsEnabled().performClick()
         composeRule.waitForIdle()
 
-        val expectedMsg = app.getString(R.string.core_notice_rlva_buy_restricted)
+        val expectedMsg = app.getString(UiComponentsR.string.core_notice_rlva_buy_restricted)
         val _ = composeRule.onNodeWithTag("buy_land_submission_error")
             .assertIsDisplayed()
             .assertTextContains(expectedMsg, substring = true)
@@ -224,9 +224,9 @@ class RlvaLandCommerceUiComposeRobolectricTest {
         composeRule.onNodeWithTag("estate_buy_pass_rlva_warning_banner").assertDoesNotExist()
 
         val cases = listOf(
-            "@buy=n" to R.string.core_notice_rlva_buy_restricted,
-            "@pay=n" to R.string.core_notice_rlva_pay_restricted,
-            "@interact=n" to R.string.core_notice_rlva_interact_restricted,
+            "@buy=n" to UiComponentsR.string.core_notice_rlva_buy_restricted,
+            "@pay=n" to UiComponentsR.string.core_notice_rlva_pay_restricted,
+            "@interact=n" to UiComponentsR.string.core_notice_rlva_interact_restricted,
         )
         for ((command, expectedStringRes) in cases) {
             applyRlvaCommand(host, "@clear")
@@ -254,7 +254,7 @@ class RlvaLandCommerceUiComposeRobolectricTest {
             ParcelPurchaseSubmissionResult.BlockedByRlva(SessionNoticeReason.RlvaPayRestricted),
             host.session.buyParcelPass(),
         )
-        val expectedPayMsg = app.getString(R.string.core_notice_rlva_pay_restricted)
+        val expectedPayMsg = app.getString(UiComponentsR.string.core_notice_rlva_pay_restricted)
         assertEquals(listOf(AsyncActionFeedback.Error(expectedPayMsg)), feedbackEvents)
     }
 }

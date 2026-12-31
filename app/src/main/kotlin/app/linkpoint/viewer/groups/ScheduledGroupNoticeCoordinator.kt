@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.groups
 
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -522,13 +524,13 @@ object ScheduledGroupNoticeCoordinator {
         )
         val localized = LocalizedContextProvider.wrap(context)
         val title = if (shouldRedact) {
-            localized.getString(R.string.privacy_shield_redacted_notification_title)
+            localized.getString(ViewerHostR.string.privacy_shield_redacted_notification_title)
         } else {
-            val groupLabel = notice.groupName.ifBlank { localized.getString(R.string.cmd_palette_shortcut_open_groups_title) }
+            val groupLabel = notice.groupName.ifBlank { localized.getString(UiComponentsR.string.cmd_palette_shortcut_open_groups_title) }
             localized.getString(R.string.group_scheduled_notice_reminder_title, groupLabel)
         }
         val body = if (shouldRedact) {
-            localized.getString(R.string.privacy_shield_redacted_notification_body)
+            localized.getString(ViewerHostR.string.privacy_shield_redacted_notification_body)
         } else {
             localized.getString(R.string.group_scheduled_notice_reminder_body, notice.subject)
         }

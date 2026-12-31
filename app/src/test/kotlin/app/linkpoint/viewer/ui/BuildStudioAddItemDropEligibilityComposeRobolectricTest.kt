@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -20,7 +21,6 @@ import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -258,7 +258,7 @@ class BuildStudioAddItemDropEligibilityComposeRobolectricTest {
         // @rez=n displays rez restriction placeholder.
         val rezLock = composeRule.onNodeWithTag("contents_add_item_rlva_locked")
         val _ = rezLock.assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.core_notice_rlva_rez_restricted))
+        val _ = composeRule.onNodeWithText(app.getString(ViewerHostR.string.core_notice_rlva_rez_restricted))
             .assertIsDisplayed()
 
         // Switch to @share=n: displays share restriction placeholder for third-party target.
@@ -269,7 +269,7 @@ class BuildStudioAddItemDropEligibilityComposeRobolectricTest {
         composeRule.waitForIdle()
         val shareLock = composeRule.onNodeWithTag("contents_add_item_rlva_locked")
         val _ = shareLock.assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.core_notice_rlva_share_restricted))
+        val _ = composeRule.onNodeWithText(app.getString(ViewerHostR.string.core_notice_rlva_share_restricted))
             .assertIsDisplayed()
 
         // Add @share:<otherOwnerId>=add exception: unlocks picker, still filters out no-transfer items.

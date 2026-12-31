@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.res.Configuration
 import android.view.View
 import androidx.compose.foundation.layout.Box
@@ -667,7 +669,7 @@ class SkinControlProfileComposeRobolectricTest {
 
         for (localeTag in locales) {
             val expectedCtx = localizedContextFor(localeTag)
-            val expectedEyebrow = expectedCtx.getString(R.string.settings_theme_pack_rule_rail_name).uppercase()
+            val expectedEyebrow = expectedCtx.getString(UiComponentsR.string.settings_theme_pack_rule_rail_name).uppercase()
             val expectedSubtitle = expectedCtx.getString(R.string.shell_login_tab_sign_in).uppercase()
             for (scale in fontScales) {
                 composeRule.runOnUiThread {
@@ -3341,7 +3343,7 @@ class SkinControlProfileComposeRobolectricTest {
         for (localeTag in locales) {
             val expectedCtx = localizedContextFor(localeTag)
             val isRtl = expectedCtx.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
-            val expectedLayoutName = expectedCtx.getString(R.string.settings_theme_pack_compact_name)
+            val expectedLayoutName = expectedCtx.getString(UiComponentsR.string.settings_theme_pack_compact_name)
             val expectedSignIn = expectedCtx.getString(R.string.shell_login_tab_sign_in)
             for ((width, fontScale, largeType) in testCases) {
                 composeRule.runOnUiThread {
@@ -3474,7 +3476,7 @@ class SkinControlProfileComposeRobolectricTest {
             val expectedTitle = expectedCtx.getString(R.string.shell_login_linkpoint_os_sign_in)
             for (crtEnabled in crtStates) {
                 val expectedBadge = expectedCtx.getString(
-                    if (crtEnabled) R.string.shell_login_crt_on else R.string.shell_login_crt_off,
+                    if (crtEnabled) SettingsR.string.shell_login_crt_on else SettingsR.string.shell_login_crt_off,
                 )
                 for (width in widths) {
                     composeRule.runOnUiThread {

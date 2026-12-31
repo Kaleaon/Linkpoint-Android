@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
@@ -392,7 +394,7 @@ class ReconnectingSimulatorGateTest {
         )
         assertTrue(
             "ChatScreen must surface localized shell_reconnecting_action_unavailable message",
-            chat.contains("stringResource(R.string.shell_reconnecting_action_unavailable)"),
+            chat.contains("stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)"),
         )
         // Drafts are cleared only through recordSentAndClearDraft (sent-history
         // record + clear), and only in a success branch: a successful
@@ -522,7 +524,7 @@ class ReconnectingSimulatorGateTest {
         )
         assertTrue(
             "GridSearchScreen must surface shell_reconnecting_action_unavailable",
-            gridSearch.contains("stringResource(R.string.shell_reconnecting_action_unavailable)"),
+            gridSearch.contains("stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)"),
         )
         assertTrue(
             "GridSearchScreen must route directory search through runConnectedSessionAction",
@@ -591,7 +593,7 @@ class ReconnectingSimulatorGateTest {
         )
         assertTrue(
             "MapScreen must surface shell_reconnecting_action_unavailable",
-            map.contains("stringResource(R.string.shell_reconnecting_action_unavailable)"),
+            map.contains("stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)"),
         )
         assertTrue(
             "MapScreen must gate teleport and history buttons on isConnected",
@@ -844,7 +846,7 @@ class ReconnectingSimulatorGateTest {
                 disconnectedBannerProvider = { null },
             )
             assertEquals(
-                UiText.StringResource(app.linkpoint.viewer.R.string.world_screen_banner_touch_blocked_rlva_simple),
+                UiText.StringResource(WorldToolsR.string.world_screen_banner_touch_blocked_rlva_simple),
                 rlvaOutcome.bannerMessage,
             )
             assertFalse(rlvaOutcome.performHaptic)

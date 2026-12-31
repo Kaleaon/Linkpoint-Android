@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui.poser
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -72,7 +74,6 @@ import app.linkpoint.core.scene.MocapFrameRecorder
 import app.linkpoint.core.scene.MocapProcessOptions
 import app.linkpoint.core.scene.MocapProcessResult
 import app.linkpoint.core.scene.PoseRetargetOptions
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -116,7 +117,7 @@ private const val DETECTION_ERROR_THROTTLE_MS = 2_000L
  * Prevents 30 fps frame failures from spamming state updates while allowing immediate reporting
  * after [reset] (called when a valid landmark or face frame arrives).
  */
-internal class ThrottledDetectionErrorReporter(
+class ThrottledDetectionErrorReporter(
     private val fallbackMessage: String,
     private val throttleMs: Long = DETECTION_ERROR_THROTTLE_MS,
     private val clockMs: () -> Long = { SystemClock.elapsedRealtime() },
@@ -161,12 +162,12 @@ enum class PoseCaptureActionMode {
  * [PoseCaptureDialog] so consecutive frames with unchanged detection presence do not
  * chatter on every camera frame (WCAG 2.2 SC 4.1.3).
  */
-internal enum class PoseCaptureLandmarkDetectionState {
+enum class PoseCaptureLandmarkDetectionState {
     NONE,
     DETECTED,
 }
 
-internal fun resolvePoseCaptureLandmarkDetectionState(
+fun resolvePoseCaptureLandmarkDetectionState(
     landmarkCount: Int,
 ): PoseCaptureLandmarkDetectionState = if (landmarkCount > 0) {
     PoseCaptureLandmarkDetectionState.DETECTED
@@ -234,16 +235,16 @@ fun PoseCaptureDialog(
     val recordedElapsedSecState = remember { mutableFloatStateOf(0f) }
     val mocapRecorder = remember { MocapFrameRecorder() }
 
-    val cameraDeniedText = stringResource(R.string.world_poser_capture_camera_denied)
-    val cameraUnavailableText = stringResource(R.string.world_poser_capture_camera_unavailable)
-    val detectionFailedText = stringResource(R.string.world_poser_capture_detection_failed)
-    val noPoseText = stringResource(R.string.world_poser_capture_no_pose)
-    val noFaceText = stringResource(R.string.world_poser_capture_no_face)
-    val modelMissingText = stringResource(R.string.world_poser_capture_model_missing)
-    val photoPickerUnavailableText = stringResource(R.string.picker_photo_unavailable)
-    val recordTooShortText = stringResource(R.string.world_poser_capture_record_too_short)
-    val recordLimitReachedText = stringResource(R.string.world_poser_capture_record_limit_reached)
-    val lowMemoryPausedText = stringResource(R.string.world_poser_capture_paused_low_memory)
+    val cameraDeniedText = stringResource(WorldToolsR.string.world_poser_capture_camera_denied)
+    val cameraUnavailableText = stringResource(WorldToolsR.string.world_poser_capture_camera_unavailable)
+    val detectionFailedText = stringResource(WorldToolsR.string.world_poser_capture_detection_failed)
+    val noPoseText = stringResource(WorldToolsR.string.world_poser_capture_no_pose)
+    val noFaceText = stringResource(WorldToolsR.string.world_poser_capture_no_face)
+    val modelMissingText = stringResource(WorldToolsR.string.world_poser_capture_model_missing)
+    val photoPickerUnavailableText = stringResource(UiComponentsR.string.picker_photo_unavailable)
+    val recordTooShortText = stringResource(WorldToolsR.string.world_poser_capture_record_too_short)
+    val recordLimitReachedText = stringResource(WorldToolsR.string.world_poser_capture_record_limit_reached)
+    val lowMemoryPausedText = stringResource(WorldToolsR.string.world_poser_capture_paused_low_memory)
 
     val currentOnMocapClipCaptured by rememberUpdatedState(onMocapClipCaptured)
     val currentClockMs by rememberUpdatedState(recordingClockMs)
@@ -481,7 +482,7 @@ fun PoseCaptureDialog(
     }
 
     ThemedDialog(
-        title = stringResource(R.string.world_poser_capture_dialog_title),
+        title = stringResource(WorldToolsR.string.world_poser_capture_dialog_title),
         onDismissRequest = {
             mocapRecorder.cancel()
             isRecordingState.value = false
@@ -537,9 +538,9 @@ fun PoseCaptureDialog(
                         Text(
                             stringResource(
                                 if (isRecording) {
-                                    R.string.world_poser_capture_record_stop
+                                    WorldToolsR.string.world_poser_capture_record_stop
                                 } else {
-                                    R.string.world_poser_capture_record_start
+                                    WorldToolsR.string.world_poser_capture_record_start
                                 },
                             ),
                         )
@@ -570,7 +571,7 @@ fun PoseCaptureDialog(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("poser_capture_frame_button"),
                     ) {
-                        Text(stringResource(R.string.world_poser_capture_frame_action))
+                        Text(stringResource(WorldToolsR.string.world_poser_capture_frame_action))
                     }
                 }
             }
@@ -587,7 +588,7 @@ fun PoseCaptureDialog(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("poser_capture_cancel_button"),
             ) {
-                Text(stringResource(R.string.action_cancel))
+                Text(stringResource(UiComponentsR.string.action_cancel))
             }
         },
     ) {
@@ -599,7 +600,7 @@ fun PoseCaptureDialog(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
-                text = stringResource(R.string.world_poser_capture_dialog_subtitle),
+                text = stringResource(WorldToolsR.string.world_poser_capture_dialog_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -641,7 +642,7 @@ fun PoseCaptureDialog(
                             }
                             actionModeState.value = PoseCaptureActionMode.SNAPSHOT
                         },
-                        label = { Text(stringResource(R.string.world_poser_capture_action_snapshot)) },
+                        label = { Text(stringResource(WorldToolsR.string.world_poser_capture_action_snapshot)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("poser_capture_action_snapshot"),
@@ -649,7 +650,7 @@ fun PoseCaptureDialog(
                     ThemedChip(
                         selected = actionMode == PoseCaptureActionMode.RECORD,
                         onClick = { actionModeState.value = PoseCaptureActionMode.RECORD },
-                        label = { Text(stringResource(R.string.world_poser_capture_action_record)) },
+                        label = { Text(stringResource(WorldToolsR.string.world_poser_capture_action_record)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("poser_capture_action_record"),
@@ -708,7 +709,7 @@ fun PoseCaptureDialog(
                     ) {
                         Text(
                             text = stringResource(
-                                R.string.world_poser_capture_record_timer,
+                                WorldToolsR.string.world_poser_capture_record_timer,
                                 LocaleFormatters.formatDecimal(recordedElapsedSecState.floatValue, decimals = 1),
                             ),
                             style = MaterialTheme.typography.labelLarge,
@@ -717,7 +718,7 @@ fun PoseCaptureDialog(
                         )
                         Text(
                             text = pluralStringResource(
-                                R.plurals.world_poser_capture_record_frames,
+                                WorldToolsR.plurals.world_poser_capture_record_frames,
                                 recordedFrameCountState.intValue,
                                 recordedFrameCountState.intValue,
                             ),
@@ -727,8 +728,8 @@ fun PoseCaptureDialog(
                         )
                     }
                     ThemedSwitchRow(
-                        title = stringResource(R.string.world_poser_capture_record_seamless_loop),
-                        summary = stringResource(R.string.world_poser_capture_record_seamless_loop_summary),
+                        title = stringResource(WorldToolsR.string.world_poser_capture_record_seamless_loop),
+                        summary = stringResource(WorldToolsR.string.world_poser_capture_record_seamless_loop_summary),
                         checked = seamlessLoopState.value,
                         onCheckedChange = { seamlessLoopState.value = it },
                         modifier = Modifier.testTag("poser_capture_record_seamless_switch"),
@@ -747,9 +748,9 @@ fun PoseCaptureDialog(
                     size = 18.dp,
                     label = stringResource(
                         if (captureMode == PoseCaptureMode.FACE) {
-                            R.string.world_poser_capture_face_processing
+                            WorldToolsR.string.world_poser_capture_face_processing
                         } else {
-                            R.string.world_poser_capture_processing
+                            WorldToolsR.string.world_poser_capture_processing
                         },
                     ),
                     labelStyle = MaterialTheme.typography.bodySmall,
@@ -790,7 +791,7 @@ fun PoseCaptureDialog(
                 ) {
                     Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.world_poser_capture_camera_live))
+                    Text(stringResource(WorldToolsR.string.world_poser_capture_camera_live))
                 }
                 ThemedButton(
                     onClick = {
@@ -809,7 +810,7 @@ fun PoseCaptureDialog(
                 ) {
                     Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.world_poser_capture_pick_photo))
+                    Text(stringResource(WorldToolsR.string.world_poser_capture_pick_photo))
                 }
             }
         }
@@ -842,7 +843,7 @@ private fun CaptureModeAndCameraRow(
                 ThemedChip(
                     selected = captureMode == PoseCaptureMode.BODY,
                     onClick = { onSelectMode(PoseCaptureMode.BODY) },
-                    label = { Text(stringResource(R.string.world_poser_capture_mode_body)) },
+                    label = { Text(stringResource(WorldToolsR.string.world_poser_capture_mode_body)) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("poser_capture_mode_body"),
@@ -850,7 +851,7 @@ private fun CaptureModeAndCameraRow(
                 ThemedChip(
                     selected = captureMode == PoseCaptureMode.FACE,
                     onClick = { onSelectMode(PoseCaptureMode.FACE) },
-                    label = { Text(stringResource(R.string.world_poser_capture_mode_face)) },
+                    label = { Text(stringResource(WorldToolsR.string.world_poser_capture_mode_face)) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("poser_capture_mode_face"),
@@ -869,9 +870,9 @@ private fun CaptureModeAndCameraRow(
             Text(
                 stringResource(
                     if (useFrontCamera) {
-                        R.string.world_poser_capture_camera_front
+                        WorldToolsR.string.world_poser_capture_camera_front
                     } else {
-                        R.string.world_poser_capture_camera_back
+                        WorldToolsR.string.world_poser_capture_camera_back
                     },
                 ),
             )
@@ -892,13 +893,13 @@ private fun LiveCaptureHintText(
     }
     val detectionState = resolvePoseCaptureLandmarkDetectionState(detectedCount)
     val latchedCount = remember(captureMode, detectionState) { detectedCount }
-    val bodyHintText = stringResource(R.string.world_poser_capture_camera_hint)
-    val faceHintText = stringResource(R.string.world_poser_capture_face_hint)
+    val bodyHintText = stringResource(WorldToolsR.string.world_poser_capture_camera_hint)
+    val faceHintText = stringResource(WorldToolsR.string.world_poser_capture_face_hint)
     val text = when (captureMode) {
         PoseCaptureMode.BODY -> {
             if (liveLandmarksCount > 0) {
                 pluralStringResource(
-                    R.plurals.world_poser_capture_landmarks_detected,
+                    WorldToolsR.plurals.world_poser_capture_landmarks_detected,
                     liveLandmarksCount,
                     liveLandmarksCount,
                     bodyHintText,
@@ -911,7 +912,7 @@ private fun LiveCaptureHintText(
         PoseCaptureMode.FACE -> {
             if (activeFaceCount > 0) {
                 pluralStringResource(
-                    R.plurals.world_poser_capture_blendshapes_detected,
+                    WorldToolsR.plurals.world_poser_capture_blendshapes_detected,
                     activeFaceCount,
                     activeFaceCount,
                     faceHintText,
@@ -924,7 +925,7 @@ private fun LiveCaptureHintText(
     val announcement = when (captureMode) {
         PoseCaptureMode.BODY -> when (detectionState) {
             PoseCaptureLandmarkDetectionState.DETECTED -> pluralStringResource(
-                R.plurals.world_poser_capture_landmarks_detected,
+                WorldToolsR.plurals.world_poser_capture_landmarks_detected,
                 latchedCount,
                 latchedCount,
                 bodyHintText,
@@ -935,7 +936,7 @@ private fun LiveCaptureHintText(
 
         PoseCaptureMode.FACE -> when (detectionState) {
             PoseCaptureLandmarkDetectionState.DETECTED -> pluralStringResource(
-                R.plurals.world_poser_capture_blendshapes_detected,
+                WorldToolsR.plurals.world_poser_capture_blendshapes_detected,
                 latchedCount,
                 latchedCount,
                 faceHintText,
@@ -957,9 +958,9 @@ private fun LiveCaptureHintText(
     )
 }
 
-internal val LIVE_CAPTURE_ANALYSIS_TARGET_SIZE = LiveCaptureBudget.STANDARD.analysisTargetSize
+val LIVE_CAPTURE_ANALYSIS_TARGET_SIZE = LiveCaptureBudget.STANDARD.analysisTargetSize
 
-internal fun createLiveCaptureImageAnalysis(
+fun createLiveCaptureImageAnalysis(
     targetSize: Size = LIVE_CAPTURE_ANALYSIS_TARGET_SIZE,
 ): ImageAnalysis {
     val resolutionSelector = ResolutionSelector.Builder()
@@ -976,7 +977,7 @@ internal fun createLiveCaptureImageAnalysis(
         .build()
 }
 
-internal interface PoseCaptureCameraProvider {
+interface PoseCaptureCameraProvider {
     fun hasCamera(cameraSelector: CameraSelector): Boolean
     fun bindToLifecycle(
         lifecycleOwner: LifecycleOwner,
@@ -987,7 +988,7 @@ internal interface PoseCaptureCameraProvider {
     fun unbind(vararg useCases: UseCase)
 }
 
-internal fun interface PoseCaptureCameraProviderLoader {
+fun interface PoseCaptureCameraProviderLoader {
     fun load(
         context: Context,
         executor: Executor,
@@ -995,11 +996,11 @@ internal fun interface PoseCaptureCameraProviderLoader {
     )
 }
 
-internal interface PoseCaptureFrameAnalyzer : AutoCloseable {
+interface PoseCaptureFrameAnalyzer : AutoCloseable {
     fun analyze(imageProxy: ImageProxy)
 }
 
-internal typealias PoseCaptureCameraSessionBinder = (
+typealias PoseCaptureCameraSessionBinder = (
     previewView: PreviewView,
     captureMode: PoseCaptureMode,
     useFrontCamera: Boolean,
@@ -1088,7 +1089,7 @@ private fun defaultPoseCaptureFrameAnalyzer(
     }
 }
 
-internal fun defaultPoseCaptureCameraSessionBinder(
+fun defaultPoseCaptureCameraSessionBinder(
     previewView: PreviewView,
     captureMode: PoseCaptureMode,
     useFrontCamera: Boolean,
@@ -1192,7 +1193,7 @@ internal fun defaultPoseCaptureCameraSessionBinder(
 }
 
 @Composable
-internal fun LiveCameraCapturePreview(
+fun LiveCameraCapturePreview(
     captureMode: PoseCaptureMode,
     useFrontCamera: Boolean,
     onLandmarksDetected: (Map<BodyLandmarkType, BodyLandmark3D>) -> Unit,

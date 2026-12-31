@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -327,9 +328,9 @@ internal fun FloaterWindowFrame(
 
     val titlebarCd = stringResource(R.string.desktop_floater_titlebar_cd, title)
     val geometryCd = stringResource(R.string.desktop_floater_geometry_cd, title)
-    val moreActionsCd = stringResource(R.string.inventory_preview_more_actions)
-    val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
-    val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
+    val moreActionsCd = stringResource(UiComponentsR.string.inventory_preview_more_actions)
+    val expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded)
+    val collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed)
     val geometryStateDescription = if (geometryPopoverOpen) expandedStateLabel else collapsedStateLabel
     val overflowStateDescription = if (overflowMenuOpen) expandedStateLabel else collapsedStateLabel
     val shadeCd = stringResource(

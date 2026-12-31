@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.data
 
+import android.app.Application
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.backup.FullBackupDataOutput
@@ -11,7 +13,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.viewer.BackgroundNotificationChannel
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import org.junit.Assert.assertEquals
@@ -33,7 +34,7 @@ class LinkpointBackupAgentRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
-    private lateinit var app: TestLinkpointApp
+    private lateinit var app: Application
 
     private class TestableBackupAgent(
         base: Context,

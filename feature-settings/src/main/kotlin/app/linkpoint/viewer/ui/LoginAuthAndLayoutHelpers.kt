@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -45,7 +46,6 @@ import app.linkpoint.viewer.data.hasSavedPassword
 import app.linkpoint.viewer.data.loadCachedFavoriteLandmarks
 import app.linkpoint.viewer.data.savedPassword
 import app.linkpoint.viewer.data.tosAccepted
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
@@ -174,31 +174,31 @@ fun formatBiometricUnlockErrorMessage(
     BiometricUnlockOutcome.UNLOCKED -> null
 
     BiometricUnlockOutcome.NOT_FOUND ->
-        context.getString(ViewerResourceBridge.stringResByName("shell_login_biometric_not_found", "No saved password was found for this account. Enter your password manually."))
+        context.getString(SettingsR.string.shell_login_biometric_not_found)
 
     BiometricUnlockOutcome.CANCELLED ->
-        context.getString(ViewerResourceBridge.stringResByName("shell_login_biometric_cancelled", "Biometric unlock cancelled. Enter your password manually or try again."))
+        context.getString(SettingsR.string.shell_login_biometric_cancelled)
 
     BiometricUnlockOutcome.UNAVAILABLE ->
-        context.getString(ViewerResourceBridge.stringResByName("shell_login_biometric_unavailable", "Biometric unlock is unavailable. Enter your password manually."))
+        context.getString(SettingsR.string.shell_login_biometric_unavailable)
 
     // Vendor errString is unlocalized system text; show the localized
     // reason category for the error code instead (c726 audit item 4).
     BiometricUnlockOutcome.FAILED -> context.getString(
-        ViewerResourceBridge.stringResByName("shell_login_biometric_failed", "Biometric unlock failed: %1\$s"),
+        SettingsR.string.shell_login_biometric_failed,
         context.getString(
             when (BiometricGatePolicy.failureReasonFor(errorCode)) {
                 BiometricUnlockFailureReason.LOCKOUT ->
-                    ViewerResourceBridge.stringResByName("shell_login_biometric_failed_lockout", "too many attempts. Wait a moment, or enter your password manually.")
+                    SettingsR.string.shell_login_biometric_failed_lockout
 
                 BiometricUnlockFailureReason.TIMEOUT ->
-                    ViewerResourceBridge.stringResByName("shell_login_biometric_failed_timeout", "the prompt timed out. Try again, or enter your password manually.")
+                    SettingsR.string.shell_login_biometric_failed_timeout
 
                 BiometricUnlockFailureReason.HARDWARE_UNAVAILABLE ->
-                    ViewerResourceBridge.stringResByName("shell_login_biometric_failed_hardware", "the biometric hardware is unavailable. Enter your password manually.")
+                    SettingsR.string.shell_login_biometric_failed_hardware
 
                 BiometricUnlockFailureReason.GENERIC ->
-                    ViewerResourceBridge.stringResByName("shell_login_biometric_failed_generic", "authentication could not be completed. Enter your password manually or try again.")
+                    SettingsR.string.shell_login_biometric_failed_generic
             },
         ),
     )
@@ -235,8 +235,8 @@ fun launchSavedAccountUnlock(
         GateDecision.RequirePrompt -> {
             BiometricGate.authenticate(
                 context = context,
-                title = context.getString(ViewerResourceBridge.stringResByName("shell_login_biometric_title", "Unlock Saved Account")),
-                subtitle = context.getString(ViewerResourceBridge.stringResByName("shell_login_biometric_subtitle", "Verify your identity to fill the saved password for %1\$s"), targetName),
+                title = context.getString(SettingsR.string.shell_login_biometric_title),
+                subtitle = context.getString(SettingsR.string.shell_login_biometric_subtitle, targetName),
             ) { authResult ->
                 val stored = prefs.savedPassword(targetGridKey, targetName)
                 val outcome = BiometricUnlockFeedbackPolicy.outcomeFor(

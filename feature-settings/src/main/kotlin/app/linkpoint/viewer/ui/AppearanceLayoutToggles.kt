@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -42,9 +42,9 @@ fun AppearanceLayoutsDisplayToggles(
                 title = viewerStringResource("settings_compact_density_title", "Compact density mode"),
                 summary = stringResource(
                     if (compactDensityEnabled) {
-                        ViewerResourceBridge.stringResByName("settings_compact_density_summary_on", "Enabled — tighter margins and list spacing across all layouts while keeping 48dp touch targets")
+                        SettingsR.string.settings_compact_density_summary_on
                     } else {
-                        ViewerResourceBridge.stringResByName("settings_compact_density_summary_off", "Layout default spacing — turn on for tighter margins and list spacing across all layouts")
+                        SettingsR.string.settings_compact_density_summary_off
                     },
                 ),
                 checked = compactDensityEnabled,
@@ -65,9 +65,9 @@ fun AppearanceLayoutsDisplayToggles(
                 title = viewerStringResource("settings_large_type_title", "Large type"),
                 summary = stringResource(
                     if (largeTypeEnabled) {
-                        ViewerResourceBridge.stringResByName("settings_large_type_summary_on", "Enabled — scales body text to 18sp and raises small labels to 14sp across all layout packs")
+                        SettingsR.string.settings_large_type_summary_on
                     } else {
-                        ViewerResourceBridge.stringResByName("settings_large_type_summary_off", "Default type scale — turn on for larger 18sp body text and 14sp small labels across all layout packs")
+                        SettingsR.string.settings_large_type_summary_off
                     },
                 ),
                 checked = largeTypeEnabled,
@@ -88,9 +88,9 @@ fun AppearanceLayoutsDisplayToggles(
                 title = viewerStringResource("settings_desktop_floaters_title", "Desktop floaters"),
                 summary = stringResource(
                     if (desktopFloatersEnabled) {
-                        ViewerResourceBridge.stringResByName("settings_desktop_floaters_summary_on", "Show overlapping floating tool windows over the 3D world on 1440dp and wider screens")
+                        SettingsR.string.settings_desktop_floaters_summary_on
                     } else {
-                        ViewerResourceBridge.stringResByName("settings_desktop_floaters_summary_off", "Use the two-pane split cockpit on 1440dp and wider screens")
+                        SettingsR.string.settings_desktop_floaters_summary_off
                     },
                 ),
                 checked = desktopFloatersEnabled,
@@ -111,9 +111,9 @@ fun AppearanceLayoutsDisplayToggles(
                 title = viewerStringResource("settings_reduce_motion", "Reduce motion"),
                 summary = stringResource(
                     if (reduceMotionEnabled) {
-                        ViewerResourceBridge.stringResByName("settings_reduce_motion_enabled_summary", "Enabled — decorative branding and recovery animations snap to static frames immediately")
+                        SettingsR.string.settings_reduce_motion_enabled_summary
                     } else {
-                        ViewerResourceBridge.stringResByName("settings_reduce_motion_disabled_summary", "Follows Android Remove Animations setting; turn on to disable non-essential motion in Linkpoint")
+                        SettingsR.string.settings_reduce_motion_disabled_summary
                     },
                 ),
                 checked = reduceMotionEnabled,

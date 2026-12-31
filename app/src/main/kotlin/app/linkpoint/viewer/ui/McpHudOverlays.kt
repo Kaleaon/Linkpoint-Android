@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -303,7 +305,7 @@ fun McpHudKillSwitchChip(
             stateDescription = if (killSwitchEngaged) {
                 stringResource(R.string.shell_mcp_state_halted)
             } else {
-                stringResource(R.string.my_environments_active_badge)
+                stringResource(UiComponentsR.string.my_environments_active_badge)
             },
             accent = cs.error,
             onClick = if (killSwitchEngaged) onOpenCenter else onKillSwitch,
@@ -331,7 +333,7 @@ fun McpApprovalOverlayCard(
     restoreFocusRequester: FocusRequester? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val cardTitle = stringResource(R.string.settings_mcp_hud_agent_action_request)
+    val cardTitle = stringResource(ViewerHostR.string.settings_mcp_hud_agent_action_request)
     val headerFocusRequester = remember { FocusRequester() }
     val initialRemainingSec = remember(pending.id) {
         ((pending.expiresAtMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
@@ -447,7 +449,7 @@ fun McpApprovalOverlayCard(
 
             Text(
                 text = stringResource(
-                    R.string.settings_mcp_hud_wants_to_run,
+                    ViewerHostR.string.settings_mcp_hud_wants_to_run,
                     pending.clientName,
                     pending.toolTitle,
                     stringResource(pending.category.labelRes()),
@@ -457,7 +459,7 @@ fun McpApprovalOverlayCard(
             )
             if (McpRelayProtocol.isUntrustedRelayClientName(pending.clientName)) {
                 Text(
-                    text = stringResource(R.string.settings_mcp_hud_untrusted_relay_identity),
+                    text = stringResource(ViewerHostR.string.settings_mcp_hud_untrusted_relay_identity),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.error,
                 )
@@ -492,7 +494,7 @@ fun McpApprovalOverlayCard(
                 ) {
                     Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.settings_mcp_hud_approve))
+                    Text(stringResource(ViewerHostR.string.settings_mcp_hud_approve))
                 }
                 ThemedButton(
                     onClick = { onDecision(pending.id, McpApprovalChoice.DENY) },
@@ -503,7 +505,7 @@ fun McpApprovalOverlayCard(
                 ) {
                     Icon(LinkpointIcons.Action.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.settings_mcp_hud_deny))
+                    Text(stringResource(ViewerHostR.string.settings_mcp_hud_deny))
                 }
             }
 
@@ -514,7 +516,7 @@ fun McpApprovalOverlayCard(
                 verticalSpacing = spacing,
                 actions = listOf(
                     AdaptiveCardButtonAction(
-                        label = stringResource(R.string.settings_mcp_hud_extend),
+                        label = stringResource(ViewerHostR.string.settings_mcp_hud_extend),
                         onClick = { onExtend(pending.id) },
                         icon = LinkpointIcons.System.ExtendTime,
                         enabled = pending.canExtend,

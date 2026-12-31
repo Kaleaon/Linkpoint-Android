@@ -1,12 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.model.ObjectPayPrice
 import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.model.PaymentValidator
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.Locale
 import java.util.UUID
@@ -162,17 +162,17 @@ object LindenPaymentModalDefaults {
         PaymentValidationResult.EmptyAmount,
         -> null
 
-        PaymentValidationResult.InvalidAmount -> ViewerHostBridge.stringRes(ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_INVALID_AMOUNT)
+        PaymentValidationResult.InvalidAmount -> ViewerHostR.string.commerce_linden_payment_error_invalid_amount
 
-        PaymentValidationResult.BalanceUnavailable -> ViewerHostBridge.stringRes(ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_BALANCE_UNAVAILABLE)
+        PaymentValidationResult.BalanceUnavailable -> ViewerHostR.string.commerce_linden_payment_error_balance_unavailable
 
-        is PaymentValidationResult.InsufficientBalance -> ViewerHostBridge.stringRes(ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_INSUFFICIENT_BALANCE)
+        is PaymentValidationResult.InsufficientBalance -> ViewerHostR.string.commerce_linden_payment_error_insufficient_balance
 
-        PaymentValidationResult.SelfTransferNotAllowed -> ViewerHostBridge.stringRes(ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_SELF_TRANSFER)
+        PaymentValidationResult.SelfTransferNotAllowed -> ViewerHostR.string.commerce_linden_payment_error_self_transfer
 
-        PaymentValidationResult.CustomAmountHidden -> ViewerHostBridge.stringRes(ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_CUSTOM_AMOUNT_HIDDEN)
+        PaymentValidationResult.CustomAmountHidden -> ViewerHostR.string.commerce_linden_payment_error_custom_amount_hidden
 
-        PaymentValidationResult.ObjectNotPayable -> ViewerHostBridge.stringRes(ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_OBJECT_NOT_PAYABLE)
+        PaymentValidationResult.ObjectNotPayable -> ViewerHostR.string.commerce_linden_payment_error_object_not_payable
     }
 
     fun validationMessage(

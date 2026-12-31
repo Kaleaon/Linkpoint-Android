@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.ui.crystal
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.TeleportSessionState
-import app.linkpoint.viewer.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -74,16 +74,16 @@ class TeleportCrystalHeroTest {
     fun testMilestoneSequentialHighlights() {
         // Criterion 4: All four phase milestones highlight sequentially when stepPercent reaches 15%, 40%, 65%, and 90%.
         assertEquals(4, TELEPORT_MILESTONES.size)
-        assertEquals(R.string.teleport_milestone_resolve, TELEPORT_MILESTONES[0].labelRes)
+        assertEquals(UiComponentsR.string.teleport_milestone_resolve, TELEPORT_MILESTONES[0].labelRes)
         assertEquals(15, TELEPORT_MILESTONES[0].minPercent)
 
-        assertEquals(R.string.teleport_milestone_contact, TELEPORT_MILESTONES[1].labelRes)
+        assertEquals(UiComponentsR.string.teleport_milestone_contact, TELEPORT_MILESTONES[1].labelRes)
         assertEquals(40, TELEPORT_MILESTONES[1].minPercent)
 
-        assertEquals(R.string.teleport_milestone_prepare, TELEPORT_MILESTONES[2].labelRes)
+        assertEquals(UiComponentsR.string.teleport_milestone_prepare, TELEPORT_MILESTONES[2].labelRes)
         assertEquals(65, TELEPORT_MILESTONES[2].minPercent)
 
-        assertEquals(R.string.teleport_milestone_arrive, TELEPORT_MILESTONES[3].labelRes)
+        assertEquals(UiComponentsR.string.teleport_milestone_arrive, TELEPORT_MILESTONES[3].labelRes)
         assertEquals(90, TELEPORT_MILESTONES[3].minPercent)
 
         fun reachedCount(percent: Int): Int = TELEPORT_MILESTONES.count { percent >= it.minPercent }

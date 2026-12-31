@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -55,7 +56,6 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.SleepTimerState
 import app.linkpoint.viewer.audio.StreamStatus
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpPackGeometry
 import app.linkpoint.viewer.theme.CYBERPUNK_CHAMFER_CUT_SIZE
@@ -493,11 +493,11 @@ fun ParcelAudioBarContent(
     val badgeTone = ParcelAudioBarLogic.resolveBadgeTone(badge, audioState.meteredPaused)
     val badgeLabel = stringResource(
         when (badge) {
-            ParcelAudioBadge.LIVE -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_live", "LIVE")
-            ParcelAudioBadge.BUFFERING -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_buffering", "BUFFERING")
-            ParcelAudioBadge.PAUSED -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_paused", "PAUSED")
-            ParcelAudioBadge.STOPPED -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_stopped", "STOPPED")
-            ParcelAudioBadge.ERROR -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_error", "ERROR")
+            ParcelAudioBadge.LIVE -> UiComponentsR.string.parcel_audio_bar_badge_live
+            ParcelAudioBadge.BUFFERING -> UiComponentsR.string.parcel_audio_bar_badge_buffering
+            ParcelAudioBadge.PAUSED -> UiComponentsR.string.parcel_audio_bar_badge_paused
+            ParcelAudioBadge.STOPPED -> UiComponentsR.string.parcel_audio_bar_badge_stopped
+            ParcelAudioBadge.ERROR -> UiComponentsR.string.parcel_audio_bar_badge_error
         },
     )
 
@@ -514,33 +514,33 @@ fun ParcelAudioBarContent(
     }
     val primaryContentDescription = stringResource(
         when (primaryAction) {
-            ParcelAudioPrimaryAction.PLAY -> ViewerResourceBridge.stringResByName("parcel_audio_bar_play_cd", "Play parcel music")
-            ParcelAudioPrimaryAction.PAUSE -> ViewerResourceBridge.stringResByName("parcel_audio_bar_pause_cd", "Pause parcel music")
-            ParcelAudioPrimaryAction.RETRY -> ViewerResourceBridge.stringResByName("parcel_audio_bar_retry_cd", "Retry parcel music stream")
-            ParcelAudioPrimaryAction.ALLOW_METERED -> ViewerResourceBridge.stringResByName("parcel_audio_bar_allow_metered_cd", "Allow parcel audio on metered network")
+            ParcelAudioPrimaryAction.PLAY -> UiComponentsR.string.parcel_audio_bar_play_cd
+            ParcelAudioPrimaryAction.PAUSE -> UiComponentsR.string.parcel_audio_bar_pause_cd
+            ParcelAudioPrimaryAction.RETRY -> UiComponentsR.string.parcel_audio_bar_retry_cd
+            ParcelAudioPrimaryAction.ALLOW_METERED -> UiComponentsR.string.parcel_audio_bar_allow_metered_cd
         },
     )
 
     val musicMuted = !audioSettings.musicOn
     val muteContentDescription = viewerStringResource("parcel_audio_bar_mute_cd", "Mute parcel music")
     val muteStateDescription = stringResource(
-        if (musicMuted) ViewerResourceBridge.stringResByName("parcel_audio_bar_muted_state", "Muted") else ViewerResourceBridge.stringResByName("parcel_audio_bar_unmuted_state", "Unmuted"),
+        if (musicMuted) UiComponentsR.string.parcel_audio_bar_muted_state else UiComponentsR.string.parcel_audio_bar_unmuted_state,
     )
 
     val beatHapticsContentDescription = viewerStringResource("parcel_audio_bar_beat_haptics_cd", "Toggle beat-reactive music haptics")
     val beatHapticsStateDescription = stringResource(
         if (beatHapticsEnabled) {
-            ViewerResourceBridge.stringResByName("parcel_audio_bar_beat_haptics_on_state", "Beat haptics on")
+            UiComponentsR.string.parcel_audio_bar_beat_haptics_on_state
         } else {
-            ViewerResourceBridge.stringResByName("parcel_audio_bar_beat_haptics_off_state", "Beat haptics off")
+            UiComponentsR.string.parcel_audio_bar_beat_haptics_off_state
         },
     )
 
     val expandContentDescription = stringResource(
-        if (expanded) ViewerResourceBridge.stringResByName("parcel_audio_bar_collapse_cd", "Collapse parcel music controls") else ViewerResourceBridge.stringResByName("parcel_audio_bar_expand_cd", "Expand parcel music controls"),
+        if (expanded) UiComponentsR.string.parcel_audio_bar_collapse_cd else UiComponentsR.string.parcel_audio_bar_expand_cd,
     )
     val expandStateDescription = stringResource(
-        if (expanded) ViewerResourceBridge.stringResByName("parcel_audio_bar_expanded_state", "Expanded") else ViewerResourceBridge.stringResByName("parcel_audio_bar_collapsed_state", "Collapsed"),
+        if (expanded) UiComponentsR.string.parcel_audio_bar_expanded_state else UiComponentsR.string.parcel_audio_bar_collapsed_state,
     )
 
     val alertText: String? = when {

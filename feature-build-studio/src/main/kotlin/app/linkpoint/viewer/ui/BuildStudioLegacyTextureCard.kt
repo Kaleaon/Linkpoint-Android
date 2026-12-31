@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,7 +19,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.image.LocalTextureRegistry
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -128,9 +128,9 @@ fun BuildStudioLegacyTextureCard(
                         Text(
                             stringResource(
                                 if (showLegacyManualUuid) {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_hide_uuid", "Hide UUID")
+                                    BuildStudioR.string.world_build_studio_hide_uuid
                                 } else {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_manual_uuid", "Manual UUID")
+                                    BuildStudioR.string.world_build_studio_manual_uuid
                                 },
                             ),
                         )

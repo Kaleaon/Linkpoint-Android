@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -25,7 +26,6 @@ import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -303,22 +303,22 @@ fun BuildStudioGroupDeedSection(
     } else if (deedEligibility != ObjectPermissionsLogic.DeedEligibility.ELIGIBLE) {
         val deedHintRes = when (deedEligibility) {
             ObjectPermissionsLogic.DeedEligibility.NO_GROUP_ASSIGNED ->
-                ViewerResourceBridge.stringResByName("world_build_studio_perms_deed_hint_no_group", "Assign a group first to enable deeding.")
+                BuildStudioR.string.world_build_studio_perms_deed_hint_no_group
 
             ObjectPermissionsLogic.DeedEligibility.ALREADY_GROUP_OWNED ->
-                ViewerResourceBridge.stringResByName("world_build_studio_perms_deed_hint_already_owned", "This object is already owned by the group.")
+                BuildStudioR.string.world_build_studio_perms_deed_hint_already_owned
 
             ObjectPermissionsLogic.DeedEligibility.MISSING_GROUP_DEED_POWER ->
-                ViewerResourceBridge.stringResByName("world_build_studio_perms_deed_hint_no_power", "You lack permission to deed objects to this group.")
+                BuildStudioR.string.world_build_studio_perms_deed_hint_no_power
 
             ObjectPermissionsLogic.DeedEligibility.NOT_SHARED_WITH_GROUP ->
-                ViewerResourceBridge.stringResByName("world_build_studio_perms_deed_hint_not_shared", "Enable Share with group to deed this object.")
+                BuildStudioR.string.world_build_studio_perms_deed_hint_not_shared
 
             ObjectPermissionsLogic.DeedEligibility.NO_TRANSFER_PERMISSION ->
-                ViewerResourceBridge.stringResByName("world_build_studio_perms_deed_hint_no_transfer", "Only transferable objects can be deeded to a group.")
+                BuildStudioR.string.world_build_studio_perms_deed_hint_no_transfer
 
             ObjectPermissionsLogic.DeedEligibility.ELIGIBLE ->
-                ViewerResourceBridge.stringResByName("world_build_studio_perms_deed_hint_no_group", "Assign a group first to enable deeding.")
+                BuildStudioR.string.world_build_studio_perms_deed_hint_no_group
         }
         Text(
             text = stringResource(deedHintRes),

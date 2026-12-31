@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.os.Build
 import android.os.SystemClock
 import app.linkpoint.core.DeviceTierDefaults
@@ -13,7 +14,6 @@ import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.update
@@ -168,10 +168,10 @@ internal fun createViewerHostQuickReplyWiring(runtime: ViewerHostRuntime, domain
                 with(runtime.host) {
                     val localized = LocalizedContextProvider.wrap(app)
                     QuickReplyToastFallbacks(
-                        resident = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT)),
-                        group = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_GROUP)),
-                        conference = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE)),
-                        member = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_MEMBER)),
+                        resident = localized.getString(ViewerHostR.string.notif_fallback_resident),
+                        group = localized.getString(ViewerHostR.string.notif_fallback_group),
+                        conference = localized.getString(ViewerHostR.string.notif_fallback_conference),
+                        member = localized.getString(ViewerHostR.string.notif_fallback_member),
                     )
                 }
             },

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -173,9 +175,9 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
 
         val expectedTabs = listOf(
             "places_tab_favorites" to app.getString(R.string.world_places_tab_favorites),
-            "places_tab_landmarks" to app.getString(R.string.world_places_tab_landmarks),
-            "places_tab_history" to app.getString(R.string.world_places_tab_history),
-            "places_tab_destinations" to app.getString(R.string.world_places_tab_destinations),
+            "places_tab_landmarks" to app.getString(WorldToolsR.string.world_places_tab_landmarks),
+            "places_tab_history" to app.getString(ViewerHostR.string.world_places_tab_history),
+            "places_tab_destinations" to app.getString(ViewerHostR.string.world_places_tab_destinations),
         )
         for ((tag, label) in expectedTabs) {
             val _ = composeRule.onNodeWithTag("places_tab_strip")

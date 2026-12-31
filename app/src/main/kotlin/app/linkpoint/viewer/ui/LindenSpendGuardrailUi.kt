@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -446,7 +447,7 @@ internal fun SpendGuardrailsConfigDialog(
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 variant = ThemedButtonVariant.TEXT,
             ) {
-                Text(stringResource(R.string.commerce_grid_search_cancel))
+                Text(stringResource(UiComponentsR.string.commerce_grid_search_cancel))
             }
         },
     )
@@ -768,9 +769,9 @@ internal fun TransactionsInsightsSection(
     val isOverBudget = dailyCapLinden > 0 && overBy > 0
     val stateText = stringResource(
         if (expanded) {
-            R.string.settings_panel_state_expanded
+            UiComponentsR.string.settings_panel_state_expanded
         } else {
-            R.string.settings_panel_state_collapsed
+            UiComponentsR.string.settings_panel_state_collapsed
         },
     )
 

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -100,42 +101,42 @@ data class ConnectionNotificationStrings(
             val localized = LocalizedContextProvider.wrap(context)
             return ConnectionNotificationStrings(
                 appName = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.APP_NAME)),
-                connectedFallbackTitle = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_TITLE)),
+                connectedFallbackTitle = localized.getString(ViewerHostR.string.service_title),
                 titleConnectedGrid = { app, grid ->
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_TITLE_CONNECTED_GRID), app, grid)
+                    localized.getString(ViewerHostR.string.service_title_connected_grid, app, grid)
                 },
                 titleConnectingGrid = { app, grid ->
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_TITLE_CONNECTING_GRID), app, grid)
+                    localized.getString(ViewerHostR.string.service_title_connecting_grid, app, grid)
                 },
                 titleConnecting = { app ->
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_TITLE_CONNECTING), app)
+                    localized.getString(ViewerHostR.string.service_title_connecting, app)
                 },
                 titleReconnectingGrid = { app, grid ->
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_TITLE_RECONNECTING_GRID), app, grid)
+                    localized.getString(ViewerHostR.string.service_title_reconnecting_grid, app, grid)
                 },
                 titleReconnecting = { app ->
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_TITLE_RECONNECTING), app)
+                    localized.getString(ViewerHostR.string.service_title_reconnecting, app)
                 },
                 titleDisconnecting = { app ->
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_TITLE_DISCONNECTING), app)
+                    localized.getString(ViewerHostR.string.service_title_disconnecting, app)
                 },
                 statusRegion = { region ->
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_STATUS_REGION), region)
+                    localized.getString(ViewerHostR.string.service_status_region, region)
                 },
-                statusConnected = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_STATUS_CONNECTED)),
+                statusConnected = localized.getString(ViewerHostR.string.service_status_connected),
                 statusConnectingRegion = { region ->
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_STATUS_CONNECTING_REGION), region)
+                    localized.getString(ViewerHostR.string.service_status_connecting_region, region)
                 },
-                statusConnectingGrid = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_STATUS_CONNECTING_GRID)),
+                statusConnectingGrid = localized.getString(ViewerHostR.string.service_status_connecting_grid),
                 statusReconnectingRegion = { region ->
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_STATUS_RECONNECTING_REGION), region)
+                    localized.getString(ViewerHostR.string.service_status_reconnecting_region, region)
                 },
-                statusReconnecting = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_STATUS_RECONNECTING)),
-                statusDisconnecting = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_STATUS_DISCONNECTING)),
-                statusDisconnected = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_STATUS_DISCONNECTED)),
-                statusAudioMuted = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_STATUS_AUDIO_MUTED)),
-                statusVoiceActive = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_STATUS_VOICE_ACTIVE)),
-                statusMusicPlaying = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_STATUS_MUSIC_PLAYING)),
+                statusReconnecting = localized.getString(ViewerHostR.string.service_status_reconnecting),
+                statusDisconnecting = localized.getString(ViewerHostR.string.service_status_disconnecting),
+                statusDisconnected = localized.getString(ViewerHostR.string.service_status_disconnected),
+                statusAudioMuted = localized.getString(ViewerHostR.string.service_status_audio_muted),
+                statusVoiceActive = localized.getString(ViewerHostR.string.service_status_voice_active),
+                statusMusicPlaying = localized.getString(ViewerHostR.string.service_status_music_playing),
             )
         }
     }

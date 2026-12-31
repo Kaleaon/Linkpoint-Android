@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
@@ -455,13 +457,13 @@ class SplitInspectorContractsComposeRobolectricTest {
             composeRule.waitForIdle()
 
             val _ = composeRule.onNodeWithTag("detail_parcel_active_tab").assertIsDisplayed()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.enum_parcel_admin_tab_general)).assertExists()
+            val _ = composeRule.onNodeWithText(app.getString(ViewerHostR.string.enum_parcel_admin_tab_general)).assertExists()
 
             composeRule.runOnUiThread {
                 selectionState.selectParcelContext(tabKey = "objects", objectOwnerId = ownerA)
             }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.enum_parcel_admin_tab_objects)).assertExists()
+            val _ = composeRule.onNodeWithText(app.getString(ViewerHostR.string.enum_parcel_admin_tab_objects)).assertExists()
 
             composeRule.runOnUiThread {
                 selectionState.selectParcelContext(tabKey = "objects", objectOwnerId = ownerB)
@@ -593,7 +595,7 @@ class SplitInspectorContractsComposeRobolectricTest {
             composeRule.waitForIdle()
 
             assertEquals(OutfitsDetailSubView.WORN, selectionState.activeOutfitsSubView)
-            composeRule.onNodeWithText(app.getString(R.string.split_detail_empty_outfits)).assertDoesNotExist()
+            composeRule.onNodeWithText(app.getString(InventoryR.string.split_detail_empty_outfits)).assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("detail_outfit_worn_summary").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("detail_outfit_name").assertTextContains("Harbor Casual")
 
@@ -728,7 +730,7 @@ class SplitInspectorContractsComposeRobolectricTest {
         composeRule.runOnUiThread { selectionState.selectOutfitsSubView(OutfitsDetailSubView.SAVED) }
         composeRule.waitForIdle()
         keys += resolveNonWorldDetailSelectionKey(NavDestination.OUTFITS, selectionState)
-        val _ = composeRule.onNodeWithText(app.getString(R.string.split_detail_empty_outfits)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(InventoryR.string.split_detail_empty_outfits)).assertIsDisplayed()
 
         // Favorites
         composeRule.runOnUiThread { selectionState.selectOutfitsSubView(OutfitsDetailSubView.FAVORITES) }

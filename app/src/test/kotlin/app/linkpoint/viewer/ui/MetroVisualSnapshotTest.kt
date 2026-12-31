@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -78,7 +80,6 @@ import app.linkpoint.viewer.QuickReplyToastCandidate
 import app.linkpoint.viewer.QuickReplyToastContext
 import app.linkpoint.viewer.QuickReplyToastController
 import app.linkpoint.viewer.QuickReplyToastKind
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SafeArrivalOverrideState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
@@ -1425,21 +1426,21 @@ class MetroVisualSnapshotTest {
             val desktopFloaters = listOf(
                 DesktopFloaterEntry(
                     id = "chat",
-                    titleRes = R.string.shell_desktop_floater_chat,
+                    titleRes = UiStateR.string.shell_desktop_floater_chat,
                     shortcutLabel = "Ctrl+H",
                     isOpen = true,
                     isFocused = true,
                 ),
                 DesktopFloaterEntry(
                     id = "inventory",
-                    titleRes = R.string.shell_desktop_floater_inventory,
+                    titleRes = UiStateR.string.shell_desktop_floater_inventory,
                     shortcutLabel = "Ctrl+I",
                     isOpen = true,
                     isFocused = false,
                 ),
                 DesktopFloaterEntry(
                     id = "friends",
-                    titleRes = R.string.shell_desktop_floater_friends,
+                    titleRes = UiStateR.string.shell_desktop_floater_friends,
                     shortcutLabel = "Ctrl+P",
                     isOpen = true,
                     isMinimized = true,
@@ -2040,7 +2041,7 @@ class MetroVisualSnapshotTest {
                     ) {
                         ThemedBottomSheet(
                             onDismissRequest = {},
-                            title = stringResource(R.string.world_tools_sheet_title),
+                            title = stringResource(WorldToolsR.string.world_tools_sheet_title),
                             sheetState = sheetState,
                             onClose = {},
                             closeTestTag = "world_tools_close_button",

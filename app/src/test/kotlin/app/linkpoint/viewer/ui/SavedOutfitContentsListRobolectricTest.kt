@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,7 +31,6 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -357,7 +358,7 @@ class SavedOutfitContentsListRobolectricTest {
             removeItem = { app.linkpoint.core.model.OutfitActionResult.NotConnected },
         )
         assertTrue(sessionDisconnected.isError)
-        assertEquals(context.getString(R.string.outfits_action_not_connected), sessionDisconnected.text)
+        assertEquals(context.getString(ViewerHostR.string.outfits_action_not_connected), sessionDisconnected.text)
 
         val disconnected = executeOutfitItemRemoveFromOutfitAction(
             context = context,
@@ -368,7 +369,7 @@ class SavedOutfitContentsListRobolectricTest {
             removeItem = { throw AssertionError("Should not call removeItem when disconnected") },
         )
         assertTrue(disconnected.isError)
-        assertEquals(context.getString(R.string.outfits_action_not_connected), disconnected.text)
+        assertEquals(context.getString(ViewerHostR.string.outfits_action_not_connected), disconnected.text)
 
         val failed = executeOutfitItemRemoveFromOutfitAction(
             context = context,
@@ -488,7 +489,7 @@ class SavedOutfitContentsListRobolectricTest {
         }
         assertTrue(takeOffMandatory.isError)
         assertEquals(
-            context.getString(R.string.outfits_action_mandatory_body_part, WearableType.SHAPE.label),
+            context.getString(ViewerHostR.string.outfits_action_mandatory_body_part, WearableType.SHAPE.label),
             takeOffMandatory.text,
         )
 
@@ -497,7 +498,7 @@ class SavedOutfitContentsListRobolectricTest {
         }
         assertTrue(takeOffGenericMandatory.isError)
         assertEquals(
-            context.getString(R.string.outfits_action_mandatory_body_part_generic),
+            context.getString(ViewerHostR.string.outfits_action_mandatory_body_part_generic),
             takeOffGenericMandatory.text,
         )
 
@@ -517,13 +518,13 @@ class SavedOutfitContentsListRobolectricTest {
             OutfitActionResult.Failed("")
         }
         assertTrue(blankFailure.isError)
-        assertEquals(context.getString(R.string.outfits_action_failed), blankFailure.text)
+        assertEquals(context.getString(ViewerHostR.string.outfits_action_failed), blankFailure.text)
     }
 
     @Test
     fun unloadedFolderShowsLoadingStateInsteadOfEmptyMessage() {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val emptyMsg = context.getString(app.linkpoint.viewer.R.string.outfits_empty_contents)
+        val emptyMsg = context.getString(UiComponentsR.string.outfits_empty_contents)
         val unloadedInv = sampleInventory().copy(
             items = sampleInventory().items - outfitFolderId,
             loaded = sampleInventory().loaded - outfitFolderId,
@@ -558,7 +559,7 @@ class SavedOutfitContentsListRobolectricTest {
     @Test
     fun loadedEmptyFolderShowsEmptyMessageAndHidesLoadingState() {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val emptyMsg = context.getString(app.linkpoint.viewer.R.string.outfits_empty_contents)
+        val emptyMsg = context.getString(UiComponentsR.string.outfits_empty_contents)
         val loadedEmptyInv = sampleInventory().copy(
             items = sampleInventory().items + (outfitFolderId to emptyList()),
             loaded = sampleInventory().loaded + outfitFolderId,
@@ -589,7 +590,7 @@ class SavedOutfitContentsListRobolectricTest {
     @Test
     fun trashedTargetLinksShowInTrashBadgeDisableWearAndKeepFindOriginalRemoveAndWornDetachActive() {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val inTrashLabel = context.getString(R.string.outfits_item_badge_in_trash)
+        val inTrashLabel = context.getString(UiComponentsR.string.outfits_item_badge_in_trash)
         val trashId = UUID.fromString("00000000-0000-4000-8000-000000000105")
         val trashedJacket = jacketTarget.copy(parentId = trashId)
         val trashedShades = shadesTarget.copy(parentId = trashId)
@@ -681,8 +682,8 @@ class SavedOutfitContentsListRobolectricTest {
     @Test
     fun failedUnloadedFolderShowsInlineErrorAndRetryButtonWith48dpTarget() {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val failedMsg = context.getString(R.string.outfits_load_contents_failed)
-        val retryLabel = context.getString(R.string.action_retry)
+        val failedMsg = context.getString(UiComponentsR.string.outfits_load_contents_failed)
+        val retryLabel = context.getString(UiComponentsR.string.action_retry)
         val unloadedInv = sampleInventory().copy(
             items = sampleInventory().items - outfitFolderId,
             loaded = sampleInventory().loaded - outfitFolderId,
@@ -892,7 +893,7 @@ class SavedOutfitContentsListRobolectricTest {
             .assertIsEnabled()
             .assertIsOn()
             .assertHeightIsAtLeast(48.dp)
-            .assertContentDescriptionEquals(app.getString(R.string.world_outfit_lookbook_current_cd, folder.name))
+            .assertContentDescriptionEquals(app.getString(UiComponentsR.string.world_outfit_lookbook_current_cd, folder.name))
             .performClick()
         assertEquals(1, wearClicks)
 
@@ -954,7 +955,7 @@ class SavedOutfitContentsListRobolectricTest {
             .assertIsEnabled()
             .assertIsOn()
             .assertHeightIsAtLeast(48.dp)
-            .assertContentDescriptionEquals(app.getString(R.string.world_outfit_lookbook_current_cd, folder.name))
+            .assertContentDescriptionEquals(app.getString(UiComponentsR.string.world_outfit_lookbook_current_cd, folder.name))
             .performClick()
         assertEquals(1, wearClicks)
 

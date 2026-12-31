@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ActivityNotFoundException
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -22,7 +24,6 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.viewer.MemoryTrimTier
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ui.resolveVideoRecordingErrorReason
 import com.google.android.filament.Camera
@@ -1553,13 +1554,13 @@ class ViewportVideoRecorderTest {
     fun resolveVideoRecordingErrorReasonLocalizesBlockReasonsAndFallsBackCleanly() {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val expectedBlockStrings = mapOf(
-            VideoPolicyBlockReason.CONSTRAINED_DEVICE to R.string.phototools_video_block_constrained_device,
-            VideoPolicyBlockReason.LOW_GRAPHICS_PRESET to R.string.phototools_video_block_low_graphics_preset,
-            VideoPolicyBlockReason.BATTERY_SAVER to R.string.phototools_video_block_battery_saver,
-            VideoPolicyBlockReason.THERMAL_THROTTLING to R.string.phototools_video_block_thermal_throttling,
-            VideoPolicyBlockReason.CONSERVE_BUDGET to R.string.phototools_video_block_conserve_budget,
-            VideoPolicyBlockReason.GPU_OVERLOADED to R.string.phototools_video_block_gpu_overloaded,
-            VideoPolicyBlockReason.INSUFFICIENT_STORAGE to R.string.phototools_video_block_insufficient_storage,
+            VideoPolicyBlockReason.CONSTRAINED_DEVICE to UiComponentsR.string.phototools_video_block_constrained_device,
+            VideoPolicyBlockReason.LOW_GRAPHICS_PRESET to UiComponentsR.string.phototools_video_block_low_graphics_preset,
+            VideoPolicyBlockReason.BATTERY_SAVER to UiComponentsR.string.phototools_video_block_battery_saver,
+            VideoPolicyBlockReason.THERMAL_THROTTLING to UiComponentsR.string.phototools_video_block_thermal_throttling,
+            VideoPolicyBlockReason.CONSERVE_BUDGET to UiComponentsR.string.phototools_video_block_conserve_budget,
+            VideoPolicyBlockReason.GPU_OVERLOADED to UiComponentsR.string.phototools_video_block_gpu_overloaded,
+            VideoPolicyBlockReason.INSUFFICIENT_STORAGE to UiComponentsR.string.phototools_video_block_insufficient_storage,
         )
         assertEquals(VideoPolicyBlockReason.entries.size, expectedBlockStrings.size)
         for ((blockReason, resId) in expectedBlockStrings) {
@@ -1580,7 +1581,7 @@ class ViewportVideoRecorderTest {
             errorMessage = "raw policy fallback",
         )
         assertEquals(
-            context.getString(R.string.phototools_video_status_stopped_policy),
+            context.getString(WorldToolsR.string.phototools_video_status_stopped_policy),
             resolveVideoRecordingErrorReason(context, policyStopSnapshot),
         )
 
@@ -1601,7 +1602,7 @@ class ViewportVideoRecorderTest {
             errorMessage = "   ",
         )
         assertEquals(
-            context.getString(R.string.phototools_error_unknown),
+            context.getString(WorldToolsR.string.phototools_error_unknown),
             resolveVideoRecordingErrorReason(context, unknownErrorSnapshot),
         )
     }

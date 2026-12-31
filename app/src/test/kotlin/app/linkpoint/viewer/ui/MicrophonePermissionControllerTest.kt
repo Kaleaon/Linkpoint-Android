@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -28,7 +29,6 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -225,7 +225,7 @@ class MicrophonePermissionControllerTest {
         assertEquals(0, grantedCount)
         assertEquals(0, deniedCount)
         val _ = composeRule.onNodeWithTag("mic_permission_recovery_dialog").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.mic_permission_recovery_voice_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.mic_permission_recovery_voice_title)).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("mic_permission_open_settings_button").assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("mic_permission_dismiss_button")
             .assertHeightIsAtLeast(48.dp)
@@ -281,7 +281,7 @@ class MicrophonePermissionControllerTest {
 
         assertEquals(1, promptLaunches)
         val _ = composeRule.onNodeWithTag("mic_permission_recovery_dialog").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.mic_permission_recovery_dictation_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.mic_permission_recovery_dictation_title)).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("mic_permission_open_settings_button").performClick()
         composeRule.waitForIdle()
 
@@ -487,7 +487,7 @@ class MicrophonePermissionControllerTest {
 
         assertEquals(1, promptLaunches)
         val _ = composeRule.onNodeWithTag("mic_permission_recovery_dialog").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.mic_permission_recovery_sound_upload_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.mic_permission_recovery_sound_upload_title)).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("mic_permission_open_settings_button")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
@@ -547,7 +547,7 @@ class MicrophonePermissionControllerTest {
 
         assertEquals(1, promptLaunches)
         val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_texture_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.camera_permission_recovery_texture_title)).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("camera_permission_dismiss_button").assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button")
             .assertHeightIsAtLeast(48.dp)
@@ -572,8 +572,8 @@ class MicrophonePermissionControllerTest {
     fun `camera passthrough handles first denial, permanent denial recovery, settings resume, and dismissal`() {
         assertCameraReasonRecoveryLifecycle(
             reason = CameraPermissionReason.CAMERA_PASSTHROUGH,
-            expectedTitleRes = R.string.camera_permission_recovery_passthrough_title,
-            expectedBodyRes = R.string.camera_permission_recovery_passthrough_body,
+            expectedTitleRes = UiComponentsR.string.camera_permission_recovery_passthrough_title,
+            expectedBodyRes = UiComponentsR.string.camera_permission_recovery_passthrough_body,
         )
     }
 
@@ -581,8 +581,8 @@ class MicrophonePermissionControllerTest {
     fun `live face puppeteering handles first denial, permanent denial recovery, settings resume, and dismissal`() {
         assertCameraReasonRecoveryLifecycle(
             reason = CameraPermissionReason.LIVE_FACE_PUPPETEERING,
-            expectedTitleRes = R.string.camera_permission_recovery_live_face_title,
-            expectedBodyRes = R.string.camera_permission_recovery_live_face_body,
+            expectedTitleRes = UiComponentsR.string.camera_permission_recovery_live_face_title,
+            expectedBodyRes = UiComponentsR.string.camera_permission_recovery_live_face_body,
         )
     }
 
@@ -590,8 +590,8 @@ class MicrophonePermissionControllerTest {
     fun `color eyedropper handles first denial, permanent denial recovery, settings resume, and dismissal`() {
         assertCameraReasonRecoveryLifecycle(
             reason = CameraPermissionReason.COLOR_EYEDROPPER,
-            expectedTitleRes = R.string.camera_permission_recovery_color_eyedropper_title,
-            expectedBodyRes = R.string.camera_permission_recovery_color_eyedropper_body,
+            expectedTitleRes = UiComponentsR.string.camera_permission_recovery_color_eyedropper_title,
+            expectedBodyRes = UiComponentsR.string.camera_permission_recovery_color_eyedropper_body,
         )
     }
 
@@ -599,8 +599,8 @@ class MicrophonePermissionControllerTest {
     fun `ar spatial inspector handles first denial, permanent denial recovery, settings resume, and dismissal`() {
         assertCameraReasonRecoveryLifecycle(
             reason = CameraPermissionReason.AR_SPATIAL_INSPECTOR,
-            expectedTitleRes = R.string.camera_permission_recovery_ar_inspector_title,
-            expectedBodyRes = R.string.camera_permission_recovery_ar_inspector_body,
+            expectedTitleRes = UiComponentsR.string.camera_permission_recovery_ar_inspector_title,
+            expectedBodyRes = UiComponentsR.string.camera_permission_recovery_ar_inspector_body,
         )
     }
 
@@ -1038,7 +1038,7 @@ class MicrophonePermissionControllerTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_pose_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.camera_permission_recovery_pose_title)).assertIsDisplayed()
 
         // Rotate / recreate Activity while the recovery dialog is visible.
         lifecycleOwner = FakeLifecycleOwner().apply {
@@ -1048,7 +1048,7 @@ class MicrophonePermissionControllerTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_pose_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.camera_permission_recovery_pose_title)).assertIsDisplayed()
         assertTrue(grantedKeys.isEmpty())
         assertTrue(deniedKeys.isEmpty())
 

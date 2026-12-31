@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -264,7 +266,7 @@ internal fun ImHeaderOverflowMenuItems(
     }
     if (onOpenFullLog != null) {
         ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
+            text = { Text(stringResource(SocialR.string.social_presence_and_logs_chat_im_logs)) },
             leadingIcon = { Icon(imageVector = LinkpointIcons.Nav.History, contentDescription = null) },
             onClick = {
                 onDismiss()
@@ -292,7 +294,7 @@ internal fun ImHeaderOverflowMenuItems(
             enabled = isConnected,
             text = {
                 Text(
-                    text = if (blocked) stringResource(R.string.chat_action_unblock) else stringResource(R.string.chat_action_block),
+                    text = if (blocked) stringResource(UiComponentsR.string.chat_action_unblock) else stringResource(UiComponentsR.string.chat_action_block),
                     color = if (blocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                 )
             },
@@ -323,7 +325,7 @@ internal fun GroupMuteOptionsMenu(
     ) {
         if (onOpenNotificationRules != null) {
             ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.group_notif_rules_title)) },
+                text = { Text(stringResource(SocialR.string.group_notif_rules_title)) },
                 onClick = {
                     onDismiss()
                     onOpenNotificationRules()
@@ -335,7 +337,7 @@ internal fun GroupMuteOptionsMenu(
         }
         if (hasActiveRule) {
             ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.group_mute_option_unmute)) },
+                text = { Text(stringResource(SocialR.string.group_mute_option_unmute)) },
                 onClick = {
                     onDismiss()
                     onUnmute()
@@ -346,7 +348,7 @@ internal fun GroupMuteOptionsMenu(
             )
         }
         ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.group_mute_option_15m)) },
+            text = { Text(stringResource(SocialR.string.group_mute_option_15m)) },
             onClick = {
                 onDismiss()
                 onSilence(GroupSilenceDuration.FIFTEEN_MINUTES)
@@ -356,7 +358,7 @@ internal fun GroupMuteOptionsMenu(
                 .testTag("group_mute_option_15m"),
         )
         ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.group_mute_option_1h)) },
+            text = { Text(stringResource(SocialR.string.group_mute_option_1h)) },
             onClick = {
                 onDismiss()
                 onSilence(GroupSilenceDuration.ONE_HOUR)
@@ -366,7 +368,7 @@ internal fun GroupMuteOptionsMenu(
                 .testTag("group_mute_option_1h"),
         )
         ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.group_mute_option_until_relog)) },
+            text = { Text(stringResource(SocialR.string.group_mute_option_until_relog)) },
             onClick = {
                 onDismiss()
                 onSilence(GroupSilenceDuration.UNTIL_RELOG)
@@ -376,7 +378,7 @@ internal fun GroupMuteOptionsMenu(
                 .testTag("group_mute_option_until_relog"),
         )
         ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.group_mute_option_indefinite)) },
+            text = { Text(stringResource(SocialR.string.group_mute_option_indefinite)) },
             onClick = {
                 onDismiss()
                 onSilence(GroupSilenceDuration.INDEFINITE)
@@ -408,7 +410,7 @@ internal fun rememberChatVoiceCallController(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val callActionState by host.voiceActionCoordinator.callState.collectAsStateWithLifecycle()
-    val busyCallingLabel = stringResource(R.string.voice_action_busy_calling)
+    val busyCallingLabel = stringResource(SocialR.string.voice_action_busy_calling)
     val callFailedMsg = stringResource(R.string.voice_call_start_failed)
     fun launchCall() {
         val targetSessionId = sessionId ?: return

@@ -1,10 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ObjectPayPrice
 import app.linkpoint.core.model.PaymentValidationResult
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -97,7 +97,7 @@ class LindenPaymentModalTest {
             payPrice = null,
         )
         assertEquals(PaymentValidationResult.InvalidAmount, zeroEval.validation)
-        assertEquals(R.string.commerce_linden_payment_error_invalid_amount, LindenPaymentModalDefaults.validationMessageRes(zeroEval.validation))
+        assertEquals(ViewerHostR.string.commerce_linden_payment_error_invalid_amount, LindenPaymentModalDefaults.validationMessageRes(zeroEval.validation))
         assertNotNull(
             LindenPaymentModalDefaults.validationMessage(
                 validation = zeroEval.validation,
@@ -119,7 +119,7 @@ class LindenPaymentModalTest {
             payPrice = null,
         )
         assertEquals(PaymentValidationResult.InsufficientBalance(500, 501), overBalanceEval.validation)
-        assertEquals(R.string.commerce_linden_payment_error_insufficient_balance, LindenPaymentModalDefaults.validationMessageRes(overBalanceEval.validation))
+        assertEquals(ViewerHostR.string.commerce_linden_payment_error_insufficient_balance, LindenPaymentModalDefaults.validationMessageRes(overBalanceEval.validation))
         val overBalanceMsg = LindenPaymentModalDefaults.validationMessage(
             validation = overBalanceEval.validation,
             resolveString = { _, args -> args.joinToString("|") },
@@ -149,12 +149,12 @@ class LindenPaymentModalTest {
         assertNull(LindenPaymentModalDefaults.validationMessageRes(PaymentValidationResult.EmptyAmount))
 
         val errorCases = listOf(
-            PaymentValidationResult.InvalidAmount to R.string.commerce_linden_payment_error_invalid_amount,
-            PaymentValidationResult.InsufficientBalance(available = 500, requested = 1500) to R.string.commerce_linden_payment_error_insufficient_balance,
-            PaymentValidationResult.BalanceUnavailable to R.string.commerce_linden_payment_error_balance_unavailable,
-            PaymentValidationResult.SelfTransferNotAllowed to R.string.commerce_linden_payment_error_self_transfer,
-            PaymentValidationResult.CustomAmountHidden to R.string.commerce_linden_payment_error_custom_amount_hidden,
-            PaymentValidationResult.ObjectNotPayable to R.string.commerce_linden_payment_error_object_not_payable,
+            PaymentValidationResult.InvalidAmount to ViewerHostR.string.commerce_linden_payment_error_invalid_amount,
+            PaymentValidationResult.InsufficientBalance(available = 500, requested = 1500) to ViewerHostR.string.commerce_linden_payment_error_insufficient_balance,
+            PaymentValidationResult.BalanceUnavailable to ViewerHostR.string.commerce_linden_payment_error_balance_unavailable,
+            PaymentValidationResult.SelfTransferNotAllowed to ViewerHostR.string.commerce_linden_payment_error_self_transfer,
+            PaymentValidationResult.CustomAmountHidden to ViewerHostR.string.commerce_linden_payment_error_custom_amount_hidden,
+            PaymentValidationResult.ObjectNotPayable to ViewerHostR.string.commerce_linden_payment_error_object_not_payable,
         )
         assertEquals(errorCases.size, errorCases.map { it.second }.toSet().size)
         for ((validation, expectedRes) in errorCases) {
@@ -167,14 +167,14 @@ class LindenPaymentModalTest {
             resolveString = { resId, args -> "$resId:${args.joinToString("|")}" },
             locale = Locale.US,
         )
-        assertEquals("${R.string.commerce_linden_payment_error_insufficient_balance}:L$ 1,500|L$ 500", usFormatted)
+        assertEquals("${ViewerHostR.string.commerce_linden_payment_error_insufficient_balance}:L$ 1,500|L$ 500", usFormatted)
 
         val deFormatted = LindenPaymentModalDefaults.validationMessage(
             validation = insufficient,
             resolveString = { resId, args -> "$resId:${args.joinToString("|")}" },
             locale = Locale.GERMANY,
         )
-        assertEquals("${R.string.commerce_linden_payment_error_insufficient_balance}:L$ 1.500|L$ 500", deFormatted)
+        assertEquals("${ViewerHostR.string.commerce_linden_payment_error_insufficient_balance}:L$ 1.500|L$ 500", deFormatted)
 
         var capturedArabicArgs: List<Any> = emptyList()
         LindenPaymentModalDefaults.validationMessage(

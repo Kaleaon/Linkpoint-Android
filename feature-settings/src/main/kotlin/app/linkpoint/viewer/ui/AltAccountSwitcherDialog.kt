@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -35,7 +36,6 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.biometricSavedAccountUnlockEnabled
 import app.linkpoint.viewer.data.hasSavedPassword
 import app.linkpoint.viewer.data.removeSavedAccount
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
@@ -98,9 +98,9 @@ fun AltAccountSwitcherDialog(
             GateDecision.RequirePrompt -> {
                 BiometricGate.authenticate(
                     context = context,
-                    title = context.getString(ViewerResourceBridge.stringResByName("social_alt_switch_biometric_title", "Unlock Saved Account")),
+                    title = context.getString(SettingsR.string.social_alt_switch_biometric_title),
                     subtitle = context.getString(
-                        ViewerResourceBridge.stringResByName("social_alt_switch_biometric_subtitle", "Verify your identity to sign in as %1\$s"),
+                        SettingsR.string.social_alt_switch_biometric_subtitle,
                         profile.residentName,
                     ),
                 ) { authResult ->
@@ -111,13 +111,13 @@ fun AltAccountSwitcherDialog(
 
                         BiometricAuthResult.Cancelled -> {
                             biometricSwitchError = context.getString(
-                                ViewerResourceBridge.stringResByName("social_alt_switch_biometric_cancelled", "Biometric unlock cancelled. Account switch aborted."),
+                                SettingsR.string.social_alt_switch_biometric_cancelled,
                             )
                         }
 
                         is BiometricAuthResult.Failed -> {
                             biometricSwitchError = context.getString(
-                                ViewerResourceBridge.stringResByName("social_alt_switch_biometric_failed", "Biometric unlock failed: %1\$s"),
+                                SettingsR.string.social_alt_switch_biometric_failed,
                                 authResult.message,
                             )
                         }
@@ -275,13 +275,13 @@ fun AltAccountSwitcherDialog(
 
                                         CompanionStartResult.MissingSavedPassword -> {
                                             biometricSwitchError = context.getString(
-                                                ViewerResourceBridge.stringResByName("social_alt_monitor_password_required", "Save this account’s password to monitor in the background."),
+                                                SettingsR.string.social_alt_monitor_password_required,
                                             )
                                         }
 
                                         CompanionStartResult.TermsNotAccepted -> {
                                             biometricSwitchError = context.getString(
-                                                ViewerResourceBridge.stringResByName("social_alt_monitor_tos_required", "Accept this grid’s Terms of Service before monitoring."),
+                                                SettingsR.string.social_alt_monitor_tos_required,
                                             )
                                         }
 

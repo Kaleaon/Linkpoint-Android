@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -414,8 +415,8 @@ internal fun ConnectingScreen(
     state: ConnectionState,
 ) {
     val region by host.session.region.collectAsStateWithLifecycle()
-    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val cancelSoftKeyLabel = stringResource(R.string.shell_login_cancel)
+    val selectSoftKeyLabel = stringResource(UiComponentsR.string.shell_soft_key_select)
+    val cancelSoftKeyLabel = stringResource(UiComponentsR.string.shell_login_cancel)
     RegisterSoftKeys(
         left = null,
         center = SoftKeyAction(
@@ -446,7 +447,7 @@ internal fun ConnectingScreen(
             label =
             stringResource(
                 if (state == ConnectionState.LOGGING_OUT) {
-                    R.string.shell_root_logging_out
+                    UiComponentsR.string.shell_root_logging_out
                 } else {
                     R.string.shell_root_connecting
                 },
@@ -473,7 +474,7 @@ internal fun ConnectingScreen(
                 .testTag("connecting_cancel_button"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Text(stringResource(R.string.shell_login_cancel))
+            Text(stringResource(UiComponentsR.string.shell_login_cancel))
         }
     }
 }
@@ -724,11 +725,11 @@ internal fun Main(
     val hideLocation = LocalDisplayPrivacyPolicy.current.hideLocation
     val regionTitle =
         if (hideLocation) {
-            stringResource(R.string.shell_root_location_hidden)
+            stringResource(UiComponentsR.string.shell_root_location_hidden)
         } else {
             region?.name ?: when (state) {
                 ConnectionState.CONNECTED -> "—"
-                ConnectionState.RECONNECTING -> stringResource(R.string.shell_root_reconnecting)
+                ConnectionState.RECONNECTING -> stringResource(UiComponentsR.string.shell_root_reconnecting)
                 else -> stringResource(R.string.shell_root_connecting)
             }
         }
@@ -1408,8 +1409,8 @@ internal fun Main(
     val zenBackPreviewState = rememberPredictiveBackPreviewState()
     val zenReducedMotion = rememberReducedMotionEnabled()
     val automationBanner by host.automationBannerState.collectAsStateWithLifecycle()
-    val automationStopLabel = stringResource(R.string.quick_routines_stop_button)
-    val automationUndoLabel = stringResource(R.string.automation_undo_button)
+    val automationStopLabel = stringResource(UiComponentsR.string.quick_routines_stop_button)
+    val automationUndoLabel = stringResource(UiComponentsR.string.automation_undo_button)
     val venueKeepLabel = stringResource(R.string.venue_profile_banner_keep)
 
     LaunchedEffect(automationBanner?.executionId, automationBanner?.isRunning) {
@@ -1503,8 +1504,8 @@ internal fun Main(
                 val zenKeypadActive = LocalKeypadMode.current.isKeypadActive
                 val zenImeVisible = rememberImeVisible()
                 val showZenSoftKeyBar = zenKeypadActive && !zenImeVisible
-                val zenSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-                val zenBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
+                val zenSelectSoftKeyLabel = stringResource(UiComponentsR.string.shell_soft_key_select)
+                val zenBackSoftKeyLabel = stringResource(UiComponentsR.string.shell_soft_key_back)
                 RegisterSoftKeys(
                     left = null,
                     center = SoftKeyAction(
@@ -1796,8 +1797,8 @@ internal fun Main(
                         )
                     }
                     val softKeyOptionsLabel = stringResource(R.string.shell_soft_key_options)
-                    val softKeySelectLabel = stringResource(R.string.shell_soft_key_select)
-                    val softKeyBackLabel = stringResource(R.string.shell_soft_key_back)
+                    val softKeySelectLabel = stringResource(UiComponentsR.string.shell_soft_key_select)
+                    val softKeyBackLabel = stringResource(UiComponentsR.string.shell_soft_key_back)
                     RegisterSoftKeys(
                         left = SoftKeyAction(
                             label = softKeyOptionsLabel,

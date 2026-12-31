@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +29,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.NotecardParser
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -264,9 +265,9 @@ fun OfflineLslScriptEditorModal(
                 Text(
                     stringResource(
                         if (readOnly) {
-                            ViewerResourceBridge.stringResByName("commerce_inventory_shopping_too_close", "Close")
+                            UiComponentsR.string.commerce_inventory_shopping_too_close
                         } else {
-                            ViewerResourceBridge.stringResByName("offline_outbox_action_cancel", "Cancel")
+                            BuildStudioR.string.offline_outbox_action_cancel
                         },
                     ),
                 )

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -50,7 +52,6 @@ import app.linkpoint.viewer.data.captureSettingsSnapshot
 import app.linkpoint.viewer.data.importSettingsBackup
 import app.linkpoint.viewer.data.resetSettingsCategories
 import app.linkpoint.viewer.data.restoreSettingsRollback
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -179,15 +180,15 @@ fun BackupRestoreResetSection(
                 writeOutcome.fold(
                     onSuccess = {
                         statusIsError = false
-                        statusBanner = ctx.getString(ViewerResourceBridge.stringResByName("settings_backup_export_success", "Settings backup saved (%1\$s)."), fileName)
+                        statusBanner = ctx.getString(SettingsR.string.settings_backup_export_success, fileName)
                     },
                     onFailure = { err ->
                         statusIsError = true
                         statusBanner = ctx.getString(
-                            ViewerResourceBridge.stringResByName("settings_backup_export_failed", "Could not save backup: %1\$s"),
+                            SettingsR.string.settings_backup_export_failed,
                             err.toUserFacingError(
                                 context = ctx,
-                                fallbackResId = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
+                                fallbackResId = UiComponentsR.string.core_error_generic,
                                 logTag = "BackupRestore",
                             ),
                         )
@@ -231,7 +232,7 @@ fun BackupRestoreResetSection(
                         val maxMb = (readResult.maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
                         statusIsError = true
                         statusBanner = ctx.getString(
-                            ViewerResourceBridge.stringResByName("settings_backup_restore_too_large", "Backup file is too large (maximum %1\$d MB)."),
+                            SettingsR.string.settings_backup_restore_too_large,
                             maxMb,
                         )
                     }
@@ -239,7 +240,7 @@ fun BackupRestoreResetSection(
                     is SafDocumentReadResult.Unreadable -> {
                         statusIsError = true
                         statusBanner = ctx.getString(
-                            ViewerResourceBridge.stringResByName("settings_backup_restore_read_failed", "Could not read backup file: %1\$s"),
+                            SettingsR.string.settings_backup_restore_read_failed,
                             readResult.message,
                         )
                     }
@@ -310,7 +311,7 @@ fun BackupRestoreResetSection(
                 onClick = {
                     val _ = openDocLauncher.safeLaunch(arrayOf(SettingsBackupCodec.MIME_TYPE_JSON, "text/plain")) {
                         statusIsError = true
-                        statusBanner = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                        statusBanner = ctx.getString(UiComponentsR.string.picker_file_unavailable)
                     }
                 },
                 shape = buttonShape,
@@ -427,7 +428,7 @@ fun BackupRestoreResetSection(
                                 pendingExportJson = null
                                 pendingExportName = ""
                                 statusIsError = true
-                                statusBanner = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                                statusBanner = ctx.getString(UiComponentsR.string.picker_file_unavailable)
                             }
                         },
                         enabled = exportSelectedCategories.isNotEmpty(),
@@ -538,12 +539,12 @@ fun BackupRestoreResetSection(
                             val result = host.importSettingsBackup(doc, selected)
                             statusIsError = false
                             val msg = ctx.resources.getQuantityString(
-                                ViewerResourceBridge.pluralResByName("settings_backup_restore_success_undo", "Restored %1\$d setting", "Restored %1\$d settings"),
+                                SettingsR.plurals.settings_backup_restore_success_undo,
                                 result.appliedEntryCount,
                                 result.appliedEntryCount,
                             )
                             statusBanner = msg
-                            val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
+                            val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
                             launchUndoSnackbar(
                                 snapshot = result.rollbackSnapshot,
                                 message = msg,
@@ -665,12 +666,12 @@ fun BackupRestoreResetSection(
                 val rollback = host.resetSettingsCategories(targetCategories)
                 statusIsError = false
                 val msg = ctx.resources.getQuantityString(
-                    ViewerResourceBridge.pluralResByName("settings_backup_reset_success_undo", "Reset %1\$d settings category to defaults", "Reset %1\$d settings categories to defaults"),
+                    SettingsR.plurals.settings_backup_reset_success_undo,
                     targetCategories.size,
                     targetCategories.size,
                 )
                 statusBanner = msg
-                val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
+                val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
                 launchUndoSnackbar(
                     snapshot = rollback,
                     message = msg,
@@ -714,10 +715,10 @@ private fun SelectAllNoneRow(
 }
 
 private fun formatBackupError(ctx: Context, error: SettingsBackupError): String = when (error) {
-    SettingsBackupError.MALFORMED_JSON -> ctx.getString(ViewerResourceBridge.stringResByName("settings_backup_error_malformed", "Invalid backup file: malformed JSON."))
-    SettingsBackupError.UNSUPPORTED_SCHEMA_VERSION -> ctx.getString(ViewerResourceBridge.stringResByName("settings_backup_error_schema", "Unsupported backup schema version. Update Linkpoint to restore this file."))
-    SettingsBackupError.MISSING_CATEGORIES -> ctx.getString(ViewerResourceBridge.stringResByName("settings_backup_error_missing_categories", "Invalid backup file: missing settings categories section."))
-    SettingsBackupError.UNKNOWN_CATEGORY -> ctx.getString(ViewerResourceBridge.stringResByName("settings_backup_error_unknown_category", "Rejected backup: contains an unrecognized settings category."))
-    SettingsBackupError.UNKNOWN_OR_FORBIDDEN_KEY -> ctx.getString(ViewerResourceBridge.stringResByName("settings_backup_error_forbidden_key", "Rejected backup: contains an unknown or restricted preference key."))
-    SettingsBackupError.TYPE_MISMATCH -> ctx.getString(ViewerResourceBridge.stringResByName("settings_backup_error_type_mismatch", "Rejected backup: one or more preference values have an invalid type."))
+    SettingsBackupError.MALFORMED_JSON -> ctx.getString(SettingsR.string.settings_backup_error_malformed)
+    SettingsBackupError.UNSUPPORTED_SCHEMA_VERSION -> ctx.getString(SettingsR.string.settings_backup_error_schema)
+    SettingsBackupError.MISSING_CATEGORIES -> ctx.getString(SettingsR.string.settings_backup_error_missing_categories)
+    SettingsBackupError.UNKNOWN_CATEGORY -> ctx.getString(SettingsR.string.settings_backup_error_unknown_category)
+    SettingsBackupError.UNKNOWN_OR_FORBIDDEN_KEY -> ctx.getString(SettingsR.string.settings_backup_error_forbidden_key)
+    SettingsBackupError.TYPE_MISMATCH -> ctx.getString(SettingsR.string.settings_backup_error_type_mismatch)
 }

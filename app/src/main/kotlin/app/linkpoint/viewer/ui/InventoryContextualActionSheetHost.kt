@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipData
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -162,9 +166,9 @@ internal fun InventoryContextualActionSheetHost(
             val clipboard = LocalClipboard.current
             val ctx = LocalContext.current
             val itemActionController = rememberInventoryItemActionController(host)
-            val slurlCopiedMsg = stringResource(R.string.world_places_slurl_copied)
-            val unresolvedLandmarkMsg = stringResource(R.string.world_places_landmark_unresolved)
-            val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+            val slurlCopiedMsg = stringResource(InventoryR.string.world_places_slurl_copied)
+            val unresolvedLandmarkMsg = stringResource(UiComponentsR.string.world_places_landmark_unresolved)
+            val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
             InventoryActionBottomSheet(
                 target = target,
                 inv = inv,
@@ -243,10 +247,10 @@ internal fun InventoryContextualActionSheetHost(
                         outfitNotice = disconnectedMsg
                     } else if (currentlyPinned) {
                         host.session.unpinLandmarkFromFavorites(item.id)
-                        outfitNotice = ctx.getString(R.string.inventory_landmark_unpinned_notice, item.name)
+                        outfitNotice = ctx.getString(InventoryR.string.inventory_landmark_unpinned_notice, item.name)
                     } else {
                         host.session.pinLandmarkToFavorites(item.id)
-                        outfitNotice = ctx.getString(R.string.inventory_landmark_pinned_notice, item.name)
+                        outfitNotice = ctx.getString(InventoryR.string.inventory_landmark_pinned_notice, item.name)
                     }
                 },
                 onToggleWearableFavorite = { item, currentlyFavorited ->
@@ -277,7 +281,7 @@ internal fun InventoryContextualActionSheetHost(
                 onPrimaryReadNotecard = { item ->
                     activeSheetTarget = null
                     if (host.rlvaEnabled.value && !host.session.rlva.canViewNote()) {
-                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                        outfitNotice = ctx.getString(UiComponentsR.string.core_notice_rlva_viewnote_restricted)
                     } else {
                         notecardReloadNonce = 0
                         readingNotecard = item
@@ -294,7 +298,7 @@ internal fun InventoryContextualActionSheetHost(
                 onEditNotecard = { item ->
                     activeSheetTarget = null
                     if (host.rlvaEnabled.value && !host.session.rlva.canViewNote()) {
-                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                        outfitNotice = ctx.getString(UiComponentsR.string.core_notice_rlva_viewnote_restricted)
                     } else {
                         editingNotecardReloadNonce = 0
                         editingNotecardError = null
@@ -304,7 +308,7 @@ internal fun InventoryContextualActionSheetHost(
                 onOpenScript = { item ->
                     activeSheetTarget = null
                     if (host.rlvaEnabled.value && !host.session.rlva.canViewScript()) {
-                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewscript_restricted)
+                        outfitNotice = ctx.getString(UiComponentsR.string.core_notice_rlva_viewscript_restricted)
                     } else {
                         editingScriptIsNewState.value = false
                         editingScript = item
@@ -321,7 +325,7 @@ internal fun InventoryContextualActionSheetHost(
                 onNewNotecard = { folderId ->
                     activeSheetTarget = null
                     if (host.rlvaEnabled.value && !host.session.rlva.canViewNote()) {
-                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                        outfitNotice = ctx.getString(UiComponentsR.string.core_notice_rlva_viewnote_restricted)
                     } else {
                         notecardEditorMode = NotecardEditMode.Create(folderId)
                     }
@@ -331,7 +335,7 @@ internal fun InventoryContextualActionSheetHost(
                     runMutation("create script") {
                         val created = host.session.createScriptAsync(folderId = folderId)
                         if (host.rlvaEnabled.value && !host.session.rlva.canViewScript()) {
-                            outfitNotice = ctx.getString(R.string.core_notice_rlva_viewscript_restricted)
+                            outfitNotice = ctx.getString(UiComponentsR.string.core_notice_rlva_viewscript_restricted)
                         } else {
                             editingScriptIsNewState.value = true
                             editingScript = created
@@ -517,7 +521,7 @@ internal fun InventoryContextualActionSheetHost(
                     activeSheetTarget = null
                     val result = itemActionController.rezItem(item, isBusy = mutationBusy)
                     outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
-                        ok.detail?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.world_drop_rezzed_in_world, item.name)
+                        ok.detail?.takeIf { it.isNotBlank() } ?: ctx.getString(WorldToolsR.string.world_drop_rezzed_in_world, item.name)
                     }
                 },
                 onRestoreToLastPosition = { item ->
@@ -626,8 +630,8 @@ internal fun InventoryContextualActionSheetHost(
                 },
                 onFindAllLinks = { t ->
                     activeSheetTarget = null
-                    val defaultRootLabel = ctx.getString(R.string.social_info_my_inventory)
-                    val defaultFolderLabel = ctx.getString(R.string.social_info_folder_fallback)
+                    val defaultRootLabel = ctx.getString(ViewerHostR.string.social_info_my_inventory)
+                    val defaultFolderLabel = ctx.getString(UiComponentsR.string.social_info_folder_fallback)
                     val src = when (t) {
                         is InventoryTarget.Item -> linkManagerSourceForItem(
                             state = inv,
@@ -655,8 +659,8 @@ internal fun InventoryContextualActionSheetHost(
                         source = linkManagerSourceForItem(
                             state = inv,
                             item = item,
-                            defaultRootLabel = ctx.getString(R.string.social_info_my_inventory),
-                            defaultFolderLabel = ctx.getString(R.string.social_info_folder_fallback),
+                            defaultRootLabel = ctx.getString(ViewerHostR.string.social_info_my_inventory),
+                            defaultFolderLabel = ctx.getString(UiComponentsR.string.social_info_folder_fallback),
                         ),
                     )
                 },
@@ -686,7 +690,7 @@ internal fun InventoryContextualActionSheetHost(
                             is InventoryTarget.Folder -> host.session.restoreFolderFromTrashAsync(t.folder.id)
                             is InventoryTarget.Item -> host.session.restoreFromTrashAsync(t.item.id)
                         }
-                        val myInventoryLabel = ctx.getString(R.string.social_info_my_inventory)
+                        val myInventoryLabel = ctx.getString(ViewerHostR.string.social_info_my_inventory)
                         val destLabel = host.session.inventory.value.folders[destId]?.name?.ifBlank { myInventoryLabel } ?: myInventoryLabel
                         outfitNotice = ctx.getString(R.string.social_info_notice_restored_item, t.name, destLabel)
                     }
@@ -768,7 +772,7 @@ internal fun InventoryContextualActionSheetHost(
                             outfitNotice = if (applied != null) {
                                 ctx.getString(R.string.social_info_notice_applied_settings_local, item.name)
                             } else {
-                                ctx.getString(R.string.social_info_notice_env_restricted_rlva)
+                                ctx.getString(WorldToolsR.string.social_info_notice_env_restricted_rlva)
                             }
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
@@ -784,7 +788,7 @@ internal fun InventoryContextualActionSheetHost(
                 onOpenSettingsInEepEditor = { item ->
                     activeSheetTarget = null
                     if (!host.session.rlva.canSetEnvironment()) {
-                        outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
+                        outfitNotice = ctx.getString(WorldToolsR.string.social_info_notice_env_restricted_rlva)
                     } else {
                         host.auroraWeather.openEepEditorWithSettingsItem(item)
                     }
@@ -792,7 +796,7 @@ internal fun InventoryContextualActionSheetHost(
                 onUseSharedEnvironment = {
                     activeSheetTarget = null
                     if (!host.session.rlva.canSetEnvironment()) {
-                        outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
+                        outfitNotice = ctx.getString(WorldToolsR.string.social_info_notice_env_restricted_rlva)
                     } else {
                         host.auroraWeather.useSharedEnvironment()
                         outfitNotice = ctx.getString(R.string.social_info_notice_restored_env)

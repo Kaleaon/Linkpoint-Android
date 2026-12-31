@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -49,7 +50,6 @@ import app.linkpoint.core.sim.StudioProjectRecoveryStatus
 import app.linkpoint.core.sim.StudioProjectStore
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -545,7 +545,7 @@ open class LocalGridService : Service() {
 
         val request = readStartRequest(intent)
         if (!request.enabled) {
-            tryPromoteForegroundForStop(localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_STATUS_STOPPING)))
+            tryPromoteForegroundForStop(localizedString(ViewerHostR.string.local_grid_status_stopping))
             shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true, startId = startId)
             return START_NOT_STICKY
         }
@@ -557,11 +557,11 @@ open class LocalGridService : Service() {
         activeInstance = this
 
         try {
-            startForegroundNow(localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_STATUS_STARTING)))
+            startForegroundNow(localizedString(ViewerHostR.string.local_grid_status_starting))
         } catch (e: Exception) {
             LocalGridRuntime.update(
                 LocalGridStatus.Failed(
-                    e.message ?: localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_ERROR_START_FAILED)),
+                    e.message ?: localizedString(ViewerHostR.string.local_grid_error_start_failed),
                 ),
             )
             shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
@@ -661,9 +661,9 @@ open class LocalGridService : Service() {
                     }
                     updateNotification(
                         if (shareable) {
-                            localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_STATUS_LAN_VISITORS), loginUrl)
+                            localizedString(ViewerHostR.string.local_grid_status_lan_visitors, loginUrl)
                         } else {
-                            localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_STATUS_DEVICE_ONLY))
+                            localizedString(ViewerHostR.string.local_grid_status_device_only)
                         },
                     )
                     startIdleWatchdog()
@@ -671,7 +671,7 @@ open class LocalGridService : Service() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val errorMessage = e.message ?: localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_ERROR_START_FAILED))
+                val errorMessage = e.message ?: localizedString(ViewerHostR.string.local_grid_error_start_failed)
                 val shouldFail = synchronized(serverLock) {
                     if (!isActive || isDestroyed || startupGeneration.get() != generation) {
                         false
@@ -1097,7 +1097,7 @@ open class LocalGridService : Service() {
 
     open fun lanAddress(): String {
         val interfaces = NetworkInterface.getNetworkInterfaces()
-            ?: throw IllegalStateException(localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_ERROR_NO_NETWORK_INTERFACE)))
+            ?: throw IllegalStateException(localizedString(ViewerHostR.string.local_grid_error_no_network_interface))
         val addresses = Collections.list(interfaces)
             .filter { it.isUp && !it.isLoopback && !it.isVirtual }
             .sortedBy { if (it.name.startsWith("wlan", true) || it.name.startsWith("wifi", true)) 0 else 1 }
@@ -1107,7 +1107,7 @@ open class LocalGridService : Service() {
             .filterNotNull()
             .filter(::isPrivateLanAddress)
         return addresses.firstOrNull()
-            ?: throw IllegalStateException(localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_ERROR_NO_LAN_ADDRESS)))
+            ?: throw IllegalStateException(localizedString(ViewerHostR.string.local_grid_error_no_lan_address))
     }
 
     private fun isPrivateLanAddress(host: String): Boolean {
@@ -1172,7 +1172,7 @@ open class LocalGridService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return NotificationCompat.Builder(localized, CHANNEL_ID)
-            .setContentTitle(localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_NOTIFICATION_TITLE)))
+            .setContentTitle(localized.getString(ViewerHostR.string.local_grid_notification_title))
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentIntent(openApp)
@@ -1230,7 +1230,7 @@ open class LocalGridService : Service() {
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ID,
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_NOTIFICATION_CHANNEL)),
+                    localized.getString(ViewerHostR.string.local_grid_notification_channel),
                     NotificationManager.IMPORTANCE_LOW,
                 ),
             )
@@ -1241,12 +1241,12 @@ open class LocalGridService : Service() {
             val localized = LocalizedContextProvider.wrap(context)
             val text = when (val status = LocalGridRuntime.status.value) {
                 is LocalGridStatus.Hosting -> if (status.shareable) {
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_STATUS_LAN_VISITORS), status.loginUrl)
+                    localized.getString(ViewerHostR.string.local_grid_status_lan_visitors, status.loginUrl)
                 } else {
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_STATUS_DEVICE_ONLY))
+                    localized.getString(ViewerHostR.string.local_grid_status_device_only)
                 }
 
-                LocalGridStatus.Starting -> localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_STATUS_STARTING))
+                LocalGridStatus.Starting -> localized.getString(ViewerHostR.string.local_grid_status_starting)
 
                 is LocalGridStatus.Failed -> status.message
 

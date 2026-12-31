@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.filled.Map
@@ -259,7 +261,7 @@ internal fun GroupsDialogsHost(
                 ) { Text(stringResource(R.string.social_chat_leave)) }
             },
             dismissButton = {
-                ThemedButton(onClick = { modals.confirmLeave = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
+                ThemedButton(onClick = { modals.confirmLeave = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(UiComponentsR.string.action_cancel)) }
             },
         ) {
             val contentCs = MaterialTheme.colorScheme
@@ -309,9 +311,9 @@ internal fun GroupsDialogsHost(
 
     modals.confirmEject?.let { (grp, member) ->
         val memberName = knownNames[member.agentId]?.ifBlank { null } ?: member.agentId.toString().take(8)
-        val failedCopy = stringResource(R.string.group_eject_failed)
+        val failedCopy = stringResource(SocialR.string.group_eject_failed)
         ThemedDialog(
-            title = stringResource(R.string.group_eject_confirm_title, LocaleFormatters.isolateBidi(memberName)),
+            title = stringResource(SocialR.string.group_eject_confirm_title, LocaleFormatters.isolateBidi(memberName)),
             onDismissRequest = { modals.confirmEject = null },
             confirmButton = {
                 val frostedCs = MaterialTheme.colorScheme
@@ -332,15 +334,15 @@ internal fun GroupsDialogsHost(
                             }
                         }
                     },
-                ) { Text(stringResource(R.string.group_eject_confirm_action)) }
+                ) { Text(stringResource(SocialR.string.group_eject_confirm_action)) }
             },
             dismissButton = {
-                ThemedButton(onClick = { modals.confirmEject = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
+                ThemedButton(onClick = { modals.confirmEject = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(UiComponentsR.string.action_cancel)) }
             },
         ) {
             Text(
                 stringResource(
-                    R.string.group_eject_confirm_body,
+                    SocialR.string.group_eject_confirm_body,
                     LocaleFormatters.isolateBidi(memberName),
                     LocaleFormatters.isolateBidi(grp.name),
                 ),
@@ -515,7 +517,7 @@ internal fun GroupsDialogsHost(
     }
 
     modals.confirmBulkEject?.let { req ->
-        val ejectFailedCopy = stringResource(R.string.group_eject_failed)
+        val ejectFailedCopy = stringResource(SocialR.string.group_eject_failed)
         val ownerIds = membersMap[req.group.id]?.members?.filter { it.isOwner }?.map { it.agentId }.orEmpty().toSet()
         BulkMemberSafetyConfirmDialog(
             actionKind = BulkMemberActionKind.EJECT,

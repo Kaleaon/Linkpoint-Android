@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -160,7 +161,7 @@ fun ReportAbuseDialog(
     }
 
     ThemedDialog(
-        title = stringResource(R.string.report_abuse_title),
+        title = stringResource(UiComponentsR.string.report_abuse_title),
         subtitle = stringResource(R.string.report_abuse_subtitle),
         onDismissRequest = onDismiss,
         canDismiss = !isSubmitting && !hasUnsavedDraft,

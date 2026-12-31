@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,7 +56,7 @@ internal fun ObjectsDetailInspector(
     val taskInventoryStates by host.session.taskInventoryStates.collectAsStateWithLifecycle()
     val liveAgentPos by rememberQuantizedAgentPosition(host.session.agentPosition)
     val isConnected = connState == ConnectionState.CONNECTED
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
 
     LaunchedEffect(sceneRevision) {
         selectionState.pruneStaleObject(host.session.scene)
@@ -89,7 +92,7 @@ internal fun ObjectsDetailInspector(
                 message = stringResource(R.string.split_detail_empty_objects),
                 metrics = listOf(
                     stringResource(R.string.split_detail_label_nearby_objects) to LocaleFormatters.formatInteger(objectCount),
-                    stringResource(R.string.tab_parcel) to (parcel?.name?.ifBlank { "—" } ?: "—"),
+                    stringResource(UiStateR.string.tab_parcel) to (parcel?.name?.ifBlank { "—" } ?: "—"),
                 ),
             )
             return@Column
@@ -225,7 +228,7 @@ internal fun ObjectsDetailInspector(
                         value = ownerName,
                     )
                     DetailMetadataRow(
-                        label = stringResource(R.string.inventory_properties_creator),
+                        label = stringResource(InventoryR.string.inventory_properties_creator),
                         value = creatorName,
                     )
                     DetailMetadataRow(
@@ -233,7 +236,7 @@ internal fun ObjectsDetailInspector(
                         value = LocaleFormatters.formatMeters(liveDistanceMeters),
                     )
                     DetailMetadataRow(
-                        label = stringResource(R.string.split_detail_label_position),
+                        label = stringResource(UiComponentsR.string.split_detail_label_position),
                         value = posText,
                     )
                     DetailMetadataRow(
@@ -241,7 +244,7 @@ internal fun ObjectsDetailInspector(
                         value = LocaleFormatters.formatInteger(primOrLandImpact),
                     )
                     DetailMetadataRow(
-                        label = stringResource(R.string.inventory_properties_description),
+                        label = stringResource(InventoryR.string.inventory_properties_description),
                         value = description,
                     )
                 }

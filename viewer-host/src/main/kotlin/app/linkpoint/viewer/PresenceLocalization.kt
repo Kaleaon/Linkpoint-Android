@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.tools.PresenceAutoReplyDecision
@@ -8,29 +9,28 @@ import app.linkpoint.core.tools.PresenceNoticeFormatter
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.PresenceTransitionReason
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 
 @StringRes
 fun PresenceStatus.labelRes(): Int = when (this) {
-    PresenceStatus.ONLINE -> ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_ONLINE)
-    PresenceStatus.AWAY -> ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_AWAY)
-    PresenceStatus.BUSY -> ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_PRESENCE_STATUS_BUSY_DND)
+    PresenceStatus.ONLINE -> ViewerHostR.string.presence_status_online
+    PresenceStatus.AWAY -> ViewerHostR.string.presence_status_away
+    PresenceStatus.BUSY -> ViewerHostR.string.social_presence_status_busy_dnd
 }
 
 @StringRes
 fun PresenceStatus.shortLabelRes(): Int = when (this) {
-    PresenceStatus.ONLINE -> ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_ONLINE)
-    PresenceStatus.AWAY -> ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_AWAY)
-    PresenceStatus.BUSY -> ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_BUSY)
+    PresenceStatus.ONLINE -> ViewerHostR.string.presence_status_online
+    PresenceStatus.AWAY -> ViewerHostR.string.presence_status_away
+    PresenceStatus.BUSY -> ViewerHostR.string.presence_status_busy
 }
 
 @StringRes
 fun PresenceAutoReplyMode.labelRes(): Int = when (this) {
-    PresenceAutoReplyMode.MUTED -> ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_PRESENCE_AUTO_REPLY_MODE_MUTED)
-    PresenceAutoReplyMode.BUSY -> ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_BUSY)
-    PresenceAutoReplyMode.AWAY -> ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_AWAY)
-    PresenceAutoReplyMode.AUTO_RESPONSE -> ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_PRESENCE_AUTO_REPLY_MODE_AUTO_RESPONSE)
-    PresenceAutoReplyMode.NON_FRIEND -> ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_PRESENCE_AUTO_REPLY_MODE_NON_FRIEND)
+    PresenceAutoReplyMode.MUTED -> ViewerHostR.string.social_presence_auto_reply_mode_muted
+    PresenceAutoReplyMode.BUSY -> ViewerHostR.string.presence_status_busy
+    PresenceAutoReplyMode.AWAY -> ViewerHostR.string.presence_status_away
+    PresenceAutoReplyMode.AUTO_RESPONSE -> ViewerHostR.string.social_presence_auto_reply_mode_auto_response
+    PresenceAutoReplyMode.NON_FRIEND -> ViewerHostR.string.social_presence_auto_reply_mode_non_friend
 }
 
 fun PresenceStatus.localizedLabel(context: Context): String = context.getString(labelRes())
@@ -55,24 +55,24 @@ class AndroidPresenceNoticeFormatter(
         val localized = localizedContext()
         when (reason) {
             PresenceTransitionReason.MANUAL -> localized.getString(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_PRESENCE_NOTICE_STATUS_SET),
+                ViewerHostR.string.social_presence_notice_status_set,
                 status.localizedLabel(localized),
             )
 
             PresenceTransitionReason.AUTO_AWAY_INACTIVITY -> localized.getString(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_PRESENCE_NOTICE_AUTO_AWAY_INACTIVITY),
+                ViewerHostR.string.social_presence_notice_auto_away_inactivity,
             )
 
             PresenceTransitionReason.AUTO_AWAY_BACKGROUND -> localized.getString(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_PRESENCE_NOTICE_AUTO_AWAY_BACKGROUND),
+                ViewerHostR.string.social_presence_notice_auto_away_background,
             )
 
             PresenceTransitionReason.AUTO_RESTORE_ONLINE -> localized.getString(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_PRESENCE_NOTICE_AUTO_RESTORE_ONLINE),
+                ViewerHostR.string.social_presence_notice_auto_restore_online,
             )
 
             PresenceTransitionReason.AUTO_BUSY_OS_DND -> localized.getString(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_PRESENCE_NOTICE_AUTO_BUSY_OS_DND),
+                ViewerHostR.string.social_presence_notice_auto_busy_os_dnd,
             )
         }
     }.getOrElse { PresenceNoticeFormatter.Default.formatStatusTransition(status, reason) }
@@ -80,13 +80,13 @@ class AndroidPresenceNoticeFormatter(
     override fun formatAutoReplyEcho(decision: PresenceAutoReplyDecision): String = runCatching {
         val localized = localizedContext()
         localized.getString(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_PRESENCE_AUTO_REPLY_ECHO_FORMAT),
+            ViewerHostR.string.social_presence_auto_reply_echo_format,
             decision.mode.localizedLabel(localized),
             decision.message,
         )
     }.getOrElse { PresenceNoticeFormatter.Default.formatAutoReplyEcho(decision) }
 
     override fun fallbackSelfSenderName(): String = runCatching {
-        localizedContext().getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_GROUP_ROSTER_STATUS_YOU))
+        localizedContext().getString(ViewerHostR.string.social_chat_group_roster_status_you)
     }.getOrElse { PresenceNoticeFormatter.Default.fallbackSelfSenderName() }
 }

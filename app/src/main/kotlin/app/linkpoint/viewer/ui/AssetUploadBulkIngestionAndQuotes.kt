@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -157,7 +158,7 @@ internal suspend fun ingestBulkUriToItem(
             AssetUploadLogic.readHeaderBytes(stream, maxHeaderBytes = AssetUploadLogic.HEADER_SNIFF_MAX_BYTES)
         } ?: ByteArray(0)
         if (headerBytes.isEmpty()) {
-            return@withContext skippedItem(ctx.getString(R.string.commerce_upload_error_selected_file_empty))
+            return@withContext skippedItem(ctx.getString(InventoryR.string.commerce_upload_error_selected_file_empty))
         }
 
         val detectedKind = if (preferredKind == UploadAssetKind.IMAGE) {
@@ -195,9 +196,9 @@ internal suspend fun ingestBulkUriToItem(
                     reportedByteSize = reportedSize,
                     maxBytes = maxBytes,
                     options = imageEncodeOptions,
-                    emptyFileError = ctx.getString(R.string.commerce_upload_error_selected_file_empty),
-                    openImageError = { name -> ctx.getString(R.string.commerce_upload_error_open_image_file, name) },
-                    decodeImageError = { name -> ctx.getString(R.string.commerce_upload_error_decode_image_file, name) },
+                    emptyFileError = ctx.getString(InventoryR.string.commerce_upload_error_selected_file_empty),
+                    openImageError = { name -> ctx.getString(InventoryR.string.commerce_upload_error_open_image_file, name) },
+                    decodeImageError = { name -> ctx.getString(InventoryR.string.commerce_upload_error_decode_image_file, name) },
                 )
                 val thumb = preview?.let { bmp ->
                     val maxThumbPx = 96
@@ -234,7 +235,7 @@ internal suspend fun ingestBulkUriToItem(
                 } ?: BoundedReadResult.Empty
                 val rawBytes = when (readResult) {
                     BoundedReadResult.Empty ->
-                        return@withContext skippedItem(ctx.getString(R.string.commerce_upload_error_selected_file_empty), UploadAssetKind.SOUND)
+                        return@withContext skippedItem(ctx.getString(InventoryR.string.commerce_upload_error_selected_file_empty), UploadAssetKind.SOUND)
 
                     is BoundedReadResult.TooLarge ->
                         return@withContext skippedItem(AssetUploadLogic.formatTooLargeError(UploadAssetKind.SOUND, readResult.maxBytes), UploadAssetKind.SOUND)
@@ -266,7 +267,7 @@ internal suspend fun ingestBulkUriToItem(
                 } ?: BoundedReadResult.Empty
                 val rawBytes = when (readResult) {
                     BoundedReadResult.Empty ->
-                        return@withContext skippedItem(ctx.getString(R.string.commerce_upload_error_selected_file_empty), UploadAssetKind.ANIMATION)
+                        return@withContext skippedItem(ctx.getString(InventoryR.string.commerce_upload_error_selected_file_empty), UploadAssetKind.ANIMATION)
 
                     is BoundedReadResult.TooLarge ->
                         return@withContext skippedItem(AssetUploadLogic.formatTooLargeError(UploadAssetKind.ANIMATION, readResult.maxBytes), UploadAssetKind.ANIMATION)
@@ -298,7 +299,7 @@ internal suspend fun ingestBulkUriToItem(
                 } ?: BoundedReadResult.Empty
                 val rawBytes = when (readResult) {
                     BoundedReadResult.Empty ->
-                        return@withContext skippedItem(ctx.getString(R.string.commerce_upload_error_selected_file_empty), UploadAssetKind.MATERIAL)
+                        return@withContext skippedItem(ctx.getString(InventoryR.string.commerce_upload_error_selected_file_empty), UploadAssetKind.MATERIAL)
 
                     is BoundedReadResult.TooLarge ->
                         return@withContext skippedItem(AssetUploadLogic.formatTooLargeError(UploadAssetKind.MATERIAL, readResult.maxBytes), UploadAssetKind.MATERIAL)
@@ -332,7 +333,7 @@ internal suspend fun ingestBulkUriToItem(
                 } ?: BoundedReadResult.Empty
                 val rawBytes = when (readResult) {
                     BoundedReadResult.Empty ->
-                        return@withContext skippedItem(ctx.getString(R.string.commerce_upload_error_selected_file_empty), UploadAssetKind.TEXT)
+                        return@withContext skippedItem(ctx.getString(InventoryR.string.commerce_upload_error_selected_file_empty), UploadAssetKind.TEXT)
 
                     is BoundedReadResult.TooLarge ->
                         return@withContext skippedItem(AssetUploadLogic.formatTooLargeError(UploadAssetKind.TEXT, readResult.maxBytes), UploadAssetKind.TEXT)

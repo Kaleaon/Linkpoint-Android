@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.view.KeyEvent
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
@@ -166,8 +169,8 @@ class AccessibleControlsTest {
         val selectorFn = controlsSrc
             .substringAfter("fun ThemedDropdownSelector(")
             .substringBefore("menuContent:")
-        assertTrue(selectorFn.contains("stringResource(R.string.a11y_state_expanded)"))
-        assertTrue(selectorFn.contains("stringResource(R.string.a11y_state_collapsed)"))
+        assertTrue(selectorFn.contains("stringResource(UiComponentsR.string.a11y_state_expanded)"))
+        assertTrue(selectorFn.contains("stringResource(UiComponentsR.string.a11y_state_collapsed)"))
         val expandableStateFn = controlsSrc
             .substringAfter("fun Modifier.linkpointExpandableState(")
             .substringBefore("): Modifier")
@@ -177,8 +180,8 @@ class AccessibleControlsTest {
         val recentsSrc = resolveAppFile(
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryGridAndRecents.kt",
         ).readText()
-        assertTrue(recentsSrc.contains("expandedStateLabel = stringResource(R.string.a11y_state_expanded)"))
-        assertTrue(recentsSrc.contains("collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)"))
+        assertTrue(recentsSrc.contains("expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded)"))
+        assertTrue(recentsSrc.contains("collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed)"))
     }
 
     @Test
@@ -314,19 +317,19 @@ class AccessibleControlsTest {
         }
 
         assertEquals(
-            R.string.teleport_milestone_state_completed,
+            UiStateR.string.teleport_milestone_state_completed,
             TeleportMilestoneState.COMPLETED.labelRes,
         )
         assertEquals(
-            R.string.teleport_milestone_state_failed,
+            UiStateR.string.teleport_milestone_state_failed,
             TeleportMilestoneState.FAILED.labelRes,
         )
         assertEquals(
-            R.string.teleport_milestone_state_in_progress,
+            UiStateR.string.teleport_milestone_state_in_progress,
             TeleportMilestoneState.IN_PROGRESS.labelRes,
         )
         assertEquals(
-            R.string.teleport_milestone_state_pending,
+            UiStateR.string.teleport_milestone_state_pending,
             TeleportMilestoneState.PENDING.labelRes,
         )
 
@@ -1345,14 +1348,14 @@ class AccessibleControlsTest {
         )
         assertEquals(
             app.linkpoint.viewer.ui.UiText.StringResource(
-                app.linkpoint.viewer.R.string.commerce_inv_texture_zoom_state,
+                UiComponentsR.string.commerce_inv_texture_zoom_state,
                 "1.00x",
             ),
             TexturePreviewAccessibility.formatZoomState(1f, Offset.Zero),
         )
         assertEquals(
             app.linkpoint.viewer.ui.UiText.StringResource(
-                app.linkpoint.viewer.R.string.commerce_inv_texture_zoom_panned_state,
+                UiComponentsR.string.commerce_inv_texture_zoom_panned_state,
                 "2.00x",
             ),
             TexturePreviewAccessibility.formatZoomState(2f, Offset(48f, 0f)),
@@ -2055,27 +2058,27 @@ class AccessibleControlsTest {
                 mutedIds = muted,
             )
         val expectedCount = app.linkpoint.viewer.ui.UiText.PluralResource(
-            app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby,
+            UiStateR.plurals.social_radar_avatars_nearby,
             3,
             3,
         )
         val expectedRoles = app.linkpoint.viewer.ui.UiText.StringResource(
-            app.linkpoint.viewer.R.string.social_radar_list_join,
-            app.linkpoint.viewer.ui.UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_friends_count, 1, 1),
-            app.linkpoint.viewer.ui.UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_blocked_count, 1, 1),
+            UiStateR.string.social_radar_list_join,
+            app.linkpoint.viewer.ui.UiText.PluralResource(UiStateR.plurals.social_radar_friends_count, 1, 1),
+            app.linkpoint.viewer.ui.UiText.PluralResource(UiStateR.plurals.social_radar_blocked_count, 1, 1),
         )
         val expectedMeters = app.linkpoint.viewer.ui.UiText.PluralResource(
-            app.linkpoint.viewer.R.plurals.social_radar_meters,
+            UiStateR.plurals.social_radar_meters,
             12,
             12,
         )
         assertEquals(
             app.linkpoint.viewer.ui.UiText.StringResource(
-                app.linkpoint.viewer.R.string.social_radar_summary_nearest_bearing_roles,
+                UiStateR.string.social_radar_summary_nearest_bearing_roles,
                 expectedCount,
                 expectedMeters,
                 app.linkpoint.viewer.ui.UiText.StringResource(
-                    app.linkpoint.viewer.R.string.social_radar_compass_north,
+                    UiStateR.string.social_radar_compass_north,
                 ),
                 expectedRoles,
             ),
@@ -2241,7 +2244,7 @@ class AccessibleControlsTest {
         val split = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertEquals(
             "SplitCockpitPane must expose SOUND tab",
-            R.string.shell_split_cockpit_pane_sound,
+            UiStateR.string.shell_split_cockpit_pane_sound,
             SplitCockpitPane.SOUND.labelRes,
         )
         assertTrue(
@@ -3117,8 +3120,8 @@ class AccessibleControlsTest {
                 "onHoldStart = { voice.setUserPttState(true) }",
                 "onHoldEnd = { voice.setUserPttState(false) }",
                 "onAccessibleActivate = { voice.toggleUserPttState() }",
-                "R.string.social_voice_pill_ptt",
-                "R.string.social_voice_ptt_transmitting",
+                "SocialR.string.social_voice_pill_ptt",
+                "SocialR.string.social_voice_ptt_transmitting",
                 "LinkpointIcons.Media.VoiceMic",
                 "voice_cockpit_pill",
                 "voice_mixer_open",

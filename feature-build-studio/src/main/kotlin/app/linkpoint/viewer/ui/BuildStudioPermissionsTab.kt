@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -13,7 +14,6 @@ import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -93,7 +93,7 @@ fun BuildStudioPermissionsTab(
                 onError = { onStatus(it, true) },
             )
         ) {
-            onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_group_perms", "Updated Group permissions")), false)
+            onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_group_perms), false)
         }
     }
 
@@ -119,7 +119,7 @@ fun BuildStudioPermissionsTab(
                 onError = { onStatus(it, true) },
             )
         ) {
-            onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_everyone_perms", "Updated Everyone permissions")), false)
+            onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_everyone_perms), false)
         }
     }
     PermissionSwitchRow(
@@ -142,7 +142,7 @@ fun BuildStudioPermissionsTab(
                 onError = { onStatus(it, true) },
             )
         ) {
-            onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_everyone_perms", "Updated Everyone permissions")), false)
+            onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_everyone_perms), false)
         }
     }
 
@@ -164,7 +164,7 @@ fun BuildStudioPermissionsTab(
                 onError = { onStatus(it, true) },
             )
         ) {
-            onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_next_owner_perms", "Updated Next Owner permissions")), false)
+            onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_next_owner_perms), false)
         }
     }
     PermissionSwitchRow(

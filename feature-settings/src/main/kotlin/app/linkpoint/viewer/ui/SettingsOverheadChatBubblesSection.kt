@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
@@ -15,7 +16,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -45,9 +45,9 @@ fun SettingsOverheadChatBubblesSection(
         summary =
         stringResource(
             if (showChatBubbles) {
-                ViewerResourceBridge.stringResByName("settings_overhead_chat_bubbles_toggle_summary_on", "Active — floating speech bubbles appear above speaking avatars in the 3D scene (separate from Android notification bubbles)")
+                SettingsR.string.settings_overhead_chat_bubbles_toggle_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_overhead_chat_bubbles_toggle_summary_off", "Off — nearby local speech appears only in the chat sheet")
+                SettingsR.string.settings_overhead_chat_bubbles_toggle_summary_off
             },
         ),
         checked = showChatBubbles,
@@ -104,9 +104,9 @@ fun SettingsOverheadChatBubblesSection(
         summary =
         stringResource(
             if (showObjectChatBubbles) {
-                ViewerResourceBridge.stringResByName("settings_overhead_chat_bubbles_object_summary_on", "Active — speaking in-world objects also display fading bubbles")
+                SettingsR.string.settings_overhead_chat_bubbles_object_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_overhead_chat_bubbles_object_summary_off", "Off — only nearby avatars display overhead chat bubbles")
+                SettingsR.string.settings_overhead_chat_bubbles_object_summary_off
             },
         ),
         checked = showObjectChatBubbles,

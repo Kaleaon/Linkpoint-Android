@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.activity.ComponentDialog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,13 +106,13 @@ class PresenceSettingsComposeRobolectricTest {
 
         val awayBusyToggle = composeRule.onNodeWithTag("presence_away_busy_messages_toggle").performScrollTo()
         assertEquals(
-            app.getString(R.string.a11y_state_collapsed),
+            app.getString(UiComponentsR.string.a11y_state_collapsed),
             awayBusyToggle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
         )
         val _ = awayBusyToggle.performClick()
         composeRule.waitForIdle()
         assertEquals(
-            app.getString(R.string.a11y_state_expanded),
+            app.getString(UiComponentsR.string.a11y_state_expanded),
             awayBusyToggle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
         )
         val awayInput = composeRule.onNodeWithTag("presence_away_message_input").performScrollTo()
@@ -385,23 +388,23 @@ class PresenceSettingsComposeRobolectricTest {
         }
 
         val _ = composeRule
-            .onNodeWithText(app.getString(R.string.social_presence_auto_away_section))
+            .onNodeWithText(app.getString(WorldToolsR.string.social_presence_auto_away_section))
             .performScrollTo()
             .assertIsDisplayed()
         val _ = composeRule
-            .onNodeWithText(app.getString(R.string.social_presence_auto_away_off))
+            .onNodeWithText(app.getString(WorldToolsR.string.social_presence_auto_away_off))
             .performScrollTo()
             .assertIsDisplayed()
         val _ = composeRule
-            .onNodeWithText(app.getString(R.string.social_presence_auto_away_minutes, 5))
+            .onNodeWithText(app.getString(WorldToolsR.string.social_presence_auto_away_minutes, 5))
             .performScrollTo()
             .assertIsDisplayed()
         val _ = composeRule
-            .onNodeWithText(app.getString(R.string.social_presence_granular_auto_response_section))
+            .onNodeWithText(app.getString(WorldToolsR.string.social_presence_granular_auto_response_section))
             .performScrollTo()
             .assertIsDisplayed()
         val _ = composeRule
-            .onNodeWithText(app.getString(R.string.social_presence_standalone_auto_response_title))
+            .onNodeWithText(app.getString(WorldToolsR.string.social_presence_standalone_auto_response_title))
             .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithText("Auto-Away on Inactivity").assertDoesNotExist()
@@ -428,7 +431,7 @@ class PresenceSettingsComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
         val _ = composeRule
-            .onNodeWithText(app.getString(R.string.presence_status_away))
+            .onNodeWithText(app.getString(ViewerHostR.string.presence_status_away))
             .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithText("Auto-Response").assertDoesNotExist()

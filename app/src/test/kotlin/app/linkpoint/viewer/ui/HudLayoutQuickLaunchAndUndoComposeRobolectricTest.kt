@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
@@ -171,8 +173,8 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
         val _ = resetBtn.assertIsEnabled()
         val _ = resetBtn.assertTextEquals(
             app.getString(
-                R.string.hud_layout_edit_2d_reset_button,
-                app.getString(R.string.hud_layout_orientation_portrait),
+                UiComponentsR.string.hud_layout_edit_2d_reset_button,
+                app.getString(SettingsR.string.hud_layout_orientation_portrait),
             ),
         )
         val _ = resetBtn.performClick()
@@ -198,11 +200,11 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithText(
             app.getString(
-                R.string.hud_layout_edit_2d_reset_undo,
-                app.getString(R.string.hud_layout_orientation_portrait),
+                SettingsR.string.hud_layout_edit_2d_reset_undo,
+                app.getString(SettingsR.string.hud_layout_orientation_portrait),
             ),
         ).assertIsDisplayed()
-        val undoNode = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action))
+        val undoNode = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_undo_action))
         val _ = undoNode.assertIsDisplayed()
         val _ = undoNode.performClick()
         composeRule.waitForIdle()
@@ -296,8 +298,8 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
             host.hudOverlayLayoutSettings.value,
         )
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.hud_layout_reset_undo)).assertIsDisplayed()
-        val undoNode = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action))
+        val _ = composeRule.onNodeWithText(app.getString(SettingsR.string.hud_layout_reset_undo)).assertIsDisplayed()
+        val undoNode = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_undo_action))
         val _ = undoNode.assertIsDisplayed()
         val _ = undoNode.performClick()
         composeRule.waitForIdle()
@@ -397,8 +399,8 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
         val _ = resetBtn.assertIsEnabled()
         val _ = resetBtn.assertTextEquals(
             app.getString(
-                R.string.hud_layout_edit_2d_reset_button,
-                app.getString(R.string.hud_layout_orientation_landscape),
+                UiComponentsR.string.hud_layout_edit_2d_reset_button,
+                app.getString(SettingsR.string.hud_layout_orientation_landscape),
             ),
         )
         val _ = resetBtn.performClick()
@@ -418,11 +420,11 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithText(
             app.getString(
-                R.string.hud_layout_edit_2d_reset_undo,
-                app.getString(R.string.hud_layout_orientation_landscape),
+                SettingsR.string.hud_layout_edit_2d_reset_undo,
+                app.getString(SettingsR.string.hud_layout_orientation_landscape),
             ),
         ).assertIsDisplayed()
-        val undoNode = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action))
+        val undoNode = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_undo_action))
         val _ = undoNode.assertIsDisplayed()
         val _ = undoNode.performClick()
         composeRule.waitForIdle()
@@ -473,7 +475,7 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
         assertTrue(host.hudOverlayLayoutSettings.value.clusterPositions.isEmpty())
         assertTrue(host.hudOverlayLayoutSettings.value.landscapeClusterPositions.isEmpty())
 
-        val undoNode = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action))
+        val undoNode = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_undo_action))
         val _ = undoNode.assertIsDisplayed()
         val _ = undoNode.performClick()
         composeRule.waitForIdle()

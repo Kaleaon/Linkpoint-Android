@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +25,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
@@ -37,10 +37,10 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.DressingRoomLightingPreset
 
 private fun buildStudioLightingPresetLabelRes(preset: DressingRoomLightingPreset): Int = when (preset) {
-    DressingRoomLightingPreset.SOFT_STUDIO -> ViewerResourceBridge.stringResByName("offline_dressing_room_light_soft_studio", "Soft Studio")
-    DressingRoomLightingPreset.WARM_PORTRAIT -> ViewerResourceBridge.stringResByName("offline_dressing_room_light_warm_portrait", "Warm Portrait")
-    DressingRoomLightingPreset.RIM_DRAMA -> ViewerResourceBridge.stringResByName("offline_dressing_room_light_rim_drama", "Rim Drama")
-    DressingRoomLightingPreset.NEUTRAL_DAYLIGHT -> ViewerResourceBridge.stringResByName("offline_dressing_room_light_neutral_daylight", "Daylight")
+    DressingRoomLightingPreset.SOFT_STUDIO -> BuildStudioR.string.offline_dressing_room_light_soft_studio
+    DressingRoomLightingPreset.WARM_PORTRAIT -> BuildStudioR.string.offline_dressing_room_light_warm_portrait
+    DressingRoomLightingPreset.RIM_DRAMA -> BuildStudioR.string.offline_dressing_room_light_rim_drama
+    DressingRoomLightingPreset.NEUTRAL_DAYLIGHT -> BuildStudioR.string.offline_dressing_room_light_neutral_daylight
 }
 
 @Composable
@@ -115,9 +115,9 @@ fun OfflineBuildViewportControlBar(
     val inspectArCd = viewerStringResource("ar_inspector_launch_build_studio_cd", "Inspect build linkset in AR at tabletop or true scale")
     val toggleModeCd = stringResource(
         if (is2DMode) {
-            ViewerResourceBridge.stringResByName("offline_build_studio_viewport_mode_3d_cd", "Switch viewport to 3D preview mode")
+            BuildStudioR.string.offline_build_studio_viewport_mode_3d_cd
         } else {
-            ViewerResourceBridge.stringResByName("offline_build_studio_viewport_mode_2d_cd", "Switch viewport to 2D inspector mode")
+            BuildStudioR.string.offline_build_studio_viewport_mode_2d_cd
         },
     )
 
@@ -179,9 +179,9 @@ fun OfflineBuildViewportControlBar(
         ThemedChip(
             label = stringResource(
                 if (is2DMode) {
-                    ViewerResourceBridge.stringResByName("offline_build_studio_viewport_mode_2d", "2D")
+                    BuildStudioR.string.offline_build_studio_viewport_mode_2d
                 } else {
-                    ViewerResourceBridge.stringResByName("offline_build_studio_viewport_mode_3d", "3D")
+                    BuildStudioR.string.offline_build_studio_viewport_mode_3d
                 },
             ),
             icon = LinkpointIcons.Layout.Layers,

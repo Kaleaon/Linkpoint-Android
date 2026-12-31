@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -242,9 +242,9 @@ fun BuildStudioLegacyMapCard(
                         Text(
                             stringResource(
                                 if (showManualUuid) {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_hide_uuid", "Hide UUID")
+                                    BuildStudioR.string.world_build_studio_hide_uuid
                                 } else {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_manual_uuid", "Manual UUID")
+                                    BuildStudioR.string.world_build_studio_manual_uuid
                                 },
                             ),
                         )
@@ -647,12 +647,12 @@ fun BuildStudioLocalTexturePickerHost(
             if (applied) {
                 onApplied(entry)
                 onStatus(
-                    resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_local_texture_applied_status", "Applied Local Texture \"%1\$s\" client-side (L\$0). Remote viewers are unaffected."), entry.displayName),
+                    resources.getString(BuildStudioR.string.world_build_studio_local_texture_applied_status, entry.displayName),
                     false,
                 )
             } else {
                 onStatus(
-                    resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_local_texture_apply_failed", "Could not apply Local Texture to this prim face.")),
+                    resources.getString(BuildStudioR.string.world_build_studio_local_texture_apply_failed),
                     true,
                 )
             }

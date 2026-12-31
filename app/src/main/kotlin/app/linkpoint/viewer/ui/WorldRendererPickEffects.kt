@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -176,7 +180,7 @@ internal fun WorldScreenState.WorldRendererPickEffects(
                     buildFaceDropperPreviousDetent = null
                     val nextSeq = (buildFaceDropperStatus?.first ?: 0) + 1
                     buildFaceDropperStatus = nextSeq to BuildStudioStatus(
-                        message = ctx.getString(R.string.world_build_studio_status_object_uuid_unavailable),
+                        message = ctx.getString(UiStateR.string.world_build_studio_status_object_uuid_unavailable),
                         isError = true,
                     )
                     quickTouchBanner = null
@@ -185,9 +189,9 @@ internal fun WorldScreenState.WorldRendererPickEffects(
                 val sampleFaceIdx = hit.faceIndex.coerceAtLeast(0)
                 val objName = liveObj.fullId?.let { host.session.objectProperties.value[it]?.name }?.takeIf { it.isNotBlank() }
                 val swatchLabel = if (objName != null) {
-                    ctx.getString(R.string.world_build_studio_swatch_object_face_label, objName, sampleFaceIdx)
+                    ctx.getString(UiStateR.string.world_build_studio_swatch_object_face_label, objName, sampleFaceIdx)
                 } else {
-                    ctx.getString(R.string.world_build_studio_swatch_default_face_label, sampleFaceIdx)
+                    ctx.getString(UiStateR.string.world_build_studio_swatch_default_face_label, sampleFaceIdx)
                 }
                 val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
                     obj = liveObj,
@@ -217,14 +221,14 @@ internal fun WorldScreenState.WorldRendererPickEffects(
                 buildFaceDropperStatus = when (addResult) {
                     is SwatchAddResult.Added -> nextSeq to BuildStudioStatus(
                         message = ctx.getString(
-                            R.string.world_build_studio_swatch_sampled_status,
+                            UiStateR.string.world_build_studio_swatch_sampled_status,
                             addResult.added.label,
                         ),
                         isError = false,
                     )
 
                     is SwatchAddResult.TrayFullAllPinned -> nextSeq to BuildStudioStatus(
-                        message = ctx.getString(R.string.world_build_studio_swatch_tray_full_pinned),
+                        message = ctx.getString(UiStateR.string.world_build_studio_swatch_tray_full_pinned),
                         isError = true,
                     )
                 }
@@ -453,7 +457,7 @@ internal fun WorldScreenState.WorldRendererPickEffects(
             val props = host.session.objectPropertiesFor(liveObj.localId, targetId)
             val label = props?.name?.takeIf { it.isNotBlank() }
                 ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                ?: ctx.getString(R.string.world_unnamed_object)
+                ?: ctx.getString(InventoryR.string.world_unnamed_object)
             when (clickAction) {
                 ClickAction.PAY -> {
                     if (targetId == null) {
@@ -481,7 +485,7 @@ internal fun WorldScreenState.WorldRendererPickEffects(
                     val resolvedHit = resolveLinksetRootHit(host.session.scene, hit, liveObj)
                     val resolvedTargetId = resolvedHit.fullId ?: resolvedHit.obj.fullId
                     if (resolvedTargetId == null) {
-                        quickTouchBanner = resolvedHit to ctx.getString(R.string.world_screen_banner_unable_to_buy, label)
+                        quickTouchBanner = resolvedHit to ctx.getString(WorldToolsR.string.world_screen_banner_unable_to_buy, label)
                     } else {
                         if (resolvedHit.obj.localId != liveObj.localId) {
                             host.session.requestObjectProperties(resolvedHit.obj.localId, resolvedTargetId)
@@ -679,8 +683,8 @@ private fun WorldScreenState.handleQuickTouchPick(
         val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
         val label = props?.name?.takeIf { it.isNotBlank() }
             ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-            ?: ctx.getString(R.string.world_unnamed_object)
-        val disconnectedMsg = ctx.getString(R.string.shell_reconnecting_action_unavailable)
+            ?: ctx.getString(InventoryR.string.world_unnamed_object)
+        val disconnectedMsg = ctx.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
         var disconnectedBanner: String? = null
         val outcome = dispatchQuickTouch(
             hit = hit,

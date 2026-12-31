@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ActivityNotFoundException
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -36,7 +37,6 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.viewer.BoundedBitmapDecoder
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -590,7 +590,7 @@ class ChangeThumbnailDevicePhotoRobolectricTest {
         val _ = composeRule.onNodeWithTag("change_thumbnail_inline_status")
             .performScrollTo()
             .assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.picker_photo_unavailable))
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.picker_photo_unavailable))
             .performScrollTo()
             .assertIsDisplayed()
     }

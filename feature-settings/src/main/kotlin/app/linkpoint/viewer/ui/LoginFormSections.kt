@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
@@ -40,7 +41,6 @@ import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SavedAccountProfile
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.BiometricUnlockAnnouncement
@@ -359,7 +359,7 @@ fun ColumnScope.LoginCredentialsFieldsSection(
         label = {
             Text(
                 stringResource(
-                    if (passwordOptional) ViewerResourceBridge.stringResByName("shell_login_password_optional", "Password (optional)") else ViewerResourceBridge.stringResByName("shell_login_password", "Password"),
+                    if (passwordOptional) SettingsR.string.shell_login_password_optional else SettingsR.string.shell_login_password,
                 ),
             )
         },
@@ -382,9 +382,9 @@ fun ColumnScope.LoginCredentialsFieldsSection(
                     imageVector = if (passwordVisible) LinkpointIcons.Action.VisibilityOff else LinkpointIcons.Action.VisibilityOn,
                     contentDescription = stringResource(
                         if (passwordVisible) {
-                            ViewerResourceBridge.stringResByName("shell_login_hide_password_cd", "Hide password")
+                            SettingsR.string.shell_login_hide_password_cd
                         } else {
-                            ViewerResourceBridge.stringResByName("shell_login_show_password_cd", "Show password")
+                            SettingsR.string.shell_login_show_password_cd
                         },
                     ),
                 )
@@ -500,9 +500,9 @@ fun ColumnScope.LoginCredentialsFieldsSection(
                 Text(
                     stringResource(
                         if (needsMfa != null) {
-                            ViewerResourceBridge.stringResByName("shell_login_mfa_required_label", "Authenticator code (required)")
+                            SettingsR.string.shell_login_mfa_required_label
                         } else {
-                            ViewerResourceBridge.stringResByName("shell_login_mfa_optional_label", "Authenticator code (optional)")
+                            SettingsR.string.shell_login_mfa_optional_label
                         },
                     ),
                 )
@@ -826,7 +826,7 @@ fun ColumnScope.LoginStartLocationSection(
                     val dest = payload.destination ?: SlurlParser.parseUrl(payload.rawUrl)
                     onApplyScannedSlurl(dest, payload.rawUrl)
                     if (dest != null) {
-                        qrScanNotice = qrContext.getString(ViewerResourceBridge.stringResByName("shell_login_qr_destination_set", "Destination set: %1\$s"), dest.toDisplayLabel())
+                        qrScanNotice = qrContext.getString(SettingsR.string.shell_login_qr_destination_set, dest.toDisplayLabel())
                     }
                 }
 
@@ -835,19 +835,19 @@ fun ColumnScope.LoginStartLocationSection(
                 }
 
                 is PairingPayload.McpClient -> {
-                    qrScanNotice = qrContext.getString(ViewerResourceBridge.stringResByName("shell_login_qr_mcp_hint", "MCP QR codes are scanned by your external AI client."))
+                    qrScanNotice = qrContext.getString(SettingsR.string.shell_login_qr_mcp_hint)
                 }
 
                 is PairingPayload.RoutineTrigger -> {
-                    qrScanNotice = qrContext.getString(ViewerResourceBridge.stringResByName("shell_login_qr_routine_hint", "Sign in first to run routine trigger tags."))
+                    qrScanNotice = qrContext.getString(SettingsR.string.shell_login_qr_routine_hint)
                 }
 
                 is PairingPayload.HopTour -> {
                     val result = host.hopItineraryController.importTourWithResult(payload.tour)
                     val noticeRes = if (result.stagedForNextLogin) {
-                        ViewerResourceBridge.stringResByName("hop_itinerary_queued_for_login_status", "Tour %1\$s queued for next login (stops: %2\$d)")
+                        SettingsR.string.hop_itinerary_queued_for_login_status
                     } else {
-                        ViewerResourceBridge.stringResByName("hop_itinerary_imported_status", "Imported tour %1\$s (stops: %2\$d)")
+                        SettingsR.string.hop_itinerary_imported_status
                     }
                     qrScanNotice = qrContext.getString(
                         noticeRes,
@@ -858,18 +858,18 @@ fun ColumnScope.LoginStartLocationSection(
 
                 is PairingPayload.ResidentPass -> {
                     host.pendingDisconnectedPassPayload.value = payload
-                    qrScanNotice = qrContext.getString(ViewerResourceBridge.stringResByName("shell_login_qr_pass_signin_hint", "Sign in to open the scanned resident pass."))
+                    qrScanNotice = qrContext.getString(SettingsR.string.shell_login_qr_pass_signin_hint)
                 }
 
                 is PairingPayload.GroupInvite -> {
                     host.pendingDisconnectedPassPayload.value = payload
-                    qrScanNotice = qrContext.getString(ViewerResourceBridge.stringResByName("shell_login_qr_group_signin_hint", "Sign in to open the scanned group invite."))
+                    qrScanNotice = qrContext.getString(SettingsR.string.shell_login_qr_group_signin_hint)
                 }
 
                 is PairingPayload.PaymentRequest -> {
                     host.pendingDisconnectedPassPayload.value = payload
                     qrScanNotice = qrContext.getString(
-                        ViewerResourceBridge.stringResByName("shell_login_qr_pay_signin_hint", "Sign in to review the scanned L\$ %1\$d payment request."),
+                        SettingsR.string.shell_login_qr_pay_signin_hint,
                         payload.amountLinden,
                     )
                 }
@@ -884,16 +884,16 @@ fun ColumnScope.LoginStartLocationSection(
     LaunchedEffect(pendingDisconnectedPass) {
         when (val pending = pendingDisconnectedPass) {
             is PairingPayload.ResidentPass -> {
-                qrScanNotice = qrContext.getString(ViewerResourceBridge.stringResByName("shell_login_qr_pass_signin_hint", "Sign in to open the scanned resident pass."))
+                qrScanNotice = qrContext.getString(SettingsR.string.shell_login_qr_pass_signin_hint)
             }
 
             is PairingPayload.GroupInvite -> {
-                qrScanNotice = qrContext.getString(ViewerResourceBridge.stringResByName("shell_login_qr_group_signin_hint", "Sign in to open the scanned group invite."))
+                qrScanNotice = qrContext.getString(SettingsR.string.shell_login_qr_group_signin_hint)
             }
 
             is PairingPayload.PaymentRequest -> {
                 qrScanNotice = qrContext.getString(
-                    ViewerResourceBridge.stringResByName("shell_login_qr_pay_signin_hint", "Sign in to review the scanned L\$ %1\$d payment request."),
+                    SettingsR.string.shell_login_qr_pay_signin_hint,
                     pending.amountLinden,
                 )
             }
@@ -1083,9 +1083,9 @@ fun ColumnScope.LoginRememberAndTosSection(
             is LocalGridStatus.Hosting ->
                 stringResource(
                     if (st.shareable) {
-                        ViewerResourceBridge.stringResByName("shell_login_local_sim_running_lan", "Local simulator: Running (Wi-Fi/LAN)")
+                        SettingsR.string.shell_login_local_sim_running_lan
                     } else {
-                        ViewerResourceBridge.stringResByName("shell_login_local_sim_running_local", "Local simulator: Running (this device only)")
+                        SettingsR.string.shell_login_local_sim_running_local
                     },
                 ) to false
 
@@ -1269,7 +1269,7 @@ fun ColumnScope.LoginSubmitAndFooterSection(
                 .testTag("login_submit_button"),
         ) {
             val rawSubmitLabel = stringResource(
-                if (needsMfa != null) ViewerResourceBridge.stringResByName("shell_login_verify_and_log_in", "Verify & Log in") else ViewerResourceBridge.stringResByName("shell_login_log_in", "Log in"),
+                if (needsMfa != null) SettingsR.string.shell_login_verify_and_log_in else SettingsR.string.shell_login_log_in,
             )
             Text(if (layout.uppercaseHeaders) rawSubmitLabel.uppercase() else rawSubmitLabel)
         }
@@ -1433,9 +1433,9 @@ fun ColumnScope.LoginSubmitAndFooterSection(
     Text(
         stringResource(
             if (savePassword) {
-                ViewerResourceBridge.stringResByName("shell_login_password_saved_disclosure", "Saved passwords and MFA hashes are encrypted at rest in Android Keystore and sent only to your selected grid.")
+                SettingsR.string.shell_login_password_saved_disclosure
             } else {
-                ViewerResourceBridge.stringResByName("shell_login_password_not_saved_disclosure", "Passwords are sent only to the grid's login service and are not saved on this device.")
+                SettingsR.string.shell_login_password_not_saved_disclosure
             },
         ),
         style = MaterialTheme.typography.labelSmall,

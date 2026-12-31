@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -44,7 +45,6 @@ import app.linkpoint.core.scene.ObjectMedia
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -286,13 +286,13 @@ fun BuildStudioMediaSection(
                             }
                             onSceneVersionRefresh()
                             onStatus(
-                                context.getString(ViewerResourceBridge.stringResByName("world_build_studio_media_status_applied", "Updated Shared Media on %1\$s."), targetFaceLabel),
+                                context.getString(BuildStudioR.string.world_build_studio_media_status_applied, targetFaceLabel),
                                 false,
                             )
                         }.onFailure { err ->
                             onStatus(
                                 context.getString(
-                                    ViewerResourceBridge.stringResByName("world_build_studio_media_status_apply_failed", "Failed to update Shared Media: %1\$s"),
+                                    BuildStudioR.string.world_build_studio_media_status_apply_failed,
                                     err.message ?: capabilityUnavailableMsg,
                                 ),
                                 true,
@@ -329,7 +329,7 @@ fun BuildStudioMediaSection(
                 onTextureEntryUpdated(textureEntry, alignedTe)
                 onSceneVersionRefresh()
                 onStatus(
-                    context.getString(ViewerResourceBridge.stringResByName("world_build_studio_media_status_aligned", "Aligned media UV on %1\$s."), targetFaceLabel),
+                    context.getString(BuildStudioR.string.world_build_studio_media_status_aligned, targetFaceLabel),
                     false,
                 )
             }
@@ -443,13 +443,13 @@ fun BuildStudioMediaSection(
                                 }
                                 onSceneVersionRefresh()
                                 onStatus(
-                                    context.getString(ViewerResourceBridge.stringResByName("world_build_studio_media_status_removed", "Removed Shared Media from %1\$s."), targetFaceLabel),
+                                    context.getString(BuildStudioR.string.world_build_studio_media_status_removed, targetFaceLabel),
                                     false,
                                 )
                             }.onFailure { err ->
                                 onStatus(
                                     context.getString(
-                                        ViewerResourceBridge.stringResByName("world_build_studio_media_status_remove_failed", "Failed to remove Shared Media: %1\$s"),
+                                        BuildStudioR.string.world_build_studio_media_status_remove_failed,
                                         err.message ?: capabilityUnavailableMsg,
                                     ),
                                     true,
@@ -1133,9 +1133,9 @@ private fun MediaPermissionBitmaskRow(
 ) {
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
     val items = listOf(
-        Triple(ObjectMediaPlayback.PERM_OWNER, ViewerResourceBridge.stringResByName("world_build_studio_media_perm_owner", "Owner"), "owner"),
-        Triple(ObjectMediaPlayback.PERM_GROUP, ViewerResourceBridge.stringResByName("world_build_studio_media_perm_group", "Group"), "group"),
-        Triple(ObjectMediaPlayback.PERM_ANYONE, ViewerResourceBridge.stringResByName("world_build_studio_media_perm_anyone", "Anyone"), "anyone"),
+        Triple(ObjectMediaPlayback.PERM_OWNER, BuildStudioR.string.world_build_studio_media_perm_owner, "owner"),
+        Triple(ObjectMediaPlayback.PERM_GROUP, BuildStudioR.string.world_build_studio_media_perm_group, "group"),
+        Triple(ObjectMediaPlayback.PERM_ANYONE, BuildStudioR.string.world_build_studio_media_perm_anyone, "anyone"),
     )
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(spacing),

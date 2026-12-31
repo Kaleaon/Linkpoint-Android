@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -418,10 +420,10 @@ fun ObjectBuySheet(
                 amountValue = priceFormatted,
                 amountTestTag = "object_buy_amount",
                 amountIsError = unaffordable,
-                currentBalanceLabel = stringResource(R.string.commerce_linden_payment_modal_current_balance),
+                currentBalanceLabel = stringResource(WorldToolsR.string.commerce_linden_payment_modal_current_balance),
                 currentBalanceValue = balanceFormatted,
                 currentBalanceTestTag = "object_buy_current_balance",
-                projectedBalanceLabel = stringResource(R.string.commerce_ledger_projected_balance),
+                projectedBalanceLabel = stringResource(WorldToolsR.string.commerce_ledger_projected_balance),
                 projectedBalanceValue = remainingFormatted,
                 projectedBalanceTestTag = "object_buy_projected_balance",
                 projectedBalanceIsError = unaffordable,
@@ -509,7 +511,7 @@ fun ObjectBuySheet(
                                     variant = ThemedButtonVariant.OUTLINED,
                                 ) {
                                     Text(
-                                        text = stringResource(R.string.action_retry),
+                                        text = stringResource(UiComponentsR.string.action_retry),
                                         color = cs.primary,
                                     )
                                 }
@@ -615,7 +617,7 @@ fun ObjectBuySheet(
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(
-                                    text = stringResource(R.string.action_retry),
+                                    text = stringResource(UiComponentsR.string.action_retry),
                                     color = cs.primary,
                                 )
                             }
@@ -658,7 +660,7 @@ fun ObjectBuySheet(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("object_buy_buy_l_button"),
                         ) {
-                            Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
+                            Text(stringResource(WorldToolsR.string.commerce_linden_payment_modal_buy_l))
                             Spacer(Modifier.width(4.dp))
                             Icon(
                                 imageVector = LinkpointIcons.Action.OpenExternal,
@@ -868,7 +870,7 @@ private fun ObjectBuyInsufficientBalanceCallout(
     val context = LocalContext.current
     ThemedInlineStatusBanner(
         message = stringResource(
-            R.string.commerce_object_buy_insufficient_balance,
+            WorldToolsR.string.commerce_object_buy_insufficient_balance,
             priceFormatted,
             balanceFormatted,
         ),
@@ -888,7 +890,7 @@ private fun ObjectBuyInsufficientBalanceCallout(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("object_buy_buy_l_button"),
                 ) {
-                    Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
+                    Text(stringResource(WorldToolsR.string.commerce_linden_payment_modal_buy_l))
                     Spacer(Modifier.width(4.dp))
                     Icon(
                         imageVector = LinkpointIcons.Action.OpenExternal,

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
@@ -129,7 +130,7 @@ class SettingsSearchAndRoutingTest {
 
         val syntheticPanel = SettingsPanelDescriptor(
             key = "settings_synthetic_top_panel",
-            titleRes = R.string.settings_brand_header_title,
+            titleRes = SettingsR.string.settings_brand_header_title,
             keywords = listOf("synthetic"),
             category = SettingsPanelCategory.SYSTEM_DATA,
         )
@@ -337,7 +338,7 @@ class SettingsSearchAndRoutingTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("settings_search_clear").assertDoesNotExist()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_brand_header_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SettingsR.string.settings_brand_header_title)).assertIsDisplayed()
 
         searchInput.performTextInput("zzzz_no_such_setting_xyz")
         composeRule.waitForIdle()
@@ -348,7 +349,7 @@ class SettingsSearchAndRoutingTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("settings_search_empty_state").assertDoesNotExist()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_brand_header_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SettingsR.string.settings_brand_header_title)).assertIsDisplayed()
     }
 
     @Test
@@ -632,12 +633,12 @@ class SettingsSearchAndRoutingTest {
 
         val dotlessPanel = SettingsPanelDescriptor(
             key = "tr_dotless",
-            titleRes = R.string.settings_graphics_panel_title,
+            titleRes = SettingsR.string.settings_graphics_panel_title,
             category = SettingsPanelCategory.GRAPHICS_CONTROLS,
         )
         val dottedPanel = SettingsPanelDescriptor(
             key = "tr_dotted",
-            titleRes = R.string.settings_connection_panel_title,
+            titleRes = SettingsR.string.settings_connection_panel_title,
             category = SettingsPanelCategory.CONNECTIONS_INTEGRATIONS,
         )
         val trTitles = mapOf(
@@ -898,7 +899,7 @@ class SettingsSearchAndRoutingTest {
         val _ = allPill.assertIsDisplayed().assertIsNotSelected().performClick()
         composeRule.waitForIdle()
         val _ = allPill.assertIsSelected()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_brand_header_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SettingsR.string.settings_brand_header_title)).assertIsDisplayed()
         val _ = prefsList.performScrollToNode(hasTestTag("${SETTINGS_DISPLAY_NAME_PANEL_KEY}_header"))
         composeRule.onNodeWithTag("settings_display_name_format_display_name_with_username").assertDoesNotExist()
 
@@ -919,7 +920,7 @@ class SettingsSearchAndRoutingTest {
         val _ = pillBar.performScrollToNode(hasTestTag(settingsCategoryPillTag(null)))
         composeRule.waitForIdle()
         val _ = allPill.assertIsDisplayed().assertIsSelected()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_brand_header_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SettingsR.string.settings_brand_header_title)).assertIsDisplayed()
         // Default overview state keeps non-default panels collapsed again
         val _ = prefsList.performScrollToNode(hasTestTag("${SETTINGS_DISPLAY_NAME_PANEL_KEY}_header"))
         composeRule.onNodeWithTag("settings_display_name_format_display_name_with_username").assertDoesNotExist()

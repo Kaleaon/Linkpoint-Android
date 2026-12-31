@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,9 +59,9 @@ internal fun InventoryCreateMenuBottomSheet(
 
     val sheetTitle = when (currentPage) {
         InventoryCreateMenuPage.ROOT -> stringResource(R.string.inventory_create_menu_title, LocaleFormatters.isolateBidi(folderName))
-        InventoryCreateMenuPage.CLOTHES -> stringResource(R.string.inventory_create_new_clothes)
-        InventoryCreateMenuPage.BODY_PARTS -> stringResource(R.string.inventory_create_new_body_parts)
-        InventoryCreateMenuPage.SETTINGS -> stringResource(R.string.inventory_create_new_settings)
+        InventoryCreateMenuPage.CLOTHES -> stringResource(InventoryR.string.inventory_create_new_clothes)
+        InventoryCreateMenuPage.BODY_PARTS -> stringResource(InventoryR.string.inventory_create_new_body_parts)
+        InventoryCreateMenuPage.SETTINGS -> stringResource(InventoryR.string.inventory_create_new_settings)
     }
 
     ThemedBottomSheet(
@@ -112,7 +113,7 @@ internal fun InventoryCreateMenuBottomSheet(
                 when (currentPage) {
                     InventoryCreateMenuPage.ROOT -> {
                         SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_new_folder)) },
+                            headlineContent = { Text(stringResource(InventoryR.string.social_info_new_folder)) },
                             leadingContent = { Icon(LinkpointIcons.Inventory.FolderCreate, contentDescription = null) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                                 .themedEnabledState(actionsEnabled)
@@ -136,7 +137,7 @@ internal fun InventoryCreateMenuBottomSheet(
                             },
                         )
                         SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_new_script)) },
+                            headlineContent = { Text(stringResource(InventoryR.string.inventory_create_new_script)) },
                             leadingContent = { Icon(LinkpointIcons.Inventory.LslScript, contentDescription = null) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                                 .themedEnabledState(actionsEnabled)
@@ -148,7 +149,7 @@ internal fun InventoryCreateMenuBottomSheet(
                             },
                         )
                         SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_new_gesture)) },
+                            headlineContent = { Text(stringResource(InventoryR.string.inventory_create_new_gesture)) },
                             leadingContent = { Icon(LinkpointIcons.Avatar.GestureHand, contentDescription = null) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                                 .themedEnabledState(actionsEnabled)
@@ -161,7 +162,7 @@ internal fun InventoryCreateMenuBottomSheet(
                         )
                         if (canCreateMaterial) {
                             SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.inventory_create_new_material)) },
+                                headlineContent = { Text(stringResource(InventoryR.string.inventory_create_new_material)) },
                                 leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                                     .themedEnabledState(actionsEnabled)
@@ -174,7 +175,7 @@ internal fun InventoryCreateMenuBottomSheet(
                             )
                         }
                         SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_new_clothes)) },
+                            headlineContent = { Text(stringResource(InventoryR.string.inventory_create_new_clothes)) },
                             leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
                             trailingContent = {
                                 Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null)
@@ -185,7 +186,7 @@ internal fun InventoryCreateMenuBottomSheet(
                             onClick = { currentPage = InventoryCreateMenuPage.CLOTHES },
                         )
                         SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_new_body_parts)) },
+                            headlineContent = { Text(stringResource(InventoryR.string.inventory_create_new_body_parts)) },
                             leadingContent = { Icon(LinkpointIcons.Avatar.Face, contentDescription = null) },
                             trailingContent = {
                                 Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null)
@@ -196,7 +197,7 @@ internal fun InventoryCreateMenuBottomSheet(
                             onClick = { currentPage = InventoryCreateMenuPage.BODY_PARTS },
                         )
                         SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_new_settings)) },
+                            headlineContent = { Text(stringResource(InventoryR.string.inventory_create_new_settings)) },
                             leadingContent = { Icon(LinkpointIcons.World.EnvironmentSun, contentDescription = null) },
                             trailingContent = {
                                 Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null)

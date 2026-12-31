@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import android.content.ClipData
 import android.content.Intent
 import androidx.compose.foundation.layout.Box
@@ -36,7 +37,6 @@ import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridService
 import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -79,15 +79,15 @@ fun LocalRegionSettingsPanel(
         val prev = previousStatus
         if (prev != null && prev != status) {
             statusLiveAnnouncement = when (status) {
-                is LocalGridStatus.Starting -> context.getString(ViewerResourceBridge.stringResByName("settings_local_region_announce_starting", "Starting local region simulator"))
+                is LocalGridStatus.Starting -> context.getString(SettingsR.string.settings_local_region_announce_starting)
 
                 is LocalGridStatus.Hosting -> if (shareable) {
-                    context.getString(ViewerResourceBridge.stringResByName("settings_local_region_announce_hosting_lan", "Local region running and shared on Wi-Fi or LAN"))
+                    context.getString(SettingsR.string.settings_local_region_announce_hosting_lan)
                 } else {
-                    context.getString(ViewerResourceBridge.stringResByName("settings_local_region_announce_hosting_device", "Local region running on this device only"))
+                    context.getString(SettingsR.string.settings_local_region_announce_hosting_device)
                 }
 
-                is LocalGridStatus.Stopped -> context.getString(ViewerResourceBridge.stringResByName("settings_local_region_announce_stopped", "Local region simulator stopped"))
+                is LocalGridStatus.Stopped -> context.getString(SettingsR.string.settings_local_region_announce_stopped)
 
                 is LocalGridStatus.Failed -> null
             }
@@ -115,7 +115,7 @@ fun LocalRegionSettingsPanel(
                 prefs.localGridEnabled = false
                 LocalGridRuntime.update(
                     LocalGridStatus.Failed(
-                        e.message ?: context.getString(ViewerResourceBridge.stringResByName("settings_local_region_service_start_failed", "Could not start Local Region foreground service.")),
+                        e.message ?: context.getString(SettingsR.string.settings_local_region_service_start_failed),
                     ),
                 )
             }
@@ -151,9 +151,9 @@ fun LocalRegionSettingsPanel(
             title = viewerStringResource("settings_run_local_region", "Run local region"),
             summary = stringResource(
                 if (effectiveEnabled) {
-                    ViewerResourceBridge.stringResByName("settings_local_region_enabled_summary", "A foreground notification keeps the region available while Linkpoint runs")
+                    SettingsR.string.settings_local_region_enabled_summary
                 } else {
-                    ViewerResourceBridge.stringResByName("settings_local_region_disabled_summary", "Start or stop the simulator on this device")
+                    SettingsR.string.settings_local_region_disabled_summary
                 },
             ),
             checked = effectiveEnabled,
@@ -163,16 +163,16 @@ fun LocalRegionSettingsPanel(
         Text(viewerStringResource("shell_more_access", "Access"), style = MaterialTheme.typography.labelLarge)
         Column(Modifier.selectableGroup()) {
             listOf(
-                false to ViewerResourceBridge.stringResByName("settings_local_region_access_device_only", "Device only"),
-                true to ViewerResourceBridge.stringResByName("settings_local_region_access_share_lan", "Share on Wi-Fi/LAN"),
+                false to SettingsR.string.settings_local_region_access_device_only,
+                true to SettingsR.string.settings_local_region_access_share_lan,
             ).forEach { (lan, labelRes) ->
                 ThemedRadioRow(
                     title = stringResource(labelRes),
                     summary = stringResource(
                         if (lan) {
-                            ViewerResourceBridge.stringResByName("settings_local_region_lan_summary", "Other Linkpoint viewers on the same local network can visit")
+                            SettingsR.string.settings_local_region_lan_summary
                         } else {
-                            ViewerResourceBridge.stringResByName("settings_local_region_device_summary", "Only this app on this device can connect")
+                            SettingsR.string.settings_local_region_device_summary
                         },
                     ),
                     selected = shareable == lan,
@@ -203,9 +203,9 @@ fun LocalRegionSettingsPanel(
                     onClick = {
                         scope.launch {
                             clipboard.setClipEntry(
-                                ClipData.newPlainText(context.getString(ViewerResourceBridge.stringResByName("settings_local_region_clipboard_login_url_label", "Local region login URL")), loginUrl).toClipEntry(),
+                                ClipData.newPlainText(context.getString(SettingsR.string.settings_local_region_clipboard_login_url_label), loginUrl).toClipEntry(),
                             )
-                            clipboardNotice = context.getString(ViewerResourceBridge.stringResByName("settings_local_region_copied_login_url", "Copied local region login URL to clipboard"))
+                            clipboardNotice = context.getString(SettingsR.string.settings_local_region_copied_login_url)
                         }
                     },
                 )
@@ -234,10 +234,10 @@ fun LocalRegionSettingsPanel(
                             scope.launch {
                                 clipboard.setClipEntry(
                                     SensitiveClipboard
-                                        .newPlainText(context.getString(ViewerResourceBridge.stringResByName("settings_local_region_clipboard_invite_code_label", "Local region invite code")), inviteCode, isSensitive = true)
+                                        .newPlainText(context.getString(SettingsR.string.settings_local_region_clipboard_invite_code_label), inviteCode, isSensitive = true)
                                         .toClipEntry(),
                                 )
-                                clipboardNotice = context.getString(ViewerResourceBridge.stringResByName("settings_local_region_copied_invite_code", "Copied local region invite code to clipboard"))
+                                clipboardNotice = context.getString(SettingsR.string.settings_local_region_copied_invite_code)
                             }
                         },
                     )
@@ -273,10 +273,10 @@ fun LocalRegionSettingsPanel(
                                 scope.launch {
                                     clipboard.setClipEntry(
                                         SensitiveClipboard
-                                            .newPlainText(context.getString(ViewerResourceBridge.stringResByName("settings_local_region_clipboard_invite_label", "Local region invite")), localRegionQrPayload, isSensitive = true)
+                                            .newPlainText(context.getString(SettingsR.string.settings_local_region_clipboard_invite_label), localRegionQrPayload, isSensitive = true)
                                             .toClipEntry(),
                                     )
-                                    clipboardNotice = context.getString(ViewerResourceBridge.stringResByName("settings_local_region_copied_pairing_uri", "Copied local region pairing URI to clipboard"))
+                                    clipboardNotice = context.getString(SettingsR.string.settings_local_region_copied_pairing_uri)
                                 }
                             },
                             onDismiss = { showLocalRegionQr = false },

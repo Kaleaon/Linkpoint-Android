@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.diagnostics
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.util.Log
 import app.linkpoint.core.diagnostics.BugReport
@@ -12,8 +13,6 @@ import app.linkpoint.viewer.diagnostics.AutoBugReporter.SingleUploadResult
 import app.linkpoint.viewer.diagnostics.AutoBugReporter.UploadBatchResult
 import app.linkpoint.viewer.diagnostics.AutoBugReporter.UploadOutcome
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -182,7 +181,7 @@ internal suspend fun AutoBugReporter.flushPendingInternal(isManual: Boolean): Up
         if (!AutoBugReporter.isValidEndpoint(endpoint, endpointPolicy)) {
             _lastUploadSummary.value =
                 uploadMessage(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_CONFIGURE_ENDPOINT),
+                    ViewerHostR.string.shell_bug_report_upload_configure_endpoint,
                     "Configure a valid HTTPS reporting endpoint first.",
                 )
             return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
@@ -190,7 +189,7 @@ internal suspend fun AutoBugReporter.flushPendingInternal(isManual: Boolean): Up
         if (appKey.isBlank()) {
             _lastUploadSummary.value =
                 uploadMessage(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_INGEST_KEY_MISSING_MANY),
+                    ViewerHostR.string.shell_bug_report_upload_ingest_key_missing_many,
                     "Ingest key not configured; reports remain safely queued on device.",
                 )
             return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
@@ -198,7 +197,7 @@ internal suspend fun AutoBugReporter.flushPendingInternal(isManual: Boolean): Up
         if (isRemoteUploadBlocked(endpoint)) {
             _lastUploadSummary.value =
                 uploadMessage(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_TEST_BLOCKED),
+                    ViewerHostR.string.shell_bug_report_upload_test_blocked,
                     AutoBugReporter.TEST_UPLOAD_BLOCKED_MESSAGE,
                 )
             return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
@@ -209,7 +208,7 @@ internal suspend fun AutoBugReporter.flushPendingInternal(isManual: Boolean): Up
         if (!isManual && !networkOnlineProvider() && !AutoBugReporter.isLoopbackEndpoint(endpoint)) {
             _lastUploadSummary.value =
                 uploadMessage(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_OFFLINE_QUEUED),
+                    ViewerHostR.string.shell_bug_report_upload_offline_queued,
                     "Offline — pending bug reports queued until connectivity returns.",
                 )
             return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
@@ -225,7 +224,7 @@ internal suspend fun AutoBugReporter.flushPendingInternal(isManual: Boolean): Up
             clearPreUiCrashMarker()
             _lastUploadSummary.value =
                 uploadMessage(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_ALL_SENT),
+                    ViewerHostR.string.shell_bug_report_upload_all_sent,
                     "All captured reports have already been sent.",
                 )
             return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
@@ -265,13 +264,13 @@ internal suspend fun AutoBugReporter.flushPendingInternal(isManual: Boolean): Up
                 when {
                     haltedOnAuth ->
                         uploadMessage(
-                            ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_AUTH_REJECTED_MANY),
+                            ViewerHostR.string.shell_bug_report_upload_auth_rejected_many,
                             "Bug reporting key rejected (HTTP 401); reports remain queued.",
                         )
 
                     failed == 0 ->
                         uploadQuantityMessage(
-                            ViewerHostBridge.pluralRes(ViewerHostPluralKey.SHELL_BUG_REPORT_UPLOAD_SENT_MANY),
+                            ViewerHostR.plurals.shell_bug_report_upload_sent_many,
                             sent,
                             "Sent $sent bug report(s) to reporting endpoint.",
                             sent,
@@ -279,7 +278,7 @@ internal suspend fun AutoBugReporter.flushPendingInternal(isManual: Boolean): Up
 
                     sent == 0 ->
                         uploadQuantityMessage(
-                            ViewerHostBridge.pluralRes(ViewerHostPluralKey.SHELL_BUG_REPORT_UPLOAD_FAILED_MANY),
+                            ViewerHostR.plurals.shell_bug_report_upload_failed_many,
                             failed,
                             "Failed to send $failed bug report(s); queued to retry.",
                             failed,
@@ -287,7 +286,7 @@ internal suspend fun AutoBugReporter.flushPendingInternal(isManual: Boolean): Up
 
                     else ->
                         uploadQuantityMessage(
-                            ViewerHostBridge.pluralRes(ViewerHostPluralKey.SHELL_BUG_REPORT_UPLOAD_SENT_SOME_QUEUED),
+                            ViewerHostR.plurals.shell_bug_report_upload_sent_some_queued,
                             sent,
                             "Sent $sent report(s); $failed remain queued.",
                             sent,
@@ -313,7 +312,7 @@ internal suspend fun AutoBugReporter.uploadReportByIdNowImpl(reportId: String): 
         if (!AutoBugReporter.isValidEndpoint(endpoint, endpointPolicy)) {
             val msg =
                 uploadMessage(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_CONFIGURE_ENDPOINT),
+                    ViewerHostR.string.shell_bug_report_upload_configure_endpoint,
                     "Configure a valid HTTPS reporting endpoint first.",
                 )
             _lastUploadSummary.value = msg
@@ -322,7 +321,7 @@ internal suspend fun AutoBugReporter.uploadReportByIdNowImpl(reportId: String): 
         if (appKey.isBlank()) {
             val msg =
                 uploadMessage(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_INGEST_KEY_MISSING_ONE),
+                    ViewerHostR.string.shell_bug_report_upload_ingest_key_missing_one,
                     "Endpoint ingest key not configured; report remains queued on device.",
                 )
             _lastUploadSummary.value = msg
@@ -331,7 +330,7 @@ internal suspend fun AutoBugReporter.uploadReportByIdNowImpl(reportId: String): 
         if (isRemoteUploadBlocked(endpoint)) {
             val msg =
                 uploadMessage(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_TEST_BLOCKED),
+                    ViewerHostR.string.shell_bug_report_upload_test_blocked,
                     AutoBugReporter.TEST_UPLOAD_BLOCKED_MESSAGE,
                 )
             _lastUploadSummary.value = msg
@@ -342,7 +341,7 @@ internal suspend fun AutoBugReporter.uploadReportByIdNowImpl(reportId: String): 
         if (report == null) {
             val msg =
                 uploadMessage(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_REPORT_UNAVAILABLE),
+                    ViewerHostR.string.shell_bug_report_upload_report_unavailable,
                     "Bug report is no longer available on device.",
                 )
             _lastUploadSummary.value = msg
@@ -355,7 +354,7 @@ internal suspend fun AutoBugReporter.uploadReportByIdNowImpl(reportId: String): 
                     authRejectedDuringSession = false
                     val msg =
                         uploadMessage(
-                            ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_SENT_ONE),
+                            ViewerHostR.string.shell_bug_report_upload_sent_one,
                             "Sent report ${report.fingerprint} to reporting endpoint.",
                             report.fingerprint,
                         )
@@ -367,7 +366,7 @@ internal suspend fun AutoBugReporter.uploadReportByIdNowImpl(reportId: String): 
                     authRejectedDuringSession = true
                     val msg =
                         uploadMessage(
-                            ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_AUTH_REJECTED_ONE),
+                            ViewerHostR.string.shell_bug_report_upload_auth_rejected_one,
                             "Bug reporting key rejected (HTTP 401); report remains queued.",
                         )
                     _lastUploadSummary.value = msg
@@ -377,7 +376,7 @@ internal suspend fun AutoBugReporter.uploadReportByIdNowImpl(reportId: String): 
                 UploadOutcome.SecretRejected -> {
                     val msg =
                         uploadMessage(
-                            ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_SECRET_REJECTED),
+                            ViewerHostR.string.shell_bug_report_upload_secret_rejected,
                             "Server rejected report ${report.fingerprint} (HTTP 422 secret check); " +
                                 "will not retry as-is.",
                             report.fingerprint,
@@ -389,7 +388,7 @@ internal suspend fun AutoBugReporter.uploadReportByIdNowImpl(reportId: String): 
                 UploadOutcome.DroppedTooLarge -> {
                     val msg =
                         uploadMessage(
-                            ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_DROPPED_OVERSIZED),
+                            ViewerHostR.string.shell_bug_report_upload_dropped_oversized,
                             "Dropped oversized report ${report.fingerprint} (HTTP 413 after truncation).",
                             report.fingerprint,
                         )
@@ -400,7 +399,7 @@ internal suspend fun AutoBugReporter.uploadReportByIdNowImpl(reportId: String): 
                 is UploadOutcome.TransientFailure -> {
                     val msg =
                         uploadMessage(
-                            ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_FAILED_ONE),
+                            ViewerHostR.string.shell_bug_report_upload_failed_one,
                             "Upload failed for report ${report.fingerprint} (${outcome.error}).",
                             report.fingerprint,
                             outcome.error,
@@ -433,7 +432,7 @@ internal suspend fun AutoBugReporter.uploadSingleReport(
     if (isRemoteUploadBlocked(endpoint)) {
         return UploadOutcome.TransientFailure(
             uploadMessage(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_TEST_BLOCKED),
+                ViewerHostR.string.shell_bug_report_upload_test_blocked,
                 AutoBugReporter.TEST_UPLOAD_BLOCKED_MESSAGE,
             ),
         )

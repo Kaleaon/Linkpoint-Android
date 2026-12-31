@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
@@ -10,7 +11,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import kotlinx.coroutines.CancellationException
@@ -20,7 +20,7 @@ import kotlinx.coroutines.CancellationException
  * multi-folder fetches.
  *
  * Tracks active loading, user-facing localized error copy (mapped through
- * [Throwable.toUserFacingError] with [ViewerResourceBridge.stringResByName("inventory_share_picker_folder_load_failed", "Could not load folder contents. Try again.")]
+ * [Throwable.toUserFacingError] with [UiComponentsR.string.inventory_share_picker_folder_load_failed]
  * as the default fallback), and a monotonic retry/refresh nonce while always propagating
  * [CancellationException].
  */
@@ -73,7 +73,7 @@ class InventoryPickerFetchState {
      */
     suspend fun runFetch(
         context: Context,
-        @StringRes fallbackErrorResId: Int = ViewerResourceBridge.stringResByName("inventory_share_picker_folder_load_failed", "Could not load folder contents. Try again."),
+        @StringRes fallbackErrorResId: Int = UiComponentsR.string.inventory_share_picker_folder_load_failed,
         logTag: String = "InventoryPickerFetch",
         block: suspend () -> Unit,
     ): Boolean {

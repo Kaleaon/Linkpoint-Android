@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import android.app.ActivityManager
 import android.app.usage.UsageStatsManager
 import android.content.ComponentName
@@ -29,7 +30,6 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
@@ -191,14 +191,14 @@ class BatteryComplianceSettingsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("settings_battery_optimization_badge", useUnmergedTree = true)
             .assertIsDisplayed()
             .onChild()
-            .assertTextContains(app.getString(R.string.settings_background_battery_opt_badge_restricted))
+            .assertTextContains(app.getString(SettingsR.string.settings_background_battery_opt_badge_restricted))
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.settings_background_battery_opt_restricted),
+            app.getString(SettingsR.string.settings_background_battery_opt_restricted),
             substring = false,
             useUnmergedTree = true,
         ).assertExists()
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.settings_connection_subtitle_battery_restricted),
+            app.getString(SettingsR.string.settings_connection_subtitle_battery_restricted),
             substring = true,
         ).assertExists()
 
@@ -212,14 +212,14 @@ class BatteryComplianceSettingsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("settings_battery_optimization_badge", useUnmergedTree = true)
             .onChild()
-            .assertTextContains(app.getString(R.string.settings_background_battery_opt_badge_optimized))
+            .assertTextContains(app.getString(SettingsR.string.settings_background_battery_opt_badge_optimized))
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.settings_background_battery_opt_optimized),
+            app.getString(SettingsR.string.settings_background_battery_opt_optimized),
             substring = false,
             useUnmergedTree = true,
         ).assertExists()
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.settings_connection_subtitle_battery_optimized),
+            app.getString(SettingsR.string.settings_connection_subtitle_battery_optimized),
             substring = true,
         ).assertExists()
     }
@@ -261,14 +261,14 @@ class BatteryComplianceSettingsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("settings_battery_optimization_badge", useUnmergedTree = true)
             .assertIsDisplayed()
             .onChild()
-            .assertTextContains(app.getString(R.string.settings_background_battery_opt_badge_restricted))
+            .assertTextContains(app.getString(SettingsR.string.settings_background_battery_opt_badge_restricted))
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.settings_background_battery_opt_restricted),
+            app.getString(SettingsR.string.settings_background_battery_opt_restricted),
             substring = false,
             useUnmergedTree = true,
         ).assertExists()
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.settings_connection_subtitle_battery_restricted),
+            app.getString(SettingsR.string.settings_connection_subtitle_battery_restricted),
             substring = true,
         ).assertExists()
 
@@ -291,14 +291,14 @@ class BatteryComplianceSettingsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("settings_battery_optimization_badge", useUnmergedTree = true)
             .onChild()
-            .assertTextContains(app.getString(R.string.settings_background_battery_opt_badge_optimized))
+            .assertTextContains(app.getString(SettingsR.string.settings_background_battery_opt_badge_optimized))
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.settings_background_battery_opt_optimized),
+            app.getString(SettingsR.string.settings_background_battery_opt_optimized),
             substring = false,
             useUnmergedTree = true,
         ).assertExists()
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.settings_connection_subtitle_battery_optimized),
+            app.getString(SettingsR.string.settings_connection_subtitle_battery_optimized),
             substring = true,
         ).assertExists()
         composeRule.onNodeWithTag("settings_battery_optimization_unavailable_notice").assertDoesNotExist()
@@ -313,14 +313,14 @@ class BatteryComplianceSettingsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("settings_battery_optimization_badge", useUnmergedTree = true)
             .onChild()
-            .assertTextContains(app.getString(R.string.settings_background_battery_opt_badge_unrestricted))
+            .assertTextContains(app.getString(SettingsR.string.settings_background_battery_opt_badge_unrestricted))
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.settings_background_battery_opt_unrestricted),
+            app.getString(SettingsR.string.settings_background_battery_opt_unrestricted),
             substring = false,
             useUnmergedTree = true,
         ).assertExists()
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.settings_connection_subtitle_battery_unrestricted),
+            app.getString(SettingsR.string.settings_connection_subtitle_battery_unrestricted),
             substring = true,
         ).assertExists()
     }
@@ -431,14 +431,14 @@ class BatteryComplianceSettingsComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("settings_exact_alarm_badge", useUnmergedTree = true)
                 .assertIsDisplayed()
                 .onChild()
-                .assertTextContains(app.getString(R.string.settings_background_exact_alarm_badge_restricted))
+                .assertTextContains(app.getString(SettingsR.string.settings_background_exact_alarm_badge_restricted))
             val _ = composeRule.onNodeWithText(
-                app.getString(R.string.settings_background_exact_alarm_restricted),
+                app.getString(SettingsR.string.settings_background_exact_alarm_restricted),
                 substring = false,
                 useUnmergedTree = true,
             ).assertExists()
             val _ = composeRule.onNodeWithText(
-                app.getString(R.string.settings_connection_subtitle_exact_alarm_restricted),
+                app.getString(SettingsR.string.settings_connection_subtitle_exact_alarm_restricted),
                 substring = true,
             ).assertExists()
 
@@ -466,14 +466,14 @@ class BatteryComplianceSettingsComposeRobolectricTest {
             )
             val _ = composeRule.onNodeWithTag("settings_exact_alarm_badge", useUnmergedTree = true)
                 .onChild()
-                .assertTextContains(app.getString(R.string.settings_background_exact_alarm_badge_allowed))
+                .assertTextContains(app.getString(SettingsR.string.settings_background_exact_alarm_badge_allowed))
             val _ = composeRule.onNodeWithText(
-                app.getString(R.string.settings_background_exact_alarm_allowed),
+                app.getString(SettingsR.string.settings_background_exact_alarm_allowed),
                 substring = false,
                 useUnmergedTree = true,
             ).assertExists()
             val _ = composeRule.onNodeWithText(
-                app.getString(R.string.settings_connection_subtitle_exact_alarm_allowed),
+                app.getString(SettingsR.string.settings_connection_subtitle_exact_alarm_allowed),
                 substring = true,
             ).assertExists()
             composeRule.onNodeWithTag("settings_exact_alarm_unavailable_notice").assertDoesNotExist()

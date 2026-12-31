@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
@@ -519,7 +521,7 @@ private fun PipelineStepPill(
             properties = AccessibleControlsDefaults.buildMilestoneSemantics(
                 label = label,
                 state = milestoneState,
-                description = stringResource(R.string.world_slider_milestone_cd, label),
+                description = stringResource(UiComponentsR.string.world_slider_milestone_cd, label),
             ),
         ),
         shape = LocalLinkpointLook.current.tileShape,
@@ -943,7 +945,7 @@ internal fun UploadReceiptsCard(
                     }
                     ThemedEntityIconButton(
                         icon = LinkpointIcons.Action.Copy,
-                        actionLabel = stringResource(R.string.commerce_upload_copy_uuid),
+                        actionLabel = stringResource(InventoryR.string.commerce_upload_copy_uuid),
                         entityName = r.name,
                         onClick = { onCopyUuid(r.assetId) },
                         iconSize = 18.dp,

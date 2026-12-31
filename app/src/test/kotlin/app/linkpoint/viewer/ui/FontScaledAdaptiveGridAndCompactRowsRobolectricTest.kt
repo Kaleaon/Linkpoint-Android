@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,7 +36,6 @@ import app.linkpoint.core.model.AttachmentSlotOccupancy
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OccupiedAttachmentEntry
 import app.linkpoint.core.scene.AttachmentPoint
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.SleepTimerState
@@ -358,7 +358,7 @@ class FontScaledAdaptiveGridAndCompactRowsRobolectricTest {
             unknownPointItems = emptyList(),
         )
         val screenLabel = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-            .getString(R.string.outfits_hud_anchors_screen_label)
+            .getString(UiComponentsR.string.outfits_hud_anchors_screen_label)
 
         composeRule.setContent {
             CompositionLocalProvider(
@@ -535,7 +535,7 @@ class FontScaledAdaptiveGridAndCompactRowsRobolectricTest {
             unknownPointItems = emptyList(),
         )
         val screenLabel = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-            .getString(R.string.outfits_hud_anchors_screen_label)
+            .getString(UiComponentsR.string.outfits_hud_anchors_screen_label)
 
         composeRule.setContent {
             CompositionLocalProvider(

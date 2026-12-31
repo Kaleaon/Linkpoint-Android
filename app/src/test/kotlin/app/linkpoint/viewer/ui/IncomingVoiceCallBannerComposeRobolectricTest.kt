@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
@@ -31,7 +32,6 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.voice.IncomingVoiceCall
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -99,9 +99,9 @@ class IncomingVoiceCallBannerComposeRobolectricTest {
     @Test
     fun compactPhoneWidthsRenderWithoutTruncationAcrossDensitiesAt1xAnd1_3x() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val acceptLabel = app.getString(R.string.social_voice_call_accept)
-        val declineLabel = app.getString(R.string.social_voice_call_decline)
-        val silenceLabel = app.getString(R.string.social_voice_call_silence)
+        val acceptLabel = app.getString(SocialR.string.social_voice_call_accept)
+        val declineLabel = app.getString(SocialR.string.social_voice_call_decline)
+        val silenceLabel = app.getString(SocialR.string.social_voice_call_silence)
 
         var bannerWidth by mutableStateOf(340.dp)
         var densityProfile by mutableStateOf(DensityProfile.STANDARD)
@@ -195,9 +195,9 @@ class IncomingVoiceCallBannerComposeRobolectricTest {
     @Test
     fun wideViewportKeepsAllThreeRingingButtonsOnSingleRowAt1x() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val acceptLabel = app.getString(R.string.social_voice_call_accept)
-        val declineLabel = app.getString(R.string.social_voice_call_decline)
-        val silenceLabel = app.getString(R.string.social_voice_call_silence)
+        val acceptLabel = app.getString(SocialR.string.social_voice_call_accept)
+        val declineLabel = app.getString(SocialR.string.social_voice_call_decline)
+        val silenceLabel = app.getString(SocialR.string.social_voice_call_silence)
 
         var bannerWidth by mutableStateOf(580.dp)
         var densityProfile by mutableStateOf(DensityProfile.COMFORTABLE)
@@ -269,9 +269,9 @@ class IncomingVoiceCallBannerComposeRobolectricTest {
     @Test
     fun extremeFontScale2xReflowsButtonsCleanlyWithoutClippingOrOverlap() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val acceptLabel = app.getString(R.string.social_voice_call_accept)
-        val declineLabel = app.getString(R.string.social_voice_call_decline)
-        val silenceLabel = app.getString(R.string.social_voice_call_silence)
+        val acceptLabel = app.getString(SocialR.string.social_voice_call_accept)
+        val declineLabel = app.getString(SocialR.string.social_voice_call_decline)
+        val silenceLabel = app.getString(SocialR.string.social_voice_call_silence)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current

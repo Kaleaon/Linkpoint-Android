@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,7 +54,6 @@ import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -185,7 +186,7 @@ fun LocalTexturePickerSheet(
             flushPendingRemoval()
             onDismiss()
         } else {
-            statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_build_studio_local_texture_apply_failed", "Could not apply Local Texture to this prim face."))
+            statusError = ctx.getString(BuildStudioR.string.world_build_studio_local_texture_apply_failed)
         }
     }
 
@@ -215,7 +216,7 @@ fun LocalTexturePickerSheet(
         },
         onDenied = {
             statusNotice = null
-            statusError = ctx.getString(ViewerResourceBridge.stringResByName("upload_camera_permission_denied", "Camera permission is required to capture a texture photo. You can still use Photo Picker or Files without camera permission."))
+            statusError = ctx.getString(BuildStudioR.string.upload_camera_permission_denied)
         },
     )
 
@@ -247,7 +248,7 @@ fun LocalTexturePickerSheet(
                 onEvictLocalTextureIds(evicted)
                 applyAndMaybeDismiss(entry)
             } else {
-                statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_build_studio_local_texture_load_failed", "Could not load selected image as a Local Texture."))
+                statusError = ctx.getString(BuildStudioR.string.world_build_studio_local_texture_load_failed)
             }
         }
     }
@@ -326,7 +327,7 @@ fun LocalTexturePickerSheet(
                             val _ = photoPicker.safeLaunch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                             ) {
-                                statusError = ctx.getString(ViewerResourceBridge.stringResByName("picker_photo_unavailable", "No photo picker app is available on this device."))
+                                statusError = ctx.getString(UiComponentsR.string.picker_photo_unavailable)
                             }
                         },
                         modifier = Modifier
@@ -344,7 +345,7 @@ fun LocalTexturePickerSheet(
                             statusError = null
                             statusNotice = null
                             if (!hasCameraHardware(ctx)) {
-                                statusError = ctx.getString(ViewerResourceBridge.stringResByName("upload_camera_unavailable", "Camera preview unavailable on this device."))
+                                statusError = ctx.getString(BuildStudioR.string.upload_camera_unavailable)
                             } else {
                                 cameraPermissionRequester.request()
                             }
@@ -491,7 +492,7 @@ fun LocalTexturePickerSheet(
                                     scheduleRemoval(entry)
                                     statusError = null
                                     statusNotice = ctx.getString(
-                                        ViewerResourceBridge.stringResByName("world_build_studio_local_texture_removed_status", "Removed Local Texture \"%1\$s\"."),
+                                        BuildStudioR.string.world_build_studio_local_texture_removed_status,
                                         entry.displayName,
                                     )
                                 },
@@ -536,7 +537,7 @@ fun LocalTexturePickerSheet(
                         onEvictLocalTextureIds(evicted)
                         applyAndMaybeDismiss(entry)
                     } else {
-                        statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_build_studio_local_texture_load_failed", "Could not load selected image as a Local Texture."))
+                        statusError = ctx.getString(BuildStudioR.string.world_build_studio_local_texture_load_failed)
                     }
                 }
             },

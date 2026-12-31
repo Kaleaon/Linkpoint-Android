@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -222,7 +224,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     if (isSeated) {
-                        val standLockedState = stringResource(R.string.world_rlva_locked_state)
+                        val standLockedState = stringResource(WorldToolsR.string.world_rlva_locked_state)
                         val standButtonColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
                         val look = LocalLinkpointLook.current
                         ThemedButton(
@@ -334,7 +336,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                                     ?: host.session.objectPropertiesFor(targetHit.obj.localId, targetId)
                                 val label = props?.name?.takeIf { it.isNotBlank() }
                                     ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(R.string.world_unnamed_object)
+                                    ?: ctx.getString(InventoryR.string.world_unnamed_object)
                                 visualLensTarget = VisualLensSessionTarget.PrimSign(
                                     hit = targetHit,
                                     displayName = label,

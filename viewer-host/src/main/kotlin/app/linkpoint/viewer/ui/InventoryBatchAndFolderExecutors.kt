@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import app.linkpoint.core.env.EnvironmentSettingsKind
 import app.linkpoint.core.env.ParsedEnvironmentSettings
@@ -18,8 +19,6 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.data.InventoryItemTagEntry
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.InventoryActionLogic.CreateFolderFromSelectionResult
 import app.linkpoint.viewer.ui.InventoryActionLogic.CrossPaneBulkBatchOutcome
 import app.linkpoint.viewer.ui.InventoryActionLogic.CrossPaneBulkTransferPlan
@@ -1258,26 +1257,26 @@ internal fun InventoryActionLogic.formatCrossPaneCopyNoticeImpl(
     val succeededCount = succeededNames.size
     if (succeededCount == 0) return null
     val folderLabel: Any = if (folderName.isBlank()) {
-        UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_INFO_MY_INVENTORY))
+        UiText.StringResource(ViewerHostR.string.social_info_my_inventory)
     } else {
         folderName
     }
     return when {
         failedCount == 0 && succeededCount == 1 -> UiText.StringResource(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_INFO_NOTICE_COPIED_ITEM),
+            ViewerHostR.string.social_info_notice_copied_item,
             succeededNames.single(),
             folderLabel,
         )
 
         failedCount == 0 -> UiText.PluralResource(
-            ViewerHostBridge.pluralRes(ViewerHostPluralKey.INVENTORY_CLIPBOARD_PASTED_MANY),
+            ViewerHostR.plurals.inventory_clipboard_pasted_many,
             succeededCount,
             succeededCount,
             folderLabel,
         )
 
         else -> UiText.PluralResource(
-            ViewerHostBridge.pluralRes(ViewerHostPluralKey.SOCIAL_INVENTORY_BULK_PARTIAL),
+            ViewerHostR.plurals.social_inventory_bulk_partial,
             succeededCount,
             pastTenseLabel,
             succeededCount,
@@ -1299,26 +1298,26 @@ internal fun InventoryActionLogic.formatCrossPaneLinkNoticeImpl(
     val succeededCount = succeededNames.size
     if (succeededCount == 0) return null
     val folderLabel: Any = if (folderName.isBlank()) {
-        UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_INFO_MY_INVENTORY))
+        UiText.StringResource(ViewerHostR.string.social_info_my_inventory)
     } else {
         folderName
     }
     return when {
         failedCount == 0 && succeededCount == 1 -> UiText.StringResource(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_INFO_NOTICE_CREATED_LINK),
+            ViewerHostR.string.social_info_notice_created_link,
             succeededNames.single(),
             folderLabel,
         )
 
         failedCount == 0 -> UiText.PluralResource(
-            ViewerHostBridge.pluralRes(ViewerHostPluralKey.INVENTORY_CLIPBOARD_PASTED_LINK_MANY),
+            ViewerHostR.plurals.inventory_clipboard_pasted_link_many,
             succeededCount,
             succeededCount,
             folderLabel,
         )
 
         else -> UiText.PluralResource(
-            ViewerHostBridge.pluralRes(ViewerHostPluralKey.INVENTORY_CLIPBOARD_PASTED_LINK_PARTIAL),
+            ViewerHostR.plurals.inventory_clipboard_pasted_link_partial,
             succeededCount,
             succeededCount,
             failedCount,

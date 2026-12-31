@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -35,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.PoseStandStance
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -44,13 +44,13 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 
 @StringRes
 private fun PoseStandStance.labelRes(): Int = when (this) {
-    PoseStandStance.T_POSE -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_t_pose", "T-Pose")
-    PoseStandStance.ARMS_DOWNWARD -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_arms_downward", "Arms Down")
-    PoseStandStance.ARMS_FORWARD -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_arms_forward", "Arms Forward")
-    PoseStandStance.ARMS_STRAIGHT -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_arms_straight", "Arms Straight")
-    PoseStandStance.ARMS_UPWARD -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_arms_upward", "Arms Up")
-    PoseStandStance.NEUTRAL_STAND -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_neutral_stand", "Stand")
-    PoseStandStance.NEUTRAL_SIT -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_neutral_sit", "Sit")
+    PoseStandStance.T_POSE -> UiComponentsR.string.world_pose_stand_stance_t_pose
+    PoseStandStance.ARMS_DOWNWARD -> UiComponentsR.string.world_pose_stand_stance_arms_downward
+    PoseStandStance.ARMS_FORWARD -> UiComponentsR.string.world_pose_stand_stance_arms_forward
+    PoseStandStance.ARMS_STRAIGHT -> UiComponentsR.string.world_pose_stand_stance_arms_straight
+    PoseStandStance.ARMS_UPWARD -> UiComponentsR.string.world_pose_stand_stance_arms_upward
+    PoseStandStance.NEUTRAL_STAND -> UiComponentsR.string.world_pose_stand_stance_neutral_stand
+    PoseStandStance.NEUTRAL_SIT -> UiComponentsR.string.world_pose_stand_stance_neutral_sit
 }
 
 /**
@@ -141,7 +141,7 @@ fun PoseStandControlCard(
                             }
                             Text(
                                 text = stringResource(
-                                    if (poseStand.active) ViewerResourceBridge.stringResByName("world_pose_stand_on", "Pose Stand: On") else ViewerResourceBridge.stringResByName("world_pose_stand_off", "Pose Stand: Off"),
+                                    if (poseStand.active) UiComponentsR.string.world_pose_stand_on else UiComponentsR.string.world_pose_stand_off,
                                 ),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,

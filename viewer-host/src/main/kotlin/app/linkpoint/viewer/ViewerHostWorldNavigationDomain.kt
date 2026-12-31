@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.os.Build
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.DestinationKind
@@ -22,7 +23,6 @@ import app.linkpoint.core.worlds.WorldSession
 import app.linkpoint.viewer.ViewerHost.Companion.DEFAULT_BACKGROUND_WORLD_TEARDOWN_GRACE_MS
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.ui.BuildStudioTab
@@ -456,7 +456,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
             worldSession.value = LocalWorldSession(
                 params = PlanetParams(seed = grid.worldSeed, name = grid.label.substringBefore(" (")),
                 displayName = displayName.trim().ifEmpty {
-                    localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_TRAVELLER_FALLBACK_NAME))
+                    localizedHostString(ViewerHostR.string.world_traveller_fallback_name)
                 },
             )
             trackGridCacheJob(

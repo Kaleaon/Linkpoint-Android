@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -3382,8 +3385,8 @@ class DesktopChromeComposeRobolectricTest {
         )
 
         val floaters = listOf(
-            DesktopFloaterEntry(id = "inventory", titleRes = R.string.tab_inventory, isOpen = true, isFocused = true),
-            DesktopFloaterEntry(id = "chat", titleRes = R.string.tab_chat, isOpen = true, isMinimized = true),
+            DesktopFloaterEntry(id = "inventory", titleRes = UiStateR.string.tab_inventory, isOpen = true, isFocused = true),
+            DesktopFloaterEntry(id = "chat", titleRes = UiStateR.string.tab_chat, isOpen = true, isMinimized = true),
         )
         val dockButtons = defaultDesktopDockButtons().map { btn ->
             if (btn.id == DesktopDockButtonId.FLY) btn.copy(active = true) else btn
@@ -3457,8 +3460,8 @@ class DesktopChromeComposeRobolectricTest {
         }
 
         val floaters = listOf(
-            DesktopFloaterEntry(id = "inventory", titleRes = R.string.tab_inventory, isOpen = true, isFocused = true),
-            DesktopFloaterEntry(id = "chat", titleRes = R.string.tab_chat, isOpen = true, isMinimized = true),
+            DesktopFloaterEntry(id = "inventory", titleRes = UiStateR.string.tab_inventory, isOpen = true, isFocused = true),
+            DesktopFloaterEntry(id = "chat", titleRes = UiStateR.string.tab_chat, isOpen = true, isMinimized = true),
         )
         val dockButtons = defaultDesktopDockButtons().map { btn ->
             if (btn.id == DesktopDockButtonId.FLY) btn.copy(active = true) else btn
@@ -4403,7 +4406,7 @@ class DesktopChromeComposeRobolectricTest {
                 destLabel,
             )
             val expectedReadout = app.getString(
-                R.string.shell_design_pack_chv_0_locked,
+                WorldToolsR.string.shell_design_pack_chv_0_locked,
                 sector.chevronNumber,
                 sectorLabel.uppercase(java.util.Locale.getDefault()),
             )
@@ -9204,8 +9207,8 @@ class DesktopChromeComposeRobolectricTest {
         var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
         var leakedScrolls = 0
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val scrollStartCd = context.getString(R.string.shell_desktop_strip_scroll_start)
-        val scrollEndCd = context.getString(R.string.shell_desktop_strip_scroll_end)
+        val scrollStartCd = context.getString(WorldToolsR.string.shell_desktop_strip_scroll_start)
+        val scrollEndCd = context.getString(WorldToolsR.string.shell_desktop_strip_scroll_end)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -9347,8 +9350,8 @@ class DesktopChromeComposeRobolectricTest {
         var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
         var leakedScrolls = 0
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val scrollStartCd = context.getString(R.string.shell_desktop_strip_scroll_start)
-        val scrollEndCd = context.getString(R.string.shell_desktop_strip_scroll_end)
+        val scrollStartCd = context.getString(WorldToolsR.string.shell_desktop_strip_scroll_start)
+        val scrollEndCd = context.getString(WorldToolsR.string.shell_desktop_strip_scroll_end)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
@@ -10093,7 +10096,7 @@ class DesktopChromeComposeRobolectricTest {
         var enabled by mutableStateOf(false)
         var draft by mutableStateOf("")
         val expectedOfflinePlaceholder = ApplicationProvider.getApplicationContext<android.content.Context>()
-            .getString(R.string.quick_reply_error_offline)
+            .getString(SocialR.string.quick_reply_error_offline)
 
         fun rawKeyEvent(
             action: Int,

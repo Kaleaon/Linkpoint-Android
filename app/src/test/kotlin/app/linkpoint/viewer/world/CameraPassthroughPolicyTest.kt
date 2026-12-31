@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.app.Application
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -676,11 +678,11 @@ class CameraPassthroughPolicyTest {
     @Test
     fun cameraPassthroughBackdropAndStringsAreLocalizedAcrossLocales() {
         val labelResId = StudioBackdropMode.CAMERA_PASSTHROUGH.labelRes()
-        assertEquals(R.string.enum_studio_backdrop_mode_camera_passthrough, labelResId)
+        assertEquals(UiComponentsR.string.enum_studio_backdrop_mode_camera_passthrough, labelResId)
 
         val requiredStringIds = listOf(
-            R.string.enum_studio_backdrop_mode_camera_passthrough,
-            R.string.world_phototools_passthrough_camera_error,
+            UiComponentsR.string.enum_studio_backdrop_mode_camera_passthrough,
+            WorldToolsR.string.world_phototools_passthrough_camera_error,
             R.string.world_phototools_passthrough_hint,
             R.string.world_phototools_passthrough_paused_battery_saver,
             R.string.world_phototools_passthrough_paused_memory,

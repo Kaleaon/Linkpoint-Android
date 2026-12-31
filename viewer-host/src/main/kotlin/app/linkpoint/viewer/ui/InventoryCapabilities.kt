@@ -1,13 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import java.util.UUID
 
 /** Primary single-tap behavior on an [InventoryItem]. */
@@ -791,14 +790,14 @@ internal fun InventoryActionLogic.formatBulkActionSummaryImpl(
     failed: Int,
 ): UiText = when {
     failed == 0 && succeeded > 0 -> UiText.PluralResource(
-        ViewerHostBridge.pluralRes(ViewerHostPluralKey.SOCIAL_INVENTORY_BULK_SUCCEEDED),
+        ViewerHostR.plurals.social_inventory_bulk_succeeded,
         succeeded,
         actionPastTense,
         succeeded,
     )
 
     succeeded > 0 && failed > 0 -> UiText.PluralResource(
-        ViewerHostBridge.pluralRes(ViewerHostPluralKey.SOCIAL_INVENTORY_BULK_PARTIAL),
+        ViewerHostR.plurals.social_inventory_bulk_partial,
         succeeded,
         actionPastTense,
         succeeded,
@@ -806,10 +805,10 @@ internal fun InventoryActionLogic.formatBulkActionSummaryImpl(
     )
 
     failed > 0 -> UiText.PluralResource(
-        ViewerHostBridge.pluralRes(ViewerHostPluralKey.SOCIAL_INVENTORY_BULK_FAILED),
+        ViewerHostR.plurals.social_inventory_bulk_failed,
         failed,
         failed,
     )
 
-    else -> UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_INVENTORY_BULK_NONE_CHANGED))
+    else -> UiText.StringResource(ViewerHostR.string.social_inventory_bulk_none_changed)
 }

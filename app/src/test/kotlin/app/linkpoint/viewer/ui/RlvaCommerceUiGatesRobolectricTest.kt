@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -22,7 +23,6 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaRestriction
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -158,9 +158,9 @@ class RlvaCommerceUiGatesRobolectricTest {
             }
         }
 
-        val payBlockedMsg = app.getString(R.string.core_notice_rlva_pay_restricted)
-        val buyBlockedMsg = app.getString(R.string.core_notice_rlva_buy_restricted)
-        val interactBlockedMsg = app.getString(R.string.core_notice_rlva_interact_restricted)
+        val payBlockedMsg = app.getString(UiComponentsR.string.core_notice_rlva_pay_restricted)
+        val buyBlockedMsg = app.getString(UiComponentsR.string.core_notice_rlva_buy_restricted)
+        val interactBlockedMsg = app.getString(UiComponentsR.string.core_notice_rlva_interact_restricted)
 
         val _ = composeRule.onNodeWithTag("world_action_buy").performScrollTo().assertIsEnabled()
         val _ = composeRule.onNodeWithTag("world_action_pay").performScrollTo().assertIsEnabled()
@@ -246,8 +246,8 @@ class RlvaCommerceUiGatesRobolectricTest {
             }
         }
 
-        val payBlockedMsg = app.getString(R.string.core_notice_rlva_pay_restricted)
-        val buyBlockedMsg = app.getString(R.string.core_notice_rlva_buy_restricted)
+        val payBlockedMsg = app.getString(UiComponentsR.string.core_notice_rlva_pay_restricted)
+        val buyBlockedMsg = app.getString(UiComponentsR.string.core_notice_rlva_buy_restricted)
 
         val _ = composeRule.onNodeWithTag("object_dialog_buy").performScrollTo().assertIsEnabled()
         val _ = composeRule.onNodeWithTag("object_dialog_pay").performScrollTo().assertIsEnabled()
@@ -287,8 +287,8 @@ class RlvaCommerceUiGatesRobolectricTest {
             }
         }
 
-        val payBlockedMsg = app.getString(R.string.core_notice_rlva_pay_restricted)
-        val buyBlockedMsg = app.getString(R.string.core_notice_rlva_buy_restricted)
+        val payBlockedMsg = app.getString(UiComponentsR.string.core_notice_rlva_pay_restricted)
+        val buyBlockedMsg = app.getString(UiComponentsR.string.core_notice_rlva_buy_restricted)
 
         val _ = composeRule.onNodeWithTag("area_search_buy_200")
             .assertIsNotEnabled()
@@ -323,8 +323,8 @@ class RlvaCommerceUiGatesRobolectricTest {
             }
         }
 
-        val payBlockedMsg = app.getString(R.string.core_notice_rlva_pay_restricted)
-        val interactBlockedMsg = app.getString(R.string.core_notice_rlva_interact_restricted)
+        val payBlockedMsg = app.getString(UiComponentsR.string.core_notice_rlva_pay_restricted)
+        val interactBlockedMsg = app.getString(UiComponentsR.string.core_notice_rlva_interact_restricted)
 
         composeRule.onNodeWithTag("payment_rlva_blocked_banner").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("payment_review_button").assertIsEnabled()

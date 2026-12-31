@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.Box
@@ -249,7 +250,7 @@ class CompactHeightSheetDialogListsComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val dialogBounds = composeRule.onNodeWithTag("alt_account_switcher_dialog").getBoundsInRoot()
         val closeBounds = composeRule
-            .onNodeWithText(app.getString(R.string.social_info_close))
+            .onNodeWithText(app.getString(UiComponentsR.string.social_info_close))
             .assertIsDisplayed()
             .getBoundsInRoot()
         assertTrue(

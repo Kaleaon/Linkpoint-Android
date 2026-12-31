@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,7 +68,7 @@ class PrivacyShieldComposeRobolectricTest {
         host.setShowAvatarNameplates(true)
         host.setPrivacyShieldManualEnabled(false)
         host.onScreenRecordingStateChanged(false)
-        val overrideSummary = app.getString(R.string.world_quick_prefs_labels_hidden_by_privacy_shield)
+        val overrideSummary = app.getString(WorldToolsR.string.world_quick_prefs_labels_hidden_by_privacy_shield)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
@@ -169,7 +170,7 @@ class PrivacyShieldComposeRobolectricTest {
             val _ = pill.assert(
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.StateDescription,
-                    app.getString(R.string.privacy_shield_topbar_state_active),
+                    app.getString(WorldToolsR.string.privacy_shield_topbar_state_active),
                 ),
             )
 
@@ -225,7 +226,7 @@ class PrivacyShieldComposeRobolectricTest {
             val _ = pill.assert(
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.StateDescription,
-                    app.getString(R.string.privacy_shield_topbar_state_recording),
+                    app.getString(WorldToolsR.string.privacy_shield_topbar_state_recording),
                 ),
             )
 

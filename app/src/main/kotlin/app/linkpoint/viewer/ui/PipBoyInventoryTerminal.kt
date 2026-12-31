@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -149,12 +150,12 @@ internal fun PipBoyInventoryThumbTabs(
                     }
                 }
                 val label = when (entry.id) {
-                    "all" -> stringResource(R.string.inventory_tab_all)
-                    "recent" -> stringResource(R.string.inventory_tab_recent)
-                    "worn" -> stringResource(R.string.inventory_tab_worn)
-                    "inbox" -> stringResource(R.string.inventory_tab_inbox)
-                    "marketplace" -> stringResource(R.string.inventory_tab_marketplace)
-                    "library" -> stringResource(R.string.inventory_tab_library)
+                    "all" -> stringResource(ViewerHostR.string.inventory_tab_all)
+                    "recent" -> stringResource(ViewerHostR.string.inventory_tab_recent)
+                    "worn" -> stringResource(ViewerHostR.string.inventory_tab_worn)
+                    "inbox" -> stringResource(ViewerHostR.string.inventory_tab_inbox)
+                    "marketplace" -> stringResource(ViewerHostR.string.inventory_tab_marketplace)
+                    "library" -> stringResource(ViewerHostR.string.inventory_tab_library)
                     else -> entry.label
                 }.uppercase(Locale.getDefault())
                 val badgeCount = if (entry.id == "inbox") inboxCount else 0

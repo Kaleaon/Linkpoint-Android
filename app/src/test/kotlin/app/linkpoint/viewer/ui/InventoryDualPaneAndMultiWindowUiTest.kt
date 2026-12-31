@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -363,8 +364,8 @@ class InventoryDualPaneAndMultiWindowUiTest {
 
         val hideLabel = app.getString(R.string.shell_side_pane_hide)
         val showLabel = app.getString(R.string.shell_side_pane_show)
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
         val enableDualPaneLabel = app.getString(R.string.inventory_dual_pane_enable_cd)
         val disableDualPaneLabel = app.getString(R.string.inventory_dual_pane_disable_cd)
         val selectionState = NonWorldSplitSelectionState()

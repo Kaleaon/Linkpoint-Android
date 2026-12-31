@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
@@ -300,7 +302,7 @@ class PipBoyInventoryParityComposeRobolectricTest {
                 syncRlvaRestrictions(host)
             }
             composeRule.waitForIdle()
-            val expectedLockedDesc = app.getString(R.string.world_phototools_sky_env_locked_rlva)
+            val expectedLockedDesc = app.getString(UiComponentsR.string.world_phototools_sky_env_locked_rlva)
             val _ = composeRule.onNodeWithTag("inventory_pipboy_action_apply_settings")
                 .assertIsDisplayed()
                 .assertIsNotEnabled()
@@ -562,7 +564,7 @@ class PipBoyInventoryParityComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val linkLabel = app.getString(R.string.shell_design_pack_link)
-        val onlineLabel = app.getString(R.string.presence_status_online).uppercase(Locale.getDefault())
+        val onlineLabel = app.getString(ViewerHostR.string.presence_status_online).uppercase(Locale.getDefault())
         val inStartRail = hasAnyAncestor(hasTestTag("shell_pipboy_start_rail"))
         val linkBounds = composeRule.onNode(inStartRail and hasText(linkLabel), useUnmergedTree = true)
             .getUnclippedBoundsInRoot()

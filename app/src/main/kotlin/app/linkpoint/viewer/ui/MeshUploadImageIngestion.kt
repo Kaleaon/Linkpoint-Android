@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -329,7 +333,7 @@ fun AssetUploadScreen(
             }.onFailure { err ->
                 parseError = err.toUserFacingError(
                     context = ctx,
-                    fallbackResId = R.string.commerce_upload_error_parse_gltf,
+                    fallbackResId = InventoryR.string.commerce_upload_error_parse_gltf,
                     logTag = "MeshUploadDialog",
                 )
             }
@@ -406,7 +410,7 @@ fun AssetUploadScreen(
                         AssetUploadLogic.readHeaderBytes(stream, maxHeaderBytes = headerMaxBytes)
                     } ?: ByteArray(0)
                     if (headerBytes.isEmpty()) {
-                        return@withContext PickedUriIngestion.Failure(ctx.getString(R.string.commerce_upload_error_selected_file_empty))
+                        return@withContext PickedUriIngestion.Failure(ctx.getString(InventoryR.string.commerce_upload_error_selected_file_empty))
                     }
 
                     val resolvedKind = if (preferredKind == UploadAssetKind.IMAGE) {
@@ -445,7 +449,7 @@ fun AssetUploadScreen(
                         } ?: BoundedReadResult.Empty
                         when (readResult) {
                             BoundedReadResult.Empty ->
-                                PickedUriIngestion.Failure(ctx.getString(R.string.commerce_upload_error_selected_file_empty))
+                                PickedUriIngestion.Failure(ctx.getString(InventoryR.string.commerce_upload_error_selected_file_empty))
 
                             is BoundedReadResult.TooLarge ->
                                 PickedUriIngestion.Failure(
@@ -546,7 +550,7 @@ fun AssetUploadScreen(
                                     rawBytes = null
                                     meshStage = MeshConversionStage.DIRECT_GLTF_READY
                                     statusNotice = ctx.resources.getQuantityString(
-                                        R.plurals.commerce_upload_notice_packaged_mesh,
+                                        InventoryR.plurals.commerce_upload_notice_packaged_mesh,
                                         mesh.lodPackage.highTriangles,
                                         mesh.lodPackage.highTriangles,
                                         mesh.lodPackage.physicsHullVertices,
@@ -557,7 +561,7 @@ fun AssetUploadScreen(
                                     meshStage = MeshConversionStage.CONVERSION_FAILED
                                     parseError = err.toUserFacingError(
                                         context = ctx,
-                                        fallbackResId = R.string.commerce_upload_error_parse_gltf,
+                                        fallbackResId = InventoryR.string.commerce_upload_error_parse_gltf,
                                         logTag = "MeshUploadDialog",
                                     )
                                 }
@@ -684,7 +688,7 @@ fun AssetUploadScreen(
         if (launchBulkPickerOnOpen && !bulkPickerAutoLaunched) {
             bulkPickerAutoLaunched = true
             val _ = documentPicker.safeLaunch(arrayOf("*/*")) {
-                parseError = ctx.getString(R.string.picker_file_unavailable)
+                parseError = ctx.getString(UiComponentsR.string.picker_file_unavailable)
             }
         }
     }
@@ -699,7 +703,7 @@ fun AssetUploadScreen(
                 else -> showCameraCaptureDialog = true
             }
         },
-        onDenied = { parseError = ctx.getString(R.string.upload_camera_permission_denied) },
+        onDenied = { parseError = ctx.getString(BuildStudioR.string.upload_camera_permission_denied) },
     )
 
     // On-demand RECORD_AUDIO permission (never requested unless the user taps Record Mic)
@@ -707,13 +711,13 @@ fun AssetUploadScreen(
         host = host,
         reason = MicrophonePermissionReason.SOUND_UPLOAD,
         onGranted = { showMicRecordDialog = true },
-        onDenied = { parseError = ctx.getString(R.string.upload_mic_permission_denied) },
+        onDenied = { parseError = ctx.getString(WorldToolsR.string.upload_mic_permission_denied) },
     )
 
     fun requestCameraCapture(actionKey: String = UPLOAD_CAMERA_ACTION_CAPTURE) {
         parseError = null
         if (!hasCameraHardware(ctx)) {
-            parseError = ctx.getString(R.string.upload_camera_unavailable)
+            parseError = ctx.getString(BuildStudioR.string.upload_camera_unavailable)
             return
         }
         cameraPermissionRequester.request(actionKey)
@@ -735,9 +739,9 @@ fun AssetUploadScreen(
             pbrPackSession = null
             parseError = staged.exceptionOrNull()?.toUserFacingError(
                 context = ctx,
-                fallbackResId = R.string.world_build_studio_local_texture_load_failed,
+                fallbackResId = BuildStudioR.string.world_build_studio_local_texture_load_failed,
                 logTag = "MeshUploadDialog",
-            ) ?: ctx.getString(R.string.world_build_studio_local_texture_load_failed)
+            ) ?: ctx.getString(BuildStudioR.string.world_build_studio_local_texture_load_failed)
         }
     }
 
@@ -802,7 +806,7 @@ fun AssetUploadScreen(
                         displayName,
                         options = imageOpts,
                         decodeImageError = { name ->
-                            ctx.getString(R.string.commerce_upload_error_decode_image_file, name)
+                            ctx.getString(InventoryR.string.commerce_upload_error_decode_image_file, name)
                         },
                     )
                 }
@@ -828,7 +832,7 @@ fun AssetUploadScreen(
             }.onFailure { err ->
                 parseError = err.toUserFacingError(
                     context = ctx,
-                    fallbackResId = R.string.world_build_studio_local_texture_load_failed,
+                    fallbackResId = BuildStudioR.string.world_build_studio_local_texture_load_failed,
                     logTag = "MeshUploadDialog",
                 )
                 rawBytes = null
@@ -926,7 +930,7 @@ fun AssetUploadScreen(
                     kind = UploadAssetKind.IMAGE
                     promotingLocalTextureId = null
                     promotingLocalTextureName = null
-                    parseError = ctx.getString(R.string.world_build_studio_local_texture_load_failed)
+                    parseError = ctx.getString(BuildStudioR.string.world_build_studio_local_texture_load_failed)
                 }
             }
 
@@ -1041,7 +1045,7 @@ fun AssetUploadScreen(
                     when (read) {
                         BoundedReadResult.Empty ->
                             Result.failure(
-                                IllegalArgumentException(ctx.getString(R.string.commerce_upload_error_selected_file_empty)),
+                                IllegalArgumentException(ctx.getString(InventoryR.string.commerce_upload_error_selected_file_empty)),
                             )
 
                         is BoundedReadResult.TooLarge ->
@@ -1060,7 +1064,7 @@ fun AssetUploadScreen(
             loaded.onFailure { err ->
                 parseError = err.toUserFacingError(
                     context = ctx,
-                    fallbackResId = R.string.commerce_upload_error_parse_gltf,
+                    fallbackResId = InventoryR.string.commerce_upload_error_parse_gltf,
                     logTag = "MeshUploadDialog",
                 )
             }.onSuccess { (pickedName, bytes) ->
@@ -1083,7 +1087,7 @@ fun AssetUploadScreen(
                 parsed.onFailure { err ->
                     parseError = err.toUserFacingError(
                         context = ctx,
-                        fallbackResId = R.string.commerce_upload_error_parse_gltf,
+                        fallbackResId = InventoryR.string.commerce_upload_error_parse_gltf,
                         logTag = "MeshUploadDialog",
                     )
                 }.onSuccess { model ->
@@ -1441,7 +1445,7 @@ fun AssetUploadScreen(
                 fileName = fileName,
                 onPickPhoto = {
                     val _ = photoPicker.safeLaunch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) {
-                        parseError = ctx.getString(R.string.picker_photo_unavailable)
+                        parseError = ctx.getString(UiComponentsR.string.picker_photo_unavailable)
                     }
                 },
                 onCaptureCamera = { requestCameraCapture(UPLOAD_CAMERA_ACTION_CAPTURE) },
@@ -1450,7 +1454,7 @@ fun AssetUploadScreen(
                 onPickDocument = {
                     val filter = if (kind == UploadAssetKind.IMAGE) arrayOf("image/*", "*/*") else mimeFilterForKind(kind)
                     val _ = documentPicker.safeLaunch(filter) {
-                        parseError = ctx.getString(R.string.picker_file_unavailable)
+                        parseError = ctx.getString(UiComponentsR.string.picker_file_unavailable)
                     }
                 },
             )
@@ -1508,7 +1512,7 @@ fun AssetUploadScreen(
                         pendingCustomLodTier = tier
                         val _ = customMeshSlotPicker.safeLaunch(mimeFilterForKind(UploadAssetKind.MESH)) {
                             pendingCustomLodTier = null
-                            parseError = ctx.getString(R.string.picker_file_unavailable)
+                            parseError = ctx.getString(UiComponentsR.string.picker_file_unavailable)
                         }
                     },
                     onPickCustomPhysicsFile = {
@@ -1516,7 +1520,7 @@ fun AssetUploadScreen(
                         pendingCustomPhysicsPick = true
                         val _ = customMeshSlotPicker.safeLaunch(mimeFilterForKind(UploadAssetKind.MESH)) {
                             pendingCustomPhysicsPick = false
-                            parseError = ctx.getString(R.string.picker_file_unavailable)
+                            parseError = ctx.getString(UiComponentsR.string.picker_file_unavailable)
                         }
                     },
                     onRunConversion = {
@@ -1527,7 +1531,7 @@ fun AssetUploadScreen(
                     },
                     onExportGlb = {
                         val suggested = (assetName.ifBlank { "converted_mesh" }) + ".glb"
-                        val _ = glbSaver.safeLaunch(suggested) { uploadError = ctx.getString(R.string.picker_file_unavailable) }
+                        val _ = glbSaver.safeLaunch(suggested) { uploadError = ctx.getString(UiComponentsR.string.picker_file_unavailable) }
                     },
                     onPreviewInAr = {
                         val mesh = inspection as? AssetInspection.Mesh
@@ -1634,7 +1638,7 @@ fun AssetUploadScreen(
                             uuid.toString(),
                         ),
                     )
-                    statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
+                    statusNotice = ctx.getString(WorldToolsR.string.commerce_upload_notice_copied_uuid, uuid.toString())
                 },
             )
         }
@@ -1745,12 +1749,12 @@ fun AssetUploadScreen(
                             receipts = receipts,
                             onAddPhotos = {
                                 val _ = photoPicker.safeLaunch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) {
-                                    parseError = ctx.getString(R.string.picker_photo_unavailable)
+                                    parseError = ctx.getString(UiComponentsR.string.picker_photo_unavailable)
                                 }
                             },
                             onAddFiles = {
                                 val _ = documentPicker.safeLaunch(arrayOf("*/*")) {
-                                    parseError = ctx.getString(R.string.picker_file_unavailable)
+                                    parseError = ctx.getString(UiComponentsR.string.picker_file_unavailable)
                                 }
                             },
                             onRenameItem = bulkController::renameItem,
@@ -1786,7 +1790,7 @@ fun AssetUploadScreen(
                                         uuid.toString(),
                                     ),
                                 )
-                                statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
+                                statusNotice = ctx.getString(WorldToolsR.string.commerce_upload_notice_copied_uuid, uuid.toString())
                             },
                             modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
                         )

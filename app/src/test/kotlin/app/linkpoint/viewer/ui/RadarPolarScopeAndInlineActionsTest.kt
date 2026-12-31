@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -207,7 +210,7 @@ class RadarPolarScopeAndInlineActionsTest {
         assertTrue(summary is UiText.StringResource)
         val summaryRes = summary as UiText.StringResource
         assertEquals(
-            UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_objects_nearby, 2, 2),
+            UiText.PluralResource(UiStateR.plurals.social_radar_objects_nearby, 2, 2),
             summaryRes.args.firstOrNull(),
         )
 
@@ -885,11 +888,11 @@ class RadarPolarScopeAndInlineActionsTest {
         composeRule.waitForIdle()
 
         val expectedRows = listOf(
-            Triple(whisperId, "10m", R.string.radar_band_whisper),
-            Triple(chatId, "10m", R.string.radar_band_chat),
-            Triple(shoutId, "58m", R.string.radar_band_shout),
-            Triple(farId, "142m", R.string.radar_band_far),
-            Triple(invalidId, "—", R.string.system_dialog_unknown_fallback),
+            Triple(whisperId, "10m", WorldToolsR.string.radar_band_whisper),
+            Triple(chatId, "10m", WorldToolsR.string.radar_band_chat),
+            Triple(shoutId, "58m", WorldToolsR.string.radar_band_shout),
+            Triple(farId, "142m", WorldToolsR.string.radar_band_far),
+            Triple(invalidId, "—", UiComponentsR.string.system_dialog_unknown_fallback),
         )
         val avatarListMatcher = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
         for ((avatarId, distanceLabel, bandLabelRes) in expectedRows) {

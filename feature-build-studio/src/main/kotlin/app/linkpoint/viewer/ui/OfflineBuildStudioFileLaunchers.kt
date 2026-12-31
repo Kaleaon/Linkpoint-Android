@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,7 +28,6 @@ import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.OfflineBuildStudioController
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -122,7 +123,7 @@ fun rememberOfflineBuildStudioFileLaunchers(
                                 }
                                 parsed
                             }
-                        } ?: error(ctx.getString(ViewerResourceBridge.stringResByName("shell_dest_oar_import_open_failed", "Unable to open selected OAR archive")))
+                        } ?: error(ctx.getString(BuildStudioR.string.shell_dest_oar_import_open_failed))
                         Result.success(fileName to imported)
                     } catch (e: CancellationException) {
                         throw e
@@ -136,7 +137,7 @@ fun rememberOfflineBuildStudioFileLaunchers(
                         onStatusBannerChange(
                             BuildStudioStatus(
                                 message = ctx.getString(
-                                    ViewerResourceBridge.stringResByName("shell_dest_pfs_opened", "Opened %1\$s (prims: %2\$d, assets: %3\$d)"),
+                                    BuildStudioR.string.shell_dest_pfs_opened,
                                     label,
                                     imported.project.prims.size,
                                     imported.project.assets.size,
@@ -149,7 +150,7 @@ fun rememberOfflineBuildStudioFileLaunchers(
                         onStatusBannerChange(
                             BuildStudioStatus(
                                 message = ctx.getString(
-                                    ViewerResourceBridge.stringResByName("shell_dest_pfs_failed", "Project operation failed: %1\$s"),
+                                    BuildStudioR.string.shell_dest_pfs_failed,
                                     err.toUserFacingError(ctx),
                                 ),
                                 isError = true,
@@ -187,7 +188,7 @@ fun rememberOfflineBuildStudioFileLaunchers(
                     SafDocumentWriter.writeStream(
                         context = ctx,
                         uri = uri,
-                        openErrorMessage = ctx.getString(ViewerResourceBridge.stringResByName("shell_dest_oar_open_failed", "Unable to open destination OAR file")),
+                        openErrorMessage = ctx.getString(BuildStudioR.string.shell_dest_oar_open_failed),
                     ) { output ->
                         if (controller != null) {
                             controller.exportPfs(output)
@@ -204,7 +205,7 @@ fun rememberOfflineBuildStudioFileLaunchers(
                         onStatusBannerChange(
                             BuildStudioStatus(
                                 message = ctx.getString(
-                                    ViewerResourceBridge.stringResByName("shell_dest_pfs_saved", "Saved .pfs package (prims: %1\$d, size: %2\$s)"),
+                                    BuildStudioR.string.shell_dest_pfs_saved,
                                     exported.primCount,
                                     AssetCacheManager.formatBytes(exported.bytesWritten),
                                 ),
@@ -216,7 +217,7 @@ fun rememberOfflineBuildStudioFileLaunchers(
                         onStatusBannerChange(
                             BuildStudioStatus(
                                 message = ctx.getString(
-                                    ViewerResourceBridge.stringResByName("shell_dest_pfs_failed", "Project operation failed: %1\$s"),
+                                    BuildStudioR.string.shell_dest_pfs_failed,
                                     err.toUserFacingError(ctx),
                                 ),
                                 isError = true,
@@ -236,7 +237,7 @@ fun rememberOfflineBuildStudioFileLaunchers(
         ) {
             onStatusBannerChange(
                 BuildStudioStatus(
-                    message = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device.")),
+                    message = ctx.getString(UiComponentsR.string.picker_file_unavailable),
                     isError = true,
                 ),
             )
@@ -247,7 +248,7 @@ fun rememberOfflineBuildStudioFileLaunchers(
         val _ = savePfsLauncher.safeLaunch("linkpoint-offline-studio.pfs") {
             onStatusBannerChange(
                 BuildStudioStatus(
-                    message = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device.")),
+                    message = ctx.getString(UiComponentsR.string.picker_file_unavailable),
                     isError = true,
                 ),
             )
@@ -273,7 +274,7 @@ fun rememberOfflineBuildStudioFileLaunchers(
                         onStatusBannerChange(
                             BuildStudioStatus(
                                 message = ctx.getString(
-                                    ViewerResourceBridge.stringResByName("shell_dest_pfs_recovered", "Recovered project (prims: %1\$d, journal: %2\$d)"),
+                                    BuildStudioR.string.shell_dest_pfs_recovered,
                                     primCount,
                                     recovered.replayedJournalEntries.size,
                                 ),
@@ -285,7 +286,7 @@ fun rememberOfflineBuildStudioFileLaunchers(
                         onStatusBannerChange(
                             BuildStudioStatus(
                                 message = ctx.getString(
-                                    ViewerResourceBridge.stringResByName("shell_dest_pfs_failed", "Project operation failed: %1\$s"),
+                                    BuildStudioR.string.shell_dest_pfs_failed,
                                     err.toUserFacingError(ctx),
                                 ),
                                 isError = true,
@@ -359,7 +360,7 @@ fun rememberOfflineBuildStudioFileLaunchers(
                         releaseActiveStagedExportProtection(path)
                         Result.failure(
                             FileNotFoundException(
-                                ctx.getString(ViewerResourceBridge.stringResByName("shell_saf_open_destination_failed", "Unable to open destination file")),
+                                ctx.getString(BuildStudioR.string.shell_saf_open_destination_failed),
                             ),
                         )
                     } else {
@@ -367,7 +368,7 @@ fun rememberOfflineBuildStudioFileLaunchers(
                             SafDocumentWriter.writeStream(
                                 context = ctx,
                                 uri = uri,
-                                openErrorMessage = ctx.getString(ViewerResourceBridge.stringResByName("shell_saf_open_destination_failed", "Unable to open destination file")),
+                                openErrorMessage = ctx.getString(BuildStudioR.string.shell_saf_open_destination_failed),
                             ) { output ->
                                 stagedFile.inputStream().use { input ->
                                     val _ = input.copyTo(output)
@@ -454,7 +455,7 @@ fun rememberOfflineBuildStudioFileLaunchers(
                 clearStagedExport(deleteFile = true)
                 onStatusBannerChange(
                     BuildStudioStatus(
-                        message = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device.")),
+                        message = ctx.getString(UiComponentsR.string.picker_file_unavailable),
                         isError = true,
                     ),
                 )

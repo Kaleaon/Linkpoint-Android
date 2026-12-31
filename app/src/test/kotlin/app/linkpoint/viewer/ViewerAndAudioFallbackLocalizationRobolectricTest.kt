@@ -1,5 +1,7 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
@@ -76,7 +78,7 @@ class ViewerAndAudioFallbackLocalizationRobolectricTest {
 
         val modal = host.pendingWebLinkModal.value
         assertNotNull("Expected pendingWebLinkModal to be populated", modal)
-        val expected = app.getString(R.string.notification_external_web_link)
+        val expected = app.getString(ViewerHostR.string.notification_external_web_link)
         assertEquals(expected, modal!!.title)
         assertNotEquals("External Web Link", modal.title)
     }
@@ -95,7 +97,7 @@ class ViewerAndAudioFallbackLocalizationRobolectricTest {
 
         val target = host.profileTarget.value
         assertNotNull("Expected profileTarget to be populated", target)
-        val expected = app.getString(R.string.more_profile_label)
+        val expected = app.getString(ViewerHostR.string.more_profile_label)
         assertEquals(selfId, target!!.first)
         assertEquals(expected, target.second)
         assertNotEquals("My Profile", target.second)
@@ -108,7 +110,7 @@ class ViewerAndAudioFallbackLocalizationRobolectricTest {
         val host = createHost("rally")
         val friendId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
         val friend = Friend(id = friendId, name = "Alice", rightsGiven = 0, rightsHas = 0, online = true)
-        val expected = app.getString(R.string.social_teleport_default_offer_message)
+        val expected = app.getString(ViewerHostR.string.social_teleport_default_offer_message)
         assertNotEquals("Join me", expected)
 
         val stateField = host.session.javaClass.getDeclaredField("_state")
@@ -135,7 +137,7 @@ class ViewerAndAudioFallbackLocalizationRobolectricTest {
     @Config(qualifiers = "+de")
     fun bulkUploadRunnerSurfacesLocalizedDefaultFailureMessageOnBlankException() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val localizedGeneric = app.getString(R.string.upload_failed_generic)
+        val localizedGeneric = app.getString(UiComponentsR.string.upload_failed_generic)
         assertNotEquals("Upload failed.", localizedGeneric)
 
         val quote = AssetUploadQuote(
@@ -188,7 +190,7 @@ class ViewerAndAudioFallbackLocalizationRobolectricTest {
         val host = createHost("sound_radar_ja")
         val speakerId = UUID.fromString("22222222-0000-4000-8000-000000000002")
 
-        val expected = app.getString(R.string.world_sound_radar_unknown_speaker, "22222222")
+        val expected = app.getString(ViewerHostR.string.world_sound_radar_unknown_speaker, "22222222")
         assertNotEquals("Avatar 22222222", expected)
 
         val formattedViaHost = host.localizedHostString(
@@ -210,8 +212,8 @@ class ViewerAndAudioFallbackLocalizationRobolectricTest {
         val localeTags = listOf("en", "ar", "de", "es", "fr", "it", "ja", "ko", "pt-BR", "ru", "zh-CN")
         for (tag in localeTags) {
             val ctx = localizedContext(app, tag)
-            val extLink = ctx.getString(R.string.notification_external_web_link)
-            val unknownSpeaker = ctx.getString(R.string.world_sound_radar_unknown_speaker, "12345678")
+            val extLink = ctx.getString(ViewerHostR.string.notification_external_web_link)
+            val unknownSpeaker = ctx.getString(ViewerHostR.string.world_sound_radar_unknown_speaker, "12345678")
             assertTrue("Expected non-blank notification_external_web_link for $tag", extLink.isNotBlank())
             assertTrue(
                 "Expected formatted ID in world_sound_radar_unknown_speaker for $tag: $unknownSpeaker",

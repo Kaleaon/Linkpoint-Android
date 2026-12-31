@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,7 +37,6 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.BuildShapeClipboard
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
@@ -56,10 +56,10 @@ enum class PrimHollowShape(
     @param:StringRes val labelRes: Int,
     val testTag: String,
 ) {
-    DEFAULT(0x00, ViewerResourceBridge.stringResByName("world_build_studio_hollow_shape_default", "Default"), "build_hollow_shape_default"),
-    CIRCLE(0x10, ViewerResourceBridge.stringResByName("world_build_studio_hollow_shape_circle", "Circle"), "build_hollow_shape_circle"),
-    SQUARE(0x20, ViewerResourceBridge.stringResByName("world_build_studio_hollow_shape_square", "Square"), "build_hollow_shape_square"),
-    TRIANGLE(0x30, ViewerResourceBridge.stringResByName("world_build_studio_hollow_shape_triangle", "Triangle"), "build_hollow_shape_triangle"),
+    DEFAULT(0x00, BuildStudioR.string.world_build_studio_hollow_shape_default, "build_hollow_shape_default"),
+    CIRCLE(0x10, BuildStudioR.string.world_build_studio_hollow_shape_circle, "build_hollow_shape_circle"),
+    SQUARE(0x20, BuildStudioR.string.world_build_studio_hollow_shape_square, "build_hollow_shape_square"),
+    TRIANGLE(0x30, BuildStudioR.string.world_build_studio_hollow_shape_triangle, "build_hollow_shape_triangle"),
 }
 
 enum class SculptStitchingType(
@@ -67,10 +67,10 @@ enum class SculptStitchingType(
     @param:StringRes val labelRes: Int,
     val testTag: String,
 ) {
-    SPHERE(1, ViewerResourceBridge.stringResByName("world_build_studio_sculpt_stitching_sphere", "Sphere"), "build_sculpt_stitching_sphere"),
-    TORUS(2, ViewerResourceBridge.stringResByName("world_build_studio_sculpt_stitching_torus", "Torus"), "build_sculpt_stitching_torus"),
-    PLANE(3, ViewerResourceBridge.stringResByName("world_build_studio_sculpt_stitching_plane", "Plane"), "build_sculpt_stitching_plane"),
-    CYLINDER(4, ViewerResourceBridge.stringResByName("world_build_studio_sculpt_stitching_cylinder", "Cylinder"), "build_sculpt_stitching_cylinder"),
+    SPHERE(1, BuildStudioR.string.world_build_studio_sculpt_stitching_sphere, "build_sculpt_stitching_sphere"),
+    TORUS(2, BuildStudioR.string.world_build_studio_sculpt_stitching_torus, "build_sculpt_stitching_torus"),
+    PLANE(3, BuildStudioR.string.world_build_studio_sculpt_stitching_plane, "build_sculpt_stitching_plane"),
+    CYLINDER(4, BuildStudioR.string.world_build_studio_sculpt_stitching_cylinder, "build_sculpt_stitching_cylinder"),
 }
 
 object BuildStudioShapeLogic {
@@ -240,9 +240,9 @@ fun BuildStudioShapeTab(
         val isGrass = PCode.isGrass(selectedObject.pcode)
         val kindLabel = stringResource(
             if (isGrass) {
-                ViewerResourceBridge.stringResByName("world_build_studio_shape_foliage_kind_grass", "Linden Grass")
+                BuildStudioR.string.world_build_studio_shape_foliage_kind_grass
             } else {
-                ViewerResourceBridge.stringResByName("world_build_studio_shape_foliage_kind_tree", "Linden Tree")
+                BuildStudioR.string.world_build_studio_shape_foliage_kind_tree
             },
         )
         val speciesName = if (isGrass) {
@@ -428,7 +428,7 @@ fun BuildStudioShapeTab(
                             onClick = {
                                 if (host.localMeshController.clearLocalMeshOverride(selectedObject.localId)) {
                                     onStatus(
-                                        resources.getString(ViewerResourceBridge.stringResByName("world_local_mesh_cleared_status", "Cleared local mesh override.")),
+                                        resources.getString(BuildStudioR.string.world_local_mesh_cleared_status),
                                         false,
                                     )
                                 }
@@ -635,7 +635,7 @@ fun BuildStudioShapeTab(
                             onShapeParamsChange(nextParams)
                             onStatus(
                                 resources.getString(
-                                    ViewerResourceBridge.stringResByName("world_build_studio_status_changed_shape", "Changed shape to %1\$s"),
+                                    BuildStudioR.string.world_build_studio_status_changed_shape,
                                     resources.getString(preset.labelRes()),
                                 ),
                                 false,
@@ -985,7 +985,7 @@ fun BuildStudioShapeTab(
                 if (backend.updateObjectShape(selectedObject.localId, shapeParams, onError = { onStatus(it, true) })) {
                     onBufferedEditsDirtyChange(false)
                     onRecordShapeEdit?.invoke(shapeParams, sculptInfo)
-                    onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_sent_shape_update", "Sent shape update")), false)
+                    onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_sent_shape_update), false)
                 }
             },
             modifier = Modifier

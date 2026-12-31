@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
@@ -13,7 +14,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -135,9 +135,9 @@ fun RenderEngineStatusCard(
                             isVulkanAutoLatched ||
                             (renderBackendStatus.crashRecoveryReverted && renderBackendStatus.requestedFilamentApi == FilamentGraphicsApi.VULKAN)
                         ) {
-                            ViewerResourceBridge.stringResByName("render_fallback_retry_vulkan", "Retry Vulkan")
+                            SettingsR.string.render_fallback_retry_vulkan
                         } else {
-                            ViewerResourceBridge.stringResByName("render_fallback_retry_filament", "Retry Filament")
+                            SettingsR.string.render_fallback_retry_filament
                         }
                         ThemedButton(
                             onClick = onRetryRenderer,

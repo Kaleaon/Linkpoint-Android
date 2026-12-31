@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,7 +43,6 @@ import app.linkpoint.core.scene.OxpExportSession
 import app.linkpoint.core.scene.ViewerSessionOxpExportAdapter
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.data.SafDocumentWriter
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -198,11 +199,11 @@ fun ObjectBackupExportDialog(
                             }
                         }
                         if (result == null) {
-                            writeError = resources.getString(ViewerResourceBridge.stringResByName("world_oxp_backup_open_output_error", "Could not open destination file for writing."))
+                            writeError = resources.getString(BuildStudioR.string.world_oxp_backup_open_output_error)
                         } else if (result is OxpExportOutcome.Completed) {
                             outcome = result
                             val summary = resources.getString(
-                                ViewerResourceBridge.stringResByName("world_oxp_backup_completed_summary", "Saved %1\$d prims, %2\$d assets, and %3\$d contents to .oxp archive."),
+                                BuildStudioR.string.world_oxp_backup_completed_summary,
                                 result.writeResult.primCount,
                                 result.writeResult.assetCount,
                                 result.writeResult.contentItemCount,
@@ -262,7 +263,7 @@ fun ObjectBackupExportDialog(
             )
         } else {
             val _ = createDocumentLauncher.safeLaunch(suggestedFileName) {
-                writeError = resources.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                writeError = resources.getString(UiComponentsR.string.picker_file_unavailable)
             }
         }
     }

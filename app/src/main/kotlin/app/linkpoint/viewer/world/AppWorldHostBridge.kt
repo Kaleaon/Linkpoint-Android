@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.R
@@ -155,11 +156,11 @@ object AppWorldHostBridge {
         WorldStringKey.FILAMENT_API_OPENGL_ES_SUBTITLE -> R.string.filament_api_opengl_es_subtitle
         WorldStringKey.FILAMENT_API_VULKAN_NAME -> R.string.filament_api_vulkan_name
         WorldStringKey.FILAMENT_API_VULKAN_SUBTITLE -> R.string.filament_api_vulkan_subtitle
-        WorldStringKey.FRAME_RATE_CAP_24 -> R.string.frame_rate_cap_24
-        WorldStringKey.FRAME_RATE_CAP_30 -> R.string.frame_rate_cap_30
-        WorldStringKey.FRAME_RATE_CAP_45 -> R.string.frame_rate_cap_45
-        WorldStringKey.FRAME_RATE_CAP_60 -> R.string.frame_rate_cap_60
-        WorldStringKey.FRAME_RATE_CAP_AUTO -> R.string.frame_rate_cap_auto
+        WorldStringKey.FRAME_RATE_CAP_24 -> UiComponentsR.string.frame_rate_cap_24
+        WorldStringKey.FRAME_RATE_CAP_30 -> UiComponentsR.string.frame_rate_cap_30
+        WorldStringKey.FRAME_RATE_CAP_45 -> UiComponentsR.string.frame_rate_cap_45
+        WorldStringKey.FRAME_RATE_CAP_60 -> UiComponentsR.string.frame_rate_cap_60
+        WorldStringKey.FRAME_RATE_CAP_AUTO -> UiComponentsR.string.frame_rate_cap_auto
         WorldStringKey.RENDER_ENGINE_FILAMENT_NAME -> R.string.render_engine_filament_name
         WorldStringKey.RENDER_ENGINE_FILAMENT_SUBTITLE -> R.string.render_engine_filament_subtitle
         WorldStringKey.RENDER_ENGINE_GLES_NAME -> R.string.render_engine_gles_name
@@ -255,11 +256,11 @@ object AppWorldHostBridge {
         ViewerContractStringKey.FILAMENT_API_OPENGL_ES_SUBTITLE -> R.string.filament_api_opengl_es_subtitle
         ViewerContractStringKey.FILAMENT_API_VULKAN_NAME -> R.string.filament_api_vulkan_name
         ViewerContractStringKey.FILAMENT_API_VULKAN_SUBTITLE -> R.string.filament_api_vulkan_subtitle
-        ViewerContractStringKey.FRAME_RATE_CAP_24 -> R.string.frame_rate_cap_24
-        ViewerContractStringKey.FRAME_RATE_CAP_30 -> R.string.frame_rate_cap_30
-        ViewerContractStringKey.FRAME_RATE_CAP_45 -> R.string.frame_rate_cap_45
-        ViewerContractStringKey.FRAME_RATE_CAP_60 -> R.string.frame_rate_cap_60
-        ViewerContractStringKey.FRAME_RATE_CAP_AUTO -> R.string.frame_rate_cap_auto
+        ViewerContractStringKey.FRAME_RATE_CAP_24 -> UiComponentsR.string.frame_rate_cap_24
+        ViewerContractStringKey.FRAME_RATE_CAP_30 -> UiComponentsR.string.frame_rate_cap_30
+        ViewerContractStringKey.FRAME_RATE_CAP_45 -> UiComponentsR.string.frame_rate_cap_45
+        ViewerContractStringKey.FRAME_RATE_CAP_60 -> UiComponentsR.string.frame_rate_cap_60
+        ViewerContractStringKey.FRAME_RATE_CAP_AUTO -> UiComponentsR.string.frame_rate_cap_auto
         ViewerContractStringKey.RENDER_ENGINE_FILAMENT_NAME -> R.string.render_engine_filament_name
         ViewerContractStringKey.RENDER_ENGINE_FILAMENT_SUBTITLE -> R.string.render_engine_filament_subtitle
         ViewerContractStringKey.RENDER_ENGINE_GLES_NAME -> R.string.render_engine_gles_name

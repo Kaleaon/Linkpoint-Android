@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +16,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import app.linkpoint.viewer.data.TelemetryVerbosity
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -158,9 +159,9 @@ fun TelemetryVerbositySettingsCard(
                     TelemetryPreviewTile(
                         label = stringResource(
                             if (isSimple) {
-                                ViewerResourceBridge.stringResByName("world_inline_gfx_draw_label_simple", "VIEW DISTANCE")
+                                SettingsR.string.world_inline_gfx_draw_label_simple
                             } else {
-                                ViewerResourceBridge.stringResByName("world_inline_gfx_draw_label", "DRAW")
+                                UiComponentsR.string.world_inline_gfx_draw_label
                             },
                         ),
                         value = "$roundedDistance m",
@@ -171,9 +172,9 @@ fun TelemetryVerbositySettingsCard(
                     TelemetryPreviewTile(
                         label = stringResource(
                             if (isSimple) {
-                                ViewerResourceBridge.stringResByName("world_inline_gfx_quality_label_simple", "GRAPHICS")
+                                SettingsR.string.world_inline_gfx_quality_label_simple
                             } else {
-                                ViewerResourceBridge.stringResByName("world_inline_gfx_quality_label", "QUALITY")
+                                SettingsR.string.world_inline_gfx_quality_label
                             },
                         ),
                         value = stringResource(previewPreset.shortLabelRes),
@@ -184,9 +185,9 @@ fun TelemetryVerbositySettingsCard(
                     TelemetryPreviewTile(
                         label = stringResource(
                             if (isSimple) {
-                                ViewerResourceBridge.stringResByName("world_inline_gfx_fps_label_simple", "FRAME RATE")
+                                SettingsR.string.world_inline_gfx_fps_label_simple
                             } else {
-                                ViewerResourceBridge.stringResByName("world_inline_gfx_fps_label", "FPS")
+                                SettingsR.string.world_inline_gfx_fps_label
                             },
                         ),
                         value = stringResource(frameRateCap.labelRes()),

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsConfiguration
@@ -130,8 +131,8 @@ class OverlaySemanticsAndToastLiveRegionTest {
         val placesSource = loadPackage("app", "app.linkpoint.viewer.ui")
         val placesDrawerFn = placesSource.substringAfter("fun PlacesDrawer(")
         assertTrue(
-            "PlacesDrawer must resolve localized pane title from R.string.world_map_places",
-            placesDrawerFn.contains("val placesTitle = stringResource(R.string.world_map_places)"),
+            "PlacesDrawer must resolve localized pane title from UiComponentsR.string.world_map_places",
+            placesDrawerFn.contains("val placesTitle = stringResource(UiComponentsR.string.world_map_places)"),
         )
         assertTrue(
             "PlacesDrawer root Surface must attach accessibleOverlayPane(placesTitle)",
@@ -155,9 +156,9 @@ class OverlaySemanticsAndToastLiveRegionTest {
         val notificationSource = loadPackage("app", "app.linkpoint.viewer.ui")
         val notificationDrawerFn = notificationSource.substringAfter("fun NotificationCenterDrawer(")
         assertTrue(
-            "NotificationCenterDrawer must resolve localized pane title from R.string.shell_notification_center_notifications",
+            "NotificationCenterDrawer must resolve localized pane title from UiComponentsR.string.shell_notification_center_notifications",
             notificationDrawerFn.contains(
-                "val drawerTitle = stringResource(R.string.shell_notification_center_notifications)",
+                "val drawerTitle = stringResource(UiComponentsR.string.shell_notification_center_notifications)",
             ),
         )
         assertTrue(

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
@@ -34,7 +36,6 @@ import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -73,7 +74,7 @@ class InventoryDialogsRobolectricTest {
     @Test
     fun residentPickerClearSearchButtonHasLocalizedContentDescriptionAndClearsQuery() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val clearSearchLabel = app.getString(R.string.inventory_share_clear_search_cd)
+        val clearSearchLabel = app.getString(UiComponentsR.string.inventory_share_clear_search_cd)
         val host = createHost("inventory_dialogs_clear_search_test")
 
         composeRule.setContent {
@@ -116,7 +117,7 @@ class InventoryDialogsRobolectricTest {
     @Test
     fun residentPickerDisablesNonExemptRowsAndFallbackUuidWhileAllowingExemptRecipient() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val blockedLabel = app.getString(R.string.core_notice_rlva_share_restricted)
+        val blockedLabel = app.getString(ViewerHostR.string.core_notice_rlva_share_restricted)
         val host = createHost("inventory_dialogs_rlva_per_recipient_test")
         val exemptId = UUID.fromString("11111111-1111-4111-8111-111111111111")
         val blockedFriendId = UUID.fromString("22222222-2222-4222-8222-222222222222")

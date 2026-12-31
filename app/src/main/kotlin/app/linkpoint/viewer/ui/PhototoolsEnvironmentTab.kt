@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
@@ -84,7 +85,7 @@ internal fun PhototoolsEnvironmentTabContent(
     )
     if (envLockedByRlva) {
         Text(
-            text = stringResource(R.string.world_phototools_sky_env_locked_rlva),
+            text = stringResource(UiComponentsR.string.world_phototools_sky_env_locked_rlva),
             style = MaterialTheme.typography.labelSmall,
             color = cs.tertiary,
             modifier = Modifier.testTag("phototools_rlva_env_locked"),
@@ -237,13 +238,13 @@ internal fun PhototoolsEnvironmentTabContent(
             label = stringResource(R.string.world_phototools_god_rays),
             summary = when (controlCap.godRaysSummaryKey) {
                 OptionalPostFxSummaryKey.BATTERY_SAVER ->
-                    stringResource(R.string.settings_graphics_god_rays_summary_battery_saver)
+                    stringResource(UiComponentsR.string.settings_graphics_god_rays_summary_battery_saver)
 
                 OptionalPostFxSummaryKey.THERMAL_THROTTLING ->
-                    stringResource(R.string.settings_graphics_god_rays_summary_thermal)
+                    stringResource(UiComponentsR.string.settings_graphics_god_rays_summary_thermal)
 
                 OptionalPostFxSummaryKey.CONSTRAINED_TIER ->
-                    stringResource(R.string.settings_graphics_god_rays_summary_constrained)
+                    stringResource(UiComponentsR.string.settings_graphics_god_rays_summary_constrained)
 
                 OptionalPostFxSummaryKey.AVAILABLE -> null
             },
@@ -268,13 +269,13 @@ internal fun PhototoolsEnvironmentTabContent(
             label = stringResource(R.string.world_phototools_sky_aurora),
             summary = when (controlCap.skyAuroraSummaryKey) {
                 OptionalPostFxSummaryKey.BATTERY_SAVER ->
-                    stringResource(R.string.settings_graphics_sky_aurora_summary_battery_saver)
+                    stringResource(UiComponentsR.string.settings_graphics_sky_aurora_summary_battery_saver)
 
                 OptionalPostFxSummaryKey.THERMAL_THROTTLING ->
-                    stringResource(R.string.settings_graphics_sky_aurora_summary_thermal)
+                    stringResource(UiComponentsR.string.settings_graphics_sky_aurora_summary_thermal)
 
                 OptionalPostFxSummaryKey.CONSTRAINED_TIER ->
-                    stringResource(R.string.settings_graphics_sky_aurora_summary_constrained)
+                    stringResource(UiComponentsR.string.settings_graphics_sky_aurora_summary_constrained)
 
                 OptionalPostFxSummaryKey.AVAILABLE -> null
             },
@@ -312,16 +313,16 @@ internal fun PhototoolsEnvironmentTabContent(
             label = stringResource(R.string.world_phototools_bloom_strength),
             summary = when (controlCap.bloomStrengthSummaryKey(glowOn)) {
                 BloomStrengthSummaryKey.BATTERY_SAVER ->
-                    stringResource(R.string.settings_graphics_bloom_strength_summary_battery_saver)
+                    stringResource(UiComponentsR.string.settings_graphics_bloom_strength_summary_battery_saver)
 
                 BloomStrengthSummaryKey.THERMAL_THROTTLING ->
-                    stringResource(R.string.settings_graphics_bloom_strength_summary_thermal)
+                    stringResource(UiComponentsR.string.settings_graphics_bloom_strength_summary_thermal)
 
                 BloomStrengthSummaryKey.CONSTRAINED_TIER ->
-                    stringResource(R.string.settings_graphics_bloom_strength_summary_constrained)
+                    stringResource(UiComponentsR.string.settings_graphics_bloom_strength_summary_constrained)
 
                 BloomStrengthSummaryKey.NEEDS_GLOW ->
-                    stringResource(R.string.settings_graphics_bloom_strength_summary_needs_glow)
+                    stringResource(UiComponentsR.string.settings_graphics_bloom_strength_summary_needs_glow)
 
                 BloomStrengthSummaryKey.ENABLED -> null
             },

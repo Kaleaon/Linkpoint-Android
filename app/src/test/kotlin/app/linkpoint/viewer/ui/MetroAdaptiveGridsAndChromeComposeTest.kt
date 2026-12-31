@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -35,7 +36,6 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
@@ -502,7 +502,7 @@ class MetroAdaptiveGridsAndChromeComposeTest {
         )
         setConnectionState(host.session, ConnectionState.CONNECTED)
         host.openPlacesDrawer(PlacesTab.FAVORITES)
-        val teleportLabel = app.getString(R.string.world_map_landmarks_teleport)
+        val teleportLabel = app.getString(UiComponentsR.string.world_map_landmarks_teleport)
 
         try {
             composeRule.setContent {
@@ -605,7 +605,7 @@ class MetroAdaptiveGridsAndChromeComposeTest {
         )
         setConnectionState(host.session, ConnectionState.CONNECTED)
         host.openPlacesDrawer(PlacesTab.FAVORITES)
-        val teleportLabel = app.getString(R.string.world_map_landmarks_teleport)
+        val teleportLabel = app.getString(UiComponentsR.string.world_map_landmarks_teleport)
         val layout = computeDockedToolHostLayout(
             viewportWidthDp = viewportWidthDp,
             viewportHeightDp = viewportHeightDp,

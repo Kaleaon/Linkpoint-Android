@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +59,7 @@ internal fun ProfileExtrasDialogState.QuickActionsBar(
                 ) {
                     Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                    Text(stringResource(R.string.social_profile_action_im))
+                    Text(stringResource(ViewerHostR.string.social_profile_action_im))
                 }
             }
             onPayResident?.let { payAction ->
@@ -157,7 +160,7 @@ internal fun ProfileExtrasDialogState.QuickActionsBar(
                 ) {
                     Icon(LinkpointIcons.Avatar.ManageAccounts, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                    Text(stringResource(R.string.social_profile_friend_controls))
+                    Text(stringResource(SocialR.string.social_profile_friend_controls))
                 }
             }
             ThemedButton(
@@ -196,9 +199,9 @@ internal fun ProfileExtrasDialogState.QuickActionsBar(
                 Text(
                     stringResource(
                         if (isBlocked) {
-                            R.string.chat_action_unblock
+                            UiComponentsR.string.chat_action_unblock
                         } else {
-                            R.string.shell_more_block
+                            UiComponentsR.string.shell_more_block
                         },
                     ),
                 )
@@ -217,14 +220,14 @@ internal fun ProfileExtrasDialogState.QuickActionsBar(
             ) {
                 Icon(LinkpointIcons.Status.ReportAbuse, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                Text(stringResource(R.string.report_abuse_title))
+                Text(stringResource(UiComponentsR.string.report_abuse_title))
             }
         }
         ThemedButton(
             onClick = onDismiss,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_close_btn"),
             variant = ThemedButtonVariant.TEXT,
-        ) { Text(stringResource(R.string.social_info_close)) }
+        ) { Text(stringResource(UiComponentsR.string.social_info_close)) }
     }
 }
 
@@ -303,7 +306,7 @@ internal fun ProfilePortraitEditCard(
                                 .testTag(clearTag),
                         ) {
                             Text(
-                                text = stringResource(R.string.social_profile_portrait_clear),
+                                text = stringResource(UiComponentsR.string.social_profile_portrait_clear),
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }

@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,8 +49,6 @@ import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.rlvaEnabled
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -129,11 +130,11 @@ fun BuildStudioSheet(
             session = session,
             disconnectedMessage = disconnectedMsg,
             legacyMaterialFetcher = host.legacyMaterials,
-            taskPermissionError = { it.toUserFacingError(context, ViewerResourceBridge.stringResByName("core_notice_no_modify_object", "You do not have permission to modify this object.")) },
+            taskPermissionError = { it.toUserFacingError(context, UiComponentsR.string.core_notice_no_modify_object) },
             formatPathfindingError = { err ->
                 err.formatLocalizedPathfindingError(
                     context = context,
-                    fallbackResId = ViewerResourceBridge.stringResByName("settings_estate_pathfinding_linkset_update_failed", "Could not update Pathfinding linkset."),
+                    fallbackResId = UiComponentsR.string.settings_estate_pathfinding_linkset_update_failed,
                 )
             },
         )
@@ -360,7 +361,7 @@ fun BuildStudioSheet(
         val card = readingNotecard ?: return@LaunchedEffect
         val taskId = objId ?: run {
             notecardLoading = false
-            notecardError = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_notecard_object_id_unavailable", "Object ID is unavailable."))
+            notecardError = resources.getString(BuildStudioR.string.world_build_studio_notecard_object_id_unavailable)
             return@LaunchedEffect
         }
         notecardLoading = true
@@ -375,7 +376,7 @@ fun BuildStudioSheet(
             throw e
         } catch (e: Exception) {
             notecardError = if (e is IllegalStateException && !session.rlva.canViewNote()) {
-                resources.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_viewnote_restricted", "Viewing or editing notecards is blocked by RLVa restrictions."))
+                resources.getString(UiComponentsR.string.core_notice_rlva_viewnote_restricted)
             } else {
                 e.toUserFacingError(context, fallbackMessage = notecardLoadFailedMsg)
             }
@@ -621,7 +622,7 @@ fun BuildStudioSheet(
             if (objectId == null) {
                 val _ = history.redo()
                 performHaptic(HapticEffect.REJECT)
-                setStatus(resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)), isError = true)
+                setStatus(resources.getString(UiStateR.string.world_build_studio_status_object_uuid_unavailable), isError = true)
                 return
             }
             scope.launch {
@@ -719,7 +720,7 @@ fun BuildStudioSheet(
             if (objectId == null) {
                 val _ = history.undo()
                 performHaptic(HapticEffect.REJECT)
-                setStatus(resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)), isError = true)
+                setStatus(resources.getString(UiStateR.string.world_build_studio_status_object_uuid_unavailable), isError = true)
                 return
             }
             scope.launch {
@@ -948,9 +949,9 @@ fun BuildStudioSheet(
                                         Text(
                                             stringResource(
                                                 if (objectCostController.showDetails) {
-                                                    ViewerResourceBridge.stringResByName("world_object_weights_less_info", "Hide Info")
+                                                    BuildStudioR.string.world_object_weights_less_info
                                                 } else {
-                                                    ViewerResourceBridge.stringResByName("world_object_weights_more_info", "More Info")
+                                                    BuildStudioR.string.world_object_weights_more_info
                                                 },
                                             ),
                                         )
@@ -982,7 +983,7 @@ fun BuildStudioSheet(
                                     onLinkSelected()
                                     setStatus(
                                         resources.getQuantityString(
-                                            ViewerResourceBridge.pluralResByName("world_build_studio_linked_prims", "Linked %1\$d prim (root #%2\$d)", "Linked %1\$d prims (root #%2\$d)"),
+                                            BuildStudioR.plurals.world_build_studio_linked_prims,
                                             effectiveSelectedIds.size,
                                             effectiveSelectedIds.size,
                                             rootLocalId ?: 0L,
@@ -1007,7 +1008,7 @@ fun BuildStudioSheet(
                                     }
                                 if (ids.isNotEmpty()) {
                                     if (backend.delinkObjects(ids) { setStatus(it, isError = true) }) {
-                                        setStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_delink_requested", "Delink requested")))
+                                        setStatus(resources.getString(BuildStudioR.string.world_build_studio_status_delink_requested))
                                     }
                                 }
                             },
@@ -1278,8 +1279,8 @@ fun BuildStudioSheet(
                             onClearCopyWearError = { localCopyWearError = null },
                             onCopyWearError = { localCopyWearError = it },
                             onShowAddItemDialog = { showAddItemDialog = true },
-                            onEditScript = { if (!rlvaAllowsViewScript) setStatus(resources.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_viewscript_restricted", "Viewing or editing scripts is blocked by RLVa restrictions.")), isError = true) else editingScriptId = it.itemId.toString() },
-                            onViewNotecard = { if (!rlvaAllowsViewNote) setStatus(resources.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_viewnote_restricted", "Viewing or editing notecards is blocked by RLVa restrictions.")), isError = true) else readingNotecard = it },
+                            onEditScript = { if (!rlvaAllowsViewScript) setStatus(resources.getString(UiComponentsR.string.core_notice_rlva_viewscript_restricted), isError = true) else editingScriptId = it.itemId.toString() },
+                            onViewNotecard = { if (!rlvaAllowsViewNote) setStatus(resources.getString(UiComponentsR.string.core_notice_rlva_viewnote_restricted), isError = true) else readingNotecard = it },
                             onRequestDeleteItem = { pendingDeleteItem = it },
                             onOpenBulkContentPermissions = { showBulkContentPermissions = true },
                             onStatus = { msg, isError -> setStatus(msg, isError) },
@@ -1429,16 +1430,16 @@ fun BuildStudioSheet(
         ConfirmDestructiveDialog(
             title = stringResource(
                 if (isObjectLocked) {
-                    ViewerResourceBridge.stringResByName("world_confirm_delete_locked_object_title", "Delete Locked Object?")
+                    BuildStudioR.string.world_confirm_delete_locked_object_title
                 } else {
-                    ViewerResourceBridge.stringResByName("world_confirm_delete_object_title", "Delete In-World Object?")
+                    UiComponentsR.string.world_confirm_delete_object_title
                 },
             ),
             message = stringResource(
                 if (isObjectLocked) {
-                    ViewerResourceBridge.stringResByName("world_confirm_delete_locked_object_message", "\"%1\$s\" is locked to prevent accidental changes. Are you sure you want to delete it from the region?")
+                    BuildStudioR.string.world_confirm_delete_locked_object_message
                 } else {
-                    ViewerResourceBridge.stringResByName("world_confirm_delete_object_message", "Deletes \"%1\$s\" from the region and sends it to Trash if you have permission. This action runs on the simulator.")
+                    UiComponentsR.string.world_confirm_delete_object_message
                 },
                 objectLabel,
             ),
@@ -1570,7 +1571,7 @@ fun BuildStudioSheet(
                                     setStatus(it, isError = true)
                                 }
                             ) {
-                                setStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_removed_item", "Removed %1\$s"), deleteTarget.name))
+                                setStatus(resources.getString(BuildStudioR.string.world_build_studio_status_removed_item, deleteTarget.name))
                             }
                         }
                         pendingDeleteItem = null
@@ -1678,7 +1679,7 @@ fun BuildStudioSheet(
                                     setStatus(it, isError = true)
                                 }
                             ) {
-                                setStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_moved_item", "Moved %1\$s"), noCopyTarget.name))
+                                setStatus(resources.getString(BuildStudioR.string.world_build_studio_status_moved_item, noCopyTarget.name))
                             }
                         }
                         pendingNoCopyAddItem = null

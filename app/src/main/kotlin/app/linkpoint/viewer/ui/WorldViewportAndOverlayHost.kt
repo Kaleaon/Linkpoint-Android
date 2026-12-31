@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.view.ViewGroup
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Box
@@ -60,8 +61,8 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
     val hudInsetModifier = Modifier.worldHudOverlayInsetPadding(shellOverlayInsets)
     val worldSoftKeyHudLabel = stringResource(R.string.world_soft_key_hud)
     val worldSoftKeyMoveLabel = stringResource(R.string.world_soft_key_move)
-    val worldSoftKeySelectLabel = stringResource(R.string.shell_soft_key_select)
-    val worldSoftKeyBackLabel = stringResource(R.string.shell_soft_key_back)
+    val worldSoftKeySelectLabel = stringResource(UiComponentsR.string.shell_soft_key_select)
+    val worldSoftKeyBackLabel = stringResource(UiComponentsR.string.shell_soft_key_back)
 
     RegisterSoftKeys(
         left = if (composeHudFocused) {

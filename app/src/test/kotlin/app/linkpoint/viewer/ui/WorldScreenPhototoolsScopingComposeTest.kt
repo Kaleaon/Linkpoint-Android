@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -246,13 +247,13 @@ class WorldScreenPhototoolsScopingComposeTest {
         val rootAfterDofEnabled = rootRecompositions
         val _ = composeRule.onNodeWithTag("phototools_dof_distance_readout")
             .performScrollTo()
-            .assertTextEquals(app.getString(R.string.world_phototools_dof_distance_meters, 4.7f))
+            .assertTextEquals(app.getString(WorldToolsR.string.world_phototools_dof_distance_meters, 4.7f))
 
         // Live autofocus updates refresh the DoF readout without recomposing root.
         focusDistanceFlow.value = 8.3f
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("phototools_dof_distance_readout")
-            .assertTextEquals(app.getString(R.string.world_phototools_dof_distance_meters, 8.3f))
+            .assertTextEquals(app.getString(WorldToolsR.string.world_phototools_dof_distance_meters, 8.3f))
         assertEquals(
             "Autofocus distance updates must not recompose parent root scope",
             rootAfterDofEnabled,
@@ -272,7 +273,7 @@ class WorldScreenPhototoolsScopingComposeTest {
         focusDistanceFlow.value = 14.9f
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("phototools_dof_distance_readout")
-            .assertTextEquals(app.getString(R.string.world_phototools_dof_distance_meters, 8.3f))
+            .assertTextEquals(app.getString(WorldToolsR.string.world_phototools_dof_distance_meters, 8.3f))
         assertEquals(rootAfterDofEnabled, rootRecompositions)
 
         // Manual mode also keeps zero subscriptions.

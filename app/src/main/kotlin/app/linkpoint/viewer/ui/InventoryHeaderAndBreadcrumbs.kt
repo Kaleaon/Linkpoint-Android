@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -262,9 +266,9 @@ private fun InventoryBackOrClearButton(
         Icon(
             imageVector = LinkpointIcons.Nav.Back,
             contentDescription = if (hasActiveSearch) {
-                stringResource(R.string.inventory_share_clear_search_cd)
+                stringResource(UiComponentsR.string.inventory_share_clear_search_cd)
             } else {
-                stringResource(R.string.world_world_up)
+                stringResource(UiComponentsR.string.world_world_up)
             },
         )
     }
@@ -281,18 +285,18 @@ private fun InventoryFolderTitleText(
 ) {
     Text(
         text = when {
-            visible.isRecentView -> stringResource(R.string.social_info_recent_items)
+            visible.isRecentView -> stringResource(InventoryR.string.social_info_recent_items)
 
             filterState.tab == InventoryTab.LIBRARY && !visible.isGlobalSearch ->
-                currentFolder?.name ?: stringResource(R.string.inventory_section_library)
+                currentFolder?.name ?: stringResource(InventoryR.string.inventory_section_library)
 
             filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch && path.isNotEmpty() ->
-                currentFolder?.name ?: stringResource(R.string.social_info_inventory_title)
+                currentFolder?.name ?: stringResource(InventoryR.string.social_info_inventory_title)
 
             visible.isGlobalSearch && filterQuery.isNotBlank() ->
-                stringResource(R.string.social_info_search_results)
+                stringResource(InventoryR.string.social_info_search_results)
 
-            else -> stringResource(R.string.social_info_inventory_title)
+            else -> stringResource(InventoryR.string.social_info_inventory_title)
         },
         style = MaterialTheme.typography.titleMedium,
         maxLines = 1,
@@ -331,8 +335,8 @@ private fun InventoryFolderStatusIndicator(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     } else if (isLoaded) {
-        val baseCount = pluralStringResource(R.plurals.inventory_folder_item_count, totalCount, totalCount)
-        val indexedLabel = pluralStringResource(R.plurals.inventory_indexed_count, indexedCount, indexedCount)
+        val baseCount = pluralStringResource(InventoryR.plurals.inventory_folder_item_count, totalCount, totalCount)
+        val indexedLabel = pluralStringResource(InventoryR.plurals.inventory_indexed_count, indexedCount, indexedCount)
         val countAnnouncement = if (isLibraryTab) {
             baseCount
         } else if (filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch) {
@@ -427,9 +431,9 @@ private fun InventoryBreadcrumbStrip(
                         text = folder.name.ifBlank {
                             stringResource(
                                 if (isLibraryTab) {
-                                    R.string.inventory_section_library
+                                    InventoryR.string.inventory_section_library
                                 } else {
-                                    R.string.social_info_my_inventory
+                                    ViewerHostR.string.social_info_my_inventory
                                 },
                             )
                         },
@@ -512,9 +516,9 @@ private fun InventoryLayoutModeToggleButton(
             },
             contentDescription = stringResource(
                 if (isGridMode) {
-                    R.string.inventory_layout_switch_to_list
+                    InventoryR.string.inventory_layout_switch_to_list
                 } else {
-                    R.string.inventory_layout_switch_to_grid
+                    InventoryR.string.inventory_layout_switch_to_grid
                 },
             ),
         )
@@ -533,7 +537,7 @@ private fun InventoryEmptyLostAndFoundButton(
     ) {
         Icon(
             imageVector = LinkpointIcons.Action.ClearList,
-            contentDescription = stringResource(R.string.social_info_empty_lost_and_found_2),
+            contentDescription = stringResource(InventoryR.string.social_info_empty_lost_and_found_2),
         )
     }
 }
@@ -552,7 +556,7 @@ private fun InventoryNewFolderButton(
     ) {
         Icon(
             imageVector = LinkpointIcons.Inventory.FolderCreate,
-            contentDescription = stringResource(R.string.social_info_new_folder),
+            contentDescription = stringResource(InventoryR.string.social_info_new_folder),
         )
     }
 }
@@ -577,7 +581,7 @@ private fun InventoryManualRefreshButton(
     ) {
         Icon(
             imageVector = LinkpointIcons.Action.Refresh,
-            contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh),
+            contentDescription = stringResource(InventoryR.string.commerce_linden_payment_modal_refresh),
         )
     }
 }
@@ -625,7 +629,7 @@ private fun InventoryFolderActionsDropdown(
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.MoreVertical,
-                    contentDescription = stringResource(R.string.inventory_preview_more_actions),
+                    contentDescription = stringResource(UiComponentsR.string.inventory_preview_more_actions),
                 )
             }
             ThemedDropdownMenu(
@@ -635,7 +639,7 @@ private fun InventoryFolderActionsDropdown(
                 if (canCreateInFolder && actionFolderId != null) {
                     if (includeCompactOverflowActions) {
                         ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.inventory_create_menu)) },
+                            text = { Text(stringResource(InventoryR.string.inventory_create_menu)) },
                             leadingIcon = { Icon(LinkpointIcons.Action.Add, contentDescription = null) },
                             onClick = {
                                 folderActionsMenuExpanded = false
@@ -650,7 +654,7 @@ private fun InventoryFolderActionsDropdown(
                         )
                     }
                     ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.social_info_new_folder)) },
+                        text = { Text(stringResource(InventoryR.string.social_info_new_folder)) },
                         leadingIcon = { Icon(LinkpointIcons.Inventory.FolderCreate, contentDescription = null) },
                         onClick = {
                             folderActionsMenuExpanded = false
@@ -662,7 +666,7 @@ private fun InventoryFolderActionsDropdown(
                             .testTag("inventory_new_folder"),
                     )
                     ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.inventory_action_new_notecard)) },
+                        text = { Text(stringResource(InventoryR.string.inventory_action_new_notecard)) },
                         leadingIcon = { Icon(LinkpointIcons.Inventory.NoteAdd, contentDescription = null) },
                         onClick = {
                             folderActionsMenuExpanded = false
@@ -673,7 +677,7 @@ private fun InventoryFolderActionsDropdown(
                             .testTag("inventory_new_notecard"),
                     )
                     ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.inventory_action_upload_local_asset)) },
+                        text = { Text(stringResource(InventoryR.string.inventory_action_upload_local_asset)) },
                         leadingIcon = { Icon(LinkpointIcons.System.CloudUpload, contentDescription = null) },
                         onClick = {
                             folderActionsMenuExpanded = false
@@ -688,7 +692,7 @@ private fun InventoryFolderActionsDropdown(
                 }
                 if (includeCompactOverflowActions) {
                     ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.inventory_nav_back_cd)) },
+                        text = { Text(stringResource(InventoryR.string.inventory_nav_back_cd)) },
                         leadingIcon = { Icon(LinkpointIcons.Nav.ChevronLeft, contentDescription = null) },
                         enabled = !mutationBusy && canGoBack,
                         onClick = {
@@ -700,7 +704,7 @@ private fun InventoryFolderActionsDropdown(
                             .testTag("inventory_nav_back"),
                     )
                     ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.inventory_nav_forward_cd)) },
+                        text = { Text(stringResource(InventoryR.string.inventory_nav_forward_cd)) },
                         leadingIcon = { Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null) },
                         enabled = !mutationBusy && canGoForward,
                         onClick = {
@@ -712,7 +716,7 @@ private fun InventoryFolderActionsDropdown(
                             .testTag("inventory_nav_forward"),
                     )
                     ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.shell_undo_action)) },
+                        text = { Text(stringResource(UiComponentsR.string.shell_undo_action)) },
                         leadingIcon = { Icon(LinkpointIcons.Action.Undo, contentDescription = null) },
                         enabled = !mutationBusy && isConnected && canUndo,
                         onClick = {
@@ -724,7 +728,7 @@ private fun InventoryFolderActionsDropdown(
                             .testTag("inventory_undo_button"),
                     )
                     ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.shell_redo_action)) },
+                        text = { Text(stringResource(UiStateR.string.shell_redo_action)) },
                         leadingIcon = { Icon(LinkpointIcons.Action.Redo, contentDescription = null) },
                         enabled = !mutationBusy && isConnected && canRedo,
                         onClick = {
@@ -737,7 +741,7 @@ private fun InventoryFolderActionsDropdown(
                     )
                     ThemedHorizontalDivider()
                     ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.inventory_multi_select_toggle)) },
+                        text = { Text(stringResource(InventoryR.string.inventory_multi_select_toggle)) },
                         leadingIcon = { Icon(LinkpointIcons.Action.SelectChecked, contentDescription = null) },
                         enabled = !mutationBusy && (folders.isNotEmpty() || items.isNotEmpty()),
                         onClick = {
@@ -750,7 +754,7 @@ private fun InventoryFolderActionsDropdown(
                     )
                 }
                 ThemedDropdownMenuItem(
-                    text = { Text(stringResource(R.string.inventory_protected_folders_title)) },
+                    text = { Text(stringResource(UiComponentsR.string.inventory_protected_folders_title)) },
                     leadingIcon = { Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null) },
                     onClick = {
                         folderActionsMenuExpanded = false
@@ -761,7 +765,7 @@ private fun InventoryFolderActionsDropdown(
                         .testTag("inventory_menu_protected_folders"),
                 )
                 ThemedDropdownMenuItem(
-                    text = { Text(stringResource(R.string.inventory_hygiene_menu_item)) },
+                    text = { Text(stringResource(InventoryR.string.inventory_hygiene_menu_item)) },
                     leadingIcon = { Icon(LinkpointIcons.Action.ClearCache, contentDescription = null) },
                     onClick = {
                         folderActionsMenuExpanded = false
@@ -772,7 +776,7 @@ private fun InventoryFolderActionsDropdown(
                         .testTag("inventory_menu_hygiene"),
                 )
                 ThemedDropdownMenuItem(
-                    text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
+                    text = { Text(stringResource(InventoryR.string.inventory_action_cleanup_broken_links)) },
                     leadingIcon = { Icon(LinkpointIcons.Action.Unlink, contentDescription = null) },
                     onClick = {
                         folderActionsMenuExpanded = false
@@ -789,7 +793,7 @@ private fun InventoryFolderActionsDropdown(
                     ThemedHorizontalDivider()
                     inventoryHostContext.onOpenNewWindow?.let { onOpenNewWindow ->
                         ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.inventory_menu_new_window)) },
+                            text = { Text(stringResource(InventoryR.string.inventory_menu_new_window)) },
                             leadingIcon = { Icon(LinkpointIcons.Action.Add, contentDescription = null) },
                             enabled = !mutationBusy && inventoryHostContext.canOpenNewWindow,
                             onClick = {
@@ -803,7 +807,7 @@ private fun InventoryFolderActionsDropdown(
                     }
                     inventoryHostContext.onCloseAllWindows?.let { onCloseAllWindows ->
                         ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.inventory_menu_close_all_windows)) },
+                            text = { Text(stringResource(InventoryR.string.inventory_menu_close_all_windows)) },
                             leadingIcon = { Icon(LinkpointIcons.Action.Close, contentDescription = null) },
                             enabled = !mutationBusy && inventoryHostContext.hasMultipleWindows,
                             onClick = {
@@ -817,7 +821,7 @@ private fun InventoryFolderActionsDropdown(
                     }
                 }
                 ThemedDropdownMenuItem(
-                    text = { Text(stringResource(R.string.commerce_linden_payment_modal_refresh)) },
+                    text = { Text(stringResource(InventoryR.string.commerce_linden_payment_modal_refresh)) },
                     leadingIcon = { Icon(LinkpointIcons.Action.Refresh, contentDescription = null) },
                     enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
                     onClick = {
@@ -866,7 +870,7 @@ private fun InventoryHeaderToolbarActions(
         ) {
             Icon(
                 imageVector = LinkpointIcons.Nav.ChevronLeft,
-                contentDescription = stringResource(R.string.inventory_nav_back_cd),
+                contentDescription = stringResource(InventoryR.string.inventory_nav_back_cd),
             )
         }
         ThemedIconButton(
@@ -878,7 +882,7 @@ private fun InventoryHeaderToolbarActions(
         ) {
             Icon(
                 imageVector = LinkpointIcons.Nav.ChevronRight,
-                contentDescription = stringResource(R.string.inventory_nav_forward_cd),
+                contentDescription = stringResource(InventoryR.string.inventory_nav_forward_cd),
             )
         }
         if (!isLibraryTab) {
@@ -899,7 +903,7 @@ private fun InventoryHeaderToolbarActions(
             ) {
                 Icon(
                     LinkpointIcons.System.PermissionsShield,
-                    contentDescription = stringResource(R.string.inventory_protected_folders_title),
+                    contentDescription = stringResource(UiComponentsR.string.inventory_protected_folders_title),
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
@@ -912,7 +916,7 @@ private fun InventoryHeaderToolbarActions(
             ) {
                 Icon(
                     LinkpointIcons.Action.SelectChecked,
-                    contentDescription = stringResource(R.string.inventory_multi_select_toggle),
+                    contentDescription = stringResource(InventoryR.string.inventory_multi_select_toggle),
                 )
             }
         }
@@ -958,7 +962,7 @@ private fun InventoryHeaderToolbarActions(
                 ) {
                     Icon(
                         LinkpointIcons.Action.Add,
-                        contentDescription = stringResource(R.string.inventory_create_menu),
+                        contentDescription = stringResource(InventoryR.string.inventory_create_menu),
                     )
                 }
                 InventoryFolderActionsDropdown(
@@ -1008,7 +1012,7 @@ private fun InventoryMultiSelectToolbar(
             }
         }
         val selectAllLabel = stringResource(R.string.inventory_multi_select_select_all)
-        val clearSelectionLabel = stringResource(R.string.inventory_multi_select_clear)
+        val clearSelectionLabel = stringResource(InventoryR.string.inventory_multi_select_clear)
         val selectAllEnabled = !mutationBusy && selectableVisibleIds.isNotEmpty()
         val clearActions = if (selectionState.hasSelection) {
             listOf(
@@ -1129,11 +1133,11 @@ internal fun InventoryInlineTabStrip(
     modifier: Modifier = Modifier,
 ) {
     val tabEntries = listOf(
-        "all" to R.string.inventory_tab_all,
-        "recent" to R.string.inventory_tab_recent,
-        "worn" to R.string.inventory_tab_worn,
-        "inbox" to R.string.inventory_tab_inbox,
-        "library" to R.string.inventory_tab_library,
+        "all" to ViewerHostR.string.inventory_tab_all,
+        "recent" to ViewerHostR.string.inventory_tab_recent,
+        "worn" to ViewerHostR.string.inventory_tab_worn,
+        "inbox" to ViewerHostR.string.inventory_tab_inbox,
+        "library" to ViewerHostR.string.inventory_tab_library,
     )
     val scrollState = rememberScrollState()
     val itemSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
@@ -1216,9 +1220,9 @@ internal fun ClassicInventoryStickyToolbar(
             crawlProgress.loadedFolders >= crawlProgress.totalFolders
         val placeholderText = stringResource(
             if (allFoldersIndexed) {
-                R.string.inventory_search_placeholder
+                InventoryR.string.inventory_search_placeholder
             } else {
-                R.string.social_info_search_loaded_folders_items
+                InventoryR.string.social_info_search_loaded_folders_items
             },
         )
         BoxWithConstraints(
@@ -1359,7 +1363,7 @@ internal fun ClassicInventoryStickyToolbar(
                                 ) {
                                     Icon(
                                         imageVector = LinkpointIcons.Action.Close,
-                                        contentDescription = stringResource(R.string.inventory_share_clear_search_cd),
+                                        contentDescription = stringResource(UiComponentsR.string.inventory_share_clear_search_cd),
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
@@ -1612,11 +1616,11 @@ internal fun ClassicInventoryFolderHeaderAndBreadcrumbs(
                 )
             }
             val sectionLabelRes = when (filterState.tab) {
-                InventoryTab.INBOX -> R.string.inventory_section_received_items
+                InventoryTab.INBOX -> InventoryR.string.inventory_section_received_items
                 InventoryTab.RECENT -> R.string.inventory_section_recent
-                InventoryTab.WORN -> R.string.inventory_section_worn
-                InventoryTab.MARKETPLACE -> R.string.inventory_section_marketplace
-                InventoryTab.LIBRARY -> R.string.inventory_section_library
+                InventoryTab.WORN -> InventoryR.string.inventory_section_worn
+                InventoryTab.MARKETPLACE -> InventoryR.string.inventory_section_marketplace
+                InventoryTab.LIBRARY -> InventoryR.string.inventory_section_library
                 InventoryTab.ALL -> null
             }
             if (sectionLabelRes != null) {

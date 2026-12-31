@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -281,7 +283,7 @@ fun ContactSheetStudioSheet(
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(R.string.action_close),
+                        contentDescription = stringResource(UiComponentsR.string.action_close),
                         tint = contentCs.onSurfaceVariant,
                     )
                 }
@@ -579,11 +581,11 @@ fun ContactSheetStudioSheet(
                                         confirmUpload = { quote, bytes ->
                                             host.session.confirmAssetUpload(quote, bytes)
                                         },
-                                        unknownError = ctx.getString(R.string.phototools_error_unknown),
+                                        unknownError = ctx.getString(WorldToolsR.string.phototools_error_unknown),
                                         mapError = { err ->
                                             err.toUserFacingError(
                                                 context = ctx,
-                                                fallbackResId = R.string.phototools_error_unknown,
+                                                fallbackResId = WorldToolsR.string.phototools_error_unknown,
                                                 logTag = "ContactSheetUpload",
                                             )
                                         },
@@ -662,11 +664,11 @@ fun ContactSheetStudioSheet(
                                                     )
                                                 }
                                             },
-                                            unknownError = ctx.getString(R.string.phototools_error_unknown),
+                                            unknownError = ctx.getString(WorldToolsR.string.phototools_error_unknown),
                                             mapError = { err ->
                                                 err.toUserFacingError(
                                                     context = ctx,
-                                                    fallbackResId = R.string.phototools_error_unknown,
+                                                    fallbackResId = WorldToolsR.string.phototools_error_unknown,
                                                     logTag = "ContactSheetUpload",
                                                 )
                                             },

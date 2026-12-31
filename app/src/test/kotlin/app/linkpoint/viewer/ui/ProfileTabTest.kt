@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import app.linkpoint.viewer.R
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -17,11 +18,11 @@ class ProfileTabTest {
     fun eachTabRetainsItsLocalizedLabelResource() {
         assertEquals(
             listOf(
-                R.string.social_profile_tab_about,
-                R.string.social_profile_tab_groups,
+                UiStateR.string.social_profile_tab_about,
+                UiStateR.string.social_profile_tab_groups,
                 R.string.social_profile_tab_picks,
-                R.string.social_profile_tab_classifieds,
-                R.string.social_profile_tab_notes,
+                UiStateR.string.social_profile_tab_classifieds,
+                UiStateR.string.social_profile_tab_notes,
             ),
             ProfileTab.entries.map { it.labelRes },
         )

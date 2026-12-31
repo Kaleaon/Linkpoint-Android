@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -12,7 +15,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -61,25 +63,25 @@ class ErrorRecoveryModalComposeRobolectricTest {
             }
         }
 
-        val issueText = app.getString(R.string.shell_error_recovery_issue, "NET_TEST_TIMEOUT", "network")
-        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_error_recovery_connection_recovery)).assertIsDisplayed()
+        val issueText = app.getString(WorldToolsR.string.shell_error_recovery_issue, "NET_TEST_TIMEOUT", "network")
+        val _ = composeRule.onNodeWithText(app.getString(WorldToolsR.string.shell_error_recovery_connection_recovery)).assertIsDisplayed()
         composeRule.onNodeWithText(issueText).assertDoesNotExist()
 
-        val retryNode = composeRule.onNodeWithText(app.getString(R.string.shell_error_recovery_retry))
+        val retryNode = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_error_recovery_retry))
         val _ = retryNode.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
 
-        val safeHomeNode = composeRule.onNodeWithText(app.getString(R.string.shell_error_recovery_safe_home))
+        val safeHomeNode = composeRule.onNodeWithText(app.getString(WorldToolsR.string.shell_error_recovery_safe_home))
         val _ = safeHomeNode.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
 
-        val returnToLoginNode = composeRule.onNodeWithText(app.getString(R.string.shell_error_recovery_return_to_login))
+        val returnToLoginNode = composeRule.onNodeWithText(app.getString(WorldToolsR.string.shell_error_recovery_return_to_login))
         val _ = returnToLoginNode.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
 
-        val detailsToggle = composeRule.onNodeWithText(app.getString(R.string.core_recovery_show_technical_details))
+        val detailsToggle = composeRule.onNodeWithText(app.getString(WorldToolsR.string.core_recovery_show_technical_details))
         val _ = detailsToggle.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
 
-        composeRule.onNodeWithText(app.getString(R.string.shell_error_recovery_view_chat)).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(WorldToolsR.string.shell_error_recovery_view_chat)).assertDoesNotExist()
         composeRule.onNodeWithTag("error_recovery_send_endpoint_button").assertDoesNotExist()
-        composeRule.onNodeWithText(app.getString(R.string.shell_error_recovery_share_bug_report)).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(WorldToolsR.string.shell_error_recovery_share_bug_report)).assertDoesNotExist()
     }
 
     @Test
@@ -94,28 +96,28 @@ class ErrorRecoveryModalComposeRobolectricTest {
             }
         }
 
-        val issueText = app.getString(R.string.shell_error_recovery_issue, "SIM_DROP_42", "circuit")
+        val issueText = app.getString(WorldToolsR.string.shell_error_recovery_issue, "SIM_DROP_42", "circuit")
         composeRule.onNodeWithText(issueText).assertDoesNotExist()
 
         val _ = composeRule
-            .onNodeWithText(app.getString(R.string.core_recovery_show_technical_details))
+            .onNodeWithText(app.getString(WorldToolsR.string.core_recovery_show_technical_details))
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithText(issueText).performScrollTo().assertIsDisplayed()
         val _ = composeRule
-            .onNodeWithText(app.getString(R.string.shell_error_recovery_view_chat))
+            .onNodeWithText(app.getString(WorldToolsR.string.shell_error_recovery_view_chat))
             .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
         val sendButton = composeRule.onNodeWithTag("error_recovery_send_endpoint_button")
         val _ = sendButton.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val _ = composeRule
-            .onNodeWithContentDescription(app.getString(R.string.shell_error_recovery_send_report_cd))
+            .onNodeWithContentDescription(app.getString(WorldToolsR.string.shell_error_recovery_send_report_cd))
             .assertExists()
         val _ = composeRule
-            .onNodeWithText(app.getString(R.string.shell_error_recovery_share_bug_report))
+            .onNodeWithText(app.getString(WorldToolsR.string.shell_error_recovery_share_bug_report))
             .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
@@ -131,7 +133,7 @@ class ErrorRecoveryModalComposeRobolectricTest {
             .assertIsDisplayed()
 
         val _ = composeRule
-            .onNodeWithText(app.getString(R.string.core_recovery_hide_technical_details))
+            .onNodeWithText(app.getString(WorldToolsR.string.core_recovery_hide_technical_details))
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
@@ -157,14 +159,14 @@ class ErrorRecoveryModalComposeRobolectricTest {
         }
 
         val _ = composeRule
-            .onNodeWithText(app.getString(R.string.core_recovery_show_technical_details))
+            .onNodeWithText(app.getString(WorldToolsR.string.core_recovery_show_technical_details))
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("error_recovery_send_endpoint_button").assertDoesNotExist()
         val _ = composeRule
-            .onNodeWithText(app.getString(R.string.shell_error_recovery_share_bug_report))
+            .onNodeWithText(app.getString(WorldToolsR.string.shell_error_recovery_share_bug_report))
             .performScrollTo()
             .assertIsDisplayed()
     }
@@ -172,10 +174,10 @@ class ErrorRecoveryModalComposeRobolectricTest {
     @Test
     fun recoveryAndBugReportStringsUsePlainCopyWithoutEndpointJargon() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val sendLabel = app.getString(R.string.shell_bug_report_send_to_endpoint)
-        val sendingLabel = app.getString(R.string.shell_bug_report_sending_to_endpoint)
-        val sendCd = app.getString(R.string.shell_error_recovery_send_report_cd)
-        val captureFailed = app.getString(R.string.shell_bug_report_capture_failed)
+        val sendLabel = app.getString(SettingsR.string.shell_bug_report_send_to_endpoint)
+        val sendingLabel = app.getString(SettingsR.string.shell_bug_report_sending_to_endpoint)
+        val sendCd = app.getString(WorldToolsR.string.shell_error_recovery_send_report_cd)
+        val captureFailed = app.getString(WorldToolsR.string.shell_bug_report_capture_failed)
 
         assertFalse("Send label must not expose endpoint jargon: $sendLabel", sendLabel.contains("endpoint", ignoreCase = true))
         assertFalse("Sending label must not expose endpoint jargon: $sendingLabel", sendingLabel.contains("endpoint", ignoreCase = true))

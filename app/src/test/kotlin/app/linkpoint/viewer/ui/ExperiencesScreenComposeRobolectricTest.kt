@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
@@ -25,7 +26,6 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AgentExperiencesState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ExperienceSummary
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -289,7 +289,7 @@ class ExperiencesScreenComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("experience_detail_sheet").assertIsDisplayed()
-        val detailTitle = app.getString(R.string.experiences_detail_title).uppercase()
+        val detailTitle = app.getString(WorldToolsR.string.experiences_detail_title).uppercase()
         assertTrue(
             "Expected titled ThemedBottomSheet LCARS heading for Experience Details",
             composeRule.onAllNodes(isHeading() and hasText(detailTitle)).fetchSemanticsNodes().isNotEmpty(),

@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui.lens
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.graphics.Bitmap
 import android.view.View
 import androidx.compose.foundation.layout.Box
@@ -701,7 +704,7 @@ class VisualLensUiComposeTest {
 
         composeRule.onNodeWithTag("visual_lens_error_state").assertIsDisplayed()
         composeRule.onNodeWithTag("visual_lens_error_message")
-            .assertTextContains(app.getString(R.string.visual_lens_error_scan_failed))
+            .assertTextContains(app.getString(WorldToolsR.string.visual_lens_error_scan_failed))
         composeRule.onNodeWithTag("visual_lens_error_retry").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithTag("visual_lens_error_adjust_crop").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithTag("visual_lens_error_recapture").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
@@ -751,7 +754,7 @@ class VisualLensUiComposeTest {
 
         composeRule.onNodeWithTag("visual_lens_partial_failure_notice")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.visual_lens_partial_ocr_failed))
+            .assertTextContains(app.getString(WorldToolsR.string.visual_lens_partial_ocr_failed))
         composeRule.onNodeWithTag("visual_lens_action_0").assertIsDisplayed()
     }
 
@@ -786,10 +789,10 @@ class VisualLensUiComposeTest {
 
         composeRule.onNodeWithTag("visual_lens_partial_failure_notice")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.visual_lens_ocr_unavailable))
+            .assertTextContains(app.getString(UiComponentsR.string.visual_lens_ocr_unavailable))
         composeRule.onNodeWithTag("visual_lens_empty_notice")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.visual_lens_no_qr_ocr_unavailable))
+            .assertTextContains(app.getString(UiComponentsR.string.visual_lens_no_qr_ocr_unavailable))
     }
 
     @Test
@@ -852,7 +855,7 @@ class VisualLensUiComposeTest {
         assertTrue(openedProfiles.isEmpty())
         composeRule.onNodeWithTag("visual_lens_status")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.visual_lens_action_requires_connection))
+            .assertTextContains(app.getString(WorldToolsR.string.visual_lens_action_requires_connection))
         composeRule.onNodeWithTag("visual_lens_status_copy_link")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
@@ -976,7 +979,7 @@ class VisualLensUiComposeTest {
         composeRule.onNodeWithTag("visual_lens_translation_error")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.visual_lens_translation_error_failed))
+            .assertTextContains(app.getString(WorldToolsR.string.visual_lens_translation_error_failed))
         assertTrue(composeRule.onAllNodesWithText("RAW_SECRET_MLKIT_STACKTRACE", substring = true).fetchSemanticsNodes().isEmpty())
 
         // Attempt 2 via Retry chip: thrown exception -> localized error message, never e.message.
@@ -989,7 +992,7 @@ class VisualLensUiComposeTest {
         composeRule.onNodeWithTag("visual_lens_translation_error")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.visual_lens_translation_error_failed))
+            .assertTextContains(app.getString(WorldToolsR.string.visual_lens_translation_error_failed))
         assertTrue(composeRule.onAllNodesWithText("RAW_UNCAUGHT_TRANSLATION_BOOM", substring = true).fetchSemanticsNodes().isEmpty())
 
         // Attempt 3: typed language-detection unavailability is neither a missing translation
@@ -999,7 +1002,7 @@ class VisualLensUiComposeTest {
         composeRule.onNodeWithTag("visual_lens_translation_error")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.social_chat_translation_error_language_detection_unavailable))
+            .assertTextContains(app.getString(UiComponentsR.string.social_chat_translation_error_language_detection_unavailable))
         assertTrue(composeRule.onAllNodesWithText("RAW_LANGUAGE_ID_UNAVAILABLE", substring = true).fetchSemanticsNodes().isEmpty())
 
         // Attempt 4 via Retry chip: succeeds and displays translated text.

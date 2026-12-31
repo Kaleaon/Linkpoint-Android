@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.app.Activity
 import android.os.Build
 import android.view.KeyEvent
@@ -762,13 +763,13 @@ class WorldPresentationAndCockpitTest {
         }
 
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val rlvaLockedState = app.getString(R.string.world_rlva_locked_state)
+        val rlvaLockedState = app.getString(WorldToolsR.string.world_rlva_locked_state)
 
         // Parcel disallows fly -> Fly stays enabled with parcel-restricted accessibility cue so
         // ViewerSession.setFlying and the simulator remain authoritative; RLVa-blocked actions stay disabled.
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle")
             .assertIsEnabled()
-            .assertContentDescriptionEquals(app.getString(R.string.world_fly_parcel_restricted_cd))
+            .assertContentDescriptionEquals(app.getString(WorldToolsR.string.world_fly_parcel_restricted_cd))
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_always_run_toggle").assertIsNotEnabled()
         val lockedSitNode = composeRule.onNodeWithTag("world_touch_cockpit_sit_ground").assertIsNotEnabled()
         assertEquals(
@@ -1779,7 +1780,7 @@ class WorldPresentationAndCockpitTest {
             val _ = exitNode.assertHeightIsAtLeast(48.dp)
             val _ = exitNode.assertContentDescriptionEquals(app.getString(R.string.world_touch_cockpit_exit_mouselook_cd))
             val stateDesc = exitNode.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
-            assertEquals(app.getString(R.string.world_rlva_locked_state), stateDesc)
+            assertEquals(app.getString(WorldToolsR.string.world_rlva_locked_state), stateDesc)
         }
         assertEquals(CameraMode.MOUSELOOK, cameraRig.mode)
 
@@ -2928,7 +2929,7 @@ class WorldPresentationAndCockpitTest {
         composeRule.waitForIdle()
         val _ = standNode.assertIsDisplayed().assertIsNotEnabled()
         assertEquals(
-            app.getString(R.string.world_rlva_locked_state),
+            app.getString(WorldToolsR.string.world_rlva_locked_state),
             standNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
         )
     }

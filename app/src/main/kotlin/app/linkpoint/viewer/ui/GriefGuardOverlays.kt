@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -293,7 +294,7 @@ internal fun GriefGuardHudBanner(
                     Text(
                         text = if (griefGuardState.activeIncidentCount > 0) {
                             stringResource(
-                                R.string.world_tools_grief_quarantine_tray_count,
+                                WorldToolsR.string.world_tools_grief_quarantine_tray_count,
                                 griefGuardState.activeIncidentCount,
                             )
                         } else {
@@ -757,8 +758,8 @@ internal fun VisualComfortPresetSelector(
         ) {
             val options = listOf(
                 Triple(VisualComfortMode.OFF, R.string.world_visual_comfort_preset_off, "visual_comfort_preset_off"),
-                Triple(VisualComfortMode.COMFORT, R.string.world_visual_comfort_preset_comfort, "visual_comfort_preset_comfort"),
-                Triple(VisualComfortMode.STRICT, R.string.world_visual_comfort_preset_strict, "visual_comfort_preset_strict"),
+                Triple(VisualComfortMode.COMFORT, WorldToolsR.string.world_visual_comfort_preset_comfort, "visual_comfort_preset_comfort"),
+                Triple(VisualComfortMode.STRICT, WorldToolsR.string.world_visual_comfort_preset_strict, "visual_comfort_preset_strict"),
             )
             for ((mode, labelRes, tag) in options) {
                 val isSelected = selectedMode == mode

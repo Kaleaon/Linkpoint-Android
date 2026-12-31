@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Intent
 import android.content.pm.ShortcutManager
 import android.os.Build
@@ -478,12 +479,12 @@ class LauncherShortcutTrampolineRobolectricTest {
         val builtInId = LauncherShortcutPlanner.pinnedRoutineShortcutId(builtIn.id)
         val customId = LauncherShortcutPlanner.pinnedRoutineShortcutId(customRoutine.id)
 
-        val frBuiltInName = frContext.getString(R.string.quick_routine_photo_studio_name)
-        val enBuiltInName = app.getString(R.string.quick_routine_photo_studio_name)
+        val frBuiltInName = frContext.getString(ViewerHostR.string.quick_routine_photo_studio_name)
+        val enBuiltInName = app.getString(ViewerHostR.string.quick_routine_photo_studio_name)
         assertNotEquals(enBuiltInName, frBuiltInName)
         assertEquals(frBuiltInName, pinnedBefore[builtInId]?.shortLabel?.toString())
         assertEquals(
-            frContext.getString(R.string.shortcut_run_routine_long, frBuiltInName),
+            frContext.getString(ViewerHostR.string.shortcut_run_routine_long, frBuiltInName),
             pinnedBefore[builtInId]?.longLabel?.toString(),
         )
         assertEquals(
@@ -499,16 +500,16 @@ class LauncherShortcutTrampolineRobolectricTest {
         // updates activePinnedShortcuts without re-applying FLAG_PINNED for getShortcuts(FLAG_MATCH_PINNED).
         val shortcutManager = app.getSystemService(ShortcutManager::class.java)!!
         val pinnedAfter = shortcutManager.pinnedShortcuts.associateBy { it.id }
-        val jaBuiltInName = jaContext.getString(R.string.quick_routine_photo_studio_name)
+        val jaBuiltInName = jaContext.getString(ViewerHostR.string.quick_routine_photo_studio_name)
         assertNotEquals(frBuiltInName, jaBuiltInName)
         assertEquals(jaBuiltInName, pinnedAfter[builtInId]?.shortLabel?.toString())
         assertEquals(
-            jaContext.getString(R.string.shortcut_run_routine_long, jaBuiltInName),
+            jaContext.getString(ViewerHostR.string.shortcut_run_routine_long, jaBuiltInName),
             pinnedAfter[builtInId]?.longLabel?.toString(),
         )
         assertEquals("Club Night", pinnedAfter[customId]?.shortLabel?.toString())
         assertEquals(
-            jaContext.getString(R.string.shortcut_run_routine_long, "Club Night"),
+            jaContext.getString(ViewerHostR.string.shortcut_run_routine_long, "Club Night"),
             pinnedAfter[customId]?.longLabel?.toString(),
         )
 
@@ -547,11 +548,11 @@ class LauncherShortcutTrampolineRobolectricTest {
 
         val dynamicAfter = ShortcutManagerCompat.getDynamicShortcuts(app).associateBy { it.id }
         assertEquals(
-            jaContext.getString(R.string.shortcut_switch_account_long, "Alice Resident", "Second Life"),
+            jaContext.getString(ViewerHostR.string.shortcut_switch_account_long, "Alice Resident", "Second Life"),
             dynamicAfter[LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT]?.longLabel?.toString(),
         )
         assertEquals(
-            jaContext.getString(R.string.shortcut_teleport_landmark_long, "Ahern Plaza"),
+            jaContext.getString(ViewerHostR.string.shortcut_teleport_landmark_long, "Ahern Plaza"),
             dynamicAfter[LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK]?.longLabel?.toString(),
         )
         assertNull("refreshLocalizedLabels must not initialize ViewerHost", app.hostOrNull)
@@ -577,8 +578,8 @@ class LauncherShortcutTrampolineRobolectricTest {
             val landmarkController = Robolectric.buildActivity(LauncherShortcutActivity::class.java, landmarkIntent)
             try {
                 val _ = landmarkController.create().get()
-                val expectedLabel = jaContext.getString(R.string.shortcut_fallback_favorite_landmark)
-                val enLabel = app.getString(R.string.shortcut_fallback_favorite_landmark)
+                val expectedLabel = jaContext.getString(ViewerHostR.string.shortcut_fallback_favorite_landmark)
+                val enLabel = app.getString(ViewerHostR.string.shortcut_fallback_favorite_landmark)
                 assertNotEquals(enLabel, expectedLabel)
                 assertEquals(
                     PendingShortcutAction.TeleportLandmark(
@@ -601,7 +602,7 @@ class LauncherShortcutTrampolineRobolectricTest {
             val outfitController = Robolectric.buildActivity(LauncherShortcutActivity::class.java, outfitIntent)
             try {
                 val _ = outfitController.create().get()
-                val expectedOutfit = jaContext.getString(R.string.offline_hub_inventory_type_outfit)
+                val expectedOutfit = jaContext.getString(ViewerHostR.string.offline_hub_inventory_type_outfit)
                 assertEquals(
                     PendingShortcutAction.EquipOutfit(
                         folderId = outfitFolderId,
@@ -623,7 +624,7 @@ class LauncherShortcutTrampolineRobolectricTest {
             val friendController = Robolectric.buildActivity(LauncherShortcutActivity::class.java, friendIntent)
             try {
                 val _ = friendController.create().get()
-                val expectedResident = jaContext.getString(R.string.notif_fallback_resident)
+                val expectedResident = jaContext.getString(ViewerHostR.string.notif_fallback_resident)
                 assertEquals(
                     PendingShortcutAction.OpenFriendIm(
                         agentId = friendId,

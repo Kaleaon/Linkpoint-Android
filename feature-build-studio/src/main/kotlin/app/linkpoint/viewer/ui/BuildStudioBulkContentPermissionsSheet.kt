@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -42,7 +43,6 @@ import app.linkpoint.core.model.BulkContentPermissionsResult
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -171,9 +171,9 @@ fun BuildStudioBulkContentPermissionsHost(
                         onStatus(
                             context.getString(
                                 if (outcome.cancelled) {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_bulk_content_perms_summary_cancelled", "Cancelled · Updated %1\$d · Skipped %2\$d · Failed %3\$d")
+                                    BuildStudioR.string.world_build_studio_bulk_content_perms_summary_cancelled
                                 } else {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_bulk_content_perms_summary", "Updated %1\$d · Skipped %2\$d · Failed %3\$d")
+                                    BuildStudioR.string.world_build_studio_bulk_content_perms_summary
                                 },
                                 outcome.updatedItems,
                                 outcome.skippedItems,
@@ -196,7 +196,7 @@ fun BuildStudioBulkContentPermissionsHost(
                     if (!disposed.get()) {
                         onStatus(
                             context.getString(
-                                ViewerResourceBridge.stringResByName("world_build_studio_bulk_content_perms_summary_cancelled", "Cancelled · Updated %1\$d · Skipped %2\$d · Failed %3\$d"),
+                                BuildStudioR.string.world_build_studio_bulk_content_perms_summary_cancelled,
                                 cancelledResult.updatedItems,
                                 cancelledResult.skippedItems,
                                 cancelledResult.failedItems,
@@ -347,9 +347,9 @@ fun BuildStudioBulkContentPermissionsSheet(
             } else if (result != null) {
                 val summaryText = stringResource(
                     if (result.cancelled) {
-                        ViewerResourceBridge.stringResByName("world_build_studio_bulk_content_perms_summary_cancelled", "Cancelled · Updated %1\$d · Skipped %2\$d · Failed %3\$d")
+                        BuildStudioR.string.world_build_studio_bulk_content_perms_summary_cancelled
                     } else {
-                        ViewerResourceBridge.stringResByName("world_build_studio_bulk_content_perms_summary", "Updated %1\$d · Skipped %2\$d · Failed %3\$d")
+                        BuildStudioR.string.world_build_studio_bulk_content_perms_summary
                     },
                     result.updatedItems,
                     result.skippedItems,

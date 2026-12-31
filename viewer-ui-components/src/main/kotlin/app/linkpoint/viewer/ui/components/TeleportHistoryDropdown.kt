@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -42,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.net.MapBlockInfo
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -97,10 +97,10 @@ fun formatRecentTeleportAge(
     val hours = mins / 60L
     val days = hours / 24L
     return when {
-        mins < 1L -> context?.getString(ViewerResourceBridge.stringResByName("social_recent_time_just_now", "Just now")) ?: "Just now"
-        mins < 60L -> context?.getString(ViewerResourceBridge.stringResByName("social_recent_time_minutes_ago", "%1\$dm ago"), mins) ?: "${mins}m ago"
-        hours < 24L -> context?.getString(ViewerResourceBridge.stringResByName("social_recent_time_hours_ago", "%1\$dh ago"), hours) ?: "${hours}h ago"
-        else -> context?.getString(ViewerResourceBridge.stringResByName("social_recent_time_days_ago", "%1\$dd ago"), days) ?: "${days}d ago"
+        mins < 1L -> context?.getString(UiComponentsR.string.social_recent_time_just_now) ?: "Just now"
+        mins < 60L -> context?.getString(UiComponentsR.string.social_recent_time_minutes_ago, mins) ?: "${mins}m ago"
+        hours < 24L -> context?.getString(UiComponentsR.string.social_recent_time_hours_ago, hours) ?: "${hours}h ago"
+        else -> context?.getString(UiComponentsR.string.social_recent_time_days_ago, days) ?: "${days}d ago"
     }
 }
 

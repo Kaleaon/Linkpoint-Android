@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -415,7 +418,7 @@ internal fun LslScriptEditorStatusBanner(
     val displayedErrors = if (formattedCompileErrors.isNotEmpty()) formattedCompileErrors else previewDiagnostics
     val showingLocalLint = (showLocalLintBanner || sidePane) && lintDiagnostics.isNotEmpty() && displayedErrors.isEmpty()
     val effectiveStatusText = statusText ?: if (!rlvaAllowsViewScript) {
-        stringResource(R.string.core_notice_rlva_viewscript_restricted)
+        stringResource(UiComponentsR.string.core_notice_rlva_viewscript_restricted)
     } else {
         null
     }
@@ -471,7 +474,7 @@ internal fun LslScriptEditorStatusBanner(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = stringResource(R.string.world_lsl_script_editor_lint_badge_clean),
+                        text = stringResource(WorldToolsR.string.world_lsl_script_editor_lint_badge_clean),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
@@ -569,7 +572,7 @@ internal fun LslScriptEditorBottomActionBar(
                             if (dispatched) {
                                 onStatusChange(context.getString(R.string.world_lsl_script_editor_status_reset_sent), false)
                             } else {
-                                onStatusChange(context.getString(R.string.core_notice_rlva_edit_restricted), true)
+                                onStatusChange(context.getString(ViewerHostR.string.core_notice_rlva_edit_restricted), true)
                             }
                         }
                     } catch (e: IllegalArgumentException) {
@@ -584,7 +587,7 @@ internal fun LslScriptEditorBottomActionBar(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                Text(stringResource(R.string.world_lsl_script_editor_reset))
+                Text(stringResource(WorldToolsR.string.world_lsl_script_editor_reset))
             }
         }
         if (readOnly) {

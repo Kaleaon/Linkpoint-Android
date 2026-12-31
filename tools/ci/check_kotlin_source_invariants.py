@@ -222,6 +222,9 @@ TEST_KOTLIN_REL_PATHS = (
     Path("viewer-ui-components/src/test/kotlin"),
     Path("feature-build-studio/src/test/kotlin"),
     Path("feature-settings/src/test/kotlin"),
+    Path("feature-inventory/src/test/kotlin"),
+    Path("feature-social/src/test/kotlin"),
+    Path("feature-world-tools/src/test/kotlin"),
 )
 APP_TEST_KOTLIN_REL_PATHS = TEST_KOTLIN_REL_PATHS
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
@@ -1947,6 +1950,9 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
         "viewer-ui-components/src/main/kotlin/",
         "feature-build-studio/src/main/kotlin/",
         "feature-settings/src/main/kotlin/",
+        "feature-inventory/src/main/kotlin/",
+        "feature-social/src/main/kotlin/",
+        "feature-world-tools/src/main/kotlin/",
     )
     raw_call = re.compile(r"\bCircularProgressIndicator\s*\(")
     material_import = re.compile(r"(?m)^\s*import\s+[^\s]+\.CircularProgressIndicator\b[^\n]*")

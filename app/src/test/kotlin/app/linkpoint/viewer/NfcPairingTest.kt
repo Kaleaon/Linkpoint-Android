@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -603,8 +604,8 @@ class NfcPairingTest {
             isBuiltIn = false,
         )
         val builtInRoutine = BuiltInRoutines.ALL.first()
-        val disabledText = composeRule.activity.getString(R.string.qr_nfc_error_disabled)
-        val dialogTitle = composeRule.activity.getString(R.string.automation_nfc_write_dialog_title)
+        val disabledText = composeRule.activity.getString(UiComponentsR.string.qr_nfc_error_disabled)
+        val dialogTitle = composeRule.activity.getString(UiComponentsR.string.automation_nfc_write_dialog_title)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
@@ -665,7 +666,7 @@ class NfcPairingTest {
         val shadowAdapter = requireEnabledShadowNfcAdapter()
         val lifecycleOwner = TestLifecycleOwner(Lifecycle.State.STARTED)
         val builtInRoutine = BuiltInRoutines.ALL.first()
-        val waitingText = composeRule.activity.getString(R.string.qr_nfc_waiting_body)
+        val waitingText = composeRule.activity.getString(UiComponentsR.string.qr_nfc_waiting_body)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
@@ -717,7 +718,7 @@ class NfcPairingTest {
         val shadowAdapter = requireEnabledShadowNfcAdapter()
         val lifecycleOwner = TestLifecycleOwner(Lifecycle.State.RESUMED)
         val builtInRoutine = BuiltInRoutines.ALL.first()
-        val waitingText = composeRule.activity.getString(R.string.qr_nfc_waiting_body)
+        val waitingText = composeRule.activity.getString(UiComponentsR.string.qr_nfc_waiting_body)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
@@ -775,8 +776,8 @@ class NfcPairingTest {
         val shadowAdapter = requireEnabledShadowNfcAdapter()
         val lifecycleOwner = TestLifecycleOwner(Lifecycle.State.RESUMED)
         val builtInRoutine = BuiltInRoutines.ALL.first()
-        val waitingText = composeRule.activity.getString(R.string.qr_nfc_waiting_body)
-        val disabledText = composeRule.activity.getString(R.string.qr_nfc_error_disabled)
+        val waitingText = composeRule.activity.getString(UiComponentsR.string.qr_nfc_waiting_body)
+        val disabledText = composeRule.activity.getString(UiComponentsR.string.qr_nfc_error_disabled)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
@@ -842,7 +843,7 @@ class NfcPairingTest {
         val shadowAdapter = requireEnabledShadowNfcAdapter()
         val lifecycleOwner = TestLifecycleOwner(Lifecycle.State.RESUMED)
         val builtInRoutine = BuiltInRoutines.ALL.first()
-        val cancelLabel = composeRule.activity.getString(R.string.automation_cancel_button)
+        val cancelLabel = composeRule.activity.getString(UiComponentsR.string.automation_cancel_button)
         var showContent by mutableStateOf(true)
 
         composeRule.setContent {

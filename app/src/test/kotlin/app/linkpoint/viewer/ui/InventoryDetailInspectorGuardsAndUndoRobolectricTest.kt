@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHost
@@ -27,7 +29,6 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.tools.RlvaRestriction
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -361,7 +362,7 @@ class InventoryDetailInspectorGuardsAndUndoRobolectricTest {
             assertEquals("Dining Table", app.host.session.inventory.value.findItem(crate.id)?.name)
             assertTrue(app.host.inventoryUndoCoordinator.state.value.peekUndo is InventoryUndoCommand.Rename)
 
-            val undoLabel = app.getString(R.string.shell_undo_action)
+            val undoLabel = app.getString(UiComponentsR.string.shell_undo_action)
             val _ = composeRule.onNodeWithText(undoLabel).assertIsDisplayed().performClick()
             composeRule.waitForIdle()
             assertEquals("Oak Table", app.host.session.inventory.value.findItem(crate.id)?.name)
@@ -481,7 +482,7 @@ class InventoryDetailInspectorGuardsAndUndoRobolectricTest {
                 }
             }
 
-            val undoLabel = app.getString(R.string.shell_undo_action)
+            val undoLabel = app.getString(UiComponentsR.string.shell_undo_action)
 
             // 1. Rename crate -> Undo banner opens, then a newer mutation is recorded on lamp
             composeRule.runOnUiThread { selectionState.selectInventoryItem(crate) }
@@ -520,8 +521,8 @@ class InventoryDetailInspectorGuardsAndUndoRobolectricTest {
             assertEquals(newerRenameCmd, app.host.inventoryUndoCoordinator.state.value.peekUndo)
             assertEquals(crate.id, selectionState.selectedInventoryItemId)
             val renameUndoneText = app.getString(
-                R.string.inventory_undo_applied,
-                app.getString(R.string.inventory_undo_action_rename),
+                UiComponentsR.string.inventory_undo_applied,
+                app.getString(InventoryR.string.inventory_undo_action_rename),
             )
             composeRule.onNodeWithText(renameUndoneText).assertDoesNotExist()
 
@@ -561,7 +562,7 @@ class InventoryDetailInspectorGuardsAndUndoRobolectricTest {
             assertEquals(newerRenameCmdAfterTrash, app.host.inventoryUndoCoordinator.state.value.peekUndo)
             assertNull(selectionState.selectedInventoryItemId)
             val restoredNotice = app.getString(
-                R.string.split_detail_inventory_restored_notice,
+                InventoryR.string.split_detail_inventory_restored_notice,
                 LocaleFormatters.isolateBidi("Dining Table"),
             )
             composeRule.onNodeWithText(restoredNotice).assertDoesNotExist()

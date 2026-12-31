@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.compose.runtime.Composable
@@ -10,7 +11,6 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.McpRuntimeStatus
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -221,8 +221,8 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                             android.Manifest.permission.RECORD_AUDIO,
                         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                         if (hasMic) {
-                            val fallbackMsg = ctx.getString(R.string.social_voice_status_failed)
-                            val busyLabel = ctx.getString(R.string.voice_action_busy_switching)
+                            val fallbackMsg = ctx.getString(SocialR.string.social_voice_status_failed)
+                            val busyLabel = ctx.getString(SocialR.string.voice_action_busy_switching)
                             val launched = host.voiceActionCoordinator.tryLaunch(
                                 scope = this,
                                 group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,

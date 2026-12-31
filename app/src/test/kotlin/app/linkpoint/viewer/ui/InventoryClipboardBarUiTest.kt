@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -22,7 +24,6 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -222,7 +223,7 @@ class InventoryClipboardBarUiTest {
         composeRule.waitForIdle()
 
         // Notice states Paste as Link (not Paste)
-        val expectedNotice = app.getString(R.string.inventory_clipboard_copied_link_only, noCopyWearable.name)
+        val expectedNotice = app.getString(UiComponentsR.string.inventory_clipboard_copied_link_only, noCopyWearable.name)
         composeRule.onNodeWithText(expectedNotice).assertIsDisplayed()
 
         // Clipboard bar shows Paste as Link and Clear, without Paste
@@ -387,15 +388,15 @@ class InventoryClipboardBarUiTest {
         composeRule.onNodeWithTag("inventory_sheet_copy_item")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.social_info_copy_to_folder), substring = true)
-            .assertTextContains(app.getString(R.string.inventory_action_copy_to_folder_subtitle), substring = true)
+            .assertTextContains(app.getString(InventoryR.string.social_info_copy_to_folder), substring = true)
+            .assertTextContains(app.getString(InventoryR.string.inventory_action_copy_to_folder_subtitle), substring = true)
             .assertHeightIsAtLeast(48.dp)
 
         composeRule.onNodeWithTag("inventory_sheet_copy_clipboard")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_action_copy), substring = true)
-            .assertTextContains(app.getString(R.string.inventory_action_copy_clipboard_subtitle), substring = true)
+            .assertTextContains(app.getString(InventoryR.string.inventory_action_copy), substring = true)
+            .assertTextContains(app.getString(InventoryR.string.inventory_action_copy_clipboard_subtitle), substring = true)
             .assertHeightIsAtLeast(48.dp)
 
         composeRule.onNodeWithTag("inventory_action_sheet_close").performClick()
@@ -408,8 +409,8 @@ class InventoryClipboardBarUiTest {
         composeRule.onNodeWithTag("inventory_sheet_copy_clipboard")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_action_copy), substring = true)
-            .assertTextContains(app.getString(R.string.inventory_action_copy_clipboard_link_only_subtitle), substring = true)
+            .assertTextContains(app.getString(InventoryR.string.inventory_action_copy), substring = true)
+            .assertTextContains(app.getString(InventoryR.string.inventory_action_copy_clipboard_link_only_subtitle), substring = true)
             .assertHeightIsAtLeast(48.dp)
 
         // Close sheet and switch to Library to verify Copy to My Inventory… vs Copy subtitles
@@ -425,15 +426,15 @@ class InventoryClipboardBarUiTest {
         composeRule.onNodeWithTag("inventory_sheet_copy_item")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_action_copy_to_my_inventory), substring = true)
-            .assertTextContains(app.getString(R.string.inventory_action_copy_to_my_inventory_subtitle), substring = true)
+            .assertTextContains(app.getString(InventoryR.string.inventory_action_copy_to_my_inventory), substring = true)
+            .assertTextContains(app.getString(InventoryR.string.inventory_action_copy_to_my_inventory_subtitle), substring = true)
             .assertHeightIsAtLeast(48.dp)
 
         composeRule.onNodeWithTag("inventory_sheet_copy_clipboard")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_action_copy), substring = true)
-            .assertTextContains(app.getString(R.string.inventory_action_copy_clipboard_subtitle), substring = true)
+            .assertTextContains(app.getString(InventoryR.string.inventory_action_copy), substring = true)
+            .assertTextContains(app.getString(InventoryR.string.inventory_action_copy_clipboard_subtitle), substring = true)
             .assertHeightIsAtLeast(48.dp)
     }
 
@@ -445,23 +446,23 @@ class InventoryClipboardBarUiTest {
         val linkEntry = InventoryClipboardItem.from(linkToNotecard)
 
         assertEquals(
-            app.getString(R.string.inventory_clipboard_copied, copyableEntry.name),
+            app.getString(UiComponentsR.string.inventory_clipboard_copied, copyableEntry.name),
             formatInventoryClipboardCopiedNotice(app, listOf(copyableEntry)),
         )
         assertEquals(
-            app.getString(R.string.inventory_clipboard_copied_link_only, noCopyEntry.name),
+            app.getString(UiComponentsR.string.inventory_clipboard_copied_link_only, noCopyEntry.name),
             formatInventoryClipboardCopiedNotice(app, listOf(noCopyEntry)),
         )
         assertEquals(
-            app.getString(R.string.inventory_clipboard_copied_link_only, linkEntry.name),
+            app.getString(UiComponentsR.string.inventory_clipboard_copied_link_only, linkEntry.name),
             formatInventoryClipboardCopiedNotice(app, listOf(linkEntry)),
         )
         assertEquals(
-            app.resources.getQuantityString(R.plurals.inventory_clipboard_copied_many, 2, 2),
+            app.resources.getQuantityString(UiComponentsR.plurals.inventory_clipboard_copied_many, 2, 2),
             formatInventoryClipboardCopiedNotice(app, listOf(copyableEntry, noCopyEntry)),
         )
         assertEquals(
-            app.resources.getQuantityString(R.plurals.inventory_clipboard_copied_link_only_many, 2, 2),
+            app.resources.getQuantityString(UiComponentsR.plurals.inventory_clipboard_copied_link_only_many, 2, 2),
             formatInventoryClipboardCopiedNotice(app, listOf(noCopyEntry, linkEntry)),
         )
     }
@@ -826,7 +827,7 @@ class InventoryClipboardBarUiTest {
         composeRule.onNodeWithText("Limited Jacket").performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText(app.getString(R.string.social_info_move_to_trash))
+        composeRule.onNodeWithText(app.getString(InventoryR.string.social_info_move_to_trash))
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()

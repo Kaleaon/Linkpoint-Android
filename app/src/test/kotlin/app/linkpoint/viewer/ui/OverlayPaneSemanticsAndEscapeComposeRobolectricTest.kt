@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
@@ -468,7 +469,7 @@ class OverlayPaneSemanticsAndEscapeComposeRobolectricTest {
     @Test
     fun worldLagMeterOverlayExposesLocalizedPaneTitleAndDismissesOnFocusedEscape() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val expectedTitle = app.getString(R.string.world_tools_lag_meter)
+        val expectedTitle = app.getString(WorldToolsR.string.world_tools_lag_meter)
         var disableCount = 0
 
         composeRule.setContent {
@@ -517,7 +518,7 @@ class OverlayPaneSemanticsAndEscapeComposeRobolectricTest {
     @Test
     fun worldPerformanceMonitorOverlayExposesLocalizedPaneTitleAndDismissesOnFocusedEscape() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val expectedTitle = app.getString(R.string.shell_dev_perf_overlay_title)
+        val expectedTitle = app.getString(WorldToolsR.string.shell_dev_perf_overlay_title)
         var disableCount = 0
 
         composeRule.setContent {

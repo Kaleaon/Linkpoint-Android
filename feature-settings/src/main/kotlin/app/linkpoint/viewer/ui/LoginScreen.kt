@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,7 +19,6 @@ import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.PendingShortcutAction
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.*
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.BiometricUnlockAttemptGuard
@@ -552,7 +552,7 @@ fun LoginScreen(host: ViewerHost) {
         },
         onConfirmScannedLocalRegion = { scanned ->
             scannedCustomGridUri = scanned.loginUrl
-            scannedCustomGridLabel = scanned.label ?: context.getString(ViewerResourceBridge.stringResByName("shell_local_region_default_name", "Local Region"))
+            scannedCustomGridLabel = scanned.label ?: context.getString(SettingsR.string.shell_local_region_default_name)
             scannedCustomGridTlsFingerprint = scanned.tlsFingerprintSha256
             password = scanned.inviteCode
             passwordEditedManually = true
@@ -590,7 +590,7 @@ fun LoginScreen(host: ViewerHost) {
                 if (saved != null) {
                     name = saved.residentName
                     saveProfileFeedbackMessage = context.getString(
-                        ViewerResourceBridge.stringResByName("shell_login_save_profile_saved", "Saved profile for %1\$s on %2\$s."),
+                        SettingsR.string.shell_login_save_profile_saved,
                         saved.residentName,
                         grid.label,
                     )
@@ -598,7 +598,7 @@ fun LoginScreen(host: ViewerHost) {
                     saveProfileFeedbackToken += 1L
                 } else {
                     saveProfileFeedbackMessage = context.getString(
-                        ViewerResourceBridge.stringResByName("shell_login_save_profile_name_required", "Enter a resident name before saving a profile."),
+                        SettingsR.string.shell_login_save_profile_name_required,
                     )
                     saveProfileFeedbackIsError = true
                     saveProfileFeedbackToken += 1L

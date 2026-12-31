@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -19,7 +20,6 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.DensityProfile
@@ -277,8 +277,8 @@ class GridSearchControlsLayoutComposeRobolectricTest {
         val _ = previousDayNode.assertIsDisplayed()
         val _ = todayNode.assertIsDisplayed()
         val _ = nextDayNode.assertIsDisplayed()
-        val _ = previousDayNode.assertTextContains(app.getString(R.string.commerce_grid_search_event_day_previous))
-        val _ = nextDayNode.assertTextContains(app.getString(R.string.commerce_grid_search_event_day_next))
+        val _ = previousDayNode.assertTextContains(app.getString(SocialR.string.commerce_grid_search_event_day_previous))
+        val _ = nextDayNode.assertTextContains(app.getString(SocialR.string.commerce_grid_search_event_day_next))
 
         val _ = previousDayNode.assertHeightIsAtLeast(48.dp)
         val _ = todayNode.assertHeightIsAtLeast(48.dp)

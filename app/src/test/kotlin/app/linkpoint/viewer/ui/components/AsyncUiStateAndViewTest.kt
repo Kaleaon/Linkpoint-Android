@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.KotlinPackageSourceLookup
@@ -217,7 +220,7 @@ class AsyncUiStateAndViewTest {
         val gridSearch = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(gridSearch.contains("resolveGridSearchLoadState("))
         assertTrue(gridSearch.contains("LinkpointAsyncStateContainer("))
-        assertTrue(gridSearch.contains("R.string.grid_search_timed_out"))
+        assertTrue(gridSearch.contains("SocialR.string.grid_search_timed_out"))
 
         val profileExtras = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(profileExtras.contains("LinkpointAsyncStateContainer("))
@@ -249,8 +252,8 @@ class AsyncUiStateAndViewTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt",
         ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(infoScreens.contains("propertiesFeedback"))
-        assertTrue(infoScreens.contains("R.string.inventory_attach_failed"))
-        assertTrue(infoScreens.contains("R.string.inventory_takeoff_failed"))
+        assertTrue(infoScreens.contains("InventoryR.string.inventory_attach_failed"))
+        assertTrue(infoScreens.contains("InventoryR.string.inventory_takeoff_failed"))
 
         val buildStudio = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
@@ -265,7 +268,7 @@ class AsyncUiStateAndViewTest {
         val worldAo = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(worldAo.contains("resolveInventoryPickerLoadState("))
         assertTrue(worldAo.contains("LinkpointAsyncStateContainer("))
-        assertTrue(worldAo.contains("R.string.world_ao_load_animations_failed"))
-        assertTrue(worldAo.contains("R.string.world_ao_load_notecards_failed"))
+        assertTrue(worldAo.contains("WorldToolsR.string.world_ao_load_animations_failed"))
+        assertTrue(worldAo.contains("WorldToolsR.string.world_ao_load_notecards_failed"))
     }
 }

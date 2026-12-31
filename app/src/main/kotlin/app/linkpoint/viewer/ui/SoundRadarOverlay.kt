@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -118,19 +119,6 @@ internal const val SOUND_RADAR_QUICK_MUTE_OPEN_MIXER_TEST_TAG = "world_sound_rad
 internal const val SOUND_RADAR_QUICK_MUTE_CLOSE_TEST_TAG = "world_sound_radar_quick_mute_close"
 internal const val SOUND_RADAR_BLIP_HIT_TARGET_DP: Float = 48f
 internal const val SOUND_RADAR_RING_INSET_DP: Float = 14f
-internal const val MAX_SOUND_RADAR_CAPTION_PILLS: Int = 3
-
-/** Elevation threshold (`30°` in radians) above which vertical offset chevrons are rendered. */
-internal const val SOUND_RADAR_ELEVATION_THRESHOLD_RAD: Float = (PI / 6.0).toFloat()
-
-/** Minimum foreground and halo alpha floors maintaining >= 3.0:1 non-text contrast over any 3D backdrop. */
-internal const val SOUND_RADAR_GUIDE_IDLE_ALPHA: Float = 0.84f
-internal const val SOUND_RADAR_GUIDE_ACTIVE_ALPHA: Float = 0.94f
-internal const val SOUND_RADAR_FRONT_TICK_ALPHA: Float = 1.0f
-internal const val SOUND_RADAR_SIDE_TICK_ALPHA: Float = 0.88f
-internal const val SOUND_RADAR_BLIP_MIN_ALPHA: Float = 0.88f
-internal const val SOUND_RADAR_BLIP_MAX_ALPHA: Float = 1.0f
-internal const val SOUND_RADAR_HALO_ALPHA: Float = 0.94f
 
 /**
  * Lightweight, touch-passthrough peripheral 3D HUD sound and voice radar ring with optional
@@ -634,12 +622,12 @@ internal fun SoundRadarQuickMutePopover(
     val effectiveGain = if (isMuted) 0f else overrides.gainFor(sourceKey).coerceIn(0f, 1f)
     val gainPercent = (effectiveGain * 100f).roundToInt().coerceIn(0, 100)
     val categoryLabel = when (blip.kind) {
-        SoundRadarBlipKind.AVATAR_SOUND -> stringResource(R.string.world_sound_explorer_category_avatar)
-        SoundRadarBlipKind.OBJECT_SOUND -> stringResource(R.string.world_sound_explorer_category_object)
-        SoundRadarBlipKind.VOICE -> stringResource(R.string.world_sound_explorer_category_avatar)
+        SoundRadarBlipKind.AVATAR_SOUND -> stringResource(WorldToolsR.string.world_sound_explorer_category_avatar)
+        SoundRadarBlipKind.OBJECT_SOUND -> stringResource(WorldToolsR.string.world_sound_explorer_category_object)
+        SoundRadarBlipKind.VOICE -> stringResource(WorldToolsR.string.world_sound_explorer_category_avatar)
     }
     val modeLabel = stringResource(
-        if (blip.looping) R.string.world_sound_explorer_looping else R.string.world_sound_explorer_one_shot,
+        if (blip.looping) WorldToolsR.string.world_sound_explorer_looping else WorldToolsR.string.world_sound_explorer_one_shot,
     )
     val distanceLabel = LocaleFormatters.formatMeters(blip.distanceMeters.coerceAtLeast(0f))
     val activityLabel = when {
@@ -648,10 +636,10 @@ internal fun SoundRadarQuickMutePopover(
         blip.intensity >= 0.25f -> stringResource(R.string.world_sound_live_mixer_activity_moderate)
         else -> stringResource(R.string.world_sound_live_mixer_activity_quiet)
     }
-    val loudnessLabel = stringResource(R.string.world_sound_live_mixer_loudness_label)
-    val sliderContentDesc = stringResource(R.string.world_sound_live_mixer_source_volume_cd, blip.label)
+    val loudnessLabel = stringResource(WorldToolsR.string.world_sound_live_mixer_loudness_label)
+    val sliderContentDesc = stringResource(WorldToolsR.string.world_sound_live_mixer_source_volume_cd, blip.label)
     val sliderStateDesc =
-        if (isMuted) stringResource(R.string.world_sound_live_mixer_muted_badge) else "$gainPercent%"
+        if (isMuted) stringResource(WorldToolsR.string.world_sound_live_mixer_muted_badge) else "$gainPercent%"
 
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
@@ -765,9 +753,9 @@ internal fun SoundRadarQuickMutePopover(
 
             val muteStateDescription = stringResource(
                 if (isMuted) {
-                    R.string.world_sound_live_mixer_unmute_session
+                    WorldToolsR.string.world_sound_live_mixer_unmute_session
                 } else {
-                    R.string.world_sound_live_mixer_mute_session
+                    WorldToolsR.string.world_sound_live_mixer_mute_session
                 },
             )
             AdaptiveCardActionBar(

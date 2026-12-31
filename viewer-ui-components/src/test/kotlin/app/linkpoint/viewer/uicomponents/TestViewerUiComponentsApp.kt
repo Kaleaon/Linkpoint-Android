@@ -1,30 +1,15 @@
 package app.linkpoint.viewer.uicomponents
 
 import android.app.Application
-import app.linkpoint.core.TestResetRegistry
-import app.linkpoint.viewer.voice.VoiceCallNotifications
-import app.linkpoint.viewer.world.MobileMaterialCompiler
-import app.linkpoint.viewer.world.NativeJ2kDecoder
-import app.linkpoint.viewer.world.RenderBackendProbe
+import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderDefaults
 
-/**
- * Robolectric test [Application] for `:viewer-ui-components` unit tests.
- */
 class TestViewerUiComponentsApp : Application() {
-    override fun onTerminate() {
-        runBestEffortTeardown { RenderBackendProbe.resetGpuRendererCacheForTests() }
-        runBestEffortTeardown { VoiceCallNotifications.clearTrackedNotificationsForTest() }
-        runBestEffortTeardown { MobileMaterialCompiler.resetForTests() }
-        runBestEffortTeardown { NativeJ2kDecoder.resetTelemetry() }
-        runBestEffortTeardown { TestResetRegistry.drain() }
-        super.onTerminate()
-    }
-
-    private inline fun runBestEffortTeardown(action: () -> Unit) {
-        try {
-            action()
-        } catch (_: Throwable) {
-            // Best-effort cleanup during Robolectric teardown.
-        }
+    init {
+        CrystalLoaderDefaults.defaultBounded = true
+        ViewerResourceBridge.install(
+            isKnownPaletteKey = { key -> key == Palettes.MATERIAL_YOU_KEY || Palettes.ALL.any { it.key == key } },
+        )
     }
 }

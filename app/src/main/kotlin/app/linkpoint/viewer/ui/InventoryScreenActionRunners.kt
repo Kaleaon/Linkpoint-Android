@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -40,10 +43,10 @@ internal class InventoryScreenActionRunners(
     private val bulkPastLinked: String,
 ) {
     private fun describeUndoCommandAction(command: InventoryUndoCommand): String = when (command) {
-        is InventoryUndoCommand.Rename -> ctx.getString(R.string.inventory_undo_action_rename)
-        is InventoryUndoCommand.Move -> ctx.getString(R.string.inventory_undo_action_move)
-        is InventoryUndoCommand.Trash -> ctx.getString(R.string.inventory_undo_action_trash)
-        is InventoryUndoCommand.Batch -> ctx.getString(R.string.inventory_undo_action_triage)
+        is InventoryUndoCommand.Rename -> ctx.getString(InventoryR.string.inventory_undo_action_rename)
+        is InventoryUndoCommand.Move -> ctx.getString(InventoryR.string.inventory_undo_action_move)
+        is InventoryUndoCommand.Trash -> ctx.getString(UiComponentsR.string.inventory_undo_action_trash)
+        is InventoryUndoCommand.Batch -> ctx.getString(InventoryR.string.inventory_undo_action_triage)
     }
 
     private fun runUndoOrRedo(isRedo: Boolean) {
@@ -230,7 +233,7 @@ internal class InventoryScreenActionRunners(
                         )
                     }
                 }
-                val destName = dest.name.ifBlank { ctx.getString(R.string.social_info_my_inventory) }
+                val destName = dest.name.ifBlank { ctx.getString(ViewerHostR.string.social_info_my_inventory) }
                 if (movedEntries.isEmpty()) {
                     null
                 } else {
@@ -288,7 +291,7 @@ internal class InventoryScreenActionRunners(
                 items = copyableItems,
                 batch = batch,
             ) { item, cause ->
-                val fallback = ctx.getString(R.string.social_inventory_action_failed, "copy")
+                val fallback = ctx.getString(UiComponentsR.string.social_inventory_action_failed, "copy")
                 val reason = cause?.toUserFacingError(ctx, fallbackMessage = fallback) ?: fallback
                 "${item.name}: $reason"
             }
@@ -330,7 +333,7 @@ internal class InventoryScreenActionRunners(
             )
             onProgress(linkableItems.size, linkableItems.size)
             val adapted = InventoryActionLogic.adaptLinkBatchResult(batch) { request, cause ->
-                val fallback = ctx.getString(R.string.social_inventory_action_failed, "create link")
+                val fallback = ctx.getString(UiComponentsR.string.social_inventory_action_failed, "create link")
                 val reason = cause?.toUserFacingError(ctx, fallbackMessage = fallback) ?: fallback
                 "${request.name}: $reason"
             }
@@ -343,7 +346,7 @@ internal class InventoryScreenActionRunners(
         if (uiState.mutationBusy || !isConnected || inventoryLocked) return
         val dest = destTarget.folder
         if (!InventoryActionLogic.crossPaneEligibilityFor(inv, target, dest.id).canMove) return
-        val destName = dest.name.ifBlank { ctx.getString(R.string.social_info_my_inventory) }
+        val destName = dest.name.ifBlank { ctx.getString(ViewerHostR.string.social_info_my_inventory) }
         val previousParentId = when (target) {
             is InventoryTarget.Folder -> target.folder.parentId
             is InventoryTarget.Item -> target.item.parentId
@@ -390,10 +393,10 @@ internal class InventoryScreenActionRunners(
         if (uiState.mutationBusy || !isConnected || inventoryLocked) return
         val dest = destTarget.folder
         if (!InventoryActionLogic.crossPaneEligibilityFor(inv, InventoryTarget.Item(item), dest.id).canCopy) return
-        val destName = dest.name.ifBlank { ctx.getString(R.string.social_info_my_inventory) }
+        val destName = dest.name.ifBlank { ctx.getString(ViewerHostR.string.social_info_my_inventory) }
         runMutation("copy") {
             host.session.copyInventoryItemAsync(item.id, dest.id)
-            uiState.outfitNotice = ctx.getString(R.string.social_info_notice_copied_item, item.name, destName)
+            uiState.outfitNotice = ctx.getString(ViewerHostR.string.social_info_notice_copied_item, item.name, destName)
         }
     }
 
@@ -401,10 +404,10 @@ internal class InventoryScreenActionRunners(
         if (uiState.mutationBusy || !isConnected || inventoryLocked) return
         val dest = destTarget.folder
         if (!InventoryActionLogic.crossPaneEligibilityFor(inv, InventoryTarget.Item(item), dest.id).canLink) return
-        val destName = dest.name.ifBlank { ctx.getString(R.string.social_info_my_inventory) }
+        val destName = dest.name.ifBlank { ctx.getString(ViewerHostR.string.social_info_my_inventory) }
         runMutation("create link") {
             host.session.createInventoryLinkAsync(item.id, dest.id)
-            uiState.outfitNotice = ctx.getString(R.string.social_info_notice_created_link, item.name, destName)
+            uiState.outfitNotice = ctx.getString(ViewerHostR.string.social_info_notice_created_link, item.name, destName)
         }
     }
 
@@ -442,8 +445,8 @@ internal fun rememberInventoryScreenActionRunners(
     val undoExecutor = remember(host.session) {
         ViewerSessionInventoryUndoExecutor(host.session)
     }
-    val undoActionLabel = stringResource(R.string.shell_undo_action)
-    val undoTargetMissingMsg = stringResource(R.string.inventory_undo_target_missing)
+    val undoActionLabel = stringResource(UiComponentsR.string.shell_undo_action)
+    val undoTargetMissingMsg = stringResource(UiComponentsR.string.inventory_undo_target_missing)
     val redoTargetMissingMsg = stringResource(R.string.inventory_redo_target_missing)
     val bulkVerbMoving = stringResource(R.string.inventory_bulk_verb_moving)
     val bulkPastMoved = stringResource(R.string.inventory_bulk_past_moved)

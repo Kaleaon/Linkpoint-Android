@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.PCode
@@ -76,7 +77,7 @@ class WorldObjectSheetLogicTest {
         val areaSearchSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "AreaSearchPanel Stand action must show localized 'Stand blocked by RLVa' resource when standUp() returns false",
-            areaSearchSrc.contains("R.string.world_action_stand_blocked_rlva"),
+            areaSearchSrc.contains("WorldToolsR.string.world_action_stand_blocked_rlva"),
         )
 
         // SIT_OR_STAND handling was extracted from WorldScreen into

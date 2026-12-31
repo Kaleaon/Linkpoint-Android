@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +16,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
@@ -175,8 +175,8 @@ fun GraphicsHardwarePromotedControls(
 }
 
 private fun effectsBudgetTierLabelRes(tier: EffectsBudgetTier): Int = when (tier) {
-    EffectsBudgetTier.LOW -> ViewerResourceBridge.stringResByName("settings_graphics_effects_budget_low", "Low")
-    EffectsBudgetTier.MEDIUM -> ViewerResourceBridge.stringResByName("settings_graphics_effects_budget_medium", "Med")
-    EffectsBudgetTier.HIGH -> ViewerResourceBridge.stringResByName("settings_graphics_effects_budget_high", "High")
-    EffectsBudgetTier.ULTRA -> ViewerResourceBridge.stringResByName("settings_graphics_effects_budget_ultra", "Ultra")
+    EffectsBudgetTier.LOW -> SettingsR.string.settings_graphics_effects_budget_low
+    EffectsBudgetTier.MEDIUM -> SettingsR.string.settings_graphics_effects_budget_medium
+    EffectsBudgetTier.HIGH -> SettingsR.string.settings_graphics_effects_budget_high
+    EffectsBudgetTier.ULTRA -> SettingsR.string.settings_graphics_effects_budget_ultra
 }

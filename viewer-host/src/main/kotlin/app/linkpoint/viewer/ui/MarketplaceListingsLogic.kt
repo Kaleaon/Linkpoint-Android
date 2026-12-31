@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.annotation.StringRes
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.inventory.MarketplaceListing
@@ -7,7 +8,6 @@ import app.linkpoint.core.inventory.MarketplaceListingStatus
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.Locale
 import java.util.UUID
@@ -15,10 +15,10 @@ import java.util.UUID
 enum class MarketplaceListingFilter(
     @param:StringRes val labelRes: Int,
 ) {
-    ALL(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_MARKETPLACE_FILTER_ALL)),
-    ACTIVE(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_MARKETPLACE_FILTER_ACTIVE)),
-    INACTIVE(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_MARKETPLACE_FILTER_INACTIVE)),
-    UNASSOCIATED(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_MARKETPLACE_FILTER_UNASSOCIATED)),
+    ALL(ViewerHostR.string.inventory_marketplace_filter_all),
+    ACTIVE(ViewerHostR.string.inventory_marketplace_filter_active),
+    INACTIVE(ViewerHostR.string.inventory_marketplace_filter_inactive),
+    UNASSOCIATED(ViewerHostR.string.inventory_marketplace_filter_unassociated),
 }
 
 enum class MarketplaceSortOrder {

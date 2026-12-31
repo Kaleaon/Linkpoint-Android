@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.content.res.Configuration
 import android.os.PowerManager
 import androidx.compose.foundation.layout.heightIn
@@ -377,7 +378,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
     @Test
     fun lcarsLayoutPackRendersAddSettingSheetWithChromeHeaderAndControls() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val rawTitle = app.getString(R.string.world_quick_prefs_catalog_title)
+        val rawTitle = app.getString(WorldToolsR.string.world_quick_prefs_catalog_title)
         val expectedTitle = SettingsThemeStyle.formatTitle(rawTitle, LayoutPacks.LCARS)
         val closeCd = app.getString(R.string.shell_chrome_close_named_cd, rawTitle)
         var dismissed = false

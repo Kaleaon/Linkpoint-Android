@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -187,10 +189,7 @@ fun ClearHistorySheet(
         } catch (t: Throwable) {
             val detail = t.toUserFacingError(
                 context = context,
-                fallbackResId = ViewerResourceBridge.stringResByName(
-                    "core_error_generic",
-                    "Something went wrong. Please try again.",
-                ),
+                fallbackResId = UiComponentsR.string.core_error_generic,
                 logTag = "ClearHistorySheet",
             )
             errorState = ClearHistoryErrorState.LoadFailed(
@@ -252,10 +251,7 @@ fun ClearHistorySheet(
             } catch (t: Throwable) {
                 val detail = t.toUserFacingError(
                     context = context,
-                    fallbackResId = ViewerResourceBridge.stringResByName(
-                        "core_error_generic",
-                        "Something went wrong. Please try again.",
-                    ),
+                    fallbackResId = UiComponentsR.string.core_error_generic,
                     logTag = "ClearHistorySheet",
                 )
                 val refreshed = try {
@@ -593,12 +589,12 @@ private fun categoryLabel(
     context: android.content.Context,
     category: ClearHistoryCategory,
 ): String = when (category) {
-    ClearHistoryCategory.TELEPORT_HISTORY -> context.getString(ViewerResourceBridge.stringResByName("settings_clear_history_cat_teleports", "Teleport History"))
-    ClearHistoryCategory.SYSTEM_SEARCH_INDEX -> context.getString(ViewerResourceBridge.stringResByName("settings_clear_history_cat_search_index", "System Search Index"))
-    ClearHistoryCategory.CHAT_IM_LOGS -> context.getString(ViewerResourceBridge.stringResByName("settings_clear_history_cat_chat_logs", "Chat & IM Logs"))
-    ClearHistoryCategory.LINDEN_TRANSACTIONS -> context.getString(ViewerResourceBridge.stringResByName("settings_clear_history_cat_linden_tx", "Linden Transaction History"))
-    ClearHistoryCategory.WEB_MEDIA_COOKIES -> context.getString(ViewerResourceBridge.stringResByName("settings_clear_history_cat_web_cookies", "Web & Media Cookies"))
-    ClearHistoryCategory.SAVED_PASSWORDS -> context.getString(ViewerResourceBridge.stringResByName("settings_clear_history_cat_saved_passwords", "Saved Passwords"))
+    ClearHistoryCategory.TELEPORT_HISTORY -> context.getString(SettingsR.string.settings_clear_history_cat_teleports)
+    ClearHistoryCategory.SYSTEM_SEARCH_INDEX -> context.getString(SettingsR.string.settings_clear_history_cat_search_index)
+    ClearHistoryCategory.CHAT_IM_LOGS -> context.getString(SettingsR.string.settings_clear_history_cat_chat_logs)
+    ClearHistoryCategory.LINDEN_TRANSACTIONS -> context.getString(SettingsR.string.settings_clear_history_cat_linden_tx)
+    ClearHistoryCategory.WEB_MEDIA_COOKIES -> context.getString(SettingsR.string.settings_clear_history_cat_web_cookies)
+    ClearHistoryCategory.SAVED_PASSWORDS -> context.getString(SettingsR.string.settings_clear_history_cat_saved_passwords)
 }
 
 private fun formatClearHistoryPartialError(
@@ -621,14 +617,14 @@ private fun formatClearHistorySummary(
     val labels = result.clearedCategories.map { category -> categoryLabel(context, category) }
     val scopeLabel = when (result.scope) {
         ClearHistoryScope.ACTIVE_GRID -> context.getString(
-            ViewerResourceBridge.stringResByName("settings_clear_history_scope_active", "Active Grid (%1\$s)"),
+            SettingsR.string.settings_clear_history_scope_active,
             result.activeGridLabel,
         )
 
-        ClearHistoryScope.ALL_GRIDS -> context.getString(ViewerResourceBridge.stringResByName("settings_clear_history_scope_all", "All Grids"))
+        ClearHistoryScope.ALL_GRIDS -> context.getString(SettingsR.string.settings_clear_history_scope_all)
     }
     return context.getString(
-        ViewerResourceBridge.stringResByName("settings_clear_history_summary_done", "Cleared %1\$s (%2\$s)."),
+        SettingsR.string.settings_clear_history_summary_done,
         labels.joinToString(", "),
         scopeLabel,
     )

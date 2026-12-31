@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import android.util.Log
 import androidx.annotation.StringRes
@@ -10,7 +11,6 @@ import app.linkpoint.core.model.CapabilityResourceResult
 import app.linkpoint.core.model.InventoryGuardException
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.net.AutoReconnectState
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import kotlinx.coroutines.TimeoutCancellationException
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -25,13 +25,13 @@ import javax.net.ssl.SSLException
 
 fun AutoReconnectState.formatStatusLocalized(context: Context): String? = when (this) {
     is AutoReconnectState.WaitingForNetwork ->
-        context.getString(ViewerResourceBridge.stringResByName("error_recovery_waiting_network", "Waiting for network to reconnect…"))
+        context.getString(UiComponentsR.string.error_recovery_waiting_network)
 
     is AutoReconnectState.Scheduled ->
-        context.getString(ViewerResourceBridge.stringResByName("error_recovery_reconnecting_attempt", "Reconnecting (attempt %1\$d of %2\$d)…"), attempt, maxAttempts)
+        context.getString(UiComponentsR.string.error_recovery_reconnecting_attempt, attempt, maxAttempts)
 
     is AutoReconnectState.Attempting ->
-        context.getString(ViewerResourceBridge.stringResByName("error_recovery_reconnecting_attempt", "Reconnecting (attempt %1\$d of %2\$d)…"), attempt, maxAttempts)
+        context.getString(UiComponentsR.string.error_recovery_reconnecting_attempt, attempt, maxAttempts)
 
     AutoReconnectState.Idle, is AutoReconnectState.Exhausted -> null
 }
@@ -47,10 +47,10 @@ private fun classifyRawErrorMessageResId(
     val lower = msg.lowercase(Locale.getDefault())
     return when {
         lower.contains("timed out") || lower.contains("timeout") ->
-            ViewerResourceBridge.stringResByName("core_error_timeout", "The request timed out. Please try again.")
+            UiComponentsR.string.core_error_timeout
 
         lower.contains("not connected") || lower.contains("disconnected") ->
-            ViewerResourceBridge.stringResByName("core_notice_not_connected", "Not connected to a simulator.")
+            UiComponentsR.string.core_notice_not_connected
 
         lower.contains("no capability") ||
             (
@@ -65,20 +65,20 @@ private fun classifyRawErrorMessageResId(
             lower.contains("fetchinventorydescendents2") ||
             lower.contains("fetchlibdescendents2") ||
             lower.contains("does not advertise extenvironment") ->
-            ViewerResourceBridge.stringResByName("core_error_capability_unavailable", "This feature is currently unavailable in this region.")
+            UiComponentsR.string.core_error_capability_unavailable
 
         HTTP_STATUS_ERROR_PATTERN.containsMatchIn(msg) ||
             lower.contains("byte limit") ||
             lower.contains("empty response") ||
             lower.contains("unrecognized") ->
-            ViewerResourceBridge.stringResByName("core_error_server_request_failed", "The server could not complete this request. Please try again.")
+            UiComponentsR.string.core_error_server_request_failed
 
         lower.contains("unable to resolve host") ||
             lower.contains("network is unreachable") ||
             lower.contains("connection refused") ||
             lower.contains("connection reset") ||
             lower.contains("no route to host") ->
-            ViewerResourceBridge.stringResByName("core_error_offline", "Unable to reach the server. Check your internet connection and try again.")
+            UiComponentsR.string.core_error_offline
 
         else -> fallbackResId
     }
@@ -86,7 +86,7 @@ private fun classifyRawErrorMessageResId(
 
 @StringRes
 fun Throwable.classifyUserFacingErrorResId(
-    @StringRes fallbackResId: Int = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
+    @StringRes fallbackResId: Int = UiComponentsR.string.core_error_generic,
 ): Int {
     val visited = HashSet<Throwable>()
     var current: Throwable? = this
@@ -96,25 +96,25 @@ fun Throwable.classifyUserFacingErrorResId(
             is SocketTimeoutException,
             is TimeoutCancellationException,
             is TimeoutException,
-            -> return ViewerResourceBridge.stringResByName("core_error_timeout", "The request timed out. Please try again.")
+            -> return UiComponentsR.string.core_error_timeout
 
             is UnknownHostException,
             is ConnectException,
             is NoRouteToHostException,
             is SocketException,
             is SSLException,
-            -> return ViewerResourceBridge.stringResByName("core_error_offline", "Unable to reach the server. Check your internet connection and try again.")
+            -> return UiComponentsR.string.core_error_offline
 
             is InventoryFetchException -> return when {
-                current.statusCode != null -> ViewerResourceBridge.stringResByName("core_error_server_request_failed", "The server could not complete this request. Please try again.")
+                current.statusCode != null -> UiComponentsR.string.core_error_server_request_failed
 
                 else -> classifyRawErrorMessageResId(
                     rawMessage = current.message,
-                    fallbackResId = ViewerResourceBridge.stringResByName("core_error_capability_unavailable", "This feature is currently unavailable in this region."),
+                    fallbackResId = UiComponentsR.string.core_error_capability_unavailable,
                 )
             }
 
-            is InterruptedIOException -> return ViewerResourceBridge.stringResByName("core_error_timeout", "The request timed out. Please try again.")
+            is InterruptedIOException -> return UiComponentsR.string.core_error_timeout
 
             is IOException -> {
                 val classified = classifyRawErrorMessageResId(current.message, fallbackResId)
@@ -161,7 +161,7 @@ private fun Throwable.findInventoryGuardReason(): SessionNoticeReason? {
  */
 fun Throwable.toUserFacingError(
     context: Context,
-    @StringRes fallbackResId: Int = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
+    @StringRes fallbackResId: Int = UiComponentsR.string.core_error_generic,
     logTag: String = "LinkpointUiError",
 ): String {
     try {
@@ -184,17 +184,17 @@ fun Throwable.toUserFacingError(
         // Non-Android unit tests without android.util.Log stubbing.
     }
     findInventoryGuardReason()?.let { return it.toLocalizedMessage(context) }
-    val classified = classifyUserFacingErrorResId(ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."))
-    return if (classified != ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again.")) {
+    val classified = classifyUserFacingErrorResId(UiComponentsR.string.core_error_generic)
+    return if (classified != UiComponentsR.string.core_error_generic) {
         context.getString(classified)
     } else {
-        fallbackMessage.takeIf { it.isNotBlank() } ?: context.getString(ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."))
+        fallbackMessage.takeIf { it.isNotBlank() } ?: context.getString(UiComponentsR.string.core_error_generic)
     }
 }
 
 @Composable
 fun Throwable.toUserFacingError(
-    @StringRes fallbackResId: Int = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
+    @StringRes fallbackResId: Int = UiComponentsR.string.core_error_generic,
 ): String {
     findInventoryGuardReason()?.let { return it.toLocalizedMessage() }
     return stringResource(classifyUserFacingErrorResId(fallbackResId))
@@ -202,7 +202,7 @@ fun Throwable.toUserFacingError(
 
 fun CapabilityResourceResult.Error.toUserFacingError(
     context: Context,
-    @StringRes fallbackResId: Int = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
+    @StringRes fallbackResId: Int = UiComponentsR.string.core_error_generic,
     logTag: String = "LinkpointUiError",
 ): String {
     try {

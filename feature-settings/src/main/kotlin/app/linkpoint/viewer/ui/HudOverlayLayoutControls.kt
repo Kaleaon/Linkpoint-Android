@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,7 +48,6 @@ import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.data.HudToolbarLayoutSettings
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
@@ -1361,8 +1361,8 @@ fun computeHudOverlayPreviewBlocks(
 }
 
 fun hud2dOrientationLabelRes(orientation: Hud2dLayoutOrientation): Int = when (orientation) {
-    Hud2dLayoutOrientation.PORTRAIT -> ViewerResourceBridge.stringResByName("hud_layout_orientation_portrait", "Portrait")
-    Hud2dLayoutOrientation.LANDSCAPE -> ViewerResourceBridge.stringResByName("hud_layout_orientation_landscape", "Landscape")
+    Hud2dLayoutOrientation.PORTRAIT -> SettingsR.string.hud_layout_orientation_portrait
+    Hud2dLayoutOrientation.LANDSCAPE -> SettingsR.string.hud_layout_orientation_landscape
 }
 
 /**
@@ -1590,14 +1590,14 @@ private fun HudOverlayLayoutPreview(
 }
 
 fun oneHandedModeLabelRes(mode: OneHandedHudMode): Int = when (mode) {
-    OneHandedHudMode.OFF -> ViewerResourceBridge.stringResByName("hud_layout_one_handed_off", "Off")
-    OneHandedHudMode.LEFT_THUMB -> ViewerResourceBridge.stringResByName("hud_layout_one_handed_left", "Left Thumb")
-    OneHandedHudMode.RIGHT_THUMB -> ViewerResourceBridge.stringResByName("hud_layout_one_handed_right", "Right Thumb")
+    OneHandedHudMode.OFF -> SettingsR.string.hud_layout_one_handed_off
+    OneHandedHudMode.LEFT_THUMB -> SettingsR.string.hud_layout_one_handed_left
+    OneHandedHudMode.RIGHT_THUMB -> SettingsR.string.hud_layout_one_handed_right
 }
 
 private fun presetLabelRes(preset: HudOverlayPaddingPreset): Int = when (preset) {
-    HudOverlayPaddingPreset.NONE -> ViewerResourceBridge.stringResByName("hud_layout_padding_preset_none", "None")
-    HudOverlayPaddingPreset.COMPACT -> ViewerResourceBridge.stringResByName("hud_layout_padding_preset_compact", "Compact")
-    HudOverlayPaddingPreset.COMFORTABLE -> ViewerResourceBridge.stringResByName("hud_layout_padding_preset_comfortable", "Comfortable")
-    HudOverlayPaddingPreset.SAFE_INSET -> ViewerResourceBridge.stringResByName("hud_layout_padding_preset_safe_inset", "Safe Inset")
+    HudOverlayPaddingPreset.NONE -> SettingsR.string.hud_layout_padding_preset_none
+    HudOverlayPaddingPreset.COMPACT -> SettingsR.string.hud_layout_padding_preset_compact
+    HudOverlayPaddingPreset.COMFORTABLE -> SettingsR.string.hud_layout_padding_preset_comfortable
+    HudOverlayPaddingPreset.SAFE_INSET -> SettingsR.string.hud_layout_padding_preset_safe_inset
 }

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -69,7 +70,7 @@ class InventoryRefreshUiTest {
         assertTrue("Refresh button must use LinkpointIcons.Action.Refresh", infoSrc.contains("LinkpointIcons.Action.Refresh"))
         assertTrue(
             "Refresh button must have accessible contentDescription",
-            infoSrc.contains("contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh)"),
+            infoSrc.contains("contentDescription = stringResource(InventoryR.string.commerce_linden_payment_modal_refresh)"),
         )
         assertTrue("Refresh button must enforce 48dp minimum touch target", infoSrc.contains("defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)"))
         assertTrue("Refresh button must increment forceRefreshNonce", infoSrc.contains("forceRefreshNonce++"))

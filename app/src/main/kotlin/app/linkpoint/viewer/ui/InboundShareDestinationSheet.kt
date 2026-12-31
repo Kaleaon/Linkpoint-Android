@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -164,8 +166,8 @@ internal fun InboundShareDestinationSheet(host: ViewerHost) {
 
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
-    val residentFallback = stringResource(R.string.notif_fallback_resident)
-    val teleportOfferFallback = stringResource(R.string.social_chat_teleport_offer)
+    val residentFallback = stringResource(ViewerHostR.string.notif_fallback_resident)
+    val teleportOfferFallback = stringResource(SocialR.string.social_chat_teleport_offer)
     val conversations = remember(
         chat,
         offers,

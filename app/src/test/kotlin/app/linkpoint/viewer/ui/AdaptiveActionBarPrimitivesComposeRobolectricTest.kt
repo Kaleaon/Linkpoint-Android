@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,7 +50,6 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.viewer.ChatDraftKey
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -348,7 +348,7 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("local_chat_channel_label")
             .assertIsDisplayed()
-            .assertTextEquals(app.getString(R.string.world_chat_channel_label, 42))
+            .assertTextEquals(app.getString(UiComponentsR.string.world_chat_channel_label, 42))
         val _ = composeRule.onNodeWithTag("chat_composer_input").assertWidthIsAtLeast(160.dp)
         composeRule.runOnIdle { host.chatDrafts.setDraft(ChatDraftKey.Local, "") }
         composeRule.waitForIdle()
@@ -799,7 +799,7 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
         val widthLabel = "${widthDp}dp"
         RuntimeEnvironment.setQualifiers(qualifiers)
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val filtersTitle = app.getString(R.string.commerce_grid_search_filters)
+        val filtersTitle = app.getString(UiComponentsR.string.commerce_grid_search_filters)
         val fontScaleState = mutableFloatStateOf(1.5f)
 
         composeRule.setContent {

@@ -1,5 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -195,10 +200,10 @@ internal fun CalendarScreen(
     var reminderDraft by remember { mutableStateOf<CalendarEventDraft?>(null) }
     var reminderDraftExpandKit by remember { mutableStateOf(false) }
     val readyKitSources = rememberReadyKitPickerSources(host)
-    val reminderScheduledLabel = stringResource(R.string.event_reminder_scheduled_feedback)
-    val reminderApproximateLabel = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
-    val reminderCanceledLabel = stringResource(R.string.event_reminder_canceled_feedback)
-    val reminderPermissionDeniedLabel = stringResource(R.string.event_reminder_permission_denied_notice)
+    val reminderScheduledLabel = stringResource(SocialR.string.event_reminder_scheduled_feedback)
+    val reminderApproximateLabel = stringResource(SocialR.string.event_reminder_scheduled_approximate_feedback)
+    val reminderCanceledLabel = stringResource(SocialR.string.event_reminder_canceled_feedback)
+    val reminderPermissionDeniedLabel = stringResource(UiComponentsR.string.event_reminder_permission_denied_notice)
     var isExporting by remember { mutableStateOf(false) }
     var exportError by remember { mutableStateOf<String?>(null) }
 
@@ -246,14 +251,14 @@ internal fun CalendarScreen(
                     ThemedTab(
                         selected = selectedTabIndex == 0,
                         onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_CALENDAR, "events") },
-                        label = stringResource(R.string.calendar_tab_events),
+                        label = stringResource(ViewerHostR.string.calendar_tab_events),
                         modifier = Modifier.testTag("calendar_tab_events"),
                     )
                     ThemedTab(
                         selected = selectedTabIndex == 1,
                         onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_CALENDAR, "watchdog") },
-                        label = stringResource(R.string.calendar_tab_land_watchdog),
-                        compactLabel = stringResource(R.string.calendar_tab_land_watchdog_short),
+                        label = stringResource(ViewerHostR.string.calendar_tab_land_watchdog),
+                        compactLabel = stringResource(ViewerHostR.string.calendar_tab_land_watchdog_short),
                         modifier = Modifier.testTag("calendar_tab_watchdog"),
                     )
                 }
@@ -442,7 +447,7 @@ internal fun CalendarScreen(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("calendar_exact_alarm_settings_button"),
                                 ) {
-                                    Text(stringResource(R.string.event_reminder_exact_alarm_settings_action))
+                                    Text(stringResource(UiComponentsR.string.event_reminder_exact_alarm_settings_action))
                                 }
                             }
                         }
@@ -566,7 +571,7 @@ internal fun CalendarScreen(
                 ThemedTextField(
                     value = details,
                     onValueChange = { details = it },
-                    label = { Text(stringResource(R.string.shell_bug_report_details)) },
+                    label = { Text(stringResource(SettingsR.string.shell_bug_report_details)) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("calendar_details_input"),
@@ -591,7 +596,7 @@ internal fun CalendarScreen(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("calendar_save_native_button"),
                     ) {
-                        Text(stringResource(R.string.event_action_save_to_calendar))
+                        Text(stringResource(SocialR.string.event_action_save_to_calendar))
                     }
                     AdaptiveActionButtonGroup(
                         modifier = Modifier.fillMaxWidth(),
@@ -613,7 +618,7 @@ internal fun CalendarScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.event_action_remind_me))
+                            Text(stringResource(SocialR.string.event_action_remind_me))
                         }
                         ThemedButton(
                             enabled = !isExporting,
@@ -630,7 +635,7 @@ internal fun CalendarScreen(
                                     try {
                                         val result = shareCalendarIcs(ctx, fileName, ics)
                                         val _ = result.onFailure {
-                                            val msg = ctx.getString(R.string.event_error_share_failed)
+                                            val msg = ctx.getString(SocialR.string.event_error_share_failed)
                                             exportError = msg
                                             hostSnack?.showSnackbar(msg)
                                         }
@@ -734,7 +739,7 @@ internal fun CalendarScreen(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Text(stringResource(R.string.shell_login_cancel))
+                    Text(stringResource(UiComponentsR.string.shell_login_cancel))
                 }
             },
             confirmButton = {
@@ -933,9 +938,9 @@ private fun UpcomingReminderCard(
                     Text(
                         stringResource(
                             if (reminder.hasReadyKit) {
-                                R.string.event_reminder_action_launch_ready_kit
+                                ViewerHostR.string.event_reminder_action_launch_ready_kit
                             } else {
-                                R.string.event_reminder_action_teleport_now
+                                ViewerHostR.string.event_reminder_action_teleport_now
                             },
                         ),
                     )
@@ -959,7 +964,7 @@ private fun UpcomingReminderCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("calendar_reminder_add_tour_${reminder.id}"),
                     ) {
-                        Text(stringResource(R.string.hop_itinerary_add_to_tour))
+                        Text(stringResource(WorldToolsR.string.hop_itinerary_add_to_tour))
                     }
                 }
                 ThemedButton(
@@ -969,7 +974,7 @@ private fun UpcomingReminderCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("calendar_reminder_calendar_${reminder.id}"),
                 ) {
-                    Text(stringResource(R.string.event_action_save_to_calendar))
+                    Text(stringResource(SocialR.string.event_action_save_to_calendar))
                 }
                 ThemedButton(
                     onClick = onCancel,
@@ -978,7 +983,7 @@ private fun UpcomingReminderCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("calendar_reminder_cancel_${reminder.id}"),
                 ) {
-                    Text(stringResource(R.string.event_reminder_cancel_short))
+                    Text(stringResource(UiComponentsR.string.event_reminder_cancel_short))
                 }
             }
         }

@@ -1,5 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -108,8 +113,8 @@ internal enum class AreaSearchBulkAction(
     @StringRes val labelRes: Int,
     val isDestructive: Boolean,
 ) {
-    RETURN(R.string.world_confirm_return_action, true),
-    DELETE(R.string.world_confirm_delete_action, true),
+    RETURN(UiComponentsR.string.world_confirm_return_action, true),
+    DELETE(UiComponentsR.string.world_confirm_delete_action, true),
     TAKE(R.string.world_action_take_chip, false),
     BUY(R.string.world_build_studio_click_action_buy, false),
     BLACKLIST(R.string.world_area_search_bulk_action_blacklist, true),
@@ -510,7 +515,7 @@ fun AreaSearchPanel(
     var hydratingCreatorCount by remember { mutableIntStateOf(0) }
     var sitStandStatus by remember { mutableStateOf<String?>(null) }
     var bulkActionStatus by remember { mutableStateOf<String?>(null) }
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     var teleportStatus by remember { mutableStateOf<String?>(null) }
     var detailsHit by remember { mutableStateOf<PickHit?>(null) }
     val splitSelection = LocalNonWorldSplitSelection.current
@@ -520,9 +525,9 @@ fun AreaSearchPanel(
     val teleportBlockedRlvaMessage = stringResource(R.string.world_area_search_teleport_blocked_rlva)
     val teleportDisconnectedMessage = stringResource(R.string.world_area_search_teleport_disconnected)
     val teleportFailedMessage = stringResource(R.string.world_area_search_teleport_failed)
-    val residentFallbackLabel = stringResource(R.string.notif_fallback_resident)
-    val sitBlockedRlvaMessage = stringResource(R.string.world_action_sit_blocked_rlva)
-    val standBlockedRlvaMessage = stringResource(R.string.world_action_stand_blocked_rlva)
+    val residentFallbackLabel = stringResource(ViewerHostR.string.notif_fallback_resident)
+    val sitBlockedRlvaMessage = stringResource(UiStateR.string.world_action_sit_blocked_rlva)
+    val standBlockedRlvaMessage = stringResource(WorldToolsR.string.world_action_stand_blocked_rlva)
     val performLocalTeleport: (Vec3) -> Unit = { targetPos ->
         val ok = session.teleportLocal(targetPos.x, targetPos.y, targetPos.z)
         teleportStatus = if (ok) {
@@ -800,7 +805,7 @@ fun AreaSearchPanel(
     val primSummary = pluralStringResource(R.plurals.world_area_search_prim_count, totalPrims, totalPrims)
 
     val panelTitle = stringResource(
-        if (showInlineInspect) R.string.world_area_search_object_inspector_title else R.string.world_tools_more_area_search,
+        if (showInlineInspect) R.string.world_area_search_object_inspector_title else WorldToolsR.string.world_tools_more_area_search,
     )
     val panelSubtitle = if (showInlineInspect) {
         detailsHit?.let { hit ->
@@ -1039,7 +1044,7 @@ fun AreaSearchPanel(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
-                                    Text(stringResource(R.string.commerce_grid_search_filters))
+                                    Text(stringResource(UiComponentsR.string.commerce_grid_search_filters))
                                     if (activeFilterCount > 0) {
                                         ThemedSurface(
                                             shape = LocalLinkpointLook.current.tileShape,
@@ -1079,7 +1084,7 @@ fun AreaSearchPanel(
                             label = {
                                 Text(
                                     stringResource(
-                                        if (selectMode) R.string.world_world_ao_done else R.string.settings_parcel_bounds_select_mode,
+                                        if (selectMode) UiComponentsR.string.world_world_ao_done else UiComponentsR.string.settings_parcel_bounds_select_mode,
                                     ),
                                 )
                             },
@@ -1346,7 +1351,7 @@ fun AreaSearchPanel(
                                         vendorObjectId = item.fullId?.toString(),
                                     )
                                     sitStandStatus = context.getString(
-                                        R.string.commerce_wishlist_pinned_feedback,
+                                        InventoryR.string.commerce_wishlist_pinned_feedback,
                                         displayName,
                                         LocaleFormatters.formatLinden(item.salePrice),
                                     )
@@ -1616,13 +1621,13 @@ fun AreaSearchPanel(
                             bulkActionStatus = try {
                                 when (val result = resolvedActions.onBuyObject(item)) {
                                     is BuyObjectResult.Sent -> resources.getString(
-                                        R.string.commerce_area_search_bulk_status_purchased,
+                                        WorldToolsR.string.commerce_area_search_bulk_status_purchased,
                                         item.name,
                                         LocaleFormatters.formatLinden(item.salePrice),
                                     )
 
                                     is BuyObjectResult.InsufficientBalance -> resources.getString(
-                                        R.string.commerce_object_buy_insufficient_balance,
+                                        WorldToolsR.string.commerce_object_buy_insufficient_balance,
                                         LocaleFormatters.formatLinden(result.price),
                                         LocaleFormatters.formatLinden(result.balance),
                                     )

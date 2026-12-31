@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.annotation.StringRes
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.login.Grid
@@ -146,7 +147,7 @@ internal fun ViewerHost.createViewerUriRouter(): ViewerUriRouter = ViewerUriRout
                 id = "uri-web-${System.currentTimeMillis()}",
                 category = NotificationCategory.LINKS,
                 kind = NotificationKind.WEB_LINK,
-                title = localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIFICATION_EXTERNAL_WEB_LINK)),
+                title = localizedHostString(ViewerHostR.string.notification_external_web_link),
                 subtitle = sourceLabel.orEmpty(),
                 body = "",
                 timestampMs = System.currentTimeMillis(),
@@ -948,7 +949,7 @@ internal fun ViewerHost.openGroupInspectorImpl(groupId: UUID) {
         priorJob = groupInspectorJob,
         stateFlow = groupInspectorState,
         loadingState = UriGroupInspectorState.Loading(groupId),
-        fallbackErrorResId = ViewerHostBridge.stringRes(ViewerHostStringKey.URI_GROUP_INSPECTOR_UNAVAILABLE),
+        fallbackErrorResId = ViewerHostR.string.uri_group_inspector_unavailable,
         logTag = "UriGroupInspector",
         load = { session.requestGroupProfileAsync(groupId) },
         onLoaded = { profile -> UriGroupInspectorState.Loaded(profile) },
@@ -966,7 +967,7 @@ internal fun ViewerHost.openParcelInspectorImpl(parcelId: UUID) {
         priorJob = parcelInspectorJob,
         stateFlow = parcelInspectorState,
         loadingState = UriParcelInspectorState.Loading(parcelId),
-        fallbackErrorResId = ViewerHostBridge.stringRes(ViewerHostStringKey.URI_PARCEL_INSPECTOR_UNAVAILABLE),
+        fallbackErrorResId = ViewerHostR.string.uri_parcel_inspector_unavailable,
         logTag = "UriParcelInspector",
         load = { session.requestParcelInfo(parcelId) },
         onLoaded = { info -> UriParcelInspectorState.Loaded(info) },
@@ -1030,7 +1031,7 @@ internal fun ViewerHost.openExperienceInspectorImpl(experienceId: UUID) {
         priorJob = experienceInspectorJob,
         stateFlow = experienceInspectorState,
         loadingState = UriExperienceInspectorState.Loading(experienceId),
-        fallbackErrorResId = ViewerHostBridge.stringRes(ViewerHostStringKey.URI_EXPERIENCE_INSPECTOR_UNAVAILABLE),
+        fallbackErrorResId = ViewerHostR.string.uri_experience_inspector_unavailable,
         logTag = "UriExperienceInspector",
         load = { session.requestExperienceSummary(experienceId) },
         onLoaded = { summary -> UriExperienceInspectorState.Loaded(summary) },
@@ -1048,7 +1049,7 @@ internal fun ViewerHost.openClassifiedInspectorImpl(classifiedId: UUID) {
         priorJob = classifiedInspectorJob,
         stateFlow = classifiedInspectorState,
         loadingState = UriClassifiedInspectorState.Loading(classifiedId),
-        fallbackErrorResId = ViewerHostBridge.stringRes(ViewerHostStringKey.URI_CLASSIFIED_INSPECTOR_UNAVAILABLE),
+        fallbackErrorResId = ViewerHostR.string.uri_classified_inspector_unavailable,
         logTag = "UriClassifiedInspector",
         load = { session.requestClassifiedDetail(classifiedId) },
         onLoaded = { detail -> UriClassifiedInspectorState.Loaded(detail) },
@@ -1066,7 +1067,7 @@ internal fun ViewerHost.openEventInspectorImpl(eventId: Long) {
         priorJob = eventInspectorJob,
         stateFlow = eventInspectorState,
         loadingState = UriEventInspectorState.Loading(eventId),
-        fallbackErrorResId = ViewerHostBridge.stringRes(ViewerHostStringKey.URI_EVENT_INSPECTOR_UNAVAILABLE),
+        fallbackErrorResId = ViewerHostR.string.uri_event_inspector_unavailable,
         logTag = "UriEventInspector",
         load = { session.requestEventInfo(eventId) },
         onLoaded = { info -> UriEventInspectorState.Loaded(info) },

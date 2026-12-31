@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.layout.Arrangement
@@ -139,8 +142,8 @@ internal fun InventoryQuickRecentsStrip(
                 )
                 .linkpointExpandableState(
                     expanded = !collapsed,
-                    expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                    collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                    expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded),
+                    collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed),
                 )
                 .padding(horizontal = 4.dp)
                 .testTag("inventory_quick_recents_toggle"),
@@ -148,7 +151,7 @@ internal fun InventoryQuickRecentsStrip(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = stringResource(R.string.social_info_recent_items),
+                text = stringResource(InventoryR.string.social_info_recent_items),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -290,7 +293,7 @@ internal fun FolderGridCard(
             enabled = !busy,
             role = Role.Button,
             onClickLabel = stringResource(R.string.inventory_open_folder_action),
-            onLongClickLabel = stringResource(R.string.inventory_multi_select_toggle),
+            onLongClickLabel = stringResource(InventoryR.string.inventory_multi_select_toggle),
             onClick = onOpen,
             onLongClick = onEnterMultiSelect,
         )
@@ -518,7 +521,7 @@ internal fun ItemGridCard(
             enabled = !busy,
             role = Role.Button,
             onClickLabel = stringResource(R.string.inventory_open_item_action),
-            onLongClickLabel = if (enableCrossPaneDrag) null else stringResource(R.string.inventory_multi_select_toggle),
+            onLongClickLabel = if (enableCrossPaneDrag) null else stringResource(InventoryR.string.inventory_multi_select_toggle),
             onClick = onPrimaryTap,
             onLongClick = if (enableCrossPaneDrag) null else onEnterMultiSelect,
         )
@@ -579,7 +582,7 @@ internal fun ItemGridCard(
             if (isWorn) {
                 val badgeText = stringResource(
                     if (wornWearable != null) {
-                        R.string.inventory_tab_worn
+                        ViewerHostR.string.inventory_tab_worn
                     } else {
                         R.string.social_info_attached_badge
                     },

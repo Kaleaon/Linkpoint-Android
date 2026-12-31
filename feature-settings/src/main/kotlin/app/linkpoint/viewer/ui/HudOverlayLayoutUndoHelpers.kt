@@ -1,11 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import androidx.compose.material3.SnackbarHostState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.resetHudToolbarLayoutSettings
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.updateHudToolbarLayoutSettings
@@ -29,8 +30,8 @@ fun resetHud2dClusterPositionsWithUndo(
     host.resetHud2dClusterPositions(orientation)
     if (snackbarHost == null) return
     val orientationLabel = ctx.getString(hud2dOrientationLabelRes(orientation))
-    val msg = ctx.getString(ViewerResourceBridge.stringResByName("hud_layout_edit_2d_reset_undo", "Reset %1\$s 2D HUD positions to defaults"), orientationLabel)
-    val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
+    val msg = ctx.getString(SettingsR.string.hud_layout_edit_2d_reset_undo, orientationLabel)
+    val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
     scope.launch {
         val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
             host.updateHudOverlayLayoutSettings { it.withClusterPositions(previousPositions, orientation) }
@@ -52,8 +53,8 @@ fun resetHudOverlayLayoutSettingsWithUndo(
     if (previousLayout.isDefault) return
     host.resetHudOverlayLayoutSettings()
     if (snackbarHost == null) return
-    val msg = ctx.getString(ViewerResourceBridge.stringResByName("hud_layout_reset_undo", "Reset all HUD scales, padding, and portrait & landscape positions to defaults"))
-    val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
+    val msg = ctx.getString(SettingsR.string.hud_layout_reset_undo)
+    val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
     scope.launch {
         val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
             host.updateHudOverlayLayoutSettings { previousLayout }
@@ -75,8 +76,8 @@ fun resetHudToolbarLayoutSettingsWithUndo(
     if (previousToolbar.isDefault) return
     host.resetHudToolbarLayoutSettings()
     if (snackbarHost == null) return
-    val msg = ctx.getString(ViewerResourceBridge.stringResByName("hud_toolbar_reset_undo", "Toolbar buttons reset to defaults"))
-    val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
+    val msg = ctx.getString(SettingsR.string.hud_toolbar_reset_undo)
+    val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
     scope.launch {
         val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
             host.updateHudToolbarLayoutSettings { previousToolbar }

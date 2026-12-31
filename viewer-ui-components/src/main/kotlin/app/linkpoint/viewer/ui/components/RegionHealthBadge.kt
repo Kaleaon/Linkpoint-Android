@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +20,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.MapTiles
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 /**
@@ -38,9 +38,9 @@ fun RegionHealthBadge(
     val density = look.densityTokens
     val healthLabel = stringResource(
         if (health == MapTiles.RegionHealth.ONLINE) {
-            ViewerResourceBridge.stringResByName("world_map_sim_status_online", "Online")
+            UiComponentsR.string.world_map_sim_status_online
         } else {
-            ViewerResourceBridge.stringResByName("world_map_sim_status_offline", "Offline")
+            UiComponentsR.string.world_map_sim_status_offline
         },
     )
     Row(

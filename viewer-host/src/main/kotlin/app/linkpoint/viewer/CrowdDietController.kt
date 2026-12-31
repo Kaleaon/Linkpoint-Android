@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.CrowdDietDetachBatchResult
 import app.linkpoint.core.CrowdDietDetachTarget
 import app.linkpoint.core.TryOnBlockedSlot
@@ -392,7 +393,7 @@ class CrowdDietController(
             _state.value = current.copy(
                 preset = preset,
                 lastNotice = UiText.StringResource(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.CROWD_DIET_NOTICE_NOT_CONNECTED),
+                    ViewerHostR.string.crowd_diet_notice_not_connected,
                 ),
                 lastNoticeIsError = true,
             )
@@ -405,7 +406,7 @@ class CrowdDietController(
             _state.value = current.copy(
                 preset = preset,
                 lastNotice = UiText.StringResource(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.CROWD_DIET_NOTICE_TRY_ON_ACTIVE),
+                    ViewerHostR.string.crowd_diet_notice_try_on_active,
                 ),
                 lastNoticeIsError = true,
             )
@@ -431,7 +432,7 @@ class CrowdDietController(
                 plan.exceedsSelectedTarget -> noReversibleAttachmentsNotice()
 
                 else -> UiText.StringResource(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.CROWD_DIET_NOTICE_ALREADY_LIGHT),
+                    ViewerHostR.string.crowd_diet_notice_already_light,
                 )
             }
             _state.value = current.copy(
@@ -589,7 +590,7 @@ class CrowdDietController(
         if (!gateway.isConnected()) {
             _state.value = current.copy(
                 lastNotice = UiText.StringResource(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.CROWD_DIET_NOTICE_NOT_CONNECTED),
+                    ViewerHostR.string.crowd_diet_notice_not_connected,
                 ),
                 lastNoticeIsError = true,
             )
@@ -641,7 +642,7 @@ class CrowdDietController(
                         active = false,
                         preset = current.preset,
                         lastNotice = UiText.StringResource(
-                            ViewerHostBridge.stringRes(ViewerHostStringKey.CROWD_DIET_NOTICE_RESTORED),
+                            ViewerHostR.string.crowd_diet_notice_restored,
                         ),
                         lastNoticeIsError = false,
                     )
@@ -671,22 +672,22 @@ class CrowdDietController(
         }
     }
 
-    private fun noReversibleAttachmentsNotice(): UiText = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CROWD_DIET_NOTICE_NO_REVERSIBLE_ITEMS))
+    private fun noReversibleAttachmentsNotice(): UiText = UiText.StringResource(ViewerHostR.string.crowd_diet_notice_no_reversible_items)
 
     private fun formatFailureNotice(
         reason: TryOnRevertFailureReason?,
         message: String?,
     ): UiText = when (reason) {
         TryOnRevertFailureReason.NOT_CONNECTED -> UiText.StringResource(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.CROWD_DIET_NOTICE_NOT_CONNECTED),
+            ViewerHostR.string.crowd_diet_notice_not_connected,
         )
 
         TryOnRevertFailureReason.COF_SYNC_FAILED -> UiText.StringResource(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_REVERT_COF_SYNC_FAILED),
+            ViewerHostR.string.try_on_notice_revert_cof_sync_failed,
         )
 
         null -> message?.takeIf { it.isNotBlank() }?.let(UiText::DynamicString)
-            ?: UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_FAILED))
+            ?: UiText.StringResource(ViewerHostR.string.outfits_action_failed)
     }
 
     private fun formatPartialRestoreNotice(
@@ -697,7 +698,7 @@ class CrowdDietController(
         val unresolvedNotice = unresolvedItems.takeIf { it.isNotEmpty() }?.let(::formatUnresolvedNotice)
         return when {
             blockedNotice != null && unresolvedNotice != null -> UiText.StringResource(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_PARTIAL_REVERT_PAIR),
+                ViewerHostR.string.try_on_notice_partial_revert_pair,
                 blockedNotice,
                 unresolvedNotice,
             )
@@ -706,7 +707,7 @@ class CrowdDietController(
 
             unresolvedNotice != null -> unresolvedNotice
 
-            else -> UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_FAILED))
+            else -> UiText.StringResource(ViewerHostR.string.outfits_action_failed)
         }
     }
 
@@ -730,11 +731,11 @@ class CrowdDietController(
                 wearableType != null -> UiText.StringResource(ViewerHostBridge.wearableTypeLabelRes(wearableType))
                 pointId != null -> ViewerHostBridge.attachmentPointLabelUiText(pointId)
                 slot.slotLabel.isNotBlank() -> UiText.DynamicString(slot.slotLabel)
-                else -> UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_ATTACHMENT_POINT_GENERIC))
+                else -> UiText.StringResource(ViewerHostR.string.enum_attachment_point_generic)
             }
         }.distinct()
         val joinedSlots = slotLabels.reduce { acc, item ->
-            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_SLOT_LIST_PAIR), acc, item)
+            UiText.StringResource(ViewerHostR.string.try_on_notice_slot_list_pair, acc, item)
         }
         val key = if (isRestore) {
             ViewerHostStringKey.CROWD_DIET_NOTICE_RLVA_BLOCKED_RESTORE
@@ -749,8 +750,8 @@ class CrowdDietController(
             .map { UiText.DynamicString(it.label) }
             .distinct()
         val joinedItems = itemLabels.reduce { acc, item ->
-            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_SLOT_LIST_PAIR), acc, item)
+            UiText.StringResource(ViewerHostR.string.try_on_notice_slot_list_pair, acc, item)
         }
-        return UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_UNRESOLVED_REVERT), joinedItems)
+        return UiText.StringResource(ViewerHostR.string.try_on_notice_unresolved_revert, joinedItems)
     }
 }

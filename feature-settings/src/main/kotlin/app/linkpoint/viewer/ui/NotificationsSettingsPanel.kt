@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
@@ -60,7 +61,6 @@ import app.linkpoint.viewer.data.radarAlertDrawDistance
 import app.linkpoint.viewer.data.radarAlertLocalChat
 import app.linkpoint.viewer.data.radarAlertRegion
 import app.linkpoint.viewer.data.radarAlertToast
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -316,9 +316,9 @@ fun NotificationsSettingsPanel(
                         Text(
                             stringResource(
                                 if (canRequestRuntimePermission) {
-                                    ViewerResourceBridge.stringResByName("settings_notifications_allow_button", "Allow Notifications")
+                                    SettingsR.string.settings_notifications_allow_button
                                 } else {
-                                    ViewerResourceBridge.stringResByName("settings_notifications_open_settings_button", "Open Android Settings")
+                                    SettingsR.string.settings_notifications_open_settings_button
                                 },
                             ),
                         )

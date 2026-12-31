@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -626,7 +629,7 @@ private fun Win95MenuBarStrip(
                                 modifier = Modifier.testTag("win95_menu_item_balance"),
                             )
                             ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.shell_root_my_profile)) },
+                                text = { Text(stringResource(WorldToolsR.string.shell_root_my_profile)) },
                                 onClick = {
                                     openMenu = null
                                     state.onOpenMyProfile()
@@ -634,7 +637,7 @@ private fun Win95MenuBarStrip(
                                 modifier = Modifier.testTag("win95_menu_item_profile"),
                             )
                             ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.shell_root_log_out)) },
+                                text = { Text(stringResource(WorldToolsR.string.shell_root_log_out)) },
                                 onClick = {
                                     openMenu = null
                                     state.onLogout()
@@ -645,7 +648,7 @@ private fun Win95MenuBarStrip(
 
                         Win95MenuSection.VIEW -> {
                             ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.settings_panel_category_appearance)) },
+                                text = { Text(stringResource(SettingsR.string.settings_panel_category_appearance)) },
                                 onClick = {
                                     openMenu = null
                                     state.onOpenAppearance()
@@ -653,7 +656,7 @@ private fun Win95MenuBarStrip(
                                 modifier = Modifier.testTag("win95_menu_item_appearance"),
                             )
                             ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.tab_chat)) },
+                                text = { Text(stringResource(UiStateR.string.tab_chat)) },
                                 selected = state.isDestinationActive(NavDestination.CHAT),
                                 playInteractionSound = false,
                                 onClick = {
@@ -663,7 +666,7 @@ private fun Win95MenuBarStrip(
                                 modifier = Modifier.testTag("win95_menu_item_chat"),
                             )
                             ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.tab_inventory)) },
+                                text = { Text(stringResource(UiStateR.string.tab_inventory)) },
                                 selected = state.isDestinationActive(NavDestination.INVENTORY),
                                 playInteractionSound = false,
                                 onClick = {
@@ -676,7 +679,7 @@ private fun Win95MenuBarStrip(
 
                         Win95MenuSection.WORLD -> {
                             ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.tab_world_rail)) },
+                                text = { Text(stringResource(UiStateR.string.tab_world_rail)) },
                                 selected = state.isDestinationActive(NavDestination.WORLD),
                                 playInteractionSound = false,
                                 onClick = {
@@ -686,7 +689,7 @@ private fun Win95MenuBarStrip(
                                 modifier = Modifier.testTag("win95_menu_item_world"),
                             )
                             ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.tab_map)) },
+                                text = { Text(stringResource(UiStateR.string.tab_map)) },
                                 selected = state.isDestinationActive(NavDestination.MAP),
                                 playInteractionSound = false,
                                 onClick = {
@@ -696,7 +699,7 @@ private fun Win95MenuBarStrip(
                                 modifier = Modifier.testTag("win95_menu_item_map"),
                             )
                             ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.tab_radar)) },
+                                text = { Text(stringResource(UiStateR.string.tab_radar)) },
                                 selected = state.isDestinationActive(NavDestination.RADAR),
                                 playInteractionSound = false,
                                 onClick = {
@@ -706,7 +709,7 @@ private fun Win95MenuBarStrip(
                                 modifier = Modifier.testTag("win95_menu_item_radar"),
                             )
                             ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.tab_friends)) },
+                                text = { Text(stringResource(UiStateR.string.tab_friends)) },
                                 selected = state.isDestinationActive(NavDestination.FRIENDS),
                                 playInteractionSound = false,
                                 onClick = {

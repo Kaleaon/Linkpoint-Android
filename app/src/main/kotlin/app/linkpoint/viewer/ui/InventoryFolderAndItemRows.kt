@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -91,7 +93,7 @@ internal fun FolderRow(
                 enabled = !busy,
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.inventory_open_folder_action),
-                onLongClickLabel = stringResource(R.string.inventory_multi_select_toggle),
+                onLongClickLabel = stringResource(InventoryR.string.inventory_multi_select_toggle),
                 onClick = onOpen,
                 onLongClick = onEnterMultiSelect,
             )
@@ -178,14 +180,14 @@ internal fun FolderRow(
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
                     Icon(
                         imageVector = folderIcon,
-                        contentDescription = stringResource(R.string.notecard_asset_type_folder),
+                        contentDescription = stringResource(ViewerHostR.string.notecard_asset_type_folder),
                         tint = folderTint,
                     )
                 }
             } else {
                 Icon(
                     imageVector = folderIcon,
-                    contentDescription = stringResource(R.string.notecard_asset_type_folder),
+                    contentDescription = stringResource(ViewerHostR.string.notecard_asset_type_folder),
                     tint = folderTint,
                 )
             }
@@ -362,7 +364,7 @@ internal fun ItemRow(
                 enabled = !busy,
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.inventory_open_item_action),
-                onLongClickLabel = if (enableCrossPaneDrag) null else stringResource(R.string.inventory_multi_select_toggle),
+                onLongClickLabel = if (enableCrossPaneDrag) null else stringResource(InventoryR.string.inventory_multi_select_toggle),
                 onClick = onPrimaryTap,
                 onLongClick = if (enableCrossPaneDrag) null else onEnterMultiSelect,
             )

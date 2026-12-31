@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -631,7 +634,7 @@ private fun PaymentTargetRecipientHeader(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("payment_retry_recipient_name"),
             ) {
-                Text(stringResource(R.string.action_retry))
+                Text(stringResource(UiComponentsR.string.action_retry))
             }
         }
     }
@@ -888,7 +891,7 @@ internal fun BalanceAndPaymentsDialogContent(
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 variant = ThemedButtonVariant.TEXT,
             ) {
-                Text(stringResource(R.string.commerce_inventory_shopping_too_close))
+                Text(stringResource(UiComponentsR.string.commerce_inventory_shopping_too_close))
             }
         },
     ) {
@@ -914,13 +917,13 @@ internal fun BalanceAndPaymentsDialogContent(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(R.string.commerce_linden_payment_modal_current_balance),
+                                text = stringResource(WorldToolsR.string.commerce_linden_payment_modal_current_balance),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = contentCs.onSurfaceVariant,
                             )
                             Text(
                                 text = balance?.let { LocaleFormatters.formatLinden(it) }
-                                    ?: LocaleFormatters.isolateLtr(stringResource(R.string.commerce_linden_placeholder)),
+                                    ?: LocaleFormatters.isolateLtr(stringResource(WorldToolsR.string.commerce_linden_placeholder)),
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = contentCs.primary,
@@ -964,7 +967,7 @@ internal fun BalanceAndPaymentsDialogContent(
                                     if (isRefreshing) {
                                         R.string.commerce_balance_refreshing
                                     } else {
-                                        R.string.commerce_linden_payment_modal_refresh
+                                        InventoryR.string.commerce_linden_payment_modal_refresh
                                     },
                                 ),
                                 maxLines = 1,
@@ -1076,7 +1079,7 @@ internal fun BalanceAndPaymentsDialogContent(
             }
         }
         val externalLinksContent: @Composable () -> Unit = {
-            val buyLabel = stringResource(R.string.commerce_linden_payment_modal_buy_l)
+            val buyLabel = stringResource(WorldToolsR.string.commerce_linden_payment_modal_buy_l)
             val historyLabel = stringResource(R.string.commerce_linden_payment_modal_transaction_history)
             val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
             AdaptiveCardActionBar(

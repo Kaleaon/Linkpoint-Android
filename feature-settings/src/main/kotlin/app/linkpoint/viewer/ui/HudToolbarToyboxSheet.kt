@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,7 +39,6 @@ import app.linkpoint.viewer.addHudToolbarButton
 import app.linkpoint.viewer.data.HudToolbarDisplayMode
 import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.data.HudToolbarLayoutSettings
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.moveHudToolbarButtonDown
 import app.linkpoint.viewer.moveHudToolbarButtonUp
 import app.linkpoint.viewer.removeHudToolbarButton
@@ -559,7 +559,7 @@ private fun HudToolbarAvailableActionTile(
 }
 
 fun hudToolbarDockLabelRes(edge: HudToolbarDockEdge): Int = when (edge) {
-    HudToolbarDockEdge.BOTTOM -> ViewerResourceBridge.stringResByName("hud_toolbar_dock_bottom", "Bottom")
-    HudToolbarDockEdge.LEFT -> ViewerResourceBridge.stringResByName("hud_toolbar_dock_left", "Left")
-    HudToolbarDockEdge.RIGHT -> ViewerResourceBridge.stringResByName("hud_toolbar_dock_right", "Right")
+    HudToolbarDockEdge.BOTTOM -> SettingsR.string.hud_toolbar_dock_bottom
+    HudToolbarDockEdge.LEFT -> SettingsR.string.hud_toolbar_dock_left
+    HudToolbarDockEdge.RIGHT -> SettingsR.string.hud_toolbar_dock_right
 }

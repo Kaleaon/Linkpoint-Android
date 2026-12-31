@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.NavigationLayoutPreset
 import app.linkpoint.viewer.data.NavigationLayoutSettings
@@ -730,8 +730,8 @@ class NavigationRecoveryComposeRobolectricTest {
         RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val navLayout = NavigationLayoutPreset.BUILDER.toSettings().toProjection()
-        val wideRailPreviewTitle = app.getString(R.string.settings_nav_layout_wide_rail_preview_title)
-        val compactPreviewTitle = app.getString(R.string.settings_nav_layout_compact_preview_title)
+        val wideRailPreviewTitle = app.getString(SettingsR.string.settings_nav_layout_wide_rail_preview_title)
+        val compactPreviewTitle = app.getString(SettingsR.string.settings_nav_layout_compact_preview_title)
         var capturedMode: RenderedNavChromeMode? = null
 
         composeRule.setContent {

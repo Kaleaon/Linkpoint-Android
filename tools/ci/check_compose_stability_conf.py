@@ -79,6 +79,9 @@ COMPOSE_CONSUMER_MODULES: tuple[tuple[str, Path], ...] = (
     (":viewer-ui-components", Path("viewer-ui-components/src/main/kotlin")),
     (":feature-settings", Path("feature-settings/src/main/kotlin")),
     (":feature-build-studio", Path("feature-build-studio/src/main/kotlin")),
+    (":feature-inventory", Path("feature-inventory/src/main/kotlin")),
+    (":feature-social", Path("feature-social/src/main/kotlin")),
+    (":feature-world-tools", Path("feature-world-tools/src/main/kotlin")),
 )
 
 _COMPOSE_ENABLED_RE = re.compile(

@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
@@ -32,7 +35,6 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.tools.RlvaRestriction
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.TryOnPostSessionHandoff
 import app.linkpoint.viewer.TryOnSandboxController
@@ -128,8 +130,8 @@ class TryOnSandboxUiComposeRobolectricTest {
                 TryOnFloatingBar(
                     state = sampleState(
                         lastNotice = UiText.StringResource(
-                            R.string.try_on_notice_rlva_blocked_revert,
-                            UiText.StringResource(R.string.enum_attachment_point_skull),
+                            ViewerHostR.string.try_on_notice_rlva_blocked_revert,
+                            UiText.StringResource(UiComponentsR.string.enum_attachment_point_skull),
                         ),
                     ),
                     onExpandDiff = { expanded = true },
@@ -193,11 +195,11 @@ class TryOnSandboxUiComposeRobolectricTest {
         val germanContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
 
         val notice = UiText.StringResource(
-            R.string.try_on_notice_rlva_blocked_revert,
+            ViewerHostR.string.try_on_notice_rlva_blocked_revert,
             UiText.StringResource(
-                R.string.try_on_notice_slot_list_pair,
-                UiText.StringResource(R.string.enum_attachment_point_skull),
-                UiText.StringResource(R.string.enum_attachment_point_right_hand),
+                ViewerHostR.string.try_on_notice_slot_list_pair,
+                UiText.StringResource(UiComponentsR.string.enum_attachment_point_skull),
+                UiText.StringResource(UiComponentsR.string.enum_attachment_point_right_hand),
             ),
         )
         val state = sampleState(
@@ -251,11 +253,11 @@ class TryOnSandboxUiComposeRobolectricTest {
         val _ = composeRule.onNodeWithText("Punkt #99").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Anhang").performScrollTo().assertIsDisplayed()
         val _ = composeRule
-            .onNodeWithContentDescription(germanContext.getString(R.string.try_on_action_remove_item_cd, "Punkt #99"))
+            .onNodeWithContentDescription(germanContext.getString(InventoryR.string.try_on_action_remove_item_cd, "Punkt #99"))
             .performScrollTo()
             .assertIsDisplayed()
         val _ = composeRule
-            .onNodeWithContentDescription(germanContext.getString(R.string.try_on_action_remove_item_cd, "Anhang"))
+            .onNodeWithContentDescription(germanContext.getString(InventoryR.string.try_on_action_remove_item_cd, "Anhang"))
             .performScrollTo()
             .assertIsDisplayed()
     }

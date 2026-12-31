@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,7 +21,6 @@ import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -94,7 +94,7 @@ class BuildStudioRlvaRezComposeRobolectricTest {
     fun createTabDisablesRezAndDuplicateChipsAndShowsBannerWhenRlvaBlocksRez() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val selected = SimObject(localId = 101L, fullId = UUID.randomUUID())
-        val expectedBannerText = app.getString(R.string.core_notice_rlva_rez_restricted)
+        val expectedBannerText = app.getString(ViewerHostR.string.core_notice_rlva_rez_restricted)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

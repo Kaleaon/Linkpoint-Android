@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.model.InventoryFolder
@@ -9,30 +10,29 @@ import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.data.InventoryColorLabel
 import app.linkpoint.viewer.data.InventoryItemTagEntry
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import java.util.UUID
 
 /** Typed, `@StringRes`-backed reasons why an inventory folder or item cannot be shared. */
 enum class InventoryShareBlockedReason(
     @param:StringRes val messageResId: Int,
 ) {
-    LIBRARY_FOLDER(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_LIBRARY_FOLDER)),
-    SYSTEM_FOLDER(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_SYSTEM_FOLDER)),
-    USER_PROTECTED_FOLDER(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_USER_PROTECTED_FOLDER)),
-    TRASH_FOLDER(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_TRASH_FOLDER)),
-    CURRENT_OUTFIT_FOLDER(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_CURRENT_OUTFIT_FOLDER)),
-    FOLDER_CONTAINS_LINKS(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_FOLDER_CONTAINS_LINKS)),
-    FOLDER_CONTAINS_NON_TRANSFERABLE(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_FOLDER_CONTAINS_NON_TRANSFERABLE)),
-    FOLDER_CONTAINS_WORN_NO_COPY(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_FOLDER_CONTAINS_WORN_NO_COPY)),
-    FOLDER_CANNOT_BE_SHARED(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_FOLDER_GENERIC)),
-    LIBRARY_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_LIBRARY_ITEM)),
-    CURRENT_OUTFIT_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_CURRENT_OUTFIT_ITEM)),
-    TRASH_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_TRASH_ITEM)),
-    LINK_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_LINK_ITEM)),
-    NON_TRANSFERABLE_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_NON_TRANSFERABLE_ITEM)),
-    WORN_NO_COPY_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_WORN_NO_COPY_ITEM)),
-    ITEM_CANNOT_BE_SHARED(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_ITEM_GENERIC)),
-    RLVA_RESTRICTED(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_RLVA)),
+    LIBRARY_FOLDER(ViewerHostR.string.inventory_share_blocked_library_folder),
+    SYSTEM_FOLDER(ViewerHostR.string.inventory_share_blocked_system_folder),
+    USER_PROTECTED_FOLDER(ViewerHostR.string.inventory_share_blocked_user_protected_folder),
+    TRASH_FOLDER(ViewerHostR.string.inventory_share_blocked_trash_folder),
+    CURRENT_OUTFIT_FOLDER(ViewerHostR.string.inventory_share_blocked_current_outfit_folder),
+    FOLDER_CONTAINS_LINKS(ViewerHostR.string.inventory_share_blocked_folder_contains_links),
+    FOLDER_CONTAINS_NON_TRANSFERABLE(ViewerHostR.string.inventory_share_blocked_folder_contains_non_transferable),
+    FOLDER_CONTAINS_WORN_NO_COPY(ViewerHostR.string.inventory_share_blocked_folder_contains_worn_no_copy),
+    FOLDER_CANNOT_BE_SHARED(ViewerHostR.string.inventory_share_blocked_folder_generic),
+    LIBRARY_ITEM(ViewerHostR.string.inventory_share_blocked_library_item),
+    CURRENT_OUTFIT_ITEM(ViewerHostR.string.inventory_share_blocked_current_outfit_item),
+    TRASH_ITEM(ViewerHostR.string.inventory_share_blocked_trash_item),
+    LINK_ITEM(ViewerHostR.string.inventory_share_blocked_link_item),
+    NON_TRANSFERABLE_ITEM(ViewerHostR.string.inventory_share_blocked_non_transferable_item),
+    WORN_NO_COPY_ITEM(ViewerHostR.string.inventory_share_blocked_worn_no_copy_item),
+    ITEM_CANNOT_BE_SHARED(ViewerHostR.string.inventory_share_blocked_item_generic),
+    RLVA_RESTRICTED(ViewerHostR.string.inventory_share_blocked_rlva),
 }
 
 /** Typed user-facing outfit action feedback that can be tested on JVM or resolved via Android [Context]. */
@@ -104,8 +104,8 @@ enum class InventoryPrimaryTapDecision {
 }
 
 enum class InventoryViewMode(val label: String, @param:StringRes val labelRes: Int) {
-    ALL("All", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_INVENTORY_VIEW_MODE_ALL)),
-    RECENT("Recent", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_INVENTORY_VIEW_MODE_RECENT)),
+    ALL("All", labelRes = ViewerHostR.string.enum_inventory_view_mode_all),
+    RECENT("Recent", labelRes = ViewerHostR.string.enum_inventory_view_mode_recent),
 }
 
 enum class RecentTimeWindow(
@@ -113,10 +113,10 @@ enum class RecentTimeWindow(
     val durationSeconds: Long?,
     @param:StringRes val labelRes: Int,
 ) {
-    SINCE_LOGIN("Since login", null, labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_RECENT_TIME_WINDOW_SINCE_LOGIN)),
-    LAST_24H("24h", 86_400L, labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_RECENT_TIME_WINDOW_LAST_24H)),
-    LAST_7D("7d", 7L * 86_400L, labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_RECENT_TIME_WINDOW_LAST_7D)),
-    LAST_30D("30d", 30L * 86_400L, labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_RECENT_TIME_WINDOW_LAST_30D)),
+    SINCE_LOGIN("Since login", null, labelRes = ViewerHostR.string.enum_recent_time_window_since_login),
+    LAST_24H("24h", 86_400L, labelRes = ViewerHostR.string.enum_recent_time_window_last_24h),
+    LAST_7D("7d", 7L * 86_400L, labelRes = ViewerHostR.string.enum_recent_time_window_last_7d),
+    LAST_30D("30d", 30L * 86_400L, labelRes = ViewerHostR.string.enum_recent_time_window_last_30d),
     ;
 
     fun cutoffEpochSec(nowEpochSec: Long, loginEpochSec: Long?): Int {
@@ -148,14 +148,14 @@ enum class InventoryAssetFilter(
     val assetTypes: Set<Int>,
     @param:StringRes val labelRes: Int,
 ) {
-    ALL("All", emptySet(), labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_INVENTORY_ASSET_FILTER_ALL)),
-    CLOTHING("Clothing", setOf(InventoryActionLogic.ASSET_CLOTHING, InventoryActionLogic.ASSET_BODY_PART), labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_INVENTORY_ASSET_FILTER_CLOTHING)),
-    OBJECTS("Objects", setOf(InventoryActionLogic.ASSET_OBJECT, InventoryActionLogic.ASSET_MESH), labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_INVENTORY_ASSET_FILTER_OBJECTS)),
-    LANDMARKS("Landmarks", setOf(InventoryActionLogic.ASSET_LANDMARK), labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_INVENTORY_ASSET_FILTER_LANDMARKS)),
-    NOTECARDS("Notecards", setOf(InventoryActionLogic.ASSET_NOTECARD), labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_INVENTORY_ASSET_FILTER_NOTECARDS)),
-    TEXTURES("Textures", setOf(InventoryActionLogic.ASSET_TEXTURE), labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_INVENTORY_ASSET_FILTER_TEXTURES)),
-    ANIMATIONS("Animations", setOf(InventoryActionLogic.ASSET_ANIMATION, InventoryActionLogic.ASSET_GESTURE), labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_INVENTORY_ASSET_FILTER_ANIMATIONS)),
-    SETTINGS("Settings", setOf(InventoryActionLogic.ASSET_SETTINGS), labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_INVENTORY_ASSET_FILTER_SETTINGS)),
+    ALL("All", emptySet(), labelRes = ViewerHostR.string.enum_inventory_asset_filter_all),
+    CLOTHING("Clothing", setOf(InventoryActionLogic.ASSET_CLOTHING, InventoryActionLogic.ASSET_BODY_PART), labelRes = ViewerHostR.string.enum_inventory_asset_filter_clothing),
+    OBJECTS("Objects", setOf(InventoryActionLogic.ASSET_OBJECT, InventoryActionLogic.ASSET_MESH), labelRes = ViewerHostR.string.enum_inventory_asset_filter_objects),
+    LANDMARKS("Landmarks", setOf(InventoryActionLogic.ASSET_LANDMARK), labelRes = ViewerHostR.string.enum_inventory_asset_filter_landmarks),
+    NOTECARDS("Notecards", setOf(InventoryActionLogic.ASSET_NOTECARD), labelRes = ViewerHostR.string.enum_inventory_asset_filter_notecards),
+    TEXTURES("Textures", setOf(InventoryActionLogic.ASSET_TEXTURE), labelRes = ViewerHostR.string.enum_inventory_asset_filter_textures),
+    ANIMATIONS("Animations", setOf(InventoryActionLogic.ASSET_ANIMATION, InventoryActionLogic.ASSET_GESTURE), labelRes = ViewerHostR.string.enum_inventory_asset_filter_animations),
+    SETTINGS("Settings", setOf(InventoryActionLogic.ASSET_SETTINGS), labelRes = ViewerHostR.string.enum_inventory_asset_filter_settings),
 }
 
 enum class InventoryPermissionFilter {

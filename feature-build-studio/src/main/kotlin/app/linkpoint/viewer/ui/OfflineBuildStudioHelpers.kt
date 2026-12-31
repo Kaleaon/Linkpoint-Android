@@ -1,13 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.Context
 import android.content.res.Resources
 import android.os.StatFs
 import android.os.storage.StorageManager
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.scene.PrimToColladaExporter
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import java.io.File
 import java.io.FileNotFoundException
 
@@ -25,19 +26,19 @@ fun resolveOfflineBuildUndoRedoUiState(
 ): OfflineBuildUndoRedoUiState {
     val undoContentDesc = if (nextUndoEntry != null) {
         resources.getString(
-            ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_UNDO_KIND_CD),
+            BuildStudioR.string.world_build_undo_kind_cd,
             resources.getString(nextUndoEntry.kind.labelRes),
         )
     } else {
-        resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_UNDO_ACTION))
+        resources.getString(UiComponentsR.string.shell_undo_action)
     }
     val redoContentDesc = if (nextRedoEntry != null) {
         resources.getString(
-            ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_REDO_KIND_CD),
+            BuildStudioR.string.world_build_redo_kind_cd,
             resources.getString(nextRedoEntry.kind.labelRes),
         )
     } else {
-        resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_REDO_ACTION))
+        resources.getString(UiStateR.string.shell_redo_action)
     }
     return OfflineBuildUndoRedoUiState(
         canUndo = nextUndoEntry != null,
@@ -55,9 +56,9 @@ fun formatOfflineHistoryStatus(
     val kindLabel = resources.getString(entry.kind.labelRes)
     val count = entry.affectedPrimCount
     val pluralRes = if (isRedo) {
-        ViewerResourceBridge.pluralResByName("offline_build_history_redo_applied", "Redid %1\$s (%2\$d prim)", "Redid %1\$s (%2\$d prims)")
+        BuildStudioR.plurals.offline_build_history_redo_applied
     } else {
-        ViewerResourceBridge.pluralResByName("offline_build_history_undo_applied", "Undid %1\$s (%2\$d prim)", "Undid %1\$s (%2\$d prims)")
+        BuildStudioR.plurals.offline_build_history_undo_applied
     }
     return resources.getQuantityString(pluralRes, count, kindLabel, count)
 }
@@ -69,14 +70,14 @@ fun formatOfflineColladaExportSuccess(
 ): String {
     val baseMessage = when (format) {
         OfflineColladaExportFormat.SINGLE_DAE -> resources.getQuantityString(
-            ViewerResourceBridge.pluralResByName("offline_build_collada_exported_dae", "Exported %1\$d prim to COLLADA (.dae) · tris: %2\$d", "Exported %1\$d prims to COLLADA (.dae) · tris: %2\$d"),
+            BuildStudioR.plurals.offline_build_collada_exported_dae,
             summary.primCount,
             summary.primCount,
             summary.triangleCount,
         )
 
         OfflineColladaExportFormat.LOD_ZIP_PACKAGE -> resources.getQuantityString(
-            ViewerResourceBridge.pluralResByName("offline_build_collada_exported_lod_zip", "Exported %1\$d prim to LOD + physics .zip · files: %2\$d", "Exported %1\$d prims to LOD + physics .zip · files: %2\$d"),
+            BuildStudioR.plurals.offline_build_collada_exported_lod_zip,
             summary.primCount,
             summary.primCount,
             summary.fileCount,
@@ -84,7 +85,7 @@ fun formatOfflineColladaExportSuccess(
     }
     if (summary.warnings.isEmpty()) return baseMessage
     val warningSuffix = resources.getQuantityString(
-        ViewerResourceBridge.pluralResByName("offline_build_collada_warnings_suffix", "· %1\$d warning", "· %1\$d warnings"),
+        BuildStudioR.plurals.offline_build_collada_warnings_suffix,
         summary.warnings.size,
         summary.warnings.size,
     )
@@ -121,25 +122,25 @@ fun formatOfflineColladaExportError(
     error: Throwable,
 ): String = when (error) {
     is PrimToColladaExporter.FaceLimitExceededException -> resources.getString(
-        ViewerResourceBridge.stringResByName("offline_build_collada_face_limit_error", "%1\$s exceeds the %3\$d-face limit (face count: %2\$d). Choose Split meshes or Remap excess to export."),
+        BuildStudioR.string.offline_build_collada_face_limit_error,
         error.primName,
         error.faceCount,
         error.maxFaces,
     )
 
     is InsufficientColladaStorageException -> resources.getString(
-        ViewerResourceBridge.stringResByName("offline_build_collada_insufficient_storage_error", "Not enough free storage to export COLLADA (needs at least %1\$s free, %2\$s available). Free up device space or clear app caches and try again."),
+        BuildStudioR.string.offline_build_collada_insufficient_storage_error,
         AssetCacheManager.formatBytes(error.requiredBytes),
         AssetCacheManager.formatBytes(error.availableBytes),
     )
 
     is FileNotFoundException -> resources.getString(
-        ViewerResourceBridge.stringResByName("offline_build_collada_export_failed", "COLLADA export failed: %1\$s"),
-        resources.getString(ViewerResourceBridge.stringResByName("shell_saf_open_destination_failed", "Unable to open destination file")),
+        BuildStudioR.string.offline_build_collada_export_failed,
+        resources.getString(BuildStudioR.string.shell_saf_open_destination_failed),
     )
 
     else -> resources.getString(
-        ViewerResourceBridge.stringResByName("offline_build_collada_export_failed", "COLLADA export failed: %1\$s"),
-        resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DEST_UNKNOWN_ERROR)),
+        BuildStudioR.string.offline_build_collada_export_failed,
+        resources.getString(BuildStudioR.string.shell_dest_unknown_error),
     )
 }

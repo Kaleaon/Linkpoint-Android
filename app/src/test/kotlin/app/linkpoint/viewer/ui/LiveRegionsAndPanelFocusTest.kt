@@ -1,12 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.TeleportSessionState
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.crystal.TeleportBannerTransitionDefaults
 import app.linkpoint.viewer.ui.poser.PoseCaptureLandmarkDetectionState
 import app.linkpoint.viewer.ui.poser.resolvePoseCaptureLandmarkDetectionState
@@ -131,9 +131,9 @@ class LiveRegionsAndPanelFocusTest {
     fun teleportSilentLocalAnnouncementCoversSameRegionArrivalsWithoutRemoteBanner() {
         val format: (Int, String) -> String = { resId, target ->
             when (resId) {
-                R.string.teleport_arrived_at -> "Arrived at $target"
-                R.string.teleport_arriving_at -> "Arriving at $target"
-                R.string.teleport_within_region -> "Teleporting within $target"
+                UiComponentsR.string.teleport_arrived_at -> "Arrived at $target"
+                UiComponentsR.string.teleport_arriving_at -> "Arriving at $target"
+                UiComponentsR.string.teleport_within_region -> "Teleporting within $target"
                 else -> error("Unexpected announcement resource $resId")
             }
         }

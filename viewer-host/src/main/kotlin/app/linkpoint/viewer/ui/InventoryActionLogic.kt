@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import app.linkpoint.core.env.EnvironmentSettingsKind
 import app.linkpoint.core.env.ParsedEnvironmentSettings
@@ -70,16 +71,16 @@ object InventoryActionLogic {
     const val ATTACHMENT_ADD_FLAG = 0x80
 
     val ASSET_TYPE_FILTER_CHIPS: List<AssetTypeFilterChip> = listOf(
-        AssetTypeFilterChip("Clothing", ASSET_CLOTHING, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_CLOTHING)),
-        AssetTypeFilterChip("Object", ASSET_OBJECT, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_OBJECT)),
-        AssetTypeFilterChip("Landmark", ASSET_LANDMARK, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_LANDMARK)),
-        AssetTypeFilterChip("Notecard", ASSET_NOTECARD, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_NOTECARD)),
-        AssetTypeFilterChip("Texture", ASSET_TEXTURE, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_TEXTURE)),
-        AssetTypeFilterChip("Animation", ASSET_ANIMATION, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_ANIMATION)),
-        AssetTypeFilterChip("Gesture", ASSET_GESTURE, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_GESTURE)),
-        AssetTypeFilterChip("Script", ASSET_SCRIPT, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_SCRIPT)),
-        AssetTypeFilterChip("Sound", ASSET_SOUND, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_SOUND)),
-        AssetTypeFilterChip("Settings", ASSET_SETTINGS, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_SETTINGS)),
+        AssetTypeFilterChip("Clothing", ASSET_CLOTHING, ViewerHostR.string.notecard_asset_type_clothing),
+        AssetTypeFilterChip("Object", ASSET_OBJECT, ViewerHostR.string.notecard_asset_type_object),
+        AssetTypeFilterChip("Landmark", ASSET_LANDMARK, ViewerHostR.string.notecard_asset_type_landmark),
+        AssetTypeFilterChip("Notecard", ASSET_NOTECARD, ViewerHostR.string.notecard_asset_type_notecard),
+        AssetTypeFilterChip("Texture", ASSET_TEXTURE, ViewerHostR.string.notecard_asset_type_texture),
+        AssetTypeFilterChip("Animation", ASSET_ANIMATION, ViewerHostR.string.notecard_asset_type_animation),
+        AssetTypeFilterChip("Gesture", ASSET_GESTURE, ViewerHostR.string.notecard_asset_type_gesture),
+        AssetTypeFilterChip("Script", ASSET_SCRIPT, ViewerHostR.string.notecard_asset_type_script),
+        AssetTypeFilterChip("Sound", ASSET_SOUND, ViewerHostR.string.notecard_asset_type_sound),
+        AssetTypeFilterChip("Settings", ASSET_SETTINGS, ViewerHostR.string.notecard_asset_type_settings),
     )
 
     /**
@@ -113,24 +114,24 @@ object InventoryActionLogic {
             }
         }
         return when (type) {
-            ASSET_TEXTURE -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_TEXTURE))
-            ASSET_SOUND -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_SOUND))
-            2 -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_CALLING_CARD))
-            ASSET_LANDMARK -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_LANDMARK))
-            ASSET_CLOTHING -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_CLOTHING))
-            ASSET_OBJECT -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_OBJECT))
-            ASSET_NOTECARD -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_NOTECARD))
-            8 -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_FOLDER))
-            ASSET_SCRIPT, 11 -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_SCRIPT))
-            ASSET_BODY_PART -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_BODY_PART))
-            ASSET_ANIMATION -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_ANIMATION))
-            ASSET_GESTURE -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_GESTURE))
-            ASSET_LINK -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_ASSET_TYPE_LINK))
-            ASSET_LINK_FOLDER -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_ASSET_TYPE_FOLDER_LINK))
-            ASSET_MESH -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_MESH))
-            ASSET_SETTINGS -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_SETTINGS))
-            ASSET_MATERIAL -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_MATERIAL))
-            else -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_ASSET_TYPE_ITEM_WITH_CODE), type)
+            ASSET_TEXTURE -> context.getString(ViewerHostR.string.notecard_asset_type_texture)
+            ASSET_SOUND -> context.getString(ViewerHostR.string.notecard_asset_type_sound)
+            2 -> context.getString(ViewerHostR.string.notecard_asset_type_calling_card)
+            ASSET_LANDMARK -> context.getString(ViewerHostR.string.notecard_asset_type_landmark)
+            ASSET_CLOTHING -> context.getString(ViewerHostR.string.notecard_asset_type_clothing)
+            ASSET_OBJECT -> context.getString(ViewerHostR.string.notecard_asset_type_object)
+            ASSET_NOTECARD -> context.getString(ViewerHostR.string.notecard_asset_type_notecard)
+            8 -> context.getString(ViewerHostR.string.notecard_asset_type_folder)
+            ASSET_SCRIPT, 11 -> context.getString(ViewerHostR.string.notecard_asset_type_script)
+            ASSET_BODY_PART -> context.getString(ViewerHostR.string.notecard_asset_type_body_part)
+            ASSET_ANIMATION -> context.getString(ViewerHostR.string.notecard_asset_type_animation)
+            ASSET_GESTURE -> context.getString(ViewerHostR.string.notecard_asset_type_gesture)
+            ASSET_LINK -> context.getString(ViewerHostR.string.inventory_asset_type_link)
+            ASSET_LINK_FOLDER -> context.getString(ViewerHostR.string.inventory_asset_type_folder_link)
+            ASSET_MESH -> context.getString(ViewerHostR.string.notecard_asset_type_mesh)
+            ASSET_SETTINGS -> context.getString(ViewerHostR.string.notecard_asset_type_settings)
+            ASSET_MATERIAL -> context.getString(ViewerHostR.string.notecard_asset_type_material)
+            else -> context.getString(ViewerHostR.string.inventory_asset_type_item_with_code, type)
         }
     }
 
@@ -147,7 +148,7 @@ object InventoryActionLogic {
                 assetTypeLabel(eff, context)
             } else {
                 context.getString(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_ASSET_TYPE_LINK_SUFFIX),
+                    ViewerHostR.string.inventory_asset_type_link_suffix,
                     assetTypeLabel(eff, context),
                 )
             }
@@ -288,32 +289,32 @@ object InventoryActionLogic {
     ): OutfitActionFeedback = when (result) {
         is OutfitActionResult.Success -> successFeedback(result)
 
-        OutfitActionResult.NotConnected -> OutfitActionFeedback.Resource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_NOT_CONNECTED))
+        OutfitActionResult.NotConnected -> OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_not_connected)
 
         is OutfitActionResult.BlockedByRlva -> result.reason?.takeIf { it.isNotBlank() }
             ?.let(OutfitActionFeedback::Text)
-            ?: OutfitActionFeedback.Resource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_BLOCKED_BY_RLVA))
+            ?: OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_blocked_by_rlva)
 
         is OutfitActionResult.MandatoryBodyPart -> result.wearableType?.let { wt ->
             OutfitActionFeedback.Resource(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_MANDATORY_BODY_PART),
+                ViewerHostR.string.outfits_action_mandatory_body_part,
                 listOf(wt.label),
             )
-        } ?: OutfitActionFeedback.Resource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_MANDATORY_BODY_PART_GENERIC))
+        } ?: OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_mandatory_body_part_generic)
 
         is OutfitActionResult.UnsupportedItem -> result.detail?.takeIf { it.isNotBlank() }
             ?.let(OutfitActionFeedback::Text)
-            ?: OutfitActionFeedback.Resource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_UNSUPPORTED_ITEM))
+            ?: OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_unsupported_item)
 
         is OutfitActionResult.NotWorn -> result.detail?.takeIf { it.isNotBlank() }
             ?.let(OutfitActionFeedback::Text)
-            ?: OutfitActionFeedback.Resource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_NOT_WORN))
+            ?: OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_not_worn)
 
         is OutfitActionResult.AttachmentLimitReached -> OutfitActionFeedback.Text(result.toUserMessage())
 
         is OutfitActionResult.Failed -> result.reason.takeIf { it.isNotBlank() }
             ?.let(OutfitActionFeedback::Text)
-            ?: OutfitActionFeedback.Resource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_FAILED))
+            ?: OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_failed)
     }
 
     /**
@@ -468,7 +469,7 @@ object InventoryActionLogic {
         minutesTemplate = context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.RELATIVE_AGE_MINUTES_AGO)),
         hoursTemplate = context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.RELATIVE_AGE_HOURS_AGO)),
         daysTemplate = context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.RELATIVE_AGE_DAYS_AGO)),
-        monthsTemplate = if (includeMonths) context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.RELATIVE_AGE_MONTHS_AGO)) else null,
+        monthsTemplate = if (includeMonths) context.getString(ViewerHostR.string.relative_age_months_ago) else null,
         locale = locale,
     )
 

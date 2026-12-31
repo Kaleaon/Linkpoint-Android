@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -351,7 +352,7 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
 
         val moreWhileOverflowActive = composeRule.onNodeWithTag("metro_appbar_more_button").fetchSemanticsNode()
         assertEquals(
-            context.getString(R.string.tab_world),
+            context.getString(SocialR.string.tab_world),
             moreWhileOverflowActive.config.getOrNull(SemanticsProperties.StateDescription),
         )
     }

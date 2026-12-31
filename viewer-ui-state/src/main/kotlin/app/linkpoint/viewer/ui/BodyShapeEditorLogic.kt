@@ -1,12 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.annotation.StringRes
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -212,9 +211,9 @@ object BodyShapeEditorLogic {
     /** Localized caption indicating which sex-specific sliders are currently shown. */
     @StringRes
     fun sexFilterCaptionRes(isMale: Boolean): Int = if (isMale) {
-        ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHOWING_MALE_SLIDERS)
+        UiStateR.string.settings_outfits_appearance_showing_male_sliders
     } else {
-        ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHOWING_FEMALE_SLIDERS)
+        UiStateR.string.settings_outfits_appearance_showing_female_sliders
     }
 
     /**
@@ -228,7 +227,7 @@ object BodyShapeEditorLogic {
         spec.wearableType == WearableType.SHAPE &&
         !spec.hasLocalVisualEffect
     ) {
-        ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_CLASSIC_MORPH_NO_PREVIEW)
+        UiStateR.string.settings_outfits_appearance_classic_morph_no_preview
     } else {
         null
     }
@@ -431,17 +430,17 @@ object BodyShapeEditorLogic {
     /** Resolve the localized `@StringRes` label for a [VisualParams.SLIDER_CATEGORIES] entry. */
     @StringRes
     fun categoryLabelRes(category: String): Int = when (category) {
-        "Body" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_BODY)
-        "Torso" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_TORSO)
-        "Legs" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_LEGS)
-        "Arms" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_ARMS)
-        "Head" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_HEAD)
-        "Eyes" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_EYES)
-        "Ears" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_EARS)
-        "Nose" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_NOSE)
-        "Mouth" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_MOUTH)
-        "Chin" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_CHIN)
-        "Extremities" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_EXTREMITIES)
-        else -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_BODY)
+        "Body" -> UiStateR.string.settings_outfits_appearance_shape_category_body
+        "Torso" -> UiStateR.string.settings_outfits_appearance_shape_category_torso
+        "Legs" -> UiStateR.string.settings_outfits_appearance_shape_category_legs
+        "Arms" -> UiStateR.string.settings_outfits_appearance_shape_category_arms
+        "Head" -> UiStateR.string.settings_outfits_appearance_shape_category_head
+        "Eyes" -> UiStateR.string.settings_outfits_appearance_shape_category_eyes
+        "Ears" -> UiStateR.string.settings_outfits_appearance_shape_category_ears
+        "Nose" -> UiStateR.string.settings_outfits_appearance_shape_category_nose
+        "Mouth" -> UiStateR.string.settings_outfits_appearance_shape_category_mouth
+        "Chin" -> UiStateR.string.settings_outfits_appearance_shape_category_chin
+        "Extremities" -> UiStateR.string.settings_outfits_appearance_shape_category_extremities
+        else -> UiStateR.string.settings_outfits_appearance_shape_category_body
     }
 }

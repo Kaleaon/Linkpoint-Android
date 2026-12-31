@@ -1,0 +1,416 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_build_collada_export_failed">COLLADA 내보내기 실패: %1$s</string>
+    <plurals name="offline_build_collada_exported_dae">
+        <item quantity="other">프림 %1$d개를 COLLADA (.dae)로 내보냈습니다 · 삼각형: %2$d</item>
+    </plurals>
+    <plurals name="offline_build_collada_exported_lod_zip">
+        <item quantity="other">프림 %1$d개를 LOD + 물리 .zip으로 내보냈습니다 · 파일: %2$d</item>
+    </plurals>
+    <string name="offline_build_collada_exporting_status">COLLADA 내보내는 중…</string>
+    <string name="offline_build_collada_face_limit_error">%1$s 항목이 %3$d면 제한을 초과했습니다(면 수: %2$d). 내보내려면 메시 분할 또는 초과 면 재매핑을 선택하세요.</string>
+    <string name="offline_build_collada_insufficient_storage_error">COLLADA를 내보낼 저장 공간이 부족합니다(최소 %1$s 필요, 현재 %2$s 사용 가능). 기기 저장 공간을 확보하거나 앱 캐시를 정리한 후 다시 시도하세요.</string>
+    <plurals name="offline_build_collada_warnings_suffix">
+        <item quantity="other"> · 경고 %1$d건</item>
+    </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="other">잠긴 프림 %1$d개는 삭제할 수 없습니다. 먼저 권한 탭에서 잠금을 해제하세요.</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="other">프림 %1$d개 삭제 · 잠긴 항목 %2$d개 보호됨</item>
+    </plurals>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="other">프림 %1$d개를 삭제했습니다</item>
+    </plurals>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="other">%1$s 다시 실행함(프림 %2$d개)</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="other">%1$s 실행 취소함(프림 %2$d개)</item>
+    </plurals>
+    <string name="offline_build_li_breakdown_hide">가중치 숨기기</string>
+    <string name="offline_build_li_breakdown_show">가중치</string>
+    <string name="offline_build_outbox_conflict_overwrite">원격 덮어쓰기</string>
+    <string name="offline_build_outbox_conflict_pause">충돌 시 일시중지</string>
+    <string name="offline_build_outbox_conflict_skip">충돌 건너뛰기</string>
+    <string name="offline_build_outbox_error_empty_scene">오프라인 보낼 편지함에 추가하기 전에 프림을 하나 이상 추가하세요.</string>
+    <string name="offline_build_outbox_no_account_notice">빌드를 보낼 편지함에 추가하기 전에 오프라인 허브에서 저장된 계정을 선택하세요.</string>
+    <string name="offline_build_studio_title">오프라인 빌드 스튜디오</string>
+    <string name="offline_build_studio_viewport_mode_2d">2D</string>
+    <string name="offline_build_studio_viewport_mode_2d_cd">뷰포트를 2D 인스펙터 모드로 전환</string>
+    <string name="offline_build_studio_viewport_mode_3d">3D</string>
+    <string name="offline_build_studio_viewport_mode_3d_cd">뷰포트를 3D 미리보기 모드로 전환</string>
+    <string name="offline_build_sub_object_banner_converted">편집 가능한 메시로 변환되었습니다. 이 프림의 매개변수 모양 슬라이더는 이제 비활성화됩니다.</string>
+    <string name="offline_build_sub_object_banner_locked">하위 오브젝트 메시 형상을 변환하거나 편집하기 전에 이 프림의 잠금을 해제하세요.</string>
+    <string name="offline_build_sub_object_banner_rigged">스킨 가중치나 조인트가 있는 리깅 메시는 하위 오브젝트 모드에서 편집할 수 없습니다.</string>
+    <string name="offline_build_sub_object_edit_enter">하위 오브젝트 편집</string>
+    <string name="offline_build_sub_object_edit_exit">하위 오브젝트 모드 종료</string>
+    <string name="offline_build_sub_object_mode_edge">모서리</string>
+    <string name="offline_build_sub_object_mode_triangle">삼각형</string>
+    <string name="offline_build_sub_object_mode_vertex">정점</string>
+    <string name="offline_dressing_room_light_neutral_daylight">주광</string>
+    <string name="offline_dressing_room_light_rim_drama">림 드라마</string>
+    <string name="offline_dressing_room_light_soft_studio">소프트 스튜디오</string>
+    <string name="offline_dressing_room_light_warm_portrait">따뜻한 인물</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">열고 바꾸기</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">복구하고 바꾸기</string>
+    <string name="offline_grid_pfs_overwrite_open_message">.pfs 프로젝트를 열면 현재 장면이 바뀌고 실행 취소 기록이 지워지며 자동 저장을 덮어씁니다.</string>
+    <string name="offline_grid_pfs_overwrite_open_title">현재 장면을 바꿀까요?</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">자동 저장에서 복구하면 현재 장면이 바뀌고 실행 취소 기록이 지워지며 커밋되지 않은 편집 내용을 덮어씁니다.</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">저장된 프로젝트를 복구할까요?</string>
+    <string name="offline_grid_pfs_working_status">.pfs 프로젝트 처리 중…</string>
+    <string name="offline_outbox_action_cancel">취소</string>
+    <string name="settings_estate_admin_terrain_corner_ne">북동</string>
+    <string name="settings_estate_admin_terrain_corner_nw">북서</string>
+    <string name="settings_estate_admin_terrain_corner_se">남동</string>
+    <string name="settings_estate_admin_terrain_corner_sw">남서</string>
+    <string name="settings_estate_admin_terrain_error_read_selected_file">선택한 파일을 읽을 수 없습니다.</string>
+    <string name="settings_estate_admin_terrain_error_write_selected_file">선택한 파일에 쓸 수 없습니다.</string>
+    <string name="settings_estate_admin_terrain_slot_1">1 낮음</string>
+    <string name="settings_estate_admin_terrain_slot_2">2 중하</string>
+    <string name="settings_estate_admin_terrain_slot_3">3 중상</string>
+    <string name="settings_estate_admin_terrain_slot_4">4 높음</string>
+    <string name="settings_estate_admin_terrain_status_applied">지형 변경이 적용되었습니다</string>
+    <string name="settings_estate_admin_terrain_status_baked">리전 지형을 베이크했습니다</string>
+    <string name="settings_estate_admin_terrain_status_download_failed">RAW 지형 다운로드 실패: %1$s</string>
+    <string name="settings_estate_admin_terrain_status_downloaded">RAW 지형 저장됨 (%1$s)</string>
+    <string name="settings_estate_admin_terrain_status_downloading">RAW 지형 다운로드 중 (%1$d%%)…</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="other">잘못된 RAW 파일 크기입니다 (%1$d바이트). 256×256 리전에는 %2$d바이트가 필요합니다.</item>
+    </plurals>
+    <string name="settings_estate_admin_terrain_status_pbr_failed">ModifyRegion을 통한 PBR 지형 머티리얼 업데이트에 실패했습니다.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="other">RAW 지형 파일이 너무 큽니다. 256×256 리전에는 %1$d바이트가 필요합니다.</item>
+    </plurals>
+    <string name="settings_estate_admin_terrain_status_upload_failed">RAW 지형 업로드 실패: %1$s</string>
+    <string name="settings_estate_admin_terrain_status_uploaded">RAW 지형 업로드됨 (%1$s)</string>
+    <string name="settings_estate_admin_terrain_status_uploading">RAW 지형 업로드 중 (%1$d%%)…</string>
+    <string name="shell_dest_oar_import_open_failed">선택한 OAR 아카이브를 열 수 없습니다</string>
+    <string name="shell_dest_oar_open_failed">대상 OAR 파일을 열 수 없습니다</string>
+    <string name="shell_dest_pfs_failed">프로젝트 작업 실패: %1$s</string>
+    <string name="shell_dest_pfs_opened">%1$s 열림 (프림: %2$d, 에셋: %3$d)</string>
+    <string name="shell_dest_pfs_recovered">프로젝트 복구됨 (프림: %1$d, 저널: %2$d)</string>
+    <string name="shell_dest_pfs_saved">.pfs 패키지 저장됨 (프림: %1$d, 크기: %2$s)</string>
+    <string name="shell_dest_unknown_error">알 수 없는 오류</string>
+    <string name="shell_saf_open_destination_failed">대상 파일을 열 수 없습니다</string>
+    <string name="sketchpad_color_bronze_brown">브론즈 브라운</string>
+    <string name="sketchpad_color_cobalt_blue">코발트 블루</string>
+    <string name="sketchpad_color_crimson_red">크림슨 레드</string>
+    <string name="sketchpad_color_gold">골드</string>
+    <string name="sketchpad_color_jet_black">제트 블랙</string>
+    <string name="sketchpad_color_pure_white">퓨어 화이트</string>
+    <string name="sketchpad_color_rose_pink">로즈 핑크</string>
+    <string name="sketchpad_color_teal">청록색</string>
+    <string name="sketchpad_color_violet">바이올렛</string>
+    <string name="sketchpad_color_warm_terracotta">따뜻한 테라코타</string>
+    <string name="sketchpad_tool_brush">브러시</string>
+    <string name="sketchpad_tool_eraser">지우개</string>
+    <string name="sketchpad_uv_head">머리 UV</string>
+    <string name="sketchpad_uv_lower">하체 UV</string>
+    <string name="sketchpad_uv_none">UV 없음</string>
+    <string name="sketchpad_uv_upper">상체 UV</string>
+    <string name="upload_camera_decode_failed">촬영한 프레임을 디코딩하지 못했습니다</string>
+    <string name="upload_camera_dialog_title">텍스처 사진 촬영</string>
+    <string name="upload_camera_encoding">준비 중…</string>
+    <string name="upload_camera_permission_denied">텍스처 사진을 촬영하려면 카메라 권한이 필요합니다. 카메라 권한 없이도 포토 피커나 파일을 사용할 수 있습니다.</string>
+    <string name="upload_camera_unavailable">이 기기에서는 카메라 미리보기를 사용할 수 없습니다.</string>
+    <string name="upload_camera_use_photo">사진 사용</string>
+    <string name="upload_pbr_dialog_title">PBR 머티리얼 스캔</string>
+    <string name="upload_pbr_synthesizing">PBR 맵 합성 중…</string>
+    <string name="upload_pbr_use_material">PBR 머티리얼 사용</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="other">잠긴 링크셋 %1$d개 모두 건너뜀</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">선택한 링크셋이 이미 정렬되어 있습니다</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="other">이미 정렬됨 · 잠김 %1$d개 건너뜀</item>
+    </plurals>
+    <string name="world_build_align_distribute_section">간격</string>
+    <string name="world_build_align_edge_center">중앙</string>
+    <string name="world_build_align_edge_max">최대</string>
+    <string name="world_build_align_edge_min">최소</string>
+    <string name="world_build_align_edge_section">정렬 기준</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="other">정렬 다시 실행됨(%1$d개 업데이트)</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="other">%1$d개를 %2$s에 분배함 · 실행 취소로 되돌리기</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="other">%1$d개를 %2$s에 분배함 · %3$d개 건너뜀</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="other">%1$d개를 %2$s에 정렬함 · 실행 취소로 되돌리기</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="other">%1$d개를 %2$s에 정렬함 · %3$d개 건너뜀</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="other">%1$d개를 %2$s에 쌓음 · 실행 취소로 되돌리기</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="other">%1$d개를 %2$s에 쌓음 · %3$d개 건너뜀</item>
+    </plurals>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="other">정렬 실행 취소됨(%1$d개 복원)</item>
+    </plurals>
+    <string name="world_build_array_mode_arch">아치</string>
+    <string name="world_build_array_mode_grid">격자</string>
+    <string name="world_build_array_mode_linear">선형</string>
+    <string name="world_build_array_mode_radial">원형</string>
+    <string name="world_build_array_mode_spiral">나선</string>
+    <string name="world_build_array_status_cancelled">배열 생성이 취소되었습니다.</string>
+    <plurals name="world_build_array_status_cleaned_partial">
+        <item quantity="other">일부 생성된 프림 %1$d개를 삭제했습니다.</item>
+    </plurals>
+    <string name="world_build_array_status_failed">배열 생성에 실패했습니다.</string>
+    <plurals name="world_build_array_status_generated">
+        <item quantity="other">프림 %1$d개를 생성했습니다.</item>
+    </plurals>
+    <plurals name="world_build_array_status_generated_linked">
+        <item quantity="other">프림 %1$d개를 생성하고 링크했습니다.</item>
+    </plurals>
+    <plurals name="world_build_array_status_undone">
+        <item quantity="other">배열 생성을 실행 취소했습니다(프림 %1$d개 삭제).</item>
+    </plurals>
+    <string name="world_build_copy_to_inventory_cd">아이템을 인벤토리로 복사</string>
+    <string name="world_build_default_perms_category_gestures">제스처</string>
+    <string name="world_build_default_perms_category_notecards">노트카드</string>
+    <string name="world_build_default_perms_category_objects">오브젝트</string>
+    <string name="world_build_default_perms_category_scripts">스크립트</string>
+    <string name="world_build_default_perms_category_uploads">업로드</string>
+    <string name="world_build_default_perms_category_wearables">의상</string>
+    <string name="world_build_foliage_grass_catalog_hint">6종의 풀 또는 무작위</string>
+    <string name="world_build_foliage_rez_grass">풀 생성 (%1$s)</string>
+    <string name="world_build_foliage_rez_tree">나무 생성 (%1$s)</string>
+    <string name="world_build_foliage_tree_catalog_hint">21종의 나무 또는 무작위</string>
+    <string name="world_build_move_to_inventory_cd">아이템을 인벤토리로 이동</string>
+    <string name="world_build_redo_kind_cd">%1$s 다시 실행</string>
+    <string name="world_build_rez_studio_plan_change_file">플랜 변경</string>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="other">제거된 프림 %1$d개를 인월드에서 삭제했습니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_linked">
+        <item quantity="other">프림 %1$d개를 레즈하고 연결했습니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_unlinked">
+        <item quantity="other">프림 %1$d개를 레즈했습니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="other">제거된 프림 %1$d개를 동기화 매니페스트에서 추적 해제했습니다.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_error_open_file">선택한 파일을 열 수 없습니다.</string>
+    <string name="world_build_rez_studio_plan_error_too_large">스튜디오 플랜 파일이 %1$d MB 제한을 초과합니다.</string>
+    <string name="world_build_rez_studio_plan_load_error">.pfs 플랜을 읽을 수 없습니다: %1$s</string>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">메모리를 확보하기 위해 불러온 스튜디오 플랜을 지웠습니다. 계속하려면 .pfs 파일을 다시 선택하세요.</string>
+    <string name="world_build_rez_studio_plan_permission_allowed">오브젝트 생성: 허용됨</string>
+    <string name="world_build_rez_studio_plan_permission_denied">오브젝트 생성: 거부됨</string>
+    <string name="world_build_rez_studio_plan_pick_file">.pfs 플랜 선택</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">이 스튜디오 빌드를 오프라인 대기열에 추가할 기기 저장 공간이 부족합니다.</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">대기 중인 스튜디오 빌드 저장 공간 한도에 도달했습니다. 공간을 확보하려면 대기 중인 빌드를 동기화하거나 삭제하세요.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">이 스튜디오 빌드를 오프라인 동기화용으로 준비하지 못했습니다.</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">재연결 시 동기화하도록 \"%1$s\"을(를) 오프라인 보낼 편지함에 추가했습니다.</string>
+    <string name="world_build_rez_studio_plan_quote_error">업로드 비용을 조회할 수 없습니다: %1$s</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="other">프림 %1$d개 동기화됨 (업데이트 %2$d, 건너뜀 %3$d).</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="other">프림 %1$d개에서 머티리얼 업데이트에 실패했습니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="other">프림 %1$d개에서 미디어 업데이트에 실패했습니다.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">완료되지 않은 업데이트를 다시 시도하려면 동기화를 다시 실행하세요.</string>
+    <string name="world_build_studio_add_item_empty">로드된 재고 항목 일치 없음. 재고목록에 있는 폴더를 열고 아이템을 로드합니다.</string>
+    <string name="world_build_studio_add_item_empty_transferable">일치하는 로드된 양도 가능 인벤토리 항목이 없습니다. 인벤토리에서 폴더를 열어 항목을 로드하세요.</string>
+    <plurals name="world_build_studio_align_planar_applied_status">
+        <item quantity="other">%1$d개 오브젝트의 평면 면을 정렬했습니다</item>
+    </plurals>
+    <string name="world_build_studio_align_planar_need_selection">평면 매핑이 적용된 프림을 두 개 이상 선택하세요</string>
+    <string name="world_build_studio_align_planar_no_changes">정렬할 평면 면이 없습니다</string>
+    <string name="world_build_studio_align_planar_requires_planar">정렬하기 전에 매핑을 평면으로 전환하세요</string>
+    <string name="world_build_studio_blank_texture_name">빈 텍스처</string>
+    <string name="world_build_studio_bulk_content_perms_summary">업데이트 %1$d · 건너뜀 %2$d · 실패 %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled">취소됨 · 업데이트 %1$d · 건너뜀 %2$d · 실패 %3$d</string>
+    <string name="world_build_studio_camera_eyedropper_freeze">프레임 고정</string>
+    <string name="world_build_studio_camera_eyedropper_unfreeze">라이브 재개</string>
+    <string name="world_build_studio_copy_to_inventory_failed">%1$s 항목을 인벤토리로 복사할 수 없습니다.</string>
+    <string name="world_build_studio_copying_and_moving_items">%1$s 복사 및 %2$s 인벤토리로 이동 중…</string>
+    <plurals name="world_build_studio_copying_items">
+        <item quantity="other">항목 %1$d개를 인벤토리로 복사하는 중…</item>
+    </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">%1$s 복사, %2$s 이동 및 착용 중…</string>
+    <plurals name="world_build_studio_copying_wearing_items">
+        <item quantity="other">항목 %1$d개를 복사하여 착용하는 중…</item>
+    </plurals>
+    <string name="world_build_studio_edit">편집</string>
+    <string name="world_build_studio_features_animesh_child_disabled">애니메이션 메시는 루트 오브젝트에서만 전환할 수 있습니다.</string>
+    <string name="world_build_studio_features_animesh_root_hint">리깅된 메시 애니메이션은 루트 오브젝트에서 실행됩니다.</string>
+    <string name="world_build_studio_grid_frame_local">로컬</string>
+    <string name="world_build_studio_grid_frame_reference">참조</string>
+    <string name="world_build_studio_grid_frame_world">월드</string>
+    <string name="world_build_studio_hide_uuid">UUID를 숨기기</string>
+    <string name="world_build_studio_hollow_shape_circle">원</string>
+    <string name="world_build_studio_hollow_shape_default">기본값</string>
+    <string name="world_build_studio_hollow_shape_square">정사각형</string>
+    <string name="world_build_studio_hollow_shape_triangle">삼각형</string>
+    <string name="world_build_studio_inspect">검사</string>
+    <plurals name="world_build_studio_linked_prims">
+        <item quantity="other">프림 %1$d개 연결됨(루트 #%2$d)</item>
+    </plurals>
+    <string name="world_build_studio_local_offset_section">로컬 오프셋 (m)</string>
+    <string name="world_build_studio_local_texture_applied_status">로컬 텍스처 \"%1$s\"을(를) 클라이언트 측에 적용했습니다 (L$0). 다른 뷰어에는 영향을 주지 않습니다.</string>
+    <string name="world_build_studio_local_texture_apply_failed">이 프림 면에 로컬 텍스처를 적용할 수 없습니다.</string>
+    <string name="world_build_studio_local_texture_load_failed">선택한 이미지를 로컬 텍스처로 불러오지 못했습니다.</string>
+    <string name="world_build_studio_local_texture_removed_status">로컬 텍스처 \"%1$s\"을(를) 제거했습니다.</string>
+    <string name="world_build_studio_local_texture_reverted_status">로컬 텍스처 미리보기를 서버 텍스처로 되돌렸습니다.</string>
+    <string name="world_build_studio_manual_uuid">수동 UUID</string>
+    <string name="world_build_studio_marquee_none_found">선택 영역에 조건에 맞는 오브젝트가 없습니다</string>
+    <string name="world_build_studio_media_perm_anyone">모두</string>
+    <string name="world_build_studio_media_perm_group">그룹</string>
+    <string name="world_build_studio_media_perm_owner">소유자</string>
+    <string name="world_build_studio_media_status_aligned">%1$s의 미디어 UV를 정렬했습니다.</string>
+    <string name="world_build_studio_media_status_applied">%1$s의 공유 미디어를 업데이트했습니다.</string>
+    <string name="world_build_studio_media_status_apply_failed">공유 미디어 업데이트 실패: %1$s</string>
+    <string name="world_build_studio_media_status_remove_failed">공유 미디어 제거 실패: %1$s</string>
+    <string name="world_build_studio_media_status_removed">%1$s에서 공유 미디어를 제거했습니다.</string>
+    <string name="world_build_studio_mode_legacy">팟캐스트</string>
+    <string name="world_build_studio_mode_pbr">PBR 물자</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="other">항목 %1$d개를 인벤토리로 이동하는 중…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="other">항목 %1$d개를 이동하고 착용하는 중…</item>
+    </plurals>
+    <string name="world_build_studio_notecard_object_id_unavailable">오브젝트 ID를 사용할 수 없습니다.</string>
+    <string name="world_build_studio_outliner_group_collapse_cd">링크셋 %1$s 접기</string>
+    <string name="world_build_studio_outliner_group_expand_cd">링크셋 %1$s 펼치기</string>
+    <string name="world_build_studio_pbr_alpha_blend">퀵메뉴</string>
+    <string name="world_build_studio_pbr_alpha_mask">마스크</string>
+    <string name="world_build_studio_pbr_alpha_opaque">오파크</string>
+    <string name="world_build_studio_perms_deed_hint_already_owned">이 오브젝트는 이미 그룹 소유입니다.</string>
+    <string name="world_build_studio_perms_deed_hint_no_group">양도하려면 먼저 그룹을 지정하세요.</string>
+    <string name="world_build_studio_perms_deed_hint_no_power">이 그룹에 오브젝트를 양도할 권한이 없습니다.</string>
+    <string name="world_build_studio_perms_deed_hint_no_transfer">양도 가능한 오브젝트만 그룹에 양도할 수 있습니다.</string>
+    <string name="world_build_studio_perms_deed_hint_not_shared">양도하려면 그룹과 공유를 활성화하세요.</string>
+    <string name="world_build_studio_preflight_collapse_cd">사전 권한 감사 접기</string>
+    <string name="world_build_studio_preflight_expand_cd">사전 권한 감사 펼치기</string>
+    <string name="world_build_studio_prim_number">프림 #%1$d</string>
+    <string name="world_build_studio_region_pos_section">지역 위치 (m)</string>
+    <plurals name="world_build_studio_scripts_recompile_cancelled_summary">
+        <item quantity="other">취소됨 · 스크립트 %2$d개 중 %1$d개 컴파일됨</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_status_failed_fallback">컴파일 실패</string>
+    <string name="world_build_studio_scripts_recompile_summary">컴파일 %1$d · 건너뜀 %2$d · 실패 %3$d</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">원기둥</string>
+    <string name="world_build_studio_sculpt_stitching_plane">평면</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">구</string>
+    <string name="world_build_studio_sculpt_stitching_torus">원환체</string>
+    <string name="world_build_studio_shape_foliage_canopy_aquatic">수생 식물</string>
+    <string name="world_build_studio_shape_foliage_canopy_bush">관목</string>
+    <string name="world_build_studio_shape_foliage_canopy_conifer">침엽수</string>
+    <string name="world_build_studio_shape_foliage_canopy_deciduous">활엽수</string>
+    <string name="world_build_studio_shape_foliage_canopy_palm">야자수</string>
+    <string name="world_build_studio_shape_foliage_kind_grass">린든 풀</string>
+    <string name="world_build_studio_shape_foliage_kind_tree">린든 나무</string>
+    <string name="world_build_studio_status_added_item">%1$s 추가됨</string>
+    <string name="world_build_studio_status_applied_base_material">%1$s에 기본 재질 적용됨</string>
+    <string name="world_build_studio_status_applied_transform">변형 및 회전 적용됨</string>
+    <string name="world_build_studio_status_box_select_off">박스 선택 해제됨</string>
+    <string name="world_build_studio_status_box_select_on">박스 선택 활성 — 뷰포트를 드래그하여 선택하세요</string>
+    <string name="world_build_studio_status_changed_shape">모양을 %1$s(으)로 변경함</string>
+    <string name="world_build_studio_status_cleared_multi_select">다중 선택 해제됨</string>
+    <string name="world_build_studio_status_cleared_pbr_override">%1$s의 PBR 재정의 지워짐</string>
+    <string name="world_build_studio_status_commit_pbr_failed">%1$s 반영 실패. 마지막 저장 값으로 되돌렸습니다.</string>
+    <string name="world_build_studio_status_committed_pbr_override">%1$s에 PBR 재정의 반영됨</string>
+    <string name="world_build_studio_status_copied_selection">선택 항목을 표면에 복사했습니다</string>
+    <string name="world_build_studio_status_copied_to_inventory">%1$s을(를) 인벤토리로 복사함</string>
+    <string name="world_build_studio_status_copy_selection_off">선택 복사 해제됨</string>
+    <string name="world_build_studio_status_copy_selection_on">선택 복사 활성 — 표면을 탭하여 복제본 배치</string>
+    <string name="world_build_studio_status_created_new_script">프림에 새 스크립트 생성됨</string>
+    <string name="world_build_studio_status_delink_requested">연결 해제 요청됨</string>
+    <string name="world_build_studio_status_duplicated_object">오브젝트 복제됨</string>
+    <string name="world_build_studio_status_enter_valid_base_material_uuid">유효한 기본 재질 UUID를 입력하세요</string>
+    <string name="world_build_studio_status_failed_base_material">%1$s에 기본 재질 적용 실패</string>
+    <string name="world_build_studio_status_failed_clear_pbr_override">%1$s의 PBR 재정의 지우기 실패</string>
+    <string name="world_build_studio_status_invalid_base_color_uuid">잘못된 기본 색상 텍스처 UUID</string>
+    <string name="world_build_studio_status_invalid_emissive_uuid">잘못된 발광 텍스처 UUID</string>
+    <string name="world_build_studio_status_invalid_mr_uuid">잘못된 메탈릭-거칠기 텍스처 UUID</string>
+    <string name="world_build_studio_status_invalid_normal_uuid">잘못된 노멀 텍스처 UUID</string>
+    <string name="world_build_studio_status_invalid_texture_uuid">잘못된 텍스처 UUID입니다. %1$s</string>
+    <string name="world_build_studio_status_moved_item">%1$s 이동됨</string>
+    <string name="world_build_studio_status_moved_to_inventory">%1$s을(를) 인벤토리로 이동함</string>
+    <string name="world_build_studio_status_multi_select_off">다중 선택 꺼짐</string>
+    <string name="world_build_studio_status_multi_select_on">다중 선택 켜짐: 뷰포트에서 프림을 탭하세요(마지막으로 탭한 것이 루트)</string>
+    <string name="world_build_studio_status_removed_item">%1$s 제거됨</string>
+    <string name="world_build_studio_status_rezzed_foliage">%1$s 생성됨</string>
+    <string name="world_build_studio_status_rezzed_preset">전방 2m에 %1$s 레즈됨</string>
+    <string name="world_build_studio_status_rezzed_random_grass">무작위 풀 생성됨</string>
+    <string name="world_build_studio_status_rezzed_random_tree">무작위 나무 생성됨</string>
+    <string name="world_build_studio_status_saved_object_info">오브젝트 정보 저장됨</string>
+    <string name="world_build_studio_status_sent_shape_update">모양 업데이트 전송됨</string>
+    <string name="world_build_studio_status_updated_everyone_perms">모든 사용자 권한 업데이트됨</string>
+    <string name="world_build_studio_status_updated_group_perms">그룹 권한 업데이트됨</string>
+    <string name="world_build_studio_status_updated_next_owner_perms">다음 소유자 권한 업데이트됨</string>
+    <string name="world_build_studio_status_updated_sale_settings">판매 설정 업데이트됨</string>
+    <string name="world_build_studio_status_updated_texture">텍스처 및 외형 업데이트됨</string>
+    <string name="world_build_studio_swatch_applied_status">머티리얼 견본 %1$s 적용됨</string>
+    <string name="world_build_studio_swatch_apply_failed">머티리얼 견본을 적용하지 못했습니다</string>
+    <string name="world_build_studio_swatch_missing_caps_status">리전이 필요한 기능을 지원하지 않습니다: %1$s</string>
+    <string name="world_build_studio_swatch_no_channels_selected">적용할 머티리얼 채널을 하나 이상 선택하세요</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">오브젝트 UUID를 사용할 수 없습니다</string>
+    <string name="world_build_studio_swatch_pin_cd">견본 고정</string>
+    <string name="world_build_studio_swatch_removed_notice">견본 “%1$s” 제거됨</string>
+    <string name="world_build_studio_swatch_saved_status">견본 %1$s 저장됨</string>
+    <string name="world_build_studio_swatch_unpin_cd">견본 고정 해제</string>
+    <string name="world_build_studio_tab_array">배열</string>
+    <string name="world_build_studio_uv_canvas_gesture_hint">드래그 · 핀치 · 회전</string>
+    <string name="world_build_studio_uv_canvas_readonly_hint">읽기 전용</string>
+    <string name="world_build_studio_uv_numeric_collapsed">접힘</string>
+    <string name="world_build_studio_uv_numeric_expanded">펼침</string>
+    <string name="world_build_undo_kind_cd">%1$s 실행 취소</string>
+    <string name="world_confirm_delete_locked_object_message">\"%1$s\"은(는) 실수로 변경되는 것을 방지하기 위해 잠겨 있습니다. 지역에서 삭제하시겠습니까?</string>
+    <string name="world_confirm_delete_locked_object_title">잠긴 오브젝트를 삭제할까요?</string>
+    <string name="world_inspector_linkset_toggle_collapse_cd">링크셋 부품 접기</string>
+    <string name="world_inspector_linkset_toggle_expand_cd">링크셋 부품 펼치기</string>
+    <string name="world_local_mesh_added_status">로컬 메쉬 추가됨: %1$s</string>
+    <string name="world_local_mesh_applied_status">로컬 메쉬 적용됨: %1$s</string>
+    <string name="world_local_mesh_apply_failed">선택한 대상에 로컬 메쉬를 적용할 수 없습니다.</string>
+    <string name="world_local_mesh_auto_reloaded_status">로컬 메쉬 자동 새로고침됨: %1$s</string>
+    <string name="world_local_mesh_cleared_status">로컬 메쉬 재정의가 해제되었습니다.</string>
+    <string name="world_local_mesh_file_too_large">메시 파일이 이 기기의 로컬 미리보기 제한(%1$d MB)을 초과했습니다.</string>
+    <string name="world_local_mesh_load_failed">선택한 메쉬 파일을 읽을 수 없습니다.</string>
+    <string name="world_local_mesh_lod_assigned_status">%1$s LOD 지정됨: %2$s</string>
+    <string name="world_local_mesh_lod_high">높음</string>
+    <string name="world_local_mesh_lod_low">낮음</string>
+    <string name="world_local_mesh_lod_lowest">최저</string>
+    <string name="world_local_mesh_lod_med">중간</string>
+    <string name="world_local_mesh_parse_failed">선택한 .dae, .gltf 또는 .glb 메쉬를 구문 분석할 수 없습니다.</string>
+    <string name="world_local_mesh_reloaded_status">로컬 메쉬 새로고침됨: %1$s</string>
+    <string name="world_local_mesh_restored_status">%1$s 복원됨</string>
+    <string name="world_local_mesh_rez_failed">지금은 로컬 자리표시자를 생성할 수 없습니다.</string>
+    <string name="world_local_mesh_rezzed_status">로컬 자리표시자 생성됨: %1$s</string>
+    <string name="world_local_mesh_unnamed_attachment">부착물 #%1$s</string>
+    <string name="world_local_mesh_unnamed_prim">프림 #%1$s</string>
+    <string name="world_object_weights_less_info">정보 숨기기</string>
+    <string name="world_object_weights_more_info">자세히</string>
+    <string name="world_oxp_backup_completed_summary">프림 %1$d개, 에셋 %2$d개, 콘텐츠 %3$d개를 .oxp 아카이브에 저장했습니다.</string>
+    <string name="world_oxp_backup_open_output_error">대상 파일을 쓰기용으로 열 수 없습니다.</string>
+    <string name="world_oxp_import_change_file">파일 변경</string>
+    <string name="world_oxp_import_completed_linked">연결된 프림 %1$d개 가져오기 완료(에셋 %2$d개 업로드, 항목 %3$d개 복원).</string>
+    <string name="world_oxp_import_completed_unlinked">프림 %1$d개 가져오기 완료(에셋 %2$d개 업로드, 항목 %3$d개 복원).</string>
+    <string name="world_oxp_import_error_empty">아카이브가 비어 있습니다.</string>
+    <string name="world_oxp_import_error_invalid_manifest">아카이브 매니페스트가 유효한 LLSD XML이 아닙니다.</string>
+    <string name="world_oxp_import_error_invalid_zip">유효한 압축 .oxp ZIP 아카이브가 아닙니다.</string>
+    <string name="world_oxp_import_error_missing_manifest">아카이브에 LLSD 매니페스트가 없습니다.</string>
+    <string name="world_oxp_import_error_open_file">선택한 아카이브를 열 수 없습니다.</string>
+    <string name="world_oxp_import_error_safety_limit">아카이브가 압축 해제 안전 한도를 초과합니다.</string>
+    <string name="world_oxp_import_error_too_large">아카이브가 이 기기의 %1$d MB 한도를 초과합니다.</string>
+    <string name="world_oxp_import_error_unsupported_version">지원되지 않는 .oxp 형식 버전 %1$d(최대 %2$d).</string>
+    <string name="world_oxp_import_load_error">.oxp 아카이브를 불러올 수 없습니다: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">메모리를 확보하기 위해 불러온 아카이브를 지웠습니다. 계속하려면 .oxp 파일을 다시 선택하세요.</string>
+    <string name="world_oxp_import_permission_allowed">오브젝트 생성: 허용됨</string>
+    <string name="world_oxp_import_permission_denied">오브젝트 생성: 거부됨</string>
+    <string name="world_oxp_import_pick_file">.oxp 파일 선택</string>
+    <string name="world_oxp_import_quote_error">업로드 비용 견적 실패: %1$s</string>
+</resources>

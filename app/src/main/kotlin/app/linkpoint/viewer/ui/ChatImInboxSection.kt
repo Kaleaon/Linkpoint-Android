@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -301,9 +303,9 @@ internal fun ChatImInboxSection(
                                 }
                                 val markerCd = stringResource(
                                     when {
-                                        blocked -> R.string.social_people_badge_blocked
-                                        friend?.online == true -> R.string.presence_status_online
-                                        else -> R.string.presence_status_offline
+                                        blocked -> ViewerHostR.string.social_people_badge_blocked
+                                        friend?.online == true -> ViewerHostR.string.presence_status_online
+                                        else -> ViewerHostR.string.presence_status_offline
                                     },
                                 )
                                 val markerTag = when {
@@ -348,7 +350,7 @@ internal fun ChatImInboxSection(
                                 )
                                 LinkpointBadge(count = unreadCount)
                                 if (thread.hasPendingLure) {
-                                    val lureCd = stringResource(R.string.social_chat_teleport_offer)
+                                    val lureCd = stringResource(SocialR.string.social_chat_teleport_offer)
                                     ThemedSurface(
                                         role = ThemedSurfaceRole.BADGE,
                                         containerColor = contentCs.secondaryContainer,

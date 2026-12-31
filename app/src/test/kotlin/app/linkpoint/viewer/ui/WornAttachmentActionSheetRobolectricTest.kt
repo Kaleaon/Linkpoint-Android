@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -28,7 +30,6 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.RlvaRestriction
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -675,7 +676,7 @@ class WornAttachmentActionSheetRobolectricTest {
             val _ = composeRule.onNodeWithTag("cof_attachment_row_$hairCofLinkId").performClick()
             composeRule.waitForIdle()
 
-            val expectedLockReason = app.getString(R.string.core_notice_rlva_detach_locked_restricted)
+            val expectedLockReason = app.getString(UiComponentsR.string.core_notice_rlva_detach_locked_restricted)
             val _ = composeRule.onNodeWithTag("worn_attachment_action_sheet").assertIsDisplayed()
             // Attach-to entry stays enabled under a detach lock: same-point
             // re-attach is allowed by AttachmentRlvaGate, and the picker gates
@@ -865,7 +866,7 @@ class WornAttachmentActionSheetRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val expectedLockReason = app.getString(R.string.core_notice_rlva_detach_locked_restricted)
+            val expectedLockReason = app.getString(UiComponentsR.string.core_notice_rlva_detach_locked_restricted)
             val _ = composeRule.onNodeWithTag("inventory_sheet_detach_item")
                 .performScrollTo()
                 .assertIsDisplayed()
@@ -881,7 +882,7 @@ class WornAttachmentActionSheetRobolectricTest {
                 .performScrollTo()
                 .assertIsDisplayed()
                 .assertIsEnabled()
-                .assertTextContains(app.getString(R.string.social_info_detach_desc))
+                .assertTextContains(app.getString(InventoryR.string.social_info_detach_desc))
         } finally {
             host.session.clearRlvaRestrictions()
             host.session.setRlvaEnabled(false)
@@ -978,7 +979,7 @@ class WornAttachmentActionSheetRobolectricTest {
         val _ = composeRule.onNodeWithTag("attach_picker_point_2").assertIsNotEnabled()
 
         // Cancel remains enabled and dismisses the dialog.
-        val cancelLabel = app.getString(R.string.settings_cache_settings_cancel)
+        val cancelLabel = app.getString(UiComponentsR.string.settings_cache_settings_cancel)
         val _ = composeRule.onNodeWithText(cancelLabel).assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertTrue(dismissed)

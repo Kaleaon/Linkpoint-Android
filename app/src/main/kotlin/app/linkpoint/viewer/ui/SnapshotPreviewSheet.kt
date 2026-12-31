@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -573,7 +574,7 @@ fun SnapshotPreviewSheet(
                                 } catch (e: Exception) {
                                     val reason = e.toUserFacingError(
                                         context = ctx,
-                                        fallbackResId = R.string.phototools_error_unknown,
+                                        fallbackResId = WorldToolsR.string.phototools_error_unknown,
                                         logTag = "SnapshotPreview",
                                     )
                                     val msg = ctx.getString(R.string.snapshot_preview_profile_failed, reason)
@@ -666,7 +667,7 @@ fun SnapshotPreviewSheet(
                                 } catch (e: Exception) {
                                     val reason = e.toUserFacingError(
                                         context = ctx,
-                                        fallbackResId = R.string.phototools_error_unknown,
+                                        fallbackResId = WorldToolsR.string.phototools_error_unknown,
                                         logTag = "SnapshotPreview",
                                     )
                                     val msg = ctx.getString(R.string.snapshot_preview_postcard_failed, reason)

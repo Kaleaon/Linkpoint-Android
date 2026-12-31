@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
@@ -30,7 +31,6 @@ import app.linkpoint.core.model.UploadQuoteExpiredException
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.OutfitThumbnailProvenance
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -730,7 +730,7 @@ class ChangeThumbnailSheetRobolectricTest {
         assertEquals(1, updateCalls.get())
         assertNull(lastUpdatedId)
         assertEquals(
-            app.getString(R.string.thumbnail_status_cleared, outfit.name),
+            app.getString(UiComponentsR.string.thumbnail_status_cleared, outfit.name),
             statusText,
         )
     }
@@ -744,25 +744,25 @@ class ChangeThumbnailSheetRobolectricTest {
             UploadQuoteExpiredException("HTTP 404 uploader https://sim.example/cap/1234 expired"),
         )
         val expiredMsg = mapThumbnailErrorMessage(app, wrappedExpired)
-        assertEquals(app.getString(R.string.thumbnail_error_quote_expired), expiredMsg)
+        assertEquals(app.getString(UiComponentsR.string.thumbnail_error_quote_expired), expiredMsg)
         assertFalse(expiredMsg.contains("404"))
         assertFalse(expiredMsg.contains("sim.example"))
 
         val ioMsg = mapThumbnailErrorMessage(app, IOException("HTTP 502 Bad Gateway: LLSD parse error"))
-        assertEquals(app.getString(R.string.thumbnail_error_network), ioMsg)
+        assertEquals(app.getString(UiComponentsR.string.thumbnail_error_network), ioMsg)
         assertFalse(ioMsg.contains("502"))
         assertFalse(ioMsg.contains("LLSD"))
 
         val stateMsg = mapThumbnailErrorMessage(app, IllegalStateException("AISv3 missing for $syncedThumbId"))
-        assertEquals(app.getString(R.string.thumbnail_error_unavailable), stateMsg)
+        assertEquals(app.getString(UiComponentsR.string.thumbnail_error_unavailable), stateMsg)
         assertFalse(stateMsg.contains(syncedThumbId.toString()))
 
         val argMsg = mapThumbnailErrorMessage(app, IllegalArgumentException("Folder $outfitFolderId missing"))
-        assertEquals(app.getString(R.string.thumbnail_error_invalid_target), argMsg)
+        assertEquals(app.getString(UiComponentsR.string.thumbnail_error_invalid_target), argMsg)
         assertFalse(argMsg.contains(outfitFolderId.toString()))
 
         val unknownMsg = mapThumbnailErrorMessage(app, RuntimeException("Raw internal failure 500"))
-        assertEquals(app.getString(R.string.thumbnail_error_unknown), unknownMsg)
+        assertEquals(app.getString(UiComponentsR.string.thumbnail_error_unknown), unknownMsg)
         assertFalse(unknownMsg.contains("500"))
     }
 
@@ -800,9 +800,9 @@ class ChangeThumbnailSheetRobolectricTest {
         val _ = composeRule.onNodeWithTag("change_thumbnail_clear_confirm").performClick()
 
         val expectedStatus = app.getString(
-            R.string.thumbnail_status_update_failed,
+            UiComponentsR.string.thumbnail_status_update_failed,
             outfit.name,
-            app.getString(R.string.thumbnail_error_invalid_target),
+            app.getString(UiComponentsR.string.thumbnail_error_invalid_target),
         )
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag("change_thumbnail_inline_status")
@@ -843,7 +843,7 @@ class ChangeThumbnailSheetRobolectricTest {
             .assertIsDisplayed()
             .assertIsNotEnabled()
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.thumbnail_status_upload_cap_unavailable),
+            app.getString(UiComponentsR.string.thumbnail_status_upload_cap_unavailable),
         ).performScrollTo().assertIsDisplayed()
     }
 

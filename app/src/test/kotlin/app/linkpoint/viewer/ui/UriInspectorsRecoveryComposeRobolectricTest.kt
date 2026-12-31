@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -27,7 +30,6 @@ import app.linkpoint.core.tools.ViewerAgentVerb
 import app.linkpoint.viewer.PendingObjectImInfo
 import app.linkpoint.viewer.PendingRoutineTrigger
 import app.linkpoint.viewer.PendingUriAgentAction
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.TriggerSource
 import app.linkpoint.viewer.UriClassifiedInspectorState
@@ -103,7 +105,7 @@ class UriInspectorsRecoveryComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("uri_group_inspector_dialog").assertIsDisplayed()
         composeRule.onNodeWithText(groupId.toString(), substring = true).assertDoesNotExist()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.uri_group_inspector_loading)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SocialR.string.uri_group_inspector_loading)).assertIsDisplayed()
 
         composeRule.runOnIdle {
             host.groupInspectorState.value = UriGroupInspectorState.Error(
@@ -142,7 +144,7 @@ class UriInspectorsRecoveryComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("uri_parcel_inspector_dialog").assertIsDisplayed()
         composeRule.onNodeWithText(parcelId.toString(), substring = true).assertDoesNotExist()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.uri_parcel_inspector_loading)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(WorldToolsR.string.uri_parcel_inspector_loading)).assertIsDisplayed()
 
         composeRule.runOnIdle {
             host.parcelInspectorState.value = UriParcelInspectorState.Error(
@@ -344,7 +346,7 @@ class UriInspectorsRecoveryComposeRobolectricTest {
                     .onNodeWithTag("uri_group_inspector_join_loader", useUnmergedTree = true)
                     .assertIsDisplayed()
                 val _ = composeRule
-                    .onNodeWithText(app.getString(R.string.commerce_grid_search_joining_group))
+                    .onNodeWithText(app.getString(SocialR.string.commerce_grid_search_joining_group))
                     .assertIsDisplayed()
 
                 // Completing with false keeps dialog open and shows localized error text.
@@ -412,7 +414,7 @@ class UriInspectorsRecoveryComposeRobolectricTest {
             )
             val _ = composeRule.onNodeWithTag("uri_group_inspector_join_error").assertIsDisplayed()
             val _ = composeRule
-                .onNodeWithText(app.getString(R.string.shell_reconnecting_action_unavailable))
+                .onNodeWithText(app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable))
                 .assertIsDisplayed()
             host.dismissGroupInspector()
         }
@@ -431,7 +433,7 @@ class UriInspectorsRecoveryComposeRobolectricTest {
                         verb = ViewerAgentVerb.PAY,
                         sourceLabel = "Local Chat",
                     ),
-                    targetName = app.getString(R.string.uri_agent_confirm_resident_fallback),
+                    targetName = app.getString(WorldToolsR.string.uri_agent_confirm_resident_fallback),
                     currentLocationLabel = null,
                     onDismiss = {},
                     onConfirm = {},
@@ -442,7 +444,7 @@ class UriInspectorsRecoveryComposeRobolectricTest {
 
         composeRule.onNodeWithText("deadbeef", substring = true).assertDoesNotExist()
         val _ = composeRule
-            .onNodeWithText(app.getString(R.string.uri_label_resident_profile))
+            .onNodeWithText(app.getString(WorldToolsR.string.uri_label_resident_profile))
             .assertIsDisplayed()
     }
 
@@ -475,7 +477,7 @@ class UriInspectorsRecoveryComposeRobolectricTest {
 
         composeRule.onNodeWithText("cafebabe", substring = true).assertDoesNotExist()
         val _ = composeRule
-            .onNodeWithText(app.getString(R.string.uri_agent_confirm_resident_fallback))
+            .onNodeWithText(app.getString(WorldToolsR.string.uri_agent_confirm_resident_fallback))
             .assertIsDisplayed()
     }
 

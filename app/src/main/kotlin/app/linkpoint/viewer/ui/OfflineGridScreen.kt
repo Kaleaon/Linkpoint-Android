@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -140,7 +142,7 @@ fun OfflineGridScreen(
                             input = input,
                             limits = tierDefaults.oarReadLimits,
                         )
-                    } ?: error(ctx.getString(R.string.shell_dest_oar_import_open_failed))
+                    } ?: error(ctx.getString(BuildStudioR.string.shell_dest_oar_import_open_failed))
                     Result.success(fileName to imported)
                 } catch (e: CancellationException) {
                     throw e
@@ -182,7 +184,7 @@ fun OfflineGridScreen(
                 SafDocumentWriter.writeStream(
                     context = ctx,
                     uri = uri,
-                    openErrorMessage = ctx.getString(R.string.shell_dest_oar_open_failed),
+                    openErrorMessage = ctx.getString(BuildStudioR.string.shell_dest_oar_open_failed),
                 ) { output ->
                     fileName to LocalGridRuntime.exportOar(output)
                 }
@@ -201,7 +203,7 @@ fun OfflineGridScreen(
                         R.string.shell_dest_oar_export_failed,
                         err.toUserFacingError(
                             context = ctx,
-                            fallbackResId = R.string.shell_dest_unknown_error,
+                            fallbackResId = BuildStudioR.string.shell_dest_unknown_error,
                             logTag = "LocalGridOar",
                         ),
                     )
@@ -279,8 +281,8 @@ fun OfflineGridScreen(
                             statusLabel = statusLabel,
                             oarWorking = oarWorking,
                             oarNotice = oarNotice,
-                            onImportOarClick = { val _ = importOarLauncher.safeLaunch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*")) { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
-                            onExportOarClick = { val _ = exportOarLauncher.safeLaunch("linkpoint-local-region.oar") { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
+                            onImportOarClick = { val _ = importOarLauncher.safeLaunch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*")) { oarNotice = ctx.getString(UiComponentsR.string.picker_file_unavailable) } },
+                            onExportOarClick = { val _ = exportOarLauncher.safeLaunch("linkpoint-local-region.oar") { oarNotice = ctx.getString(UiComponentsR.string.picker_file_unavailable) } },
                         )
                     }
                     item(key = "offline_grid_iar") {
@@ -848,7 +850,7 @@ private fun OfflineGridAccountPanel(
                                                 R.string.shell_dest_password_reset_failed,
                                                 err.toUserFacingError(
                                                     context = ctx,
-                                                    fallbackResId = R.string.shell_dest_unknown_error,
+                                                    fallbackResId = BuildStudioR.string.shell_dest_unknown_error,
                                                     logTag = "LocalGridAccount",
                                                 ),
                                             )
@@ -865,7 +867,7 @@ private fun OfflineGridAccountPanel(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.TEXT,
                         ) {
-                            Text(stringResource(R.string.uri_dialog_close))
+                            Text(stringResource(UiComponentsR.string.uri_dialog_close))
                         }
                     }
                 }

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.os.Build
 import android.service.quicksettings.Tile
 import app.linkpoint.core.model.ChatEntry
@@ -419,15 +420,15 @@ class PrivacyShieldTest {
     fun quickSettingsTileMapsStatesAndTogglesManualShield() {
         val inactiveTile = mapPrivacyShieldTileState(PrivacyShieldState())
         assertEquals(Tile.STATE_INACTIVE, inactiveTile.state)
-        assertEquals(R.string.qs_tile_privacy_shield_off, inactiveTile.subtitleRes)
+        assertEquals(ViewerHostR.string.qs_tile_privacy_shield_off, inactiveTile.subtitleRes)
 
         val manualTile = mapPrivacyShieldTileState(PrivacyShieldState(manualEnabled = true))
         assertEquals(Tile.STATE_ACTIVE, manualTile.state)
-        assertEquals(R.string.qs_tile_privacy_shield_on, manualTile.subtitleRes)
+        assertEquals(ViewerHostR.string.qs_tile_privacy_shield_on, manualTile.subtitleRes)
 
         val recordingTile = mapPrivacyShieldTileState(PrivacyShieldState(screenRecordingActive = true))
         assertEquals(Tile.STATE_ACTIVE, recordingTile.state)
-        assertEquals(R.string.qs_tile_privacy_shield_recording, recordingTile.subtitleRes)
+        assertEquals(ViewerHostR.string.qs_tile_privacy_shield_recording, recordingTile.subtitleRes)
 
         var applied: Boolean? = null
         val toggled = handlePrivacyShieldTileClick(PrivacyShieldState(manualEnabled = false)) {

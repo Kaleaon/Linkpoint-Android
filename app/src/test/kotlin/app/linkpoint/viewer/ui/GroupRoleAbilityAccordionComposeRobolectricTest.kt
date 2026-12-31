@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -26,7 +27,6 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.WireReader
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -222,7 +222,7 @@ class GroupRoleAbilityAccordionComposeRobolectricTest {
             // Summary reflects 1 of 49 enabled (bit 47 is non-editable and excluded from the 49 count).
             val _ = composeRule.onNodeWithTag("group_role_abilities_count")
                 .performScrollTo()
-                .assertTextContains(app.resources.getQuantityString(R.plurals.group_role_abilities_count, 1, 1, 49))
+                .assertTextContains(app.resources.getQuantityString(SocialR.plurals.group_role_abilities_count, 1, 1, 49))
 
             // Accordion headers and Enabled only chip meet >= 48dp touch height.
             val _ = composeRule.onNodeWithTag("group_role_abilities_enabled_only_chip")
@@ -241,7 +241,7 @@ class GroupRoleAbilityAccordionComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("group_role_category_bulk_parcel_management")
                 .performScrollTo()
                 .assertHeightIsAtLeast(48.dp)
-                .assertTextContains(app.getString(R.string.group_role_abilities_select_all))
+                .assertTextContains(app.getString(SocialR.string.group_role_abilities_select_all))
                 .performClick()
             composeRule.waitForIdle()
 
@@ -251,7 +251,7 @@ class GroupRoleAbilityAccordionComposeRobolectricTest {
                 .assertTextContains("4/4")
             val _ = composeRule.onNodeWithTag("group_role_category_bulk_parcel_management")
                 .performScrollTo()
-                .assertTextContains(app.getString(R.string.group_role_abilities_clear))
+                .assertTextContains(app.getString(SocialR.string.group_role_abilities_clear))
 
             // Search for "Experience" filters down to Experiences and auto-expands it.
             composeRule.onNodeWithTag("group_role_abilities_search_input")
@@ -333,7 +333,7 @@ class GroupRoleAbilityAccordionComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.group_role_owners_locked_hint))
+        val _ = composeRule.onNodeWithText(app.getString(SocialR.string.group_role_owners_locked_hint))
             .performScrollTo()
             .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("group_role_category_header_accounting")
@@ -368,13 +368,13 @@ class GroupRoleAbilityAccordionComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.group_ability_land_deed)).assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.group_ability_object_manipulate)).assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.group_ability_accounting)).assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.group_ability_session_post_links)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SocialR.string.group_ability_land_deed)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SocialR.string.group_ability_object_manipulate)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SocialR.string.group_ability_accounting)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SocialR.string.group_ability_session_post_links)).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("group_role_abilities_overflow_chip")
             .assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.resources.getQuantityString(R.plurals.group_role_abilities_overflow_chip, 2, 2))
+        val _ = composeRule.onNodeWithText(app.resources.getQuantityString(SocialR.plurals.group_role_abilities_overflow_chip, 2, 2))
             .assertIsDisplayed()
         assertNotNull(composeRule.onNodeWithTag("group_role_abilities_overflow_chip"))
     }

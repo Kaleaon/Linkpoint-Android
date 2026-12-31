@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -404,7 +408,7 @@ internal fun AreaSearchFilterSheet(
                 ThemedChip(
                     selected = selectedRange == AreaSearchRange.REGION,
                     onClick = { onSelectRange(AreaSearchRange.REGION) },
-                    label = { Text(stringResource(R.string.world_area_search_range_region)) },
+                    label = { Text(stringResource(InventoryR.string.world_area_search_range_region)) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag(AreaSearchRange.REGION.testTag),
@@ -624,7 +628,7 @@ internal fun AreaSearchFilterSheet(
             }
 
             Text(
-                text = stringResource(R.string.world_area_search_filter_permissions_header),
+                text = stringResource(ViewerHostR.string.world_area_search_filter_permissions_header),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -661,7 +665,7 @@ internal fun AreaSearchFilterSheet(
             ThemedSearchTextField(
                 value = draft.descriptionQuery,
                 onValueChange = { draft = draft.copy(descriptionQuery = it) },
-                label = { Text(stringResource(R.string.world_build_studio_description)) },
+                label = { Text(stringResource(UiComponentsR.string.world_build_studio_description)) },
                 placeholder = { Text(stringResource(R.string.world_area_search_filter_description_placeholder)) },
                 singleLine = true,
                 modifier = Modifier
@@ -683,7 +687,7 @@ internal fun AreaSearchFilterSheet(
             ThemedSearchTextField(
                 value = draft.creatorQuery,
                 onValueChange = { draft = draft.copy(creatorQuery = it) },
-                label = { Text(stringResource(R.string.inventory_properties_creator)) },
+                label = { Text(stringResource(InventoryR.string.inventory_properties_creator)) },
                 placeholder = { Text(stringResource(R.string.world_area_search_filter_creator_placeholder)) },
                 singleLine = true,
                 modifier = Modifier
@@ -694,7 +698,7 @@ internal fun AreaSearchFilterSheet(
             ThemedSearchTextField(
                 value = draft.groupQuery,
                 onValueChange = { draft = draft.copy(groupQuery = it) },
-                label = { Text(stringResource(R.string.world_build_studio_perms_group)) },
+                label = { Text(stringResource(WorldToolsR.string.world_build_studio_perms_group)) },
                 placeholder = { Text(stringResource(R.string.world_area_search_filter_group_placeholder)) },
                 singleLine = true,
                 modifier = Modifier

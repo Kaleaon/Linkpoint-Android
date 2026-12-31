@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -143,7 +147,7 @@ internal fun ObjectDetailsSummary(
         {
             val currentMediaUrl = SharedMediaLogic.activeUrlFor(resolvedMedia.entry, mediaImpl)
             DetailRow(stringResource(R.string.world_shared_media_detail_face), stringResource(R.string.world_shared_media_face_chip, resolvedMedia.faceIndex))
-            DetailRow(stringResource(R.string.world_shared_media_url_label), currentMediaUrl.ifBlank { "—" })
+            DetailRow(stringResource(WorldToolsR.string.world_shared_media_url_label), currentMediaUrl.ifBlank { "—" })
             DetailRow(stringResource(R.string.world_shared_media_detail_home_url), resolvedMedia.entry.homeUrl.ifBlank { "—" })
             DetailRow(stringResource(R.string.world_shared_media_detail_state), stringResource(SharedMediaLogic.playbackStateLabelRes(mediaImpl?.state)))
         }
@@ -306,12 +310,12 @@ fun ObjectDetailsDialog(
     }
 
     val dialogContext = LocalContext.current
-    val unnamedObjectLabel = stringResource(R.string.world_unnamed_object)
+    val unnamedObjectLabel = stringResource(InventoryR.string.world_unnamed_object)
     val displayName = resolveObjectDisplayName(
         obj,
         props,
         knownNames,
-        fallbackLabel = stringResource(R.string.world_unnamed_object),
+        fallbackLabel = stringResource(InventoryR.string.world_unnamed_object),
     )
     val ownerName = resolveObjectOwnerName(obj, props, knownNames)
     val creatorName =
@@ -322,7 +326,7 @@ fun ObjectDetailsDialog(
                 knownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
             }
         } ?: "—"
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     var feedback by remember(hit) { mutableStateOf<String?>(null) }
     var showBuySheet by remember(hit) { mutableStateOf(false) }
     var dialogCostState by remember(obj.localId, targetId) {
@@ -382,7 +386,7 @@ fun ObjectDetailsDialog(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 variant = ThemedButtonVariant.TEXT,
-            ) { Text(stringResource(R.string.world_build_studio_close)) }
+            ) { Text(stringResource(UiComponentsR.string.world_build_studio_close)) }
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
@@ -418,7 +422,7 @@ fun ObjectDetailsDialog(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val detailsContext = LocalContext.current
-                val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
+                val rlvaLockedState = stringResource(WorldToolsR.string.world_rlva_locked_state)
                 val dialogTouchNotice = rlvaTouchBlockedNotice(touchReach)
                 val dialogTouchBlockedMaxMsg = dialogTouchNotice.maxDistanceMeters?.let { limit ->
                     stringResource(dialogTouchNotice.resId, LocaleFormatters.formatMeters(limit))
@@ -454,7 +458,7 @@ fun ObjectDetailsDialog(
                     )
                 }
 
-                val dialogStandBlockedMsg = stringResource(R.string.world_action_stand_blocked_rlva)
+                val dialogStandBlockedMsg = stringResource(WorldToolsR.string.world_action_stand_blocked_rlva)
                 if (isSeated) {
                     ThemedButton(
                         enabled = !unsitBlockedByRlva,
@@ -486,7 +490,7 @@ fun ObjectDetailsDialog(
                                 feedback = when {
                                     sitTooFarByRlva -> dialogSitBlockedMaxMsg
                                     sitBlockedByUnsitRlva -> dialogStandBlockedMsg
-                                    else -> dialogContext.getString(R.string.world_action_sit_blocked_rlva)
+                                    else -> dialogContext.getString(UiStateR.string.world_action_sit_blocked_rlva)
                                 }
                             } else {
                                 var ok = false
@@ -495,7 +499,7 @@ fun ObjectDetailsDialog(
                                         ok = session.sitOn(targetId, sitOffset)
                                     }
                                 ) {
-                                    feedback = if (ok) dialogContext.getString(R.string.world_action_sitting_on, displayName) else dialogContext.getString(R.string.world_action_sit_blocked_rlva)
+                                    feedback = if (ok) dialogContext.getString(R.string.world_action_sitting_on, displayName) else dialogContext.getString(UiStateR.string.world_action_sit_blocked_rlva)
                                 }
                             }
                         },
@@ -508,7 +512,7 @@ fun ObjectDetailsDialog(
                             }
                             .testTag("object_dialog_sit"),
                         variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_world_sit)) }
+                    ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(WorldToolsR.string.world_world_sit)) }
                 }
 
                 if (buyProps != null) {

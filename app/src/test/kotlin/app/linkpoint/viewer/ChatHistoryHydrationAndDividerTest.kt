@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.feature.social.R as SocialR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -281,8 +282,8 @@ class ChatHistoryHydrationAndDividerTest {
         assertTrue(
             "ChatScreen must render PreviousSessionDivider with string resources",
             chatScreen.contains("PreviousSessionDivider(") &&
-                chatScreen.contains("R.string.chat_previous_session_divider") &&
-                chatScreen.contains("R.string.chat_previous_session_full_log"),
+                chatScreen.contains("SocialR.string.chat_previous_session_divider") &&
+                chatScreen.contains("SocialR.string.chat_previous_session_full_log"),
         )
 
         val presenceLogs = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")

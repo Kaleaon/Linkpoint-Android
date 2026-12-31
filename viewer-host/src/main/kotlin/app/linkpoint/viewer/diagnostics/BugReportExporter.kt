@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.diagnostics
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
@@ -11,7 +12,6 @@ import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportFormatter
 import app.linkpoint.core.diagnostics.BugReportSanitizer
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -113,7 +113,7 @@ object BugReportExporter {
         return try {
             insertedUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: return BugReportSaveResult.Failed(
-                    ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_SAVE_RESULT_MEDIASTORE_DECLINED), safeName),
+                    ctx.getString(ViewerHostR.string.shell_bug_report_save_result_mediastore_declined, safeName),
                 )
             resolver.openOutputStream(insertedUri)?.use { out ->
                 out.write(cleanContent.toByteArray(Charsets.UTF_8))
@@ -121,7 +121,7 @@ object BugReportExporter {
             } ?: run {
                 resolver.delete(insertedUri, null, null)
                 return BugReportSaveResult.Failed(
-                    ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_SAVE_RESULT_STREAM_UNAVAILABLE), safeName),
+                    ctx.getString(ViewerHostR.string.shell_bug_report_save_result_stream_unavailable, safeName),
                 )
             }
             val publishValues = ContentValues().apply {
@@ -136,7 +136,7 @@ object BugReportExporter {
             insertedUri?.let { uri -> val _ = runCatching { resolver.delete(uri, null, null) } }
             BugReportSaveResult.Failed(
                 t.message ?: t::class.simpleName
-                    ?: ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_SAVE_RESULT_UNKNOWN_ERROR)),
+                    ?: ctx.getString(ViewerHostR.string.shell_bug_report_save_result_unknown_error),
             )
         }
     }
@@ -175,7 +175,7 @@ object BugReportExporter {
         return try {
             insertedUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: return BugReportSaveResult.Failed(
-                    ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_SAVE_RESULT_MEDIASTORE_DECLINED), safeName),
+                    ctx.getString(ViewerHostR.string.shell_bug_report_save_result_mediastore_declined, safeName),
                 )
             resolver.openOutputStream(insertedUri)?.use { out ->
                 out.write(bytes)
@@ -183,7 +183,7 @@ object BugReportExporter {
             } ?: run {
                 resolver.delete(insertedUri, null, null)
                 return BugReportSaveResult.Failed(
-                    ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_SAVE_RESULT_STREAM_UNAVAILABLE), safeName),
+                    ctx.getString(ViewerHostR.string.shell_bug_report_save_result_stream_unavailable, safeName),
                 )
             }
             val publishValues = ContentValues().apply {
@@ -198,7 +198,7 @@ object BugReportExporter {
             insertedUri?.let { uri -> val _ = runCatching { resolver.delete(uri, null, null) } }
             BugReportSaveResult.Failed(
                 t.message ?: t::class.simpleName
-                    ?: ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_SAVE_RESULT_UNKNOWN_ERROR_SNAPSHOT)),
+                    ?: ctx.getString(ViewerHostR.string.shell_bug_report_save_result_unknown_error_snapshot),
             )
         }
     }

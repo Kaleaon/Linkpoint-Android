@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.app.Application
 import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
@@ -101,19 +105,19 @@ class LocalizedCoreMessagesTest {
         val resources = enContext.resources
         assertEquals(
             "Search 1 ability…",
-            resources.getQuantityString(R.plurals.group_role_abilities_search_placeholder, 1, 1),
+            resources.getQuantityString(SocialR.plurals.group_role_abilities_search_placeholder, 1, 1),
         )
         assertEquals(
             "Search 2 abilities…",
-            resources.getQuantityString(R.plurals.group_role_abilities_search_placeholder, 2, 2),
+            resources.getQuantityString(SocialR.plurals.group_role_abilities_search_placeholder, 2, 2),
         )
         assertEquals(
             "1 match. Top match: Cube",
-            resources.getQuantityString(R.plurals.world_command_palette_matches_announcement, 1, 1, "Cube"),
+            resources.getQuantityString(WorldToolsR.plurals.world_command_palette_matches_announcement, 1, 1, "Cube"),
         )
         assertEquals(
             "2 matches. Top match: Cube",
-            resources.getQuantityString(R.plurals.world_command_palette_matches_announcement, 2, 2, "Cube"),
+            resources.getQuantityString(WorldToolsR.plurals.world_command_palette_matches_announcement, 2, 2, "Cube"),
         )
         assertEquals(
             "1 asset failed to download; 2 content items failed to download.",
@@ -550,64 +554,64 @@ class LocalizedCoreMessagesTest {
     fun throwableToUserFacingErrorClassifiesCommonFailuresWithoutLeakingInternals() {
         val timeoutMsg = SocketTimeoutException("Read timed out after 30000ms on cap FetchInventory2")
             .toUserFacingError(context)
-        assertEquals(context.getString(R.string.core_error_timeout), timeoutMsg)
+        assertEquals(context.getString(UiComponentsR.string.core_error_timeout), timeoutMsg)
         assertFalse(timeoutMsg.contains("FetchInventory2"))
         assertFalse(timeoutMsg.contains("30000ms"))
 
         val offlineDns = UnknownHostException("sim1234.agni.lindenlab.com")
             .toUserFacingError(context)
-        assertEquals(context.getString(R.string.core_error_offline), offlineDns)
+        assertEquals(context.getString(UiComponentsR.string.core_error_offline), offlineDns)
         assertFalse(offlineDns.contains("agni.lindenlab.com"))
 
         val offlineConnect = ConnectException("Failed to connect to /10.0.0.1:443")
             .toUserFacingError(context)
-        assertEquals(context.getString(R.string.core_error_offline), offlineConnect)
+        assertEquals(context.getString(UiComponentsR.string.core_error_offline), offlineConnect)
 
         val httpFailure = IOException("HTTP 503 Service Unavailable for 11111111-2222-3333-4444-555555555555")
             .toUserFacingError(context)
-        assertEquals(context.getString(R.string.core_error_server_request_failed), httpFailure)
+        assertEquals(context.getString(UiComponentsR.string.core_error_server_request_failed), httpFailure)
         assertFalse(httpFailure.contains("503"))
         assertFalse(httpFailure.contains("11111111-2222-3333-4444-555555555555"))
 
         val missingCap = IOException("ViewerAsset capability not available for asset 11111111-2222-3333-4444-555555555555")
             .toUserFacingError(context)
-        assertEquals(context.getString(R.string.core_error_capability_unavailable), missingCap)
+        assertEquals(context.getString(UiComponentsR.string.core_error_capability_unavailable), missingCap)
         assertFalse(missingCap.contains("ViewerAsset"))
         assertFalse(missingCap.contains("11111111-2222-3333-4444-555555555555"))
 
         val missingExtEnv = IOException("This region does not advertise ExtEnvironment")
             .toUserFacingError(context)
-        assertEquals(context.getString(R.string.core_error_capability_unavailable), missingExtEnv)
+        assertEquals(context.getString(UiComponentsR.string.core_error_capability_unavailable), missingExtEnv)
         assertFalse(missingExtEnv.contains("ExtEnvironment"))
 
         val extEnvHttpFailure = IOException("ExtEnvironment update failed (HTTP 503)")
             .toUserFacingError(context)
-        assertEquals(context.getString(R.string.core_error_server_request_failed), extEnvHttpFailure)
+        assertEquals(context.getString(UiComponentsR.string.core_error_server_request_failed), extEnvHttpFailure)
         assertFalse(extEnvHttpFailure.contains("ExtEnvironment"))
         assertFalse(extEnvHttpFailure.contains("503"))
 
         val invFetchCapMissing = InventoryFetchException(
             message = "FetchInventoryDescendents2 capability is not available.",
         ).toUserFacingError(context)
-        assertEquals(context.getString(R.string.core_error_capability_unavailable), invFetchCapMissing)
+        assertEquals(context.getString(UiComponentsR.string.core_error_capability_unavailable), invFetchCapMissing)
         assertFalse(invFetchCapMissing.contains("FetchInventoryDescendents2"))
 
         val invFetchHttp = InventoryFetchException(
             message = "Inventory service answered HTTP 502",
             statusCode = 502,
         ).toUserFacingError(context)
-        assertEquals(context.getString(R.string.core_error_server_request_failed), invFetchHttp)
+        assertEquals(context.getString(UiComponentsR.string.core_error_server_request_failed), invFetchHttp)
         assertFalse(invFetchHttp.contains("502"))
 
         val wrappedTimeout = RuntimeException(
             "Wrapper message",
             SocketTimeoutException("connect timed out"),
         ).toUserFacingError(context)
-        assertEquals(context.getString(R.string.core_error_timeout), wrappedTimeout)
+        assertEquals(context.getString(UiComponentsR.string.core_error_timeout), wrappedTimeout)
 
         val unknown = IllegalArgumentException("Internal stack detail: bad pcode=47")
             .toUserFacingError(context)
-        assertEquals(context.getString(R.string.core_error_generic), unknown)
+        assertEquals(context.getString(UiComponentsR.string.core_error_generic), unknown)
         assertFalse(unknown.contains("pcode=47"))
 
         val deConfig = Configuration(context.resources.configuration).apply {
@@ -623,20 +627,20 @@ class LocalizedCoreMessagesTest {
         val httpErr = CapabilityResourceResult.Error(
             "LandResources HTTP 500: missing script_memory_used field",
         ).toUserFacingError(context)
-        assertEquals(context.getString(R.string.core_error_server_request_failed), httpErr)
+        assertEquals(context.getString(UiComponentsR.string.core_error_server_request_failed), httpErr)
         assertFalse(httpErr.contains("500"))
         assertFalse(httpErr.contains("script_memory_used"))
 
         val capErr = CapabilityResourceResult.Error(
             "ObjectMedia capability is not available in this region.",
         ).toUserFacingError(context)
-        assertEquals(context.getString(R.string.core_error_capability_unavailable), capErr)
+        assertEquals(context.getString(UiComponentsR.string.core_error_capability_unavailable), capErr)
         assertFalse(capErr.contains("ObjectMedia"))
 
         val unknownErr = CapabilityResourceResult.Error(
             "Unexpected LLSD map key: parcel_prim_capacity",
         ).toUserFacingError(context)
-        assertEquals(context.getString(R.string.core_error_generic), unknownErr)
+        assertEquals(context.getString(UiComponentsR.string.core_error_generic), unknownErr)
         assertFalse(unknownErr.contains("parcel_prim_capacity"))
     }
 
@@ -695,8 +699,8 @@ class LocalizedCoreMessagesTest {
         )
         val enDirect = direct.toLocalizedMessage(enContext)
         val deDirect = direct.toLocalizedMessage(deContext)
-        assertEquals(enContext.getString(R.string.settings_proxy_test_direct_active), enDirect)
-        assertEquals(deContext.getString(R.string.settings_proxy_test_direct_active), deDirect)
+        assertEquals(enContext.getString(UiComponentsR.string.settings_proxy_test_direct_active), enDirect)
+        assertEquals(deContext.getString(UiComponentsR.string.settings_proxy_test_direct_active), deDirect)
         assertNotEquals(enDirect, deDirect)
 
         val combined = ProxyTestResult.Success(
@@ -707,11 +711,11 @@ class LocalizedCoreMessagesTest {
         )
         val enCombined = combined.toLocalizedMessage(enContext)
         val deCombined = combined.toLocalizedMessage(deContext)
-        assertTrue(enCombined.contains(enContext.getString(R.string.settings_proxy_test_socks5_verified)))
-        assertTrue(enCombined.contains(enContext.getString(R.string.settings_proxy_test_http_reachable)))
+        assertTrue(enCombined.contains(enContext.getString(UiComponentsR.string.settings_proxy_test_socks5_verified)))
+        assertTrue(enCombined.contains(enContext.getString(UiComponentsR.string.settings_proxy_test_http_reachable)))
         assertTrue(enCombined.contains("42"))
-        assertTrue(deCombined.contains(deContext.getString(R.string.settings_proxy_test_socks5_verified)))
-        assertTrue(deCombined.contains(deContext.getString(R.string.settings_proxy_test_http_reachable)))
+        assertTrue(deCombined.contains(deContext.getString(UiComponentsR.string.settings_proxy_test_socks5_verified)))
+        assertTrue(deCombined.contains(deContext.getString(UiComponentsR.string.settings_proxy_test_http_reachable)))
         assertTrue(deCombined.contains("42"))
         assertNotEquals(enCombined, deCombined)
 
@@ -724,7 +728,7 @@ class LocalizedCoreMessagesTest {
             ),
         )
         assertEquals(
-            deContext.getString(R.string.settings_proxy_error_socks5_host_empty),
+            deContext.getString(UiComponentsR.string.settings_proxy_error_socks5_host_empty),
             invalidConfig.toLocalizedMessage(deContext),
         )
 
@@ -738,10 +742,10 @@ class LocalizedCoreMessagesTest {
         val enSocksTimeout = socks5Timeout.toLocalizedMessage(enContext)
         val deSocksTimeout = socks5Timeout.toLocalizedMessage(deContext)
         assertTrue(enSocksTimeout.contains("127.0.0.1:1080"))
-        assertTrue(enSocksTimeout.contains(enContext.getString(R.string.core_error_timeout)))
+        assertTrue(enSocksTimeout.contains(enContext.getString(UiComponentsR.string.core_error_timeout)))
         assertFalse(enSocksTimeout.contains("SocketTimeoutException"))
         assertFalse(enSocksTimeout.contains("internal-detail-xyz"))
-        assertTrue(deSocksTimeout.contains(deContext.getString(R.string.core_error_timeout)))
+        assertTrue(deSocksTimeout.contains(deContext.getString(UiComponentsR.string.core_error_timeout)))
         assertNotEquals(enSocksTimeout, deSocksTimeout)
 
         val socks5Unclassified = ProxyTestResult.Failure(
@@ -753,7 +757,7 @@ class LocalizedCoreMessagesTest {
         )
         val deSocksGeneric = socks5Unclassified.toLocalizedMessage(deContext)
         assertTrue(deSocksGeneric.contains("proxy.campus.edu:1080"))
-        assertTrue(deSocksGeneric.contains(deContext.getString(R.string.settings_proxy_test_failed_generic)))
+        assertTrue(deSocksGeneric.contains(deContext.getString(UiComponentsR.string.settings_proxy_test_failed_generic)))
         assertFalse(deSocksGeneric.contains("RFC1929"))
         assertFalse(deSocksGeneric.contains("0x01"))
         assertFalse(deSocksGeneric.contains("IOException"))
@@ -767,7 +771,7 @@ class LocalizedCoreMessagesTest {
         )
         val deHttpUnreachable = httpUnreachable.toLocalizedMessage(deContext)
         assertTrue(deHttpUnreachable.contains("proxy.example.net:8080"))
-        assertTrue(deHttpUnreachable.contains(deContext.getString(R.string.core_error_offline)))
+        assertTrue(deHttpUnreachable.contains(deContext.getString(UiComponentsR.string.core_error_offline)))
         assertFalse(deHttpUnreachable.contains("ConnectException"))
         assertFalse(deHttpUnreachable.contains("10.0.0.99"))
 
@@ -779,7 +783,7 @@ class LocalizedCoreMessagesTest {
             cause = null,
         )
         val deHttpNullCause = httpNullCause.toLocalizedMessage(deContext)
-        assertTrue(deHttpNullCause.contains(deContext.getString(R.string.settings_proxy_test_failed_generic)))
+        assertTrue(deHttpNullCause.contains(deContext.getString(UiComponentsR.string.settings_proxy_test_failed_generic)))
         assertFalse(deHttpNullCause.contains("Raw internal message"))
     }
 
@@ -1106,11 +1110,11 @@ class LocalizedCoreMessagesTest {
 
         // Network/timeout/generic exceptions map to localized resources and never leak e.message.
         val timeoutDe = SocketTimeoutException("raw socket timeout text").formatDirectDeliveryError(deContext)
-        assertEquals(deContext.getString(R.string.core_error_timeout), timeoutDe)
+        assertEquals(deContext.getString(UiComponentsR.string.core_error_timeout), timeoutDe)
         assertFalse(timeoutDe.contains("raw socket timeout text"))
 
         val offlineDe = UnknownHostException("raw dns failure").formatDirectDeliveryError(deContext)
-        assertEquals(deContext.getString(R.string.core_error_offline), offlineDe)
+        assertEquals(deContext.getString(UiComponentsR.string.core_error_offline), offlineDe)
         assertFalse(offlineDe.contains("raw dns failure"))
 
         val genericDe = IllegalStateException("internal raw english stack text").formatDirectDeliveryError(deContext)
@@ -1196,9 +1200,9 @@ class LocalizedCoreMessagesTest {
         val enFolderAndItemMeta = listOf(
             R.string.inventory_item_subtitle_worn_layer to context.getString(R.string.inventory_item_subtitle_worn_layer, "Shirt"),
             R.string.inventory_item_subtitle_attached to context.getString(R.string.inventory_item_subtitle_attached, "Object"),
-            R.string.inventory_folder_meta_library_readonly to context.getString(R.string.inventory_folder_meta_library_readonly, "Library"),
-            R.string.inventory_folder_meta_system to context.getString(R.string.inventory_folder_meta_system, "My Inventory"),
-            R.string.inventory_folder_meta_folder to context.getString(R.string.inventory_folder_meta_folder, "My Inventory"),
+            InventoryR.string.inventory_folder_meta_library_readonly to context.getString(InventoryR.string.inventory_folder_meta_library_readonly, "Library"),
+            InventoryR.string.inventory_folder_meta_system to context.getString(InventoryR.string.inventory_folder_meta_system, "My Inventory"),
+            InventoryR.string.inventory_folder_meta_folder to context.getString(InventoryR.string.inventory_folder_meta_folder, "My Inventory"),
         )
 
         for ((locale, locCtx) in localizedContexts) {
@@ -1240,7 +1244,7 @@ class LocalizedCoreMessagesTest {
                 val arg = when (resId) {
                     R.string.inventory_item_subtitle_worn_layer -> "Shirt"
                     R.string.inventory_item_subtitle_attached -> "Object"
-                    R.string.inventory_folder_meta_library_readonly -> "Library"
+                    InventoryR.string.inventory_folder_meta_library_readonly -> "Library"
                     else -> "My Inventory"
                 }
                 val translated = locCtx.getString(resId, arg)
@@ -1438,8 +1442,8 @@ class LocalizedCoreMessagesTest {
             ioEx.formatLocalizedMaterialError(enContext),
         )
         val genericMaterialFallback = IllegalStateException("internal pcode=99")
-            .formatLocalizedMaterialError(enContext, R.string.material_editor_save_failed)
-        assertEquals(enContext.getString(R.string.material_editor_save_failed), genericMaterialFallback)
+            .formatLocalizedMaterialError(enContext, UiComponentsR.string.material_editor_save_failed)
+        assertEquals(enContext.getString(UiComponentsR.string.material_editor_save_failed), genericMaterialFallback)
         assertFalse(genericMaterialFallback.contains("pcode=99"))
 
         // 2. Every PathfindingError subtype (12)
@@ -1477,12 +1481,12 @@ class LocalizedCoreMessagesTest {
         )
         assertEquals(
             enPathfinding.getValue(PathfindingError.PermissionDeniedNavMesh),
-            pathfindingEx.formatLocalizedPathfindingError(enContext, R.string.settings_estate_pathfinding_refresh_failed),
+            pathfindingEx.formatLocalizedPathfindingError(enContext, WorldToolsR.string.settings_estate_pathfinding_refresh_failed),
         )
         val genericPathfindingFallback = IllegalStateException("internal navmesh detail")
-            .formatLocalizedPathfindingError(enContext, R.string.settings_estate_pathfinding_refresh_failed)
+            .formatLocalizedPathfindingError(enContext, WorldToolsR.string.settings_estate_pathfinding_refresh_failed)
         assertEquals(
-            enContext.getString(R.string.settings_estate_pathfinding_refresh_failed),
+            enContext.getString(WorldToolsR.string.settings_estate_pathfinding_refresh_failed),
             genericPathfindingFallback,
         )
         assertFalse(genericPathfindingFallback.contains("navmesh detail"))

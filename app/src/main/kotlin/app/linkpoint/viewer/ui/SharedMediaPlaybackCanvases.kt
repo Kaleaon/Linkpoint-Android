@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.content.Context
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -202,7 +203,7 @@ internal fun SharedMediaRecoveryOverlay(
                 modifier = Modifier.size(18.dp),
             )
             Text(
-                text = (status.title ?: SharedMediaMessage(R.string.world_shared_media_recovery_video_title)).resolve(),
+                text = (status.title ?: SharedMediaMessage(WorldToolsR.string.world_shared_media_recovery_video_title)).resolve(),
                 style = MaterialTheme.typography.titleSmall,
                 color = cs.onSurface,
                 maxLines = 1,

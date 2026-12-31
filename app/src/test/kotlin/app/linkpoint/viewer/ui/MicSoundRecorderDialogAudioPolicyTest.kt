@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.Manifest
 import android.app.NotificationManager
 import android.media.AudioManager
@@ -19,7 +21,6 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.MediaFocusState
@@ -329,7 +330,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_preview_status_voice_or_call_active))
+            .assertTextContains(app.getString(UiComponentsR.string.inventory_preview_status_voice_or_call_active))
         assertEquals(0, factory.createdRecords.size)
         assertEquals(0, focusBridge.micCaptureRequestCount.get())
 
@@ -340,7 +341,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_preview_status_voice_or_call_active))
+            .assertTextContains(app.getString(UiComponentsR.string.inventory_preview_status_voice_or_call_active))
         assertEquals(0, factory.createdRecords.size)
         assertEquals(0, focusBridge.micCaptureRequestCount.get())
 
@@ -351,7 +352,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_preview_status_audio_focus_denied))
+            .assertTextContains(app.getString(UiComponentsR.string.inventory_preview_status_audio_focus_denied))
         assertEquals(0, factory.createdRecords.size)
         assertEquals(1, focusBridge.micCaptureRequestCount.get())
         assertFalse(coordinator.isMicCaptureFocusActive)
@@ -466,7 +467,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_preview_status_voice_or_call_active))
+            .assertTextContains(app.getString(UiComponentsR.string.inventory_preview_status_voice_or_call_active))
         assertEquals(0, factory.createdTracks.size)
         voiceOrRinging = false
 
@@ -476,7 +477,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_preview_status_system_policy_blocked))
+            .assertTextContains(app.getString(UiComponentsR.string.inventory_preview_status_system_policy_blocked))
         assertEquals(0, factory.createdTracks.size)
 
         // Vibrate mode blocks playback
@@ -485,7 +486,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_preview_status_system_policy_blocked))
+            .assertTextContains(app.getString(UiComponentsR.string.inventory_preview_status_system_policy_blocked))
         assertEquals(0, factory.createdTracks.size)
         policyBridge.currentRingerMode = AudioManager.RINGER_MODE_NORMAL
 
@@ -495,7 +496,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_preview_status_system_policy_blocked))
+            .assertTextContains(app.getString(UiComponentsR.string.inventory_preview_status_system_policy_blocked))
         assertEquals(0, factory.createdTracks.size)
         policyBridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
 
@@ -505,7 +506,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_preview_status_voice_or_call_active))
+            .assertTextContains(app.getString(UiComponentsR.string.inventory_preview_status_voice_or_call_active))
         assertEquals(0, factory.createdTracks.size)
         assertEquals(focusRequestsAfterRecord, focusBridge.tonePreviewRequestCount.get())
         policyBridge.currentAudioMode = AudioManager.MODE_NORMAL
@@ -516,7 +517,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_preview_status_audio_focus_denied))
+            .assertTextContains(app.getString(UiComponentsR.string.inventory_preview_status_audio_focus_denied))
         assertEquals(0, factory.createdTracks.size)
         assertEquals(focusRequestsAfterRecord + 1, focusBridge.tonePreviewRequestCount.get())
     }
@@ -566,7 +567,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         assertTrue(uninitTrack.released.get())
         assertFalse(coordinator.isTonePreviewFocusActive)
         val _ = composeRule.onNodeWithTag("mic_record_error")
-            .assertTextContains(app.getString(R.string.upload_mic_unavailable))
+            .assertTextContains(app.getString(WorldToolsR.string.upload_mic_unavailable))
 
         // Case 2: AudioTrack.play() throws an exception
         factory.nextTrackFactory = {
@@ -585,7 +586,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         assertFalse(coordinator.isTonePreviewFocusActive)
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.upload_mic_unavailable))
+            .assertTextContains(app.getString(WorldToolsR.string.upload_mic_unavailable))
     }
 
     @Test

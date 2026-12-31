@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.R
@@ -33,16 +34,16 @@ class AdaptiveSplitCockpitTest {
         )
         assertEquals(
             listOf(
-                R.string.tab_chat,
-                R.string.tab_people,
-                R.string.tab_inventory,
-                R.string.tab_map,
-                R.string.shell_split_cockpit_pane_search,
-                R.string.tab_outfits,
-                R.string.shell_split_cockpit_pane_voice,
+                UiStateR.string.tab_chat,
+                UiStateR.string.tab_people,
+                UiStateR.string.tab_inventory,
+                UiStateR.string.tab_map,
+                UiStateR.string.shell_split_cockpit_pane_search,
+                UiStateR.string.tab_outfits,
+                UiStateR.string.shell_split_cockpit_pane_voice,
                 R.string.tab_objects,
-                R.string.tab_parcel,
-                R.string.shell_split_cockpit_pane_sound,
+                UiStateR.string.tab_parcel,
+                UiStateR.string.shell_split_cockpit_pane_sound,
             ),
             SplitCockpitPane.entries.map { it.labelRes },
         )

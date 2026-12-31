@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -59,7 +61,6 @@ import app.linkpoint.core.scene.LocalMeshObjectRestore
 import app.linkpoint.core.scene.MeshLodTier
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafReadGrantOwnership
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
@@ -162,7 +163,7 @@ fun LocalMeshManagerSheet(
         } else if (initialTargetMode == LocalMeshTargetMode.SELECTED_PRIM && initialTargetLocalId != null) {
             val obj = host.session.scene.get(initialTargetLocalId)
             val name = obj?.fullId?.let { objectProps[it]?.name }?.takeIf { it.isNotBlank() }
-                ?: ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_unnamed_prim", "Prim #%1\$s"), initialTargetLocalId.toString())
+                ?: ctx.getString(BuildStudioR.string.world_local_mesh_unnamed_prim, initialTargetLocalId.toString())
             LocalMeshTargetOption(
                 localId = initialTargetLocalId,
                 displayName = name,
@@ -189,7 +190,7 @@ fun LocalMeshManagerSheet(
                 if (AttachmentPoints.isHud(root.attachmentPoint)) continue
                 if (root.localId in roots) continue
                 val name = root.fullId?.let { objectProps[it]?.name }?.takeIf { it.isNotBlank() }
-                    ?: ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_unnamed_attachment", "Attachment #%1\$s"), root.localId.toString())
+                    ?: ctx.getString(BuildStudioR.string.world_local_mesh_unnamed_attachment, root.localId.toString())
                 val pointLabel = if (root.attachmentPoint > 0) {
                     attachmentPointLabel(context = ctx, pointId = root.attachmentPoint)
                 } else {
@@ -392,7 +393,7 @@ fun LocalMeshManagerSheet(
                                         safSnapshots[entry.id] = snapshot
                                         statusError = null
                                         statusNotice = ctx.getString(
-                                            ViewerResourceBridge.stringResByName("world_local_mesh_auto_reloaded_status", "Auto-reloaded local mesh: %1\$s"),
+                                            BuildStudioR.string.world_local_mesh_auto_reloaded_status,
                                             updated.displayName,
                                         )
                                     }
@@ -403,7 +404,7 @@ fun LocalMeshManagerSheet(
                                     statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
                                 } catch (_: Exception) {
                                     safSnapshots[entry.id] = snapshot
-                                    statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                                    statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
                                 }
                             }
 
@@ -443,7 +444,7 @@ fun LocalMeshManagerSheet(
                     }
 
                     SafMeshReadResult.Unreadable -> {
-                        statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_load_failed", "Could not read the selected mesh file."))
+                        statusError = ctx.getString(BuildStudioR.string.world_local_mesh_load_failed)
                         return@launch
                     }
                 }
@@ -458,13 +459,13 @@ fun LocalMeshManagerSheet(
                     tryTakePersistableReadPermission(ctx.contentResolver, uri)
                     querySafSnapshot(ctx.contentResolver, uri)
                 }?.let { safSnapshots[registered.id] = it }
-                statusNotice = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_added_status", "Added local mesh: %1\$s"), registered.displayName)
+                statusNotice = ctx.getString(BuildStudioR.string.world_local_mesh_added_status, registered.displayName)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: LocalMeshBudgetExceededException) {
                 statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
             } catch (_: Exception) {
-                statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
             } finally {
                 isBusy = false
             }
@@ -492,7 +493,7 @@ fun LocalMeshManagerSheet(
                     }
 
                     SafMeshReadResult.Unreadable -> {
-                        statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_load_failed", "Could not read the selected mesh file."))
+                        statusError = ctx.getString(BuildStudioR.string.world_local_mesh_load_failed)
                         return@launch
                     }
                 }
@@ -510,19 +511,19 @@ fun LocalMeshManagerSheet(
                         }?.let { safSnapshots[updated.id] = it }
                     }
                     statusNotice = ctx.getString(
-                        ViewerResourceBridge.stringResByName("world_local_mesh_lod_assigned_status", "Assigned %1\$s LOD: %2\$s"),
+                        BuildStudioR.string.world_local_mesh_lod_assigned_status,
                         lodTierShortLabel(ctx, req.tier),
                         pickedName,
                     )
                 } else {
-                    statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                    statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: LocalMeshBudgetExceededException) {
                 statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
             } catch (_: Exception) {
-                statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
             } finally {
                 isBusy = false
             }
@@ -550,7 +551,7 @@ fun LocalMeshManagerSheet(
                     }
 
                     SafMeshReadResult.Unreadable -> {
-                        statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_load_failed", "Could not read the selected mesh file."))
+                        statusError = ctx.getString(BuildStudioR.string.world_local_mesh_load_failed)
                         return@launch
                     }
                 }
@@ -566,16 +567,16 @@ fun LocalMeshManagerSheet(
                         tryTakePersistableReadPermission(ctx.contentResolver, uri)
                         querySafSnapshot(ctx.contentResolver, uri)
                     }?.let { safSnapshots[updated.id] = it }
-                    statusNotice = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_reloaded_status", "Reloaded local mesh: %1\$s"), updated.displayName)
+                    statusNotice = ctx.getString(BuildStudioR.string.world_local_mesh_reloaded_status, updated.displayName)
                 } else {
-                    statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                    statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: LocalMeshBudgetExceededException) {
                 statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
             } catch (_: Exception) {
-                statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
             } finally {
                 isBusy = false
             }
@@ -610,7 +611,7 @@ fun LocalMeshManagerSheet(
                                 pendingReloadEntry = entry
                                 val _ = reloadFilePicker.safeLaunch(arrayOf("*/*")) {
                                     pendingReloadEntry = null
-                                    statusError = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                                    statusError = ctx.getString(UiComponentsR.string.picker_file_unavailable)
                                 }
                                 return@launch
                             }
@@ -624,16 +625,16 @@ fun LocalMeshManagerSheet(
                             withContext(Dispatchers.IO) {
                                 querySafSnapshot(ctx.contentResolver, uri)
                             }?.let { safSnapshots[updated.id] = it }
-                            statusNotice = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_reloaded_status", "Reloaded local mesh: %1\$s"), updated.displayName)
+                            statusNotice = ctx.getString(BuildStudioR.string.world_local_mesh_reloaded_status, updated.displayName)
                         } else {
-                            statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                            statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
                         }
                     } catch (ce: CancellationException) {
                         throw ce
                     } catch (e: LocalMeshBudgetExceededException) {
                         statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
                     } catch (_: Exception) {
-                        statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                        statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
                     } finally {
                         isBusy = false
                     }
@@ -644,7 +645,7 @@ fun LocalMeshManagerSheet(
         pendingReloadEntry = entry
         val _ = reloadFilePicker.safeLaunch(arrayOf("*/*")) {
             pendingReloadEntry = null
-            statusError = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+            statusError = ctx.getString(UiComponentsR.string.picker_file_unavailable)
         }
     }
 
@@ -686,13 +687,13 @@ fun LocalMeshManagerSheet(
                     onUndoRemoveMesh(pending.entry, pending.restores)
                 }
                 statusError = null
-                statusNotice = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_restored_status", "Restored %1\$s"), pending.entry.displayName)
+                statusNotice = ctx.getString(BuildStudioR.string.world_local_mesh_restored_status, pending.entry.displayName)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: LocalMeshBudgetExceededException) {
                 statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
             } catch (_: Exception) {
-                statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
             }
         }
     }
@@ -728,11 +729,11 @@ fun LocalMeshManagerSheet(
                         if (rezzedId != null) {
                             statusError = null
                             statusNotice = ctx.getString(
-                                ViewerResourceBridge.stringResByName("world_local_mesh_rezzed_status", "Rezzed local placeholder: %1\$s"),
+                                BuildStudioR.string.world_local_mesh_rezzed_status,
                                 mesh.displayName,
                             )
                         } else {
-                            statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_rez_failed", "Could not rez local placeholder right now."))
+                            statusError = ctx.getString(BuildStudioR.string.world_local_mesh_rez_failed)
                         }
                     },
                     enabled = primaryEntryForRez != null && !isBusy,
@@ -753,7 +754,7 @@ fun LocalMeshManagerSheet(
                         val target = activeTarget ?: return@ThemedButton
                         if (onClearTargetOverride(target.localId)) {
                             statusError = null
-                            statusNotice = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_cleared_status", "Cleared local mesh override."))
+                            statusNotice = ctx.getString(BuildStudioR.string.world_local_mesh_cleared_status)
                         }
                     },
                     enabled = activeTarget != null && activeBinding != null && !isBusy,
@@ -914,7 +915,7 @@ fun LocalMeshManagerSheet(
                                         onRequestAddMeshOverride()
                                     } else {
                                         val _ = addMeshPicker.safeLaunch(arrayOf("*/*")) {
-                                            statusError = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                                            statusError = ctx.getString(UiComponentsR.string.picker_file_unavailable)
                                         }
                                     }
                                 },
@@ -1074,7 +1075,7 @@ fun LocalMeshManagerSheet(
                                     pendingLodPick = PendingLodPickRequest(entry.id, tier)
                                     val _ = lodSlotPicker.safeLaunch(arrayOf("*/*")) {
                                         pendingLodPick = null
-                                        statusError = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                                        statusError = ctx.getString(UiComponentsR.string.picker_file_unavailable)
                                     }
                                 }
                             },
@@ -1083,11 +1084,11 @@ fun LocalMeshManagerSheet(
                                 if (onApplyMesh(target.localId, entry.id)) {
                                     statusError = null
                                     statusNotice = ctx.getString(
-                                        ViewerResourceBridge.stringResByName("world_local_mesh_applied_status", "Applied local mesh: %1\$s"),
+                                        BuildStudioR.string.world_local_mesh_applied_status,
                                         entry.displayName,
                                     )
                                 } else {
-                                    statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_apply_failed", "Could not apply local mesh to the selected target."))
+                                    statusError = ctx.getString(BuildStudioR.string.world_local_mesh_apply_failed)
                                 }
                             },
                             onReload = { triggerReload(entry) },
@@ -1312,10 +1313,10 @@ private fun LocalMeshEntryCard(
 }
 
 private fun lodTierShortLabel(context: Context, tier: MeshLodTier): String = when (tier) {
-    MeshLodTier.HIGH -> context.getString(ViewerResourceBridge.stringResByName("world_local_mesh_lod_high", "High"))
-    MeshLodTier.MEDIUM -> context.getString(ViewerResourceBridge.stringResByName("world_local_mesh_lod_med", "Med"))
-    MeshLodTier.LOW -> context.getString(ViewerResourceBridge.stringResByName("world_local_mesh_lod_low", "Low"))
-    MeshLodTier.LOWEST -> context.getString(ViewerResourceBridge.stringResByName("world_local_mesh_lod_lowest", "Lowest"))
+    MeshLodTier.HIGH -> context.getString(BuildStudioR.string.world_local_mesh_lod_high)
+    MeshLodTier.MEDIUM -> context.getString(BuildStudioR.string.world_local_mesh_lod_med)
+    MeshLodTier.LOW -> context.getString(BuildStudioR.string.world_local_mesh_lod_low)
+    MeshLodTier.LOWEST -> context.getString(BuildStudioR.string.world_local_mesh_lod_lowest)
 }
 
 private fun tryTakePersistableReadPermission(resolver: ContentResolver, uri: Uri) {
@@ -1344,7 +1345,7 @@ private fun querySafSnapshot(resolver: ContentResolver, uri: Uri): LocalMeshSafS
 
 private fun formatLocalMeshTooLargeError(context: Context, maxBytes: Long): String {
     val maxMb = (maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
-    return context.getString(ViewerResourceBridge.stringResByName("world_local_mesh_file_too_large", "Mesh file exceeds this device's %1\$d MB local preview limit."), maxMb)
+    return context.getString(BuildStudioR.string.world_local_mesh_file_too_large, maxMb)
 }
 
 fun readSafMeshBytes(

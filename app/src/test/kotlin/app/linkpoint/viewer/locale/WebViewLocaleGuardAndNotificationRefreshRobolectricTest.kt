@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.locale
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.LocaleManager
 import android.app.Notification
@@ -394,11 +396,11 @@ class WebViewLocaleGuardAndNotificationRefreshRobolectricTest {
             jaIncoming.flags and Notification.FLAG_INSISTENT,
         )
         assertEquals(
-            jaContext.getString(R.string.social_voice_call_accept),
+            jaContext.getString(SocialR.string.social_voice_call_accept),
             jaIncoming.actions?.getOrNull(0)?.title?.toString(),
         )
         assertEquals(
-            jaContext.getString(R.string.social_voice_call_decline),
+            jaContext.getString(SocialR.string.social_voice_call_decline),
             jaIncoming.actions?.getOrNull(1)?.title?.toString(),
         )
 
@@ -482,11 +484,11 @@ class WebViewLocaleGuardAndNotificationRefreshRobolectricTest {
         val enNotification = shadowOf(nm).getNotification(NotificationIdAllocator.MCP_APPROVAL_NOTIFICATION_ID)
         assertNotNull(enNotification)
         assertEquals(
-            app.getString(R.string.settings_mcp_hud_agent_action_request),
+            app.getString(ViewerHostR.string.settings_mcp_hud_agent_action_request),
             enNotification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
         )
         assertEquals(
-            app.getString(R.string.settings_mcp_hud_approve),
+            app.getString(ViewerHostR.string.settings_mcp_hud_approve),
             enNotification.actions?.getOrNull(0)?.title?.toString(),
         )
 
@@ -502,15 +504,15 @@ class WebViewLocaleGuardAndNotificationRefreshRobolectricTest {
         val jaNotification = shadowOf(nm).getNotification(NotificationIdAllocator.MCP_APPROVAL_NOTIFICATION_ID)
         assertNotNull(jaNotification)
         assertEquals(
-            jaContext.getString(R.string.settings_mcp_hud_agent_action_request),
+            jaContext.getString(ViewerHostR.string.settings_mcp_hud_agent_action_request),
             jaNotification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
         )
         assertEquals(
-            jaContext.getString(R.string.settings_mcp_hud_approve),
+            jaContext.getString(ViewerHostR.string.settings_mcp_hud_approve),
             jaNotification.actions?.getOrNull(0)?.title?.toString(),
         )
         assertEquals(
-            jaContext.getString(R.string.settings_mcp_hud_deny),
+            jaContext.getString(ViewerHostR.string.settings_mcp_hud_deny),
             jaNotification.actions?.getOrNull(1)?.title?.toString(),
         )
         assertTrue(

@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
@@ -142,14 +146,14 @@ fun InventoryScreen(
     val findOriginalBrokenMsg = stringResource(R.string.inventory_find_original_broken)
     val navTargetMissingMsg = stringResource(R.string.inventory_nav_target_missing)
     val paneDisplayLabel = when {
-        isPrimaryInstance -> stringResource(R.string.social_info_inventory_title)
+        isPrimaryInstance -> stringResource(InventoryR.string.social_info_inventory_title)
 
         instanceId == InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID ->
             stringResource(R.string.inventory_secondary_pane_label)
 
         else -> {
             val num = LpLayoutModel.inventoryInstanceNumber(instanceId) ?: 2
-            stringResource(R.string.inventory_window_numbered_title, num)
+            stringResource(WorldToolsR.string.inventory_window_numbered_title, num)
         }
     }
     val initialPaneState = remember(host, instanceId) {
@@ -540,8 +544,8 @@ fun InventoryScreen(
         }
         if (inventoryLocked) {
             RlvaLockedScreenPlaceholder(
-                title = stringResource(R.string.more_inventory_label),
-                message = stringResource(R.string.world_rlva_inventory_locked_message),
+                title = stringResource(UiComponentsR.string.more_inventory_label),
+                message = stringResource(ViewerHostR.string.world_rlva_inventory_locked_message),
                 onEmergencyClear = { host.session.clearRlvaRestrictions() },
                 onDisableRlva = { host.setRlvaEnabled(false) },
                 modifier = Modifier.testTag("inventory_rlva_locked"),
@@ -694,7 +698,7 @@ fun InventoryScreen(
             )
         }
         val currentFolderDisplayName = currentFolder?.name?.ifBlank {
-            stringResource(R.string.social_info_my_inventory)
+            stringResource(ViewerHostR.string.social_info_my_inventory)
         }
 
         val actionRunners = rememberInventoryScreenActionRunners(
@@ -1088,8 +1092,8 @@ fun InventoryScreen(
         val shellHeaderController = LocalShellSubscreenHeaderController.current
         val isInventoryNestedHeaderActive = isPrimaryInstance && (activePath.size > 1 || hasActiveSearch)
         val inventoryNestedTitle = when {
-            hasActiveSearch -> filterQuery.trim().ifBlank { stringResource(R.string.more_inventory_label) }
-            else -> currentFolder?.name?.ifBlank { null } ?: stringResource(R.string.more_inventory_label)
+            hasActiveSearch -> filterQuery.trim().ifBlank { stringResource(UiComponentsR.string.more_inventory_label) }
+            else -> currentFolder?.name?.ifBlank { null } ?: stringResource(UiComponentsR.string.more_inventory_label)
         }
         val currentHandleInventoryBack by rememberUpdatedState(handleInventoryBack)
         DisposableEffect(shellHeaderController, isInventoryNestedHeaderActive, inventoryNestedTitle) {

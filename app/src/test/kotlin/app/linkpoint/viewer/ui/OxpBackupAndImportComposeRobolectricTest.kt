@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.pm.ProviderInfo
@@ -412,7 +413,7 @@ class OxpBackupAndImportComposeRobolectricTest {
             .assertTextContains(app.getString(R.string.world_oxp_import_badge_full_permitted))
         val _ = composeRule.onNodeWithTag("oxp_import_permission_status")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.world_oxp_import_permission_allowed))
+            .assertTextContains(app.getString(BuildStudioR.string.world_oxp_import_permission_allowed))
         val _ = composeRule.onNodeWithTag("oxp_import_estimated_fee_value")
             .assertTextContains(app.getString(R.string.world_oxp_import_estimated_fee_value, 50))
 
@@ -602,7 +603,7 @@ class OxpBackupAndImportComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("oxp_import_memory_trimmed_banner")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.world_oxp_import_memory_trimmed_notice))
+            .assertTextContains(app.getString(BuildStudioR.string.world_oxp_import_memory_trimmed_notice))
         val _ = composeRule.onNodeWithTag("oxp_import_rez_button").assertIsNotEnabled()
     }
 
@@ -1026,8 +1027,8 @@ class OxpBackupAndImportComposeRobolectricTest {
             val error = result as OxpUriLoadResult.Error
             assertEquals(
                 app.getString(
-                    R.string.world_oxp_import_load_error,
-                    app.getString(R.string.world_oxp_import_error_too_large, 1L),
+                    BuildStudioR.string.world_oxp_import_load_error,
+                    app.getString(BuildStudioR.string.world_oxp_import_error_too_large, 1L),
                 ),
                 error.message,
             )
@@ -1069,7 +1070,7 @@ class OxpBackupAndImportComposeRobolectricTest {
             .oxpReadLimits
             .maxTotalUncompressedBytes
         val expectedMaxMb = (resolvedMaxBytes / (1024L * 1024L)).coerceAtLeast(1L)
-        val expectedDetail = app.getString(R.string.world_oxp_import_error_too_large, expectedMaxMb)
+        val expectedDetail = app.getString(BuildStudioR.string.world_oxp_import_error_too_large, expectedMaxMb)
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             runCatching {
                 val _ = composeRule.onNodeWithTag("oxp_import_load_error").assertIsDisplayed()

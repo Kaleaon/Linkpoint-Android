@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -601,8 +603,8 @@ internal fun WorldDockedViewportHostFrame(
         activeDragDeltaPx[0] += delta
         onDockedDragDeltaChange(delta)
     }
-    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val closeSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
+    val selectSoftKeyLabel = stringResource(UiComponentsR.string.shell_soft_key_select)
+    val closeSoftKeyLabel = stringResource(WorldToolsR.string.shell_soft_key_close)
     RegisterSoftKeys(
         left = null,
         center = SoftKeyAction(

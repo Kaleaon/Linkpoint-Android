@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -25,11 +26,11 @@ enum class OfflinePrimShapePreset(
     @param:StringRes val labelRes: Int,
     val testTagSuffix: String,
 ) {
-    BOX(0x10, 1, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_BOX), "box"),
-    CYLINDER(0x10, 0, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_CYLINDER), "cylinder"),
-    SPHERE(0x20, 5, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_SPHERE), "sphere"),
-    PRISM(0x10, 3, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_PRISM), "prism"),
-    TORUS(0x20, 0, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_TORUS), "torus"),
+    BOX(0x10, 1, UiStateR.string.offline_build_shape_box, "box"),
+    CYLINDER(0x10, 0, UiStateR.string.offline_build_shape_cylinder, "cylinder"),
+    SPHERE(0x20, 5, UiStateR.string.offline_build_shape_sphere, "sphere"),
+    PRISM(0x10, 3, UiStateR.string.offline_build_shape_prism, "prism"),
+    TORUS(0x20, 0, UiStateR.string.offline_build_shape_torus, "torus"),
     ;
 
     companion object {
@@ -75,25 +76,25 @@ sealed class ConvertEditableMeshResult {
 enum class OfflineSceneEditKind(
     @param:StringRes val labelRes: Int,
 ) {
-    CREATE(ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_CREATE)),
-    DELETE(ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_DELETE)),
-    POSITION(ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_POSITION)),
-    ROTATION(ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_ROTATION)),
-    SCALE(ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_SCALE)),
-    PRIM_PARAMS(ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_PRIM_PARAMS)),
-    TEXTURE(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TEXTURE)),
-    LEGACY_MATERIAL(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_LEGACY_MATERIAL)),
-    ALIGN(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_ALIGN_EDIT_KIND)),
-    LINK(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TRANSFORM)),
-    OBJECT_FLAGS(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_OBJECT_FLAGS)),
-    OBJECT_SALE(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_OBJECT_SALE)),
+    CREATE(UiStateR.string.offline_build_edit_kind_create),
+    DELETE(UiStateR.string.offline_build_edit_kind_delete),
+    POSITION(UiStateR.string.offline_build_edit_kind_position),
+    ROTATION(UiStateR.string.offline_build_edit_kind_rotation),
+    SCALE(UiStateR.string.offline_build_edit_kind_scale),
+    PRIM_PARAMS(UiStateR.string.offline_build_edit_kind_prim_params),
+    TEXTURE(UiStateR.string.world_build_edit_kind_texture),
+    LEGACY_MATERIAL(UiStateR.string.world_build_edit_kind_legacy_material),
+    ALIGN(UiStateR.string.world_build_align_edit_kind),
+    LINK(UiStateR.string.world_build_edit_kind_transform),
+    OBJECT_FLAGS(UiStateR.string.world_build_edit_kind_object_flags),
+    OBJECT_SALE(UiStateR.string.world_build_edit_kind_object_sale),
     PERMISSIONS(ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_PERMISSIONS)),
-    FEATURES(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_FEATURES)),
-    PBR(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TEXTURE)),
-    MEDIA(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TEXTURE)),
+    FEATURES(UiStateR.string.world_build_edit_kind_features),
+    PBR(UiStateR.string.world_build_edit_kind_texture),
+    MEDIA(UiStateR.string.world_build_edit_kind_texture),
     CONTENTS(ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_CONTENTS)),
     METADATA(ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_OBJECT)),
-    SUB_OBJECT_MESH(ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_SUB_OBJECT_MESH)),
+    SUB_OBJECT_MESH(UiStateR.string.offline_build_edit_kind_sub_object_mesh),
 }
 
 /**
@@ -263,15 +264,15 @@ fun sampleOfflineBuildStudioFaceSwatch(
 ): BuildStudioStatus {
     val liveObj = BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(state.scene, hitObj)
         ?: return BuildStudioStatus(
-            message = ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)),
+            message = ctx.getString(UiStateR.string.world_build_studio_status_object_uuid_unavailable),
             isError = true,
         )
     val sampleFaceIdx = hitFaceIndex.coerceAtLeast(0)
     val objName = state.inspectInfoFor(liveObj.localId)?.name?.takeIf { it.isNotBlank() }
     val label = if (objName != null) {
-        ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_OBJECT_FACE_LABEL), objName, sampleFaceIdx)
+        ctx.getString(UiStateR.string.world_build_studio_swatch_object_face_label, objName, sampleFaceIdx)
     } else {
-        ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL), sampleFaceIdx)
+        ctx.getString(UiStateR.string.world_build_studio_swatch_default_face_label, sampleFaceIdx)
     }
     val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
         obj = liveObj,
@@ -284,14 +285,14 @@ fun sampleOfflineBuildStudioFaceSwatch(
     return when (val addResult = swatchSession.add(sampled)) {
         is SwatchAddResult.Added -> BuildStudioStatus(
             message = ctx.getString(
-                ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS),
+                UiStateR.string.world_build_studio_swatch_sampled_status,
                 addResult.added.label,
             ),
             isError = false,
         )
 
         is SwatchAddResult.TrayFullAllPinned -> BuildStudioStatus(
-            message = ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED)),
+            message = ctx.getString(UiStateR.string.world_build_studio_swatch_tray_full_pinned),
             isError = true,
         )
     }

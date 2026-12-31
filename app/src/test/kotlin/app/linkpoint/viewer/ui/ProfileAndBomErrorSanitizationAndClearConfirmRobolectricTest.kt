@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -132,7 +133,7 @@ class ProfileAndBomErrorSanitizationAndClearConfirmRobolectricTest {
         try {
             val _ = Result.failure<Unit>(CancellationException("coroutine cancelled")).toProfileUserFacingError(
                 context = context,
-                fallbackResId = R.string.social_profile_error_send_friend_request,
+                fallbackResId = UiComponentsR.string.social_profile_error_send_friend_request,
             )
         } catch (_: CancellationException) {
             caughtCancellation = true
@@ -152,7 +153,7 @@ class ProfileAndBomErrorSanitizationAndClearConfirmRobolectricTest {
             context = context,
             fallbackResId = R.string.social_profile_error_save_notes,
         )
-        assertEquals(context.getString(R.string.core_error_offline), offlineMsg)
+        assertEquals(context.getString(UiComponentsR.string.core_error_offline), offlineMsg)
         assertFalse("Raw host exception message must never leak", offlineMsg.contains(hostLeak))
     }
 
@@ -193,9 +194,9 @@ class ProfileAndBomErrorSanitizationAndClearConfirmRobolectricTest {
             composeRule.waitForIdle()
 
             val slotLabel = app.getString(WearableType.SHIRT.labelRes())
-            val expectedTitle = app.getString(R.string.bom_layer_clear_slot_confirm_title, slotLabel)
+            val expectedTitle = app.getString(UiComponentsR.string.bom_layer_clear_slot_confirm_title, slotLabel)
             val expectedMessage = app.resources.getQuantityString(
-                R.plurals.bom_layer_clear_slot_confirm_message,
+                UiComponentsR.plurals.bom_layer_clear_slot_confirm_message,
                 2,
                 2,
                 slotLabel,

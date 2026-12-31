@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -98,7 +102,7 @@ internal fun InventoryNoCopyRestoreGuardDialog(dialogs: InventoryBulkDialogsCont
                                     val res = host.session.rezInventoryItemResult(single)
                                     outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, res) { ok ->
                                         ok.detail?.takeIf { it.isNotBlank() }
-                                            ?: ctx.getString(R.string.world_drop_rezzed_in_world, single.name)
+                                            ?: ctx.getString(WorldToolsR.string.world_drop_rezzed_in_world, single.name)
                                     }
                                 } else {
                                     var rezzedCount = 0
@@ -116,7 +120,7 @@ internal fun InventoryNoCopyRestoreGuardDialog(dialogs: InventoryBulkDialogsCont
                                     }
                                     outfitNotice = if (rezzedCount > 0) {
                                         ctx.getString(
-                                            R.string.world_drop_rezzed_in_world,
+                                            WorldToolsR.string.world_drop_rezzed_in_world,
                                             if (rezzedCount == 1) requestedItems.first().name else "$rezzedCount",
                                         )
                                     } else {
@@ -140,7 +144,7 @@ internal fun InventoryNoCopyRestoreGuardDialog(dialogs: InventoryBulkDialogsCont
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("inventory_no_copy_restore_cancel"),
                         ) {
-                            Text(stringResource(R.string.action_cancel))
+                            Text(stringResource(UiComponentsR.string.action_cancel))
                         }
                     },
                 ) {
@@ -224,7 +228,7 @@ internal fun InventoryBulkMoveDemosDialog(dialogs: InventoryBulkDialogsContext) 
             pendingDemoTrashPlan?.takeIf { !it.isEmpty }?.let { plan ->
                 val count = plan.totalTrashableCount
                 ThemedDialog(
-                    title = stringResource(R.string.inventory_demo_trash_dialog_title),
+                    title = stringResource(InventoryR.string.inventory_demo_trash_dialog_title),
                     onDismissRequest = { pendingDemoTrashPlan = null },
                     modifier = Modifier.testTag("inventory_demo_trash_dialog"),
                     confirmButton = {
@@ -293,21 +297,21 @@ internal fun InventoryBulkMoveDemosDialog(dialogs: InventoryBulkDialogsContext) 
                                 }
                             },
                             modifier = Modifier.testTag("inventory_demo_trash_confirm"),
-                        ) { Text(stringResource(R.string.inventory_demo_trash_dialog_confirm)) }
+                        ) { Text(stringResource(InventoryR.string.inventory_demo_trash_dialog_confirm)) }
                     },
                     dismissButton = {
                         ThemedButton(
                             onClick = { pendingDemoTrashPlan = null },
                             variant = ThemedButtonVariant.TEXT,
-                        ) { Text(stringResource(R.string.action_cancel)) }
+                        ) { Text(stringResource(UiComponentsR.string.action_cancel)) }
                     },
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                        Text(pluralStringResource(R.plurals.inventory_demo_trash_dialog_body, count, count))
+                        Text(pluralStringResource(InventoryR.plurals.inventory_demo_trash_dialog_body, count, count))
                         if (plan.skippedWornCount > 0) {
                             Text(
                                 text = pluralStringResource(
-                                    R.plurals.inventory_demo_trash_dialog_skipped_worn,
+                                    InventoryR.plurals.inventory_demo_trash_dialog_skipped_worn,
                                     plan.skippedWornCount,
                                     plan.skippedWornCount,
                                 ),
@@ -332,7 +336,7 @@ internal fun InventoryBulkDeleteToTrashDialog(dialogs: InventoryBulkDialogsConte
             if (confirmBulkDelete && selectedTargets.isNotEmpty() && bulkCaps.canMoveToTrash) {
                 val count = selectedTargets.size
                 ThemedDialog(
-                    title = stringResource(R.string.inventory_bulk_delete_title),
+                    title = stringResource(InventoryR.string.inventory_bulk_delete_title),
                     onDismissRequest = { confirmBulkDelete = false },
                     modifier = Modifier.testTag("inventory_bulk_delete_dialog"),
                     confirmButton = {
@@ -393,13 +397,13 @@ internal fun InventoryBulkDeleteToTrashDialog(dialogs: InventoryBulkDialogsConte
                                 }
                             },
                             modifier = Modifier.testTag("inventory_bulk_delete_confirm"),
-                        ) { Text(stringResource(R.string.inventory_bulk_delete_confirm)) }
+                        ) { Text(stringResource(InventoryR.string.inventory_bulk_delete_confirm)) }
                     },
                     dismissButton = {
                         ThemedButton(
                             onClick = { confirmBulkDelete = false },
                             variant = ThemedButtonVariant.TEXT,
-                        ) { Text(stringResource(R.string.action_cancel)) }
+                        ) { Text(stringResource(UiComponentsR.string.action_cancel)) }
                     },
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
@@ -501,7 +505,7 @@ internal fun InventoryBulkPermanentDeleteDialog(dialogs: InventoryBulkDialogsCon
                             ThemedButton(
                                 onClick = { confirmBulkPermanentDelete = false },
                                 variant = ThemedButtonVariant.TEXT,
-                            ) { Text(stringResource(R.string.action_cancel)) }
+                            ) { Text(stringResource(UiComponentsR.string.action_cancel)) }
                         },
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
@@ -563,7 +567,7 @@ internal fun InventoryUngroupFolderDialog(dialogs: InventoryBulkDialogsContext) 
                                     } catch (e: Exception) {
                                         error = e.toUserFacingError(
                                             ctx,
-                                            fallbackMessage = ctx.getString(R.string.social_inventory_complete_failed, ungroupVerb),
+                                            fallbackMessage = ctx.getString(UiComponentsR.string.social_inventory_complete_failed, ungroupVerb),
                                         )
                                         return@launch
                                     } finally {
@@ -815,13 +819,13 @@ internal fun InventoryBulkSharePickerDialog(dialogs: InventoryBulkDialogsContext
                 val canSelectRecipient = remember(rlvaEnabled, rlvaRestrictions) {
                     { recipientId: UUID -> !rlvaEnabled || host.session.rlva.canShare(recipientId) }
                 }
-                val rlvaShareBlockedLabel = stringResource(R.string.core_notice_rlva_share_restricted)
+                val rlvaShareBlockedLabel = stringResource(ViewerHostR.string.core_notice_rlva_share_restricted)
                 val count = selectedTargets.size
                 val selectedFolderIds = remember(selectedTargets) {
                     selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                 }
-                val shareFailedMsg = stringResource(R.string.inventory_share_failed)
-                val subtreeLoadFailedMsg = stringResource(R.string.inventory_share_subtree_load_failed)
+                val shareFailedMsg = stringResource(UiComponentsR.string.inventory_share_failed)
+                val subtreeLoadFailedMsg = stringResource(UiComponentsR.string.inventory_share_subtree_load_failed)
                 var bulkSubtreeLoadInProgress by remember(selectedFolderIds) { mutableStateOf(false) }
                 var bulkSubtreeLoadError by remember(selectedFolderIds) { mutableStateOf<String?>(null) }
 

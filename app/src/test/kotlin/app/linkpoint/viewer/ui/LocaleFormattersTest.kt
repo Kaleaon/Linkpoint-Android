@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.res.Configuration
 import android.net.Uri
 import androidx.compose.material3.SnackbarHostState
@@ -833,7 +835,7 @@ class LocaleFormattersTest {
         )
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.commerce_buy_land_validation_insufficient_balance,
+                WorldToolsR.string.commerce_buy_land_validation_insufficient_balance,
                 LocaleFormatters.formatLinden(1_250, locale = enUs),
             ),
             BuyLandModalDefaults.validationSummary(shortfallReason, locale = enUs),
@@ -841,7 +843,7 @@ class LocaleFormattersTest {
         val arShortfall = LocaleFormatters.formatLinden(1_250, locale = ar)
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.commerce_buy_land_validation_insufficient_balance,
+                WorldToolsR.string.commerce_buy_land_validation_insufficient_balance,
                 arShortfall,
             ),
             BuyLandModalDefaults.validationSummary(shortfallReason, locale = ar),
@@ -939,7 +941,7 @@ class LocaleFormattersRtlRobolectricTest {
 
         val formattedPrice = LocaleFormatters.formatInteger(1_250, ar)
         val confirmPrice = arResources.getString(
-            R.string.commerce_buy_land_confirm_price,
+            WorldToolsR.string.commerce_buy_land_confirm_price,
             LocaleFormatters.isolateLtr(formattedPrice, ar),
         )
         assertTrue(
@@ -979,7 +981,7 @@ class LocaleFormattersRtlRobolectricTest {
         assertTrue(estateBanConfirm.contains("\u2068Bob Resident\u2069"))
 
         val scriptOwnerSubtitle = arResources.getString(
-            R.string.shell_notification_center_owner,
+            WorldToolsR.string.shell_notification_center_owner,
             LocaleFormatters.isolateBidi("Vendor Prim", ar),
             LocaleFormatters.isolateBidi("Alice Resident", ar),
         )
@@ -987,7 +989,7 @@ class LocaleFormattersRtlRobolectricTest {
         assertTrue(scriptOwnerSubtitle.contains("\u2068Alice Resident\u2069"))
 
         val groupNoticeSubject = arResources.getString(
-            R.string.notif_group_notice_subject,
+            ViewerHostR.string.notif_group_notice_subject,
             LocaleFormatters.isolateBidi("Builders Guild", ar),
         )
         assertTrue(groupNoticeSubject.contains("\u2068Builders Guild\u2069"))

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -86,7 +88,7 @@ internal fun FriendAliasAndSetsSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("friend_alias_save_button"),
             ) {
-                Text(stringResource(R.string.social_contact_sets_save))
+                Text(stringResource(UiComponentsR.string.social_contact_sets_save))
             }
             if (resolved.hasAlias) {
                 ThemedButton(
@@ -99,7 +101,7 @@ internal fun FriendAliasAndSetsSection(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("friend_alias_clear_button"),
                 ) {
-                    Text(stringResource(R.string.social_contact_sets_clear))
+                    Text(stringResource(UiComponentsR.string.social_contact_sets_clear))
                 }
             }
         }
@@ -122,7 +124,7 @@ internal fun FriendAliasAndSetsSection(
                 )
             }
             ThemedChip(
-                label = stringResource(R.string.social_contact_sets_manage),
+                label = stringResource(SocialR.string.social_contact_sets_manage),
                 icon = LinkpointIcons.System.Sliders,
                 onClick = onOpenSetsManager,
                 modifier = Modifier.testTag("friend_detail_manage_sets_button"),

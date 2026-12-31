@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -373,7 +375,7 @@ class GuardedModalDismissalAudioComposeTest {
     @Test
     fun addCustomGridDialogCancelsProbeAndPlaysCloseAudioOnceWhenClosedWhileProbing() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val title = app.getString(R.string.shell_login_add_custom_grid_2)
+        val title = app.getString(SettingsR.string.shell_login_add_custom_grid_2)
         val captured = mutableListOf<UiInteractionSound>()
         var dialogOpen by mutableStateOf(true)
         var probeCancelled = false
@@ -526,7 +528,7 @@ class GuardedModalDismissalAudioComposeTest {
     @Test
     fun cameraTextureCaptureDialogBlockedBusyDismissalDoesNotEmitOrLatchDrawerClose() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val title = app.getString(R.string.upload_camera_dialog_title)
+        val title = app.getString(BuildStudioR.string.upload_camera_dialog_title)
         val captured = mutableListOf<UiInteractionSound>()
         var dialogOpen by mutableStateOf(true)
         var isConfirmBusy by mutableStateOf(true)

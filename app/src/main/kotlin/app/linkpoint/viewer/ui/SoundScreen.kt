@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -295,7 +296,7 @@ fun SoundScreen(host: ViewerHost) {
                             subtitle = if (cfg.effectiveSoundOn) {
                                 pluralStringResource(R.plurals.world_sound_local_3d_panel_subtitle_active, playing, playing)
                             } else {
-                                stringResource(R.string.settings_cellular_data_saver_mode_off)
+                                stringResource(WorldToolsR.string.settings_cellular_data_saver_mode_off)
                             },
                             collapsible = true,
                             expanded = local3dExpanded,
@@ -741,7 +742,7 @@ fun SoundScreen(host: ViewerHost) {
                             }
                             Text(
                                 text = stringResource(
-                                    R.string.world_media_filter_counts_summary,
+                                    WorldToolsR.string.world_media_filter_counts_summary,
                                     mediaFilterSnapshot.allowedDomains.size,
                                     mediaFilterSnapshot.blockedDomains.size,
                                 ),
@@ -1018,18 +1019,4 @@ fun SoundScreen(host: ViewerHost) {
         },
         onDismissClearTracks = { pendingClearTracks = false },
     )
-}
-
-@Composable
-internal fun statusText(
-    s: StreamStatus,
-    message: String?,
-    enabled: Boolean,
-) = when {
-    !enabled -> stringResource(R.string.world_sound_stream_status_off_muted)
-    s == StreamStatus.ERROR -> message ?: stringResource(R.string.world_sound_stream_status_could_not_play)
-    s == StreamStatus.PREPARING -> message ?: stringResource(R.string.world_sound_stream_status_connecting)
-    s == StreamStatus.PLAYING -> stringResource(R.string.world_sound_stream_status_playing)
-    s == StreamStatus.PAUSED -> stringResource(R.string.world_sound_stream_status_paused)
-    else -> message?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_sound_stream_status_idle)
 }

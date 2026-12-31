@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -607,7 +608,7 @@ class ShellDestinationBadgesRobolectricTest {
         // 3. Active overflow destination + unread MORE count combines both in stateDescription.
         composeRule.runOnUiThread { selected = NavDestination.GROUPS }
         composeRule.waitForIdle()
-        val groupsLabel = app.getString(R.string.tab_groups)
+        val groupsLabel = app.getString(UiStateR.string.tab_groups)
         val activeAndUnreadNode = composeRule.onNodeWithTag("metro_appbar_more_button").fetchSemanticsNode()
         assertEquals(
             "$groupsLabel, $expectedMoreUnread",

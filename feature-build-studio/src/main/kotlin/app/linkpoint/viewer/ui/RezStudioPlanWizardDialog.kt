@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -69,7 +71,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutboxItem
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
@@ -482,7 +483,7 @@ fun RezStudioPlanWizardDialog(
                 quoteSummary = null
                 quoteSummaryKey = null
                 quoteError = resources.getString(
-                    ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_quote_error", "Could not quote upload fees: %1\$s"),
+                    BuildStudioR.string.world_build_rez_studio_plan_quote_error,
                     e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard"),
                 )
             } finally {
@@ -559,7 +560,7 @@ fun RezStudioPlanWizardDialog(
                 if (importedFromExternalPicker || (hadPendingFileLoad && effectiveProject == null)) {
                     clearSelectedProjectState()
                     outcome = null
-                    trimmedNotice = resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_memory_trimmed_notice", "Loaded studio plan was cleared to free memory. Select the .pfs file again to continue."))
+                    trimmedNotice = resources.getString(BuildStudioR.string.world_build_rez_studio_plan_memory_trimmed_notice)
                 }
             }
         }
@@ -602,8 +603,8 @@ fun RezStudioPlanWizardDialog(
                     clearSelectedProjectState()
                     val maxMb = (maxReadBytes / (1024L * 1024L)).coerceAtLeast(1L)
                     loadError = resources.getString(
-                        ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_load_error", "Could not read .pfs plan: %1\$s"),
-                        resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_error_too_large", "Studio plan file exceeds the %1\$d MB limit."), maxMb),
+                        BuildStudioR.string.world_build_rez_studio_plan_load_error,
+                        resources.getString(BuildStudioR.string.world_build_rez_studio_plan_error_too_large, maxMb),
                     )
                     return@launch
                 }
@@ -677,8 +678,8 @@ fun RezStudioPlanWizardDialog(
                     null -> {
                         clearSelectedProjectState()
                         loadError = resources.getString(
-                            ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_load_error", "Could not read .pfs plan: %1\$s"),
-                            resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_error_open_file", "Unable to open the selected file.")),
+                            BuildStudioR.string.world_build_rez_studio_plan_load_error,
+                            resources.getString(BuildStudioR.string.world_build_rez_studio_plan_error_open_file),
                         )
                     }
 
@@ -709,35 +710,35 @@ fun RezStudioPlanWizardDialog(
                 val detail = when (val f = e.failure) {
                     is OxpParseFailure.TotalSizeLimitExceeded -> {
                         val maxMb = (f.maxTotalBytes / (1024L * 1024L)).coerceAtLeast(1L)
-                        resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_error_too_large", "Studio plan file exceeds the %1\$d MB limit."), maxMb)
+                        resources.getString(BuildStudioR.string.world_build_rez_studio_plan_error_too_large, maxMb)
                     }
 
                     else -> e.formatLocalized(context)
                 }
                 loadError = resources.getString(
-                    ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_load_error", "Could not read .pfs plan: %1\$s"),
+                    BuildStudioR.string.world_build_rez_studio_plan_load_error,
                     detail,
                 )
             } catch (e: FileNotFoundException) {
                 if (activeFileLoadToken != requestToken) return@launch
                 clearSelectedProjectState()
                 loadError = resources.getString(
-                    ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_load_error", "Could not read .pfs plan: %1\$s"),
-                    resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_error_open_file", "Unable to open the selected file.")),
+                    BuildStudioR.string.world_build_rez_studio_plan_load_error,
+                    resources.getString(BuildStudioR.string.world_build_rez_studio_plan_error_open_file),
                 )
             } catch (e: SecurityException) {
                 if (activeFileLoadToken != requestToken) return@launch
                 clearSelectedProjectState()
                 loadError = resources.getString(
-                    ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_load_error", "Could not read .pfs plan: %1\$s"),
-                    resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_error_open_file", "Unable to open the selected file.")),
+                    BuildStudioR.string.world_build_rez_studio_plan_load_error,
+                    resources.getString(BuildStudioR.string.world_build_rez_studio_plan_error_open_file),
                 )
             } catch (e: IOException) {
                 if (activeFileLoadToken != requestToken) return@launch
                 clearSelectedProjectState()
                 val detail = e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard")
                 loadError = resources.getString(
-                    ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_load_error", "Could not read .pfs plan: %1\$s"),
+                    BuildStudioR.string.world_build_rez_studio_plan_load_error,
                     detail,
                 )
             } catch (e: Exception) {
@@ -748,7 +749,7 @@ fun RezStudioPlanWizardDialog(
                     else -> e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard")
                 }
                 loadError = resources.getString(
-                    ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_load_error", "Could not read .pfs plan: %1\$s"),
+                    BuildStudioR.string.world_build_rez_studio_plan_load_error,
                     detail,
                 )
             } finally {
@@ -811,7 +812,7 @@ fun RezStudioPlanWizardDialog(
                         val summaryMsg = if (result.updatedCount > 0 || result.skippedCount > 0) {
                             val totalSynced = result.rezzedCount + result.updatedCount + result.skippedCount
                             resources.getQuantityString(
-                                ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_reconciled_summary", "Synced %1\$d prim (%2\$d updated, %3\$d skipped).", "Synced %1\$d prims (%2\$d updated, %3\$d skipped)."),
+                                BuildStudioR.plurals.world_build_rez_studio_plan_reconciled_summary,
                                 totalSynced,
                                 totalSynced,
                                 result.updatedCount,
@@ -819,13 +820,13 @@ fun RezStudioPlanWizardDialog(
                             )
                         } else if (result.linked) {
                             resources.getQuantityString(
-                                ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_completed_linked", "Rezzed and linked %1\$d prim.", "Rezzed and linked %1\$d prims."),
+                                BuildStudioR.plurals.world_build_rez_studio_plan_completed_linked,
                                 result.rezzedCount,
                                 result.rezzedCount,
                             )
                         } else {
                             resources.getQuantityString(
-                                ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_completed_unlinked", "Rezzed %1\$d prim.", "Rezzed %1\$d prims."),
+                                BuildStudioR.plurals.world_build_rez_studio_plan_completed_unlinked,
                                 result.rezzedCount,
                                 result.rezzedCount,
                             )
@@ -835,7 +836,7 @@ fun RezStudioPlanWizardDialog(
                                 append(' ')
                                 append(
                                     resources.getQuantityString(
-                                        ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_completed_deleted", "Deleted %1\$d removed prim in-world.", "Deleted %1\$d removed prims in-world."),
+                                        BuildStudioR.plurals.world_build_rez_studio_plan_completed_deleted,
                                         result.deletedCount,
                                         result.deletedCount,
                                     ),
@@ -845,7 +846,7 @@ fun RezStudioPlanWizardDialog(
                                 append(' ')
                                 append(
                                     resources.getQuantityString(
-                                        ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_completed_untracked", "Untracked %1\$d removed prim from the sync manifest.", "Untracked %1\$d removed prims from the sync manifest."),
+                                        BuildStudioR.plurals.world_build_rez_studio_plan_completed_untracked,
                                         result.untrackedCount,
                                         result.untrackedCount,
                                     ),
@@ -858,7 +859,7 @@ fun RezStudioPlanWizardDialog(
                                     append(' ')
                                     append(
                                         resources.getQuantityString(
-                                            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_warning_failed_materials", "Material updates failed on %1\$d prim.", "Material updates failed on %1\$d prims."),
+                                            BuildStudioR.plurals.world_build_rez_studio_plan_warning_failed_materials,
                                             result.failedMaterialPrimCount,
                                             result.failedMaterialPrimCount,
                                         ),
@@ -868,7 +869,7 @@ fun RezStudioPlanWizardDialog(
                                     append(' ')
                                     append(
                                         resources.getQuantityString(
-                                            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_warning_failed_media", "Media updates failed on %1\$d prim.", "Media updates failed on %1\$d prims."),
+                                            BuildStudioR.plurals.world_build_rez_studio_plan_warning_failed_media,
                                             result.failedMediaPrimCount,
                                             result.failedMediaPrimCount,
                                         ),
@@ -877,7 +878,7 @@ fun RezStudioPlanWizardDialog(
                                 append(' ')
                                 append(
                                     resources.getString(
-                                        ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_warning_retry_reconcile", "Run reconcile again to retry unfinished updates."),
+                                        BuildStudioR.string.world_build_rez_studio_plan_warning_retry_reconcile,
                                     ),
                                 )
                             }
@@ -926,19 +927,19 @@ fun RezStudioPlanWizardDialog(
                     } catch (stagingFailure: OfflineOutboxBuildStagingException) {
                         val errMsg = when (stagingFailure.reason) {
                             OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE ->
-                                resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queue_insufficient_space", "Not enough free device storage to queue this studio build offline."))
+                                resources.getString(BuildStudioR.string.world_build_rez_studio_plan_queue_insufficient_space)
 
                             OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED ->
-                                resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queue_quota_exceeded", "Queued studio build storage limit reached. Sync or discard queued builds to free space."))
+                                resources.getString(BuildStudioR.string.world_build_rez_studio_plan_queue_quota_exceeded)
 
                             OfflineOutboxBuildStagingFailureReason.IO_ERROR ->
-                                resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queue_stage_failed", "Could not stage this studio build for offline sync."))
+                                resources.getString(BuildStudioR.string.world_build_rez_studio_plan_queue_stage_failed)
                         }
                         onStatus(errMsg, true)
                         return@launch
                     } catch (_: Exception) {
                         onStatus(
-                            resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queue_stage_failed", "Could not stage this studio build for offline sync.")),
+                            resources.getString(BuildStudioR.string.world_build_rez_studio_plan_queue_stage_failed),
                             true,
                         )
                         return@launch
@@ -947,7 +948,7 @@ fun RezStudioPlanWizardDialog(
                         is OfflineOutboxResult.Ok -> {
                             val label = project.manifest.projectName.ifBlank { project.regionName }
                             onStatus(
-                                resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queued_offline_status", "Queued \"%1\$s\" in Offline Outbox for sync on reconnect."), label),
+                                resources.getString(BuildStudioR.string.world_build_rez_studio_plan_queued_offline_status, label),
                                 false,
                             )
                             onDismiss()
@@ -1071,7 +1072,7 @@ fun RezStudioPlanWizardDialog(
                     trimmedNotice = trimmedNotice,
                     onPickPlan = {
                         val _ = filePicker.safeLaunch(arrayOf("*/*")) {
-                            loadError = resources.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                            loadError = resources.getString(UiComponentsR.string.picker_file_unavailable)
                         }
                     },
                 )
@@ -1211,9 +1212,9 @@ private fun RezStudioPlanPickerSection(
                 Text(
                     text = stringResource(
                         if (project == null) {
-                            ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_pick_file", "Choose .pfs Plan")
+                            BuildStudioR.string.world_build_rez_studio_plan_pick_file
                         } else {
-                            ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_change_file", "Change Plan")
+                            BuildStudioR.string.world_build_rez_studio_plan_change_file
                         },
                     ),
                     modifier = Modifier.padding(start = density.listSpacing),
@@ -1259,9 +1260,9 @@ private fun RezStudioPlanPreflightSection(
             Text(
                 text = stringResource(
                     if (preflight.canCreateObjects) {
-                        ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_permission_allowed", "Object creation: Allowed")
+                        BuildStudioR.string.world_build_rez_studio_plan_permission_allowed
                     } else {
-                        ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_permission_denied", "Object creation: Denied")
+                        BuildStudioR.string.world_build_rez_studio_plan_permission_denied
                     },
                 ),
                 style = MaterialTheme.typography.bodyMedium,

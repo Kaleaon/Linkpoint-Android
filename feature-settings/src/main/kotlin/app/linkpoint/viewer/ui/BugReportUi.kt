@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -59,7 +62,6 @@ import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -170,7 +172,7 @@ fun CrashDetectedDialog(
         ) {
             Text(
                 stringResource(
-                    if (showTrace) ViewerResourceBridge.stringResByName("shell_bug_report_hide_stack_trace", "Hide Sanitized Stack Trace") else ViewerResourceBridge.stringResByName("shell_bug_report_inspect_stack_trace", "Inspect Sanitized Stack Trace"),
+                    if (showTrace) SettingsR.string.shell_bug_report_hide_stack_trace else SettingsR.string.shell_bug_report_inspect_stack_trace,
                 ),
             )
         }
@@ -230,7 +232,7 @@ fun CrashDetectedDialog(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_send_github_cd", "Send bug report to GitHub")) }
+                .semantics { contentDescription = ctx.getString(SettingsR.string.shell_bug_report_send_github_cd) }
                 .testTag("crash_dialog_send_github"),
         ) {
             Icon(LinkpointIcons.System.BugReport, contentDescription = null)
@@ -258,14 +260,14 @@ fun CrashDetectedDialog(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_send_crash_endpoint_cd", "Send crash report to reporting endpoint")) }
+                    .semantics { contentDescription = ctx.getString(SettingsR.string.shell_bug_report_send_crash_endpoint_cd) }
                     .testTag("crash_dialog_upload"),
             ) {
                 Icon(LinkpointIcons.System.CloudUpload, contentDescription = null)
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     stringResource(
-                        if (uploadingReports) ViewerResourceBridge.stringResByName("shell_bug_report_sending_to_endpoint", "Sending Report…") else ViewerResourceBridge.stringResByName("shell_bug_report_send_to_endpoint", "Send Diagnostic Report"),
+                        if (uploadingReports) SettingsR.string.shell_bug_report_sending_to_endpoint else SettingsR.string.shell_bug_report_send_to_endpoint,
                     ),
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -281,11 +283,11 @@ fun CrashDetectedDialog(
                 )
                 when (res) {
                     is BugReportSaveResult.Saved -> {
-                        saveNotice = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_saved_to", "Saved to %1\$s"), res.locationLabel)
+                        saveNotice = ctx.getString(ViewerHostR.string.shell_bug_report_saved_to, res.locationLabel)
                     }
 
                     is BugReportSaveResult.Failed -> {
-                        saveNotice = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_save_failed", "Save failed: %1\$s"), res.reason)
+                        saveNotice = ctx.getString(SettingsR.string.shell_bug_report_save_failed, res.reason)
                     }
                 }
             },
@@ -293,7 +295,7 @@ fun CrashDetectedDialog(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_save_crash_downloads_cd", "Save crash report to Downloads folder")) }
+                .semantics { contentDescription = ctx.getString(SettingsR.string.shell_bug_report_save_crash_downloads_cd) }
                 .testTag("crash_dialog_save_downloads"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
@@ -353,7 +355,7 @@ fun CrashDetectedDialog(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_dismiss_crash_prompt_cd", "Dismiss crash report prompt")) }
+                    .semantics { contentDescription = ctx.getString(SettingsR.string.shell_bug_report_dismiss_crash_prompt_cd) }
                     .testTag("crash_dialog_dismiss"),
                 variant = ThemedButtonVariant.TEXT,
             ) {
@@ -432,7 +434,7 @@ fun PostCrashLoginBanner(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_send_github_cd", "Send bug report to GitHub")) }
+                    .semantics { contentDescription = ctx.getString(SettingsR.string.shell_bug_report_send_github_cd) }
                     .testTag("login_banner_send_bug_report_button"),
             ) {
                 Icon(LinkpointIcons.System.BugReport, contentDescription = null)
@@ -442,14 +444,14 @@ fun PostCrashLoginBanner(
             ThemedButton(
                 onClick = {
                     when (val res = host.bugReporter.saveReportToDownloads(ctx, crashReport, markAsReviewed = false)) {
-                        is BugReportSaveResult.Saved -> saveNotice = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_saved_to", "Saved to %1\$s"), res.locationLabel)
-                        is BugReportSaveResult.Failed -> saveNotice = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_save_failed", "Save failed: %1\$s"), res.reason)
+                        is BugReportSaveResult.Saved -> saveNotice = ctx.getString(ViewerHostR.string.shell_bug_report_saved_to, res.locationLabel)
+                        is BugReportSaveResult.Failed -> saveNotice = ctx.getString(SettingsR.string.shell_bug_report_save_failed, res.reason)
                     }
                 },
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_save_crash_downloads_cd", "Save crash report to Downloads folder")) }
+                    .semantics { contentDescription = ctx.getString(SettingsR.string.shell_bug_report_save_crash_downloads_cd) }
                     .testTag("login_banner_save_downloads_button"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
@@ -485,14 +487,14 @@ fun PostCrashLoginBanner(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_send_crash_endpoint_cd", "Send crash report to reporting endpoint")) }
+                    .semantics { contentDescription = ctx.getString(SettingsR.string.shell_bug_report_send_crash_endpoint_cd) }
                     .testTag("login_banner_send_endpoint_button"),
             ) {
                 Icon(LinkpointIcons.System.CloudUpload, contentDescription = null)
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     stringResource(
-                        if (uploadingReports) ViewerResourceBridge.stringResByName("shell_bug_report_sending_to_endpoint", "Sending Report…") else ViewerResourceBridge.stringResByName("shell_bug_report_send_to_endpoint", "Send Diagnostic Report"),
+                        if (uploadingReports) SettingsR.string.shell_bug_report_sending_to_endpoint else SettingsR.string.shell_bug_report_send_to_endpoint,
                     ),
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -594,12 +596,12 @@ fun DiagnosticsAndBugReportsContent(
                     pickedSnapshot = loaded
                     includeSnapshotAttachment = true
                     statusNotice = ctx.getString(
-                        ViewerResourceBridge.stringResByName("shell_bug_report_snapshot_attached_dims", "Attached snapshot (%1\$dx%2\$d) to bug report."),
+                        SettingsR.string.shell_bug_report_snapshot_attached_dims,
                         loaded.width,
                         loaded.height,
                     )
                 } else {
-                    statusNotice = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_could_not_load_image", "Could not load selected image."))
+                    statusNotice = ctx.getString(SettingsR.string.shell_bug_report_could_not_load_image)
                 }
             }
         }
@@ -657,7 +659,7 @@ fun DiagnosticsAndBugReportsContent(
             val _ = pickSnapshotLauncher.safeLaunch(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
             ) {
-                statusNotice = ctx.getString(ViewerResourceBridge.stringResByName("picker_photo_unavailable", "No photo picker app is available on this device."))
+                statusNotice = ctx.getString(UiComponentsR.string.picker_photo_unavailable)
             }
         },
         getEndpointDraft = { endpointDraft },
@@ -698,8 +700,8 @@ fun DiagnosticsAndBugReportsContent(
 }
 
 fun bugReportDownloadsNotice(ctx: Context, result: BugReportSaveResult): String = when (result) {
-    is BugReportSaveResult.Saved -> ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_saved_to", "Saved to %1\$s"), result.locationLabel)
-    is BugReportSaveResult.Failed -> ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_downloads_export_failed", "Downloads export failed: %1\$s"), result.reason)
+    is BugReportSaveResult.Saved -> ctx.getString(ViewerHostR.string.shell_bug_report_saved_to, result.locationLabel)
+    is BugReportSaveResult.Failed -> ctx.getString(SettingsR.string.shell_bug_report_downloads_export_failed, result.reason)
 }
 
 @Composable
@@ -749,11 +751,11 @@ fun MobileFilamatStatusPanel(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedStatusBadge(
-                            label = stringResource(if (hasError) ViewerResourceBridge.stringResByName("shell_bug_report_status_error", "Error") else ViewerResourceBridge.stringResByName("shell_notification_center_ok", "OK")),
+                            label = stringResource(if (hasError) SettingsR.string.shell_bug_report_status_error else SettingsR.string.shell_notification_center_ok),
                             icon = if (hasError) LinkpointIcons.Status.ErrorOutline else LinkpointIcons.Status.CheckCircle,
                             tone = if (hasError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
                             stateDescriptionText = stringResource(
-                                if (hasError) ViewerResourceBridge.stringResByName("shell_bug_report_shader_error_state", "Shader error") else ViewerResourceBridge.stringResByName("shell_bug_report_compiled_ok_state", "Compiled OK"),
+                                if (hasError) SettingsR.string.shell_bug_report_shader_error_state else SettingsR.string.shell_bug_report_compiled_ok_state,
                             ),
                         )
                         Text(
@@ -1077,7 +1079,7 @@ fun BugReportCard(
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     stringResource(
-                        if (uploadingReports) ViewerResourceBridge.stringResByName("shell_bug_report_sending_to_endpoint", "Sending Report…") else ViewerResourceBridge.stringResByName("shell_bug_report_send_to_endpoint", "Send Diagnostic Report"),
+                        if (uploadingReports) SettingsR.string.shell_bug_report_sending_to_endpoint else SettingsR.string.shell_bug_report_send_to_endpoint,
                     ),
                 )
             }
@@ -1089,7 +1091,7 @@ fun BugReportCard(
         ) {
             ThemedEntityActionButton(
                 actionLabel = stringResource(
-                    if (expanded) ViewerResourceBridge.stringResByName("shell_bug_report_hide_details", "Hide Details") else ViewerResourceBridge.stringResByName("shell_bug_report_details", "Details"),
+                    if (expanded) SettingsR.string.shell_bug_report_hide_details else SettingsR.string.shell_bug_report_details,
                 ),
                 entityName = report.title,
                 onClick = onToggleExpand,

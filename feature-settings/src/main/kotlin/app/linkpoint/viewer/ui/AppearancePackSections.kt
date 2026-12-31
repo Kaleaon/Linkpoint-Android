@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
@@ -31,7 +33,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -229,13 +230,13 @@ fun AppearanceLayoutPackSection(
     val isPipBoy = activeChrome == NavChrome.PIP_BOY
     val supportsGlass = activeChrome.supportsGlassEffects()
     val crtPausedNoteRes = when {
-        crtPausedByPowerPolicy -> ViewerResourceBridge.stringResByName("settings_appearance_effects_paused_note", "Paused while Battery Saver or thermal protection is active")
-        crtEffectsEnabled && (highContrast || reducedMotion) -> ViewerResourceBridge.stringResByName("settings_appearance_crt_accessibility_paused_note", "Paused while High Contrast or reduced motion is active")
+        crtPausedByPowerPolicy -> SettingsR.string.settings_appearance_effects_paused_note
+        crtEffectsEnabled && (highContrast || reducedMotion) -> SettingsR.string.settings_appearance_crt_accessibility_paused_note
         else -> null
     }
     val glassPausedNoteRes = when {
-        glassPausedByPowerPolicy -> ViewerResourceBridge.stringResByName("settings_appearance_effects_paused_note", "Paused while Battery Saver or thermal protection is active")
-        glassEffectsEnabled && highContrast -> ViewerResourceBridge.stringResByName("settings_appearance_glass_high_contrast_paused_note", "Paused while High Contrast is active")
+        glassPausedByPowerPolicy -> SettingsR.string.settings_appearance_effects_paused_note
+        glassEffectsEnabled && highContrast -> SettingsR.string.settings_appearance_glass_high_contrast_paused_note
         else -> null
     }
 
@@ -426,9 +427,9 @@ fun AppearanceColourPackSection(
                 Text(
                     text = stringResource(
                         if (allVisibleExpanded) {
-                            ViewerResourceBridge.stringResByName("settings_appearance_minimize_all", "Minimize all")
+                            SettingsR.string.settings_appearance_minimize_all
                         } else {
-                            ViewerResourceBridge.stringResByName("settings_appearance_expand_all", "Expand all")
+                            SettingsR.string.settings_appearance_expand_all
                         },
                     ),
                     style = MaterialTheme.typography.labelMedium,
@@ -488,9 +489,9 @@ fun AppearanceColourPackSection(
                         text = if (isMaterialYouActive) {
                             stringResource(
                                 if (isDynamicColorSupported()) {
-                                    ViewerResourceBridge.stringResByName("settings_theme_palette_material_you_note", "Dynamic wallpaper colors following system dark mode")
+                                    UiComponentsR.string.settings_theme_palette_material_you_note
                                 } else {
-                                    ViewerResourceBridge.stringResByName("settings_theme_palette_material_you_fallback_note", "Dynamic color requires Android 12+ (uses Material Design fallback)")
+                                    SettingsR.string.settings_theme_palette_material_you_fallback_note
                                 },
                             )
                         } else {

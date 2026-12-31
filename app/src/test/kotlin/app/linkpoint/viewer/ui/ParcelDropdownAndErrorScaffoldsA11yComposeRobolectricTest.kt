@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -93,8 +94,8 @@ class ParcelDropdownAndErrorScaffoldsA11yComposeRobolectricTest {
     @Test
     fun parcelMediaMimeDropdownExposesExpandedStateAndSelectedMenuItems() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
         val fieldLabel = app.getString(R.string.settings_parcel_admin_media_mime_type)
         val parcel = ParcelInfo(
             localId = 101,
@@ -166,8 +167,8 @@ class ParcelDropdownAndErrorScaffoldsA11yComposeRobolectricTest {
     @Test
     fun parcelSearchCategoryDropdownExposesExpandedStateAndSelectedMenuItems() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
         val fieldLabel = app.getString(R.string.settings_parcel_admin_search_category)
         val parcel = ParcelInfo(
             localId = 102,

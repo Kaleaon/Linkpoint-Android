@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -22,7 +23,6 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -316,7 +316,7 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
     fun outfitsScreenEvictedExpandedCardShowsLoadingInsteadOfEmptyAndRestoresOnReload() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        val emptyMsg = app.getString(R.string.outfits_empty_contents)
+        val emptyMsg = app.getString(UiComponentsR.string.outfits_empty_contents)
         host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
         setSessionInventory(host.session, sampleInventoryState())
 
@@ -376,7 +376,7 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
     fun outfitLookbookSheetEvictedExpandedCardShowsLoadingInsteadOfEmptyAndRestoresOnReload() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        val emptyMsg = app.getString(R.string.outfits_empty_contents)
+        val emptyMsg = app.getString(UiComponentsR.string.outfits_empty_contents)
         setSessionInventory(host.session, sampleInventoryState())
 
         composeRule.setContent {

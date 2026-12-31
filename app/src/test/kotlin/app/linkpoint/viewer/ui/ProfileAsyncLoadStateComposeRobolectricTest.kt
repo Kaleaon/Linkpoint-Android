@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -411,7 +414,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         val _ = composeRule.onNodeWithText("Weekly sandbox builds and mentoring.").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("profile_group_inspector_close_btn")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.social_info_close))
+            .assertTextContains(app.getString(UiComponentsR.string.social_info_close))
     }
 
     @Test
@@ -497,7 +500,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
             .assertTextContains(app.host.activeAccountLabel())
         val _ = composeRule.onNodeWithTag("profile_status_line")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.presence_status_online), substring = true)
+            .assertTextContains(app.getString(ViewerHostR.string.presence_status_online), substring = true)
     }
 
     @Test
@@ -625,7 +628,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("profile_card_rezzed").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("profile_search_status")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.social_profile_listed_in_search))
+            .assertTextContains(app.getString(SocialR.string.social_profile_listed_in_search))
         val _ = composeRule.onNodeWithTag("profile_partner_btn")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
@@ -803,7 +806,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
             .assertTextContains("Nova Resident")
         val _ = composeRule.onNodeWithTag("profile_status_line")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.presence_status_offline), substring = true)
+            .assertTextContains(app.getString(ViewerHostR.string.presence_status_offline), substring = true)
         val _ = composeRule.onNodeWithText("Architect of skyboxes").assertIsDisplayed()
 
         // Other resident shows IM and clickable muted Offer TP, never Edit Profile
@@ -933,7 +936,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         val _ = composeRule.onNodeWithText("Bio Beta").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("profile_display_name").assertTextContains("Resident Beta")
         val _ = composeRule.onNodeWithTag("profile_status_line")
-            .assertTextContains(app.getString(R.string.presence_status_online), substring = true)
+            .assertTextContains(app.getString(ViewerHostR.string.presence_status_online), substring = true)
     }
 
     @Test

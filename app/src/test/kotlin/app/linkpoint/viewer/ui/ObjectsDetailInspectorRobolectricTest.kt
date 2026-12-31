@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHost
@@ -544,7 +545,7 @@ class ObjectsDetailInspectorRobolectricTest {
             val _ = composeRule.onNodeWithTag("confirm_destructive_confirm").performClick()
             composeRule.waitForIdle()
             val expectedResetStatus = app.resources.getQuantityString(
-                R.plurals.world_inspector_status_scripts_reset,
+                WorldToolsR.plurals.world_inspector_status_scripts_reset,
                 2,
                 2,
             )
@@ -561,7 +562,7 @@ class ObjectsDetailInspectorRobolectricTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("confirm_destructive_confirm").assertDoesNotExist()
             val _ = composeRule.onNodeWithText(
-                app.getString(R.string.world_inspector_status_no_scripts),
+                app.getString(WorldToolsR.string.world_inspector_status_no_scripts),
                 useUnmergedTree = true,
             ).assertIsDisplayed()
         } finally {

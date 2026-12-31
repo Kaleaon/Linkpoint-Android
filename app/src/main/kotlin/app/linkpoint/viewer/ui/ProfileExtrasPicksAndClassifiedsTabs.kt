@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
@@ -194,7 +195,7 @@ internal fun ProfileExtrasDialogState.PicksTabContent(
                         testTag = "profile_save_pick_btn",
                     ),
                     AdaptiveCardButtonAction(
-                        label = stringResource(R.string.social_info_cancel),
+                        label = stringResource(UiComponentsR.string.social_info_cancel),
                         onClick = {
                             showPickForm = false
                             editingPickId = null
@@ -502,7 +503,7 @@ internal fun ProfileExtrasDialogState.ClassifiedsTabContent(
                         testTag = "profile_save_classified_btn",
                     ),
                     AdaptiveCardButtonAction(
-                        label = stringResource(R.string.social_info_cancel),
+                        label = stringResource(UiComponentsR.string.social_info_cancel),
                         onClick = {
                             showAdForm = false
                             editingAdId = null
@@ -699,7 +700,7 @@ private fun ProfileLocationDetailPanel(
                 }
             }
         }
-        val editLabel = stringResource(R.string.social_info_edit)
+        val editLabel = stringResource(UiComponentsR.string.social_info_edit)
         val detailSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
         AdaptiveCardActionBar(
             strategy = AdaptiveCardActionStrategy.STACKED_ROWS,

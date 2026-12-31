@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.os.Build
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.mcp.QuickRoutine
@@ -334,7 +335,7 @@ internal class ViewerHostHudQuickPrefsDomainImpl(
     /** Reverts any unsaved in-memory custom theme preview back to the last persisted theme. */
     override fun discardCustomThemePreview() {
         with(host) {
-            customTheme.value = CustomThemeJsonCodec.parsePersistedOrNull(prefs.customThemeJson, localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_NAME_PLACEHOLDER)))
+            customTheme.value = CustomThemeJsonCodec.parsePersistedOrNull(prefs.customThemeJson, localizedHostString(ViewerHostR.string.theme_studio_name_placeholder))
         }
     }
 
@@ -344,12 +345,12 @@ internal class ViewerHostHudQuickPrefsDomainImpl(
             val normalized = theme.copy(
                 version = CustomThemeJsonCodec.SCHEMA_VERSION,
                 active = true,
-                name = CustomThemeJsonCodec.normalizeThemeName(theme.name, localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_NAME_PLACEHOLDER))),
+                name = CustomThemeJsonCodec.normalizeThemeName(theme.name, localizedHostString(ViewerHostR.string.theme_studio_name_placeholder)),
             )
             prefs.customThemeJson = CustomThemeJsonCodec.toJsonString(
                 normalized,
                 pretty = false,
-                localizedDefaultName = localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_NAME_PLACEHOLDER)),
+                localizedDefaultName = localizedHostString(ViewerHostR.string.theme_studio_name_placeholder),
             )
             customTheme.value = normalized
         }

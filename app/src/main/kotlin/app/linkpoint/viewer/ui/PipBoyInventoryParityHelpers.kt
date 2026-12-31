@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -126,7 +129,7 @@ internal fun applyPipBoyInventorySettingsLocally(
                 if (applied != null) {
                     ctx.getString(R.string.social_info_notice_applied_settings_local, item.name)
                 } else {
-                    ctx.getString(R.string.social_info_notice_env_restricted_rlva)
+                    ctx.getString(WorldToolsR.string.social_info_notice_env_restricted_rlva)
                 },
             )
         } catch (e: CancellationException) {
@@ -147,19 +150,19 @@ internal fun PipBoyInspectorGestureActions(
     onOutfitNotice: (String) -> Unit,
 ) {
     PipBoyInspectorActionButton(
-        label = stringResource(R.string.social_info_edit_gesture).uppercase(Locale.getDefault()),
+        label = stringResource(InventoryR.string.social_info_edit_gesture).uppercase(Locale.getDefault()),
         enabled = !mutationBusy,
         primary = true,
         onClick = { onEditGesture(resolved) },
         modifier = Modifier.testTag("inventory_pipboy_action_edit_gesture"),
     )
     PipBoyInspectorActionButton(
-        label = stringResource(R.string.social_info_play_gesture).uppercase(Locale.getDefault()),
+        label = stringResource(InventoryR.string.social_info_play_gesture).uppercase(Locale.getDefault()),
         enabled = !mutationBusy,
         onClick = {
             runCatching { host.session.playGestureItem(resolved) }
                 .onFailure {
-                    onOutfitNotice(it.toUserFacingError(ctx, fallbackResId = R.string.core_error_offline))
+                    onOutfitNotice(it.toUserFacingError(ctx, fallbackResId = UiComponentsR.string.core_error_offline))
                 }
         },
         modifier = Modifier.testTag("inventory_pipboy_action_play_gesture"),
@@ -174,12 +177,12 @@ internal fun PipBoyInspectorSettingsAction(
     onApplySettingsLocally: (InventoryItem) -> Unit,
 ) {
     val lockedDescription = if (envLockedByRlva) {
-        stringResource(R.string.world_phototools_sky_env_locked_rlva)
+        stringResource(UiComponentsR.string.world_phototools_sky_env_locked_rlva)
     } else {
         null
     }
     PipBoyInspectorActionButton(
-        label = stringResource(R.string.inventory_settings_apply_local).uppercase(Locale.getDefault()),
+        label = stringResource(InventoryR.string.inventory_settings_apply_local).uppercase(Locale.getDefault()),
         enabled = !mutationBusy && !envLockedByRlva,
         primary = !envLockedByRlva,
         stateDescription = lockedDescription,

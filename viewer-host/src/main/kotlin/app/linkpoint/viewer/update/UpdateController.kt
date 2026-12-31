@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.update
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Application
 import android.content.Context
 import android.os.StatFs
@@ -13,8 +14,6 @@ import app.linkpoint.viewer.data.updateDeferredInstall
 import app.linkpoint.viewer.data.updateLastCheckMs
 import app.linkpoint.viewer.data.updateSkippedTag
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -357,7 +356,7 @@ class UpdateController(
             val _ = runCatching { apk.delete() }
             _state.value = UpdateUiState.Failed(
                 UiText.StringResource(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_FAILED_SIGNER_MISMATCH),
+                    ViewerHostR.string.shell_update_failed_signer_mismatch,
                 ),
                 release,
             )
@@ -434,7 +433,7 @@ class UpdateController(
                 when {
                     release == null -> {
                         UpdateUiState.Failed(
-                            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_FAILED_CHECK)),
+                            UiText.StringResource(ViewerHostR.string.shell_update_failed_check),
                         )
                     }
 
@@ -471,7 +470,7 @@ class UpdateController(
             release.apk ?: run {
                 _state.value =
                     UpdateUiState.Failed(
-                        UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_FAILED_NO_APK)),
+                        UiText.StringResource(ViewerHostR.string.shell_update_failed_no_apk),
                         release,
                     )
                 return
@@ -490,7 +489,7 @@ class UpdateController(
                     if (error is CancellationException) throw error
                     _state.value =
                         UpdateUiState.Failed(
-                            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_FAILED_INVALID_FILE_NAME)),
+                            UiText.StringResource(ViewerHostR.string.shell_update_failed_invalid_file_name),
                             release,
                         )
                     return@launch
@@ -503,7 +502,7 @@ class UpdateController(
                 _state.value =
                     UpdateUiState.Failed(
                         UiText.StringResource(
-                            ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_FAILED_DOWNLOAD_DETAIL),
+                            ViewerHostR.string.shell_update_failed_download_detail,
                             downloadDetail(preflightFailure),
                         ),
                         release,
@@ -538,7 +537,7 @@ class UpdateController(
                         val _ = runCatching { file.delete() }
                         _state.value =
                             UpdateUiState.Failed(
-                                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_FAILED_SIGNER_MISMATCH)),
+                                UiText.StringResource(ViewerHostR.string.shell_update_failed_signer_mismatch),
                                 release,
                             )
                     }
@@ -557,10 +556,10 @@ class UpdateController(
                     _state.value =
                         UpdateUiState.Failed(
                             if (detail == null) {
-                                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_FAILED_DOWNLOAD))
+                                UiText.StringResource(ViewerHostR.string.shell_update_failed_download)
                             } else {
                                 UiText.StringResource(
-                                    ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_FAILED_DOWNLOAD_DETAIL),
+                                    ViewerHostR.string.shell_update_failed_download_detail,
                                     detail,
                                 )
                             },
@@ -575,38 +574,38 @@ class UpdateController(
     private fun downloadDetail(kind: UpdateDownloadException.Kind): UiText = when (kind) {
         is UpdateDownloadException.Kind.ExceedsMaxSize ->
             UiText.PluralResource(
-                ViewerHostBridge.pluralRes(ViewerHostPluralKey.SHELL_UPDATE_DOWNLOAD_DETAIL_EXCEEDS),
+                ViewerHostR.plurals.shell_update_download_detail_exceeds,
                 kind.maxBytes.toPluralQuantity(),
                 kind.maxBytes,
             )
 
         is UpdateDownloadException.Kind.ExceededMaxSize ->
             UiText.PluralResource(
-                ViewerHostBridge.pluralRes(ViewerHostPluralKey.SHELL_UPDATE_DOWNLOAD_DETAIL_EXCEEDED),
+                ViewerHostR.plurals.shell_update_download_detail_exceeded,
                 kind.maxBytes.toPluralQuantity(),
                 kind.maxBytes,
             )
 
         is UpdateDownloadException.Kind.Http ->
             UiText.StringResource(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_DOWNLOAD_DETAIL_HTTP),
+                ViewerHostR.string.shell_update_download_detail_http,
                 kind.code,
             )
 
         is UpdateDownloadException.Kind.Incomplete ->
             UiText.PluralResource(
-                ViewerHostBridge.pluralRes(ViewerHostPluralKey.SHELL_UPDATE_DOWNLOAD_DETAIL_INCOMPLETE),
+                ViewerHostR.plurals.shell_update_download_detail_incomplete,
                 kind.expectedBytes.toPluralQuantity(),
                 kind.writtenBytes,
                 kind.expectedBytes,
             )
 
         UpdateDownloadException.Kind.ChecksumMismatch ->
-            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_DOWNLOAD_DETAIL_CHECKSUM))
+            UiText.StringResource(ViewerHostR.string.shell_update_download_detail_checksum)
 
         is UpdateDownloadException.Kind.InsufficientStorage ->
             UiText.StringResource(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_DOWNLOAD_DETAIL_INSUFFICIENT_STORAGE),
+                ViewerHostR.string.shell_update_download_detail_insufficient_storage,
                 AssetCacheManager.formatBytes(kind.requiredBytes),
                 AssetCacheManager.formatBytes(kind.availableBytes),
             )
@@ -649,7 +648,7 @@ class UpdateController(
             clearNotificationState()
             _state.value =
                 UpdateUiState.Failed(
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_FAILED_FILE_MISSING)),
+                    UiText.StringResource(ViewerHostR.string.shell_update_failed_file_missing),
                     release,
                 )
             return
@@ -675,9 +674,9 @@ class UpdateController(
                     _state.value =
                         UpdateUiState.Failed(
                             UiText.StringResource(
-                                ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_FAILED_OPEN_INSTALLER),
+                                ViewerHostR.string.shell_update_failed_open_installer,
                                 e.message?.let { UiText.DynamicString(it) }
-                                    ?: UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_FAILED_UNKNOWN_ERROR)),
+                                    ?: UiText.StringResource(ViewerHostR.string.shell_update_failed_unknown_error),
                             ),
                             release,
                         )

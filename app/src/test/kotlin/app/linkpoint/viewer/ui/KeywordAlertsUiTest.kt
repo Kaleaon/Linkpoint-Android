@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -109,7 +110,7 @@ class KeywordAlertsUiTest {
             .fetchSemanticsNode()
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         assertEquals(
-            app.getString(R.string.chat_keyword_alert_state_a11y),
+            app.getString(SocialR.string.chat_keyword_alert_state_a11y),
             containerNode.config[SemanticsProperties.StateDescription],
         )
         assertTrue(
@@ -190,7 +191,7 @@ class KeywordAlertsUiTest {
         val _ = composeRule.onNodeWithTag("chat_keyword_alert_badge_42", useUnmergedTree = true).assertIsDisplayed()
         val rowNode = composeRule.onNodeWithTag("chat_message_row_42", useUnmergedTree = true).fetchSemanticsNode()
         assertEquals(
-            app.getString(R.string.chat_keyword_alert_state_a11y),
+            app.getString(SocialR.string.chat_keyword_alert_state_a11y),
             rowNode.config[SemanticsProperties.StateDescription],
         )
         // Verify child Text with LinkAnnotation remains individually reachable (not merged away).
@@ -243,7 +244,7 @@ class KeywordAlertsUiTest {
         val _ = composeRule.onNodeWithTag("conference_keyword_alert_badge_77", useUnmergedTree = true).assertIsDisplayed()
         val cardNode = composeRule.onNodeWithTag("conference_message_row_77", useUnmergedTree = true).fetchSemanticsNode()
         assertEquals(
-            app.getString(R.string.chat_keyword_alert_state_a11y),
+            app.getString(SocialR.string.chat_keyword_alert_state_a11y),
             cardNode.config[SemanticsProperties.StateDescription],
         )
     }
@@ -279,7 +280,7 @@ class KeywordAlertsUiTest {
         val previewBubble = composeRule.onNodeWithTag("settings_keyword_alerts_preview_bubble", useUnmergedTree = true)
             .fetchSemanticsNode()
         assertEquals(
-            app.getString(R.string.chat_keyword_alert_state_a11y),
+            app.getString(SocialR.string.chat_keyword_alert_state_a11y),
             previewBubble.config[SemanticsProperties.StateDescription],
         )
 

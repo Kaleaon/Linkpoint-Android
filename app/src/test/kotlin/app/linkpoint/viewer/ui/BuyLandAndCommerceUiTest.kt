@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -73,13 +74,13 @@ class BuyLandAndCommerceUiTest {
         )
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.commerce_buy_land_validation_insufficient_balance,
+                WorldToolsR.string.commerce_buy_land_validation_insufficient_balance,
                 app.linkpoint.viewer.ui.components.LocaleFormatters.formatLinden(4_500, locale = Locale.US),
             ),
             shortfallMsg,
         )
         assertEquals(
-            UiText.StringResource(app.linkpoint.viewer.R.string.commerce_buy_land_validation_covenant_not_accepted),
+            UiText.StringResource(WorldToolsR.string.commerce_buy_land_validation_covenant_not_accepted),
             BuyLandModalDefaults.validationSummary(ParcelPurchaseValidationResult.CovenantNotAccepted),
         )
     }
@@ -131,9 +132,9 @@ class BuyLandAndCommerceUiTest {
         )
         assertTrue(
             "BuyLandModal must use localized strings for covenant timeout, request failure, and disconnected purchase errors",
-            buyLandSrc.contains("R.string.commerce_buy_land_covenant_timeout") &&
-                buyLandSrc.contains("R.string.commerce_buy_land_covenant_request_failed") &&
-                buyLandSrc.contains("R.string.commerce_buy_land_disconnected"),
+            buyLandSrc.contains("WorldToolsR.string.commerce_buy_land_covenant_timeout") &&
+                buyLandSrc.contains("WorldToolsR.string.commerce_buy_land_covenant_request_failed") &&
+                buyLandSrc.contains("WorldToolsR.string.commerce_buy_land_disconnected"),
         )
         assertFalse(
             "BuyLandModal must not hardcode Color(...) literals",

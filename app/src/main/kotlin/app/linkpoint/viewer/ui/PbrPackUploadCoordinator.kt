@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.util.Log
 import androidx.annotation.StringRes
@@ -62,18 +63,18 @@ enum class PbrPackMapSlot(
     val suffix: String,
     @param:StringRes val labelRes: Int,
 ) {
-    BASE_COLOR(suffix = "BaseColor", labelRes = R.string.upload_pbr_channel_base_color),
-    NORMAL(suffix = "Normal", labelRes = R.string.upload_pbr_channel_normal),
-    ORM(suffix = "ORM", labelRes = R.string.upload_pbr_channel_occlusion),
+    BASE_COLOR(suffix = "BaseColor", labelRes = ViewerHostR.string.upload_pbr_channel_base_color),
+    NORMAL(suffix = "Normal", labelRes = ViewerHostR.string.upload_pbr_channel_normal),
+    ORM(suffix = "ORM", labelRes = ViewerHostR.string.upload_pbr_channel_occlusion),
 }
 
 /** Upload stage within a multi-asset PBR material pack upload. */
 enum class PbrPackUploadStage(
     @param:StringRes val labelRes: Int,
 ) {
-    BASE_COLOR(labelRes = R.string.upload_pbr_channel_base_color),
-    NORMAL(labelRes = R.string.upload_pbr_channel_normal),
-    ORM(labelRes = R.string.upload_pbr_channel_occlusion),
+    BASE_COLOR(labelRes = ViewerHostR.string.upload_pbr_channel_base_color),
+    NORMAL(labelRes = ViewerHostR.string.upload_pbr_channel_normal),
+    ORM(labelRes = ViewerHostR.string.upload_pbr_channel_occlusion),
     MATERIAL(labelRes = R.string.upload_pbr_stage_material),
     ;
 

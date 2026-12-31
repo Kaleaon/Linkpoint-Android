@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
@@ -583,11 +585,11 @@ class SystemDialogAndCsubTest {
         assertEquals("-5m", RadarElevationLogic.formatElevationDelta(-5))
         assertEquals("LEVEL", RadarElevationLogic.formatElevationDelta(0))
 
-        assertEquals(R.string.social_radar_compass_north, RadarElevationLogic.computeCompassBearing(0f, 10f))
-        assertEquals(R.string.social_radar_compass_east, RadarElevationLogic.computeCompassBearing(10f, 0f))
-        assertEquals(R.string.social_radar_compass_south, RadarElevationLogic.computeCompassBearing(0f, -10f))
-        assertEquals(R.string.social_radar_compass_west, RadarElevationLogic.computeCompassBearing(-10f, 0f))
-        assertEquals(R.string.social_radar_compass_north_east, RadarElevationLogic.computeCompassBearing(10f, 10f))
+        assertEquals(UiStateR.string.social_radar_compass_north, RadarElevationLogic.computeCompassBearing(0f, 10f))
+        assertEquals(UiStateR.string.social_radar_compass_east, RadarElevationLogic.computeCompassBearing(10f, 0f))
+        assertEquals(UiStateR.string.social_radar_compass_south, RadarElevationLogic.computeCompassBearing(0f, -10f))
+        assertEquals(UiStateR.string.social_radar_compass_west, RadarElevationLogic.computeCompassBearing(-10f, 0f))
+        assertEquals(UiStateR.string.social_radar_compass_north_east, RadarElevationLogic.computeCompassBearing(10f, 10f))
 
         // Non-finite wire values are unknown, never a crash or a
         // fabricated LEVEL/North; extreme deltas saturate.
@@ -1282,9 +1284,9 @@ class SystemDialogAndCsubTest {
             owner,
             enExplanation,
         )
-        val enAllow = enContext.getString(R.string.system_dialog_experience_allow_cd, title, owner)
-        val enIgnore = enContext.getString(R.string.system_dialog_experience_ignore_cd, title, owner)
-        val enBlock = enContext.getString(R.string.system_dialog_experience_block_cd, title, owner)
+        val enAllow = enContext.getString(UiComponentsR.string.system_dialog_experience_allow_cd, title, owner)
+        val enIgnore = enContext.getString(UiComponentsR.string.system_dialog_experience_ignore_cd, title, owner)
+        val enBlock = enContext.getString(UiComponentsR.string.system_dialog_experience_block_cd, title, owner)
 
         assertTrue(title in enAnnouncement)
         assertTrue(owner in enAnnouncement)
@@ -1314,9 +1316,9 @@ class SystemDialogAndCsubTest {
                 owner,
                 explanation,
             )
-            val allow = ctx.getString(R.string.system_dialog_experience_allow_cd, title, owner)
-            val ignore = ctx.getString(R.string.system_dialog_experience_ignore_cd, title, owner)
-            val block = ctx.getString(R.string.system_dialog_experience_block_cd, title, owner)
+            val allow = ctx.getString(UiComponentsR.string.system_dialog_experience_allow_cd, title, owner)
+            val ignore = ctx.getString(UiComponentsR.string.system_dialog_experience_ignore_cd, title, owner)
+            val block = ctx.getString(UiComponentsR.string.system_dialog_experience_block_cd, title, owner)
 
             assertTrue("Announcement in $locale must contain title", title in announcement)
             assertTrue("Announcement in $locale must contain owner", owner in announcement)

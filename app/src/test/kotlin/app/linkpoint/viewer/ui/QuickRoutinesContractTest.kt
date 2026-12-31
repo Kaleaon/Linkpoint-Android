@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.mcp.BuiltInRoutines
 import org.junit.Assert.assertNotNull
@@ -22,7 +23,7 @@ class QuickRoutinesContractTest {
         val drawer = loadPackage("app", "app.linkpoint.viewer.ui")
 
         val routinesIdx = drawer.indexOf("QuickRoutinesSection(host = host)")
-        val presenceIdx = drawer.indexOf("ThemedSectionTitle(stringResource(R.string.automation_step_presence))")
+        val presenceIdx = drawer.indexOf("ThemedSectionTitle(stringResource(UiComponentsR.string.automation_step_presence))")
         assertTrue("QuickPrefsDrawer must render QuickRoutinesSection", routinesIdx >= 0)
         assertTrue("QuickRoutinesSection must appear above Presence controls", routinesIdx < presenceIdx)
         assertTrue(

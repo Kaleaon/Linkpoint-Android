@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.diagnostics
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
@@ -10,8 +11,6 @@ import app.linkpoint.core.diagnostics.BugReportFormatter
 import app.linkpoint.core.diagnostics.BugReportSanitizer
 import app.linkpoint.viewer.diagnostics.AutoBugReporter.Companion.findActivity
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.security.SensitiveClipboard
 import kotlinx.coroutines.launch
 import java.io.File
@@ -70,7 +69,7 @@ internal fun AutoBugReporter.saveReportToDownloadsImpl(
         _lastDownloadsExport.value =
             saveMessage(
                 ctx,
-                ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_SAVED_TO),
+                ViewerHostR.string.shell_bug_report_saved_to,
                 "Saved to ${finalResult.locationLabel}",
                 finalResult.locationLabel,
             )
@@ -89,7 +88,7 @@ internal fun AutoBugReporter.saveAllReportsToDownloadsImpl(ctx: Context?): BugRe
     val snapshot = synchronized(storeLock) { _reports.value.toList() }
     if (snapshot.isEmpty()) {
         return BugReportSaveResult.Failed(
-            saveMessage(ctx, ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_SAVE_RESULT_NO_CAPTURED), "No captured bug reports to save."),
+            saveMessage(ctx, ViewerHostR.string.shell_bug_report_save_result_no_captured, "No captured bug reports to save."),
         )
     }
     val fileName = BugReportExporter.buildBundleFileName()
@@ -99,7 +98,7 @@ internal fun AutoBugReporter.saveAllReportsToDownloadsImpl(ctx: Context?): BugRe
         _lastDownloadsExport.value =
             saveQuantityMessage(
                 ctx,
-                ViewerHostBridge.pluralRes(ViewerHostPluralKey.SHELL_BUG_REPORT_SAVE_RESULT_SAVED_REPORTS),
+                ViewerHostR.plurals.shell_bug_report_save_result_saved_reports,
                 snapshot.size,
                 "Saved ${snapshot.size} report(s) to ${result.locationLabel}",
                 snapshot.size,
@@ -263,7 +262,7 @@ internal fun AutoBugReporter.exportSessionLogToDownloadsImpl(
         _lastDownloadsExport.value =
             saveMessage(
                 ctx,
-                ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_SAVE_RESULT_SAVED_SESSION_LOG),
+                ViewerHostR.string.shell_bug_report_save_result_saved_session_log,
                 "Saved session log to ${result.locationLabel}",
                 result.locationLabel,
             )
@@ -318,7 +317,7 @@ internal fun AutoBugReporter.exportMarkdown(
         return BugReportSaveResult.Failed(
             saveMessage(
                 ctx,
-                ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_SAVE_RESULT_CONTEXT_UNAVAILABLE),
+                ViewerHostR.string.shell_bug_report_save_result_context_unavailable,
                 "Android context unavailable for Downloads export.",
             ),
         )
@@ -339,7 +338,7 @@ internal fun AutoBugReporter.exportBinary(
         return BugReportSaveResult.Failed(
             saveMessage(
                 ctx,
-                ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_SAVE_RESULT_CONTEXT_UNAVAILABLE_BINARY),
+                ViewerHostR.string.shell_bug_report_save_result_context_unavailable_binary,
                 "Android context unavailable for binary Downloads export.",
             ),
         )

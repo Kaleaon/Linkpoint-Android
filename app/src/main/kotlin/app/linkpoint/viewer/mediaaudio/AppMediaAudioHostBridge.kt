@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.mediaaudio
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -37,11 +40,11 @@ import kotlinx.coroutines.flow.map
 object AppMediaAudioHostBridge {
     private val resourceProvider = object : MediaAudioResourceProvider {
         override fun stringResId(key: MediaAudioStringKey): Int = when (key) {
-            MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING -> R.string.auto_media_commute_briefing
+            MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING -> ViewerHostR.string.auto_media_commute_briefing
             MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_EMPTY -> R.string.auto_media_commute_briefing_empty
             MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_OFF -> R.string.auto_media_commute_briefing_privacy_off
             MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_ON -> R.string.auto_media_commute_briefing_privacy_on
-            MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READING_REDACTED -> R.string.auto_media_commute_briefing_reading_redacted
+            MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READING_REDACTED -> ViewerHostR.string.auto_media_commute_briefing_reading_redacted
             MediaAudioStringKey.AUTO_MEDIA_CURRENT_PARCEL -> R.string.auto_media_current_parcel
             MediaAudioStringKey.AUTO_MEDIA_CUSTOM_STREAM -> R.string.auto_media_custom_stream
             MediaAudioStringKey.AUTO_MEDIA_CUSTOM_STREAM_EMPTY -> R.string.auto_media_custom_stream_empty
@@ -51,30 +54,30 @@ object AppMediaAudioHostBridge {
             MediaAudioStringKey.AUTO_MEDIA_PARCEL_MUSIC -> R.string.auto_media_parcel_music
             MediaAudioStringKey.AUTO_MEDIA_ROOT_TITLE -> R.string.auto_media_root_title
             MediaAudioStringKey.MEDIA_DEFAULT_TITLE -> R.string.media_default_title
-            MediaAudioStringKey.NOTIF_CHANNEL_EVENT_REMINDERS_DESC -> R.string.notif_channel_event_reminders_desc
-            MediaAudioStringKey.NOTIF_CHANNEL_EVENT_REMINDERS_NAME -> R.string.notif_channel_event_reminders_name
+            MediaAudioStringKey.NOTIF_CHANNEL_EVENT_REMINDERS_DESC -> SettingsR.string.notif_channel_event_reminders_desc
+            MediaAudioStringKey.NOTIF_CHANNEL_EVENT_REMINDERS_NAME -> SettingsR.string.notif_channel_event_reminders_name
             MediaAudioStringKey.NOTIF_CHANNEL_GROUP_CHAT_DESC -> R.string.notif_channel_group_chat_desc
             MediaAudioStringKey.NOTIF_CHANNEL_GROUP_CHAT_NAME -> R.string.notif_channel_group_chat_name
             MediaAudioStringKey.NOTIF_CHANNEL_INVENTORY_OFFERS_DESC -> R.string.notif_channel_inventory_offers_desc
-            MediaAudioStringKey.NOTIF_CHANNEL_INVENTORY_OFFERS_NAME -> R.string.notif_channel_inventory_offers_name
+            MediaAudioStringKey.NOTIF_CHANNEL_INVENTORY_OFFERS_NAME -> ViewerHostR.string.notif_channel_inventory_offers_name
             MediaAudioStringKey.NOTIF_CHANNEL_KEYWORD_ALERTS_DESC -> R.string.notif_channel_keyword_alerts_desc
             MediaAudioStringKey.NOTIF_CHANNEL_KEYWORD_ALERTS_NAME -> R.string.notif_channel_keyword_alerts_name
-            MediaAudioStringKey.NOTIF_CHANNEL_LINDEN_SALES_DESC -> R.string.notif_channel_linden_sales_desc
-            MediaAudioStringKey.NOTIF_CHANNEL_LINDEN_SALES_NAME -> R.string.notif_channel_linden_sales_name
+            MediaAudioStringKey.NOTIF_CHANNEL_LINDEN_SALES_DESC -> SettingsR.string.notif_channel_linden_sales_desc
+            MediaAudioStringKey.NOTIF_CHANNEL_LINDEN_SALES_NAME -> ViewerHostR.string.notif_channel_linden_sales_name
             MediaAudioStringKey.NOTIF_CHANNEL_LOCAL_CHAT_DESC -> R.string.notif_channel_local_chat_desc
-            MediaAudioStringKey.NOTIF_CHANNEL_LOCAL_CHAT_NAME -> R.string.notif_channel_local_chat_name
+            MediaAudioStringKey.NOTIF_CHANNEL_LOCAL_CHAT_NAME -> ViewerHostR.string.notif_channel_local_chat_name
             MediaAudioStringKey.NOTIF_CHANNEL_MCP_APPROVALS_DESC -> R.string.notif_channel_mcp_approvals_desc
             MediaAudioStringKey.NOTIF_CHANNEL_MCP_APPROVALS_NAME -> R.string.notif_channel_mcp_approvals_name
             MediaAudioStringKey.NOTIF_CHANNEL_PRIVATE_IM_DESC -> R.string.notif_channel_private_im_desc
             MediaAudioStringKey.NOTIF_CHANNEL_PRIVATE_IM_NAME -> R.string.notif_channel_private_im_name
             MediaAudioStringKey.NOTIF_CHANNEL_RADAR_ALERTS_DESC -> R.string.notif_channel_radar_alerts_desc
-            MediaAudioStringKey.NOTIF_CHANNEL_RADAR_ALERTS_NAME -> R.string.notif_channel_radar_alerts_name
+            MediaAudioStringKey.NOTIF_CHANNEL_RADAR_ALERTS_NAME -> ViewerHostR.string.notif_channel_radar_alerts_name
             MediaAudioStringKey.NOTIF_CHANNEL_SCHEDULED_GROUP_NOTICES_DESC -> R.string.notif_channel_scheduled_group_notices_desc
             MediaAudioStringKey.NOTIF_CHANNEL_SCHEDULED_GROUP_NOTICES_NAME -> R.string.notif_channel_scheduled_group_notices_name
-            MediaAudioStringKey.NOTIF_CHANNEL_VIP_FRIEND_IM_DESC -> R.string.notif_channel_vip_friend_im_desc
-            MediaAudioStringKey.NOTIF_CHANNEL_VIP_FRIEND_IM_NAME -> R.string.notif_channel_vip_friend_im_name
+            MediaAudioStringKey.NOTIF_CHANNEL_VIP_FRIEND_IM_DESC -> SettingsR.string.notif_channel_vip_friend_im_desc
+            MediaAudioStringKey.NOTIF_CHANNEL_VIP_FRIEND_IM_NAME -> SettingsR.string.notif_channel_vip_friend_im_name
             MediaAudioStringKey.NOTIF_CHANNEL_WORLD_ALERTS_DESC -> R.string.notif_channel_world_alerts_desc
-            MediaAudioStringKey.NOTIF_CHANNEL_WORLD_ALERTS_NAME -> R.string.notif_channel_world_alerts_name
+            MediaAudioStringKey.NOTIF_CHANNEL_WORLD_ALERTS_NAME -> ViewerHostR.string.notif_channel_world_alerts_name
             MediaAudioStringKey.PRIVACY_SHIELD_REDACTED_SPOKEN_GROUP_CHAT -> R.string.privacy_shield_redacted_spoken_group_chat
             MediaAudioStringKey.PRIVACY_SHIELD_REDACTED_SPOKEN_LOCAL_CHAT -> R.string.privacy_shield_redacted_spoken_local_chat
             MediaAudioStringKey.PRIVACY_SHIELD_REDACTED_SPOKEN_RADAR_ALERT -> R.string.privacy_shield_redacted_spoken_radar_alert
@@ -92,10 +95,10 @@ object AppMediaAudioHostBridge {
             MediaAudioStringKey.RADAR_ALERT_LEFT_REGION -> R.string.radar_alert_left_region
             MediaAudioStringKey.RADAR_ALERT_NOTICE_TITLE -> R.string.radar_alert_notice_title
             MediaAudioStringKey.RADAR_ALERT_UNKNOWN_RESIDENT -> R.string.radar_alert_unknown_resident
-            MediaAudioStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_TRANSLATION_FAILED -> R.string.social_chat_translation_error_translation_failed
-            MediaAudioStringKey.SOCIAL_VOICE_CALL_ACCEPT -> R.string.social_voice_call_accept
-            MediaAudioStringKey.SOCIAL_VOICE_CALL_DECLINE -> R.string.social_voice_call_decline
-            MediaAudioStringKey.SOCIAL_VOICE_CHAT_BAR_CHANNEL_SPATIAL -> R.string.social_voice_chat_bar_channel_spatial
+            MediaAudioStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_TRANSLATION_FAILED -> ViewerHostR.string.social_chat_translation_error_translation_failed
+            MediaAudioStringKey.SOCIAL_VOICE_CALL_ACCEPT -> SocialR.string.social_voice_call_accept
+            MediaAudioStringKey.SOCIAL_VOICE_CALL_DECLINE -> SocialR.string.social_voice_call_decline
+            MediaAudioStringKey.SOCIAL_VOICE_CHAT_BAR_CHANNEL_SPATIAL -> SocialR.string.social_voice_chat_bar_channel_spatial
             MediaAudioStringKey.SOUND_AUDIO_PROFILE_GLASS_AQUA -> R.string.sound_audio_profile_glass_aqua
             MediaAudioStringKey.SOUND_AUDIO_PROFILE_MINIMAL_EDITORIAL -> R.string.sound_audio_profile_minimal_editorial
             MediaAudioStringKey.SOUND_AUDIO_PROFILE_NEUTRAL -> R.string.sound_audio_profile_neutral
@@ -107,7 +110,7 @@ object AppMediaAudioHostBridge {
             MediaAudioStringKey.SPOKEN_READOUT_DIALOG_TEXT_REPLY_REQUESTED -> R.string.spoken_readout_dialog_text_reply_requested
             MediaAudioStringKey.VOICE_ACTION_CALL_BACK -> R.string.voice_action_call_back
             MediaAudioStringKey.VOICE_ACTIVE_CHANNEL -> R.string.voice_active_channel
-            MediaAudioStringKey.VOICE_CALL_DEFAULT_LABEL -> R.string.voice_call_default_label
+            MediaAudioStringKey.VOICE_CALL_DEFAULT_LABEL -> ViewerHostR.string.voice_call_default_label
             MediaAudioStringKey.VOICE_INCOMING_CALL_TITLE -> R.string.voice_incoming_call_title
             MediaAudioStringKey.VOICE_INCOMING_CHANNEL -> R.string.voice_incoming_channel
             MediaAudioStringKey.VOICE_INCOMING_GROUP_CALL_TITLE -> R.string.voice_incoming_group_call_title
@@ -136,7 +139,7 @@ object AppMediaAudioHostBridge {
             MediaAudioStringKey.WORLD_WORLD_CHAT_BAR_DICTATE_ERROR_NO_MATCH -> R.string.world_world_chat_bar_dictate_error_no_match
             MediaAudioStringKey.WORLD_WORLD_CHAT_BAR_DICTATE_ERROR_SERVER -> R.string.world_world_chat_bar_dictate_error_server
             MediaAudioStringKey.WORLD_WORLD_CHAT_BAR_DICTATE_ERROR_SPEECH_TIMEOUT -> R.string.world_world_chat_bar_dictate_error_speech_timeout
-            MediaAudioStringKey.WORLD_WORLD_CHAT_BAR_DICTATE_PERMISSION_DENIED -> R.string.world_world_chat_bar_dictate_permission_denied
+            MediaAudioStringKey.WORLD_WORLD_CHAT_BAR_DICTATE_PERMISSION_DENIED -> SocialR.string.world_world_chat_bar_dictate_permission_denied
         }
 
         override fun pluralsResId(key: MediaAudioPluralsKey): Int = when (key) {

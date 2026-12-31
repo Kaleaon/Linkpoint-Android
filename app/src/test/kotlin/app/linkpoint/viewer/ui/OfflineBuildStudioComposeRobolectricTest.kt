@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.pm.ProviderInfo
@@ -302,17 +305,17 @@ class OfflineBuildStudioComposeRobolectricTest {
         val undoButton = composeRule.onNodeWithTag("offline_build_undo_button")
         val redoButton = composeRule.onNodeWithTag("offline_build_redo_button")
         val _ = undoButton.assertIsNotEnabled()
-        val _ = undoButton.assertContentDescriptionEquals(app.getString(R.string.shell_undo_action))
+        val _ = undoButton.assertContentDescriptionEquals(app.getString(UiComponentsR.string.shell_undo_action))
         val _ = redoButton.assertIsNotEnabled()
-        val _ = redoButton.assertContentDescriptionEquals(app.getString(R.string.shell_redo_action))
+        val _ = redoButton.assertContentDescriptionEquals(app.getString(UiStateR.string.shell_redo_action))
 
         val _ = composeRule.onNodeWithTag("offline_build_create_prim_button").performClick()
         val createdId = state.primsSnapshot().single().localId
-        val createKind = app.getString(R.string.offline_build_edit_kind_create)
-        val deleteKind = app.getString(R.string.offline_build_edit_kind_delete)
+        val createKind = app.getString(UiStateR.string.offline_build_edit_kind_create)
+        val deleteKind = app.getString(UiStateR.string.offline_build_edit_kind_delete)
 
         val _ = undoButton.assertIsEnabled()
-        val _ = undoButton.assertContentDescriptionEquals(app.getString(R.string.world_build_undo_kind_cd, createKind))
+        val _ = undoButton.assertContentDescriptionEquals(app.getString(BuildStudioR.string.world_build_undo_kind_cd, createKind))
 
         val deleteButton = composeRule.onNodeWithTag("offline_build_delete_prim_button")
         val _ = deleteButton.performScrollTo()
@@ -320,7 +323,7 @@ class OfflineBuildStudioComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertNull(state.scene.get(createdId))
-        val _ = undoButton.assertContentDescriptionEquals(app.getString(R.string.world_build_undo_kind_cd, deleteKind))
+        val _ = undoButton.assertContentDescriptionEquals(app.getString(BuildStudioR.string.world_build_undo_kind_cd, deleteKind))
 
         // Header Undo restores the deleted prim and updates Redo content description
         val _ = undoButton.performScrollTo()
@@ -328,9 +331,9 @@ class OfflineBuildStudioComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertNotNull(state.scene.get(createdId))
-        val _ = undoButton.assertContentDescriptionEquals(app.getString(R.string.world_build_undo_kind_cd, createKind))
+        val _ = undoButton.assertContentDescriptionEquals(app.getString(BuildStudioR.string.world_build_undo_kind_cd, createKind))
         val _ = redoButton.assertIsEnabled()
-        val _ = redoButton.assertContentDescriptionEquals(app.getString(R.string.world_build_redo_kind_cd, deleteKind))
+        val _ = redoButton.assertContentDescriptionEquals(app.getString(BuildStudioR.string.world_build_redo_kind_cd, deleteKind))
         val _ = composeRule.onNodeWithTag("offline_build_status_banner").assertIsDisplayed()
     }
 
@@ -1250,8 +1253,8 @@ class OfflineBuildStudioComposeRobolectricTest {
             val banner = composeRule.onNodeWithTag("offline_build_status_banner")
             val _ = banner.assertIsDisplayed()
             val expectedErrorPrefix = app.getString(
-                R.string.offline_build_collada_export_failed,
-                app.getString(R.string.shell_saf_open_destination_failed),
+                BuildStudioR.string.offline_build_collada_export_failed,
+                app.getString(BuildStudioR.string.shell_saf_open_destination_failed),
             )
             val _ = banner.assertTextContains(expectedErrorPrefix, substring = true)
             assertEquals(
@@ -1307,7 +1310,7 @@ class OfflineBuildStudioComposeRobolectricTest {
         }
 
         val expectedError = app.getString(
-            R.string.offline_build_collada_insufficient_storage_error,
+            BuildStudioR.string.offline_build_collada_insufficient_storage_error,
             AssetCacheManager.formatBytes(OfflineColladaExportHelper.DEFAULT_MIN_FREE_SPACE_BYTES),
             AssetCacheManager.formatBytes(2L * 1024L * 1024L),
         )
@@ -1697,7 +1700,7 @@ class OfflineBuildStudioComposeRobolectricTest {
             composeRule.runOnUiThread { scheduler.runCurrent() }
             composeRule.waitForIdle()
             val expectedBanner = ApplicationProvider.getApplicationContext<android.content.Context>()
-                .getString(R.string.shell_dest_pfs_recovered, 0, 0)
+                .getString(BuildStudioR.string.shell_dest_pfs_recovered, 0, 0)
             val _ = composeRule.onNodeWithTag("offline_build_status_banner")
                 .performScrollTo()
                 .assertIsDisplayed()

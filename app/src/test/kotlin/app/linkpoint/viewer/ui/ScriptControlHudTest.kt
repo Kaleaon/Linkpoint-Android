@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.net.AgentControl
@@ -211,8 +212,8 @@ class ScriptControlHudTest {
             "Fire button must be gated by shouldShowFireButton and expose testTag and stringResource",
             world.contains("if (shouldShowFireButton(camMode == CameraMode.MOUSELOOK, scriptControls))") &&
                 world.contains("testTag(\"world_fire_button\")") &&
-                world.contains("stringResource(R.string.world_fire_button)") &&
-                world.contains("stringResource(R.string.world_fire_button_cd)"),
+                world.contains("stringResource(WorldToolsR.string.world_fire_button)") &&
+                world.contains("stringResource(WorldToolsR.string.world_fire_button_cd)"),
         )
         assertTrue(
             "ContextualFireButton must place modifier: Modifier = Modifier as its first optional parameter",

@@ -1790,6 +1790,32 @@ def main(argv: list[str] | None = None) -> int:
         )
         validated_modules.append((":app", len(discover_base_string_catalogs(app_res_dir / "values"))))
 
+        for lib_mod in (
+            "viewer-theme",
+            "viewer-ui-state",
+            "viewer-host",
+            "viewer-ui-components",
+            "feature-build-studio",
+            "feature-settings",
+            "feature-inventory",
+            "feature-social",
+            "feature-world-tools",
+        ):
+            lib_res_rel = Path(f"{lib_mod}/src/main/res")
+            lib_res_dir = repo_root / lib_res_rel
+            if (lib_res_dir / "values").is_dir() and discover_base_string_catalogs(lib_res_dir / "values"):
+                violations.extend(
+                    check_xml_localization(
+                        res_dir=lib_res_dir,
+                        allowlist_path=app_allowlist_path,
+                        require_tier1=args.require_tier1,
+                        location_prefix=f"{lib_res_rel.as_posix()}/",
+                    )
+                )
+                validated_modules.append(
+                    (f":{lib_mod}", len(discover_base_string_catalogs(lib_res_dir / "values")))
+                )
+
         wear_res_dir = repo_root / WEAR_RES_REL_PATH
         if wear_res_dir.is_dir() or args.require_wear:
             wear_allowlist_path = repo_root / WEAR_ALLOWLIST_REL_PATH

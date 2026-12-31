@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import android.app.Activity
 import android.app.Application
 import android.app.NotificationChannel
@@ -364,7 +365,7 @@ class NotificationAlertsDndUiRobolectricTest {
             val statusNode = composeRule.onNodeWithTag("sound_notif_vip_dnd_status")
             val _ = statusNode.performScrollTo()
             val _ = statusNode.assertIsDisplayed()
-            val _ = statusNode.assertTextEquals(app.getString(R.string.sound_notif_vip_dnd_status_unknown))
+            val _ = statusNode.assertTextEquals(app.getString(SettingsR.string.sound_notif_vip_dnd_status_unknown))
             assertFalse(
                 "Pending VIP DND status must not display Off",
                 runCatching {
@@ -1050,9 +1051,9 @@ class NotificationAlertsDndUiRobolectricTest {
         composeRule.waitForIdle()
 
         val sampledChannels = listOf(
-            BackgroundNotificationChannel.PRIVATE_IM.channelId to app.getString(R.string.sound_notif_channel_private_im_title),
-            BackgroundNotificationChannel.GROUP_CHAT.channelId to app.getString(R.string.sound_notif_channel_group_chat_title),
-            BackgroundNotificationChannel.VIP_FRIEND_IM.channelId to app.getString(R.string.notif_channel_vip_friend_im_name),
+            BackgroundNotificationChannel.PRIVATE_IM.channelId to app.getString(SettingsR.string.sound_notif_channel_private_im_title),
+            BackgroundNotificationChannel.GROUP_CHAT.channelId to app.getString(SettingsR.string.sound_notif_channel_group_chat_title),
+            BackgroundNotificationChannel.VIP_FRIEND_IM.channelId to app.getString(SettingsR.string.notif_channel_vip_friend_im_name),
             Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID to app.getString(R.string.sound_notif_channel_voice_incoming_call_title),
             Prefs.APP_UPDATES_TONE_CHANNEL_ID to app.getString(R.string.sound_notif_channel_app_updates_title),
         )
@@ -1098,7 +1099,7 @@ class NotificationAlertsDndUiRobolectricTest {
         val allowDndLabel = app.getString(R.string.sound_notif_vip_dnd_open_settings)
         val vipDndButtons = listOf(
             "sound_notif_vip_dnd_settings_button" to
-                "$allowDndLabel, ${app.getString(R.string.notif_channel_vip_friend_im_name)}",
+                "$allowDndLabel, ${app.getString(SettingsR.string.notif_channel_vip_friend_im_name)}",
             "sound_notif_${Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID}_dnd_settings_button" to
                 "$allowDndLabel, ${app.getString(R.string.voice_vip_incoming_channel)}",
             "sound_notif_${Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID}_dnd_settings_button" to
@@ -1303,7 +1304,7 @@ class NotificationAlertsDndUiRobolectricTest {
             val _ = statusNode.performScrollTo()
             val _ = statusNode.assertIsDisplayed()
             assertNull("Fixture channel must remain absent during the UI query", nm.getNotificationChannel(missingChannelId))
-            val _ = statusNode.assertTextEquals(app.getString(R.string.sound_notif_vip_dnd_status_unknown))
+            val _ = statusNode.assertTextEquals(app.getString(SettingsR.string.sound_notif_vip_dnd_status_unknown))
             assertFalse(
                 "Missing VIP channel must not display Off",
                 runCatching {

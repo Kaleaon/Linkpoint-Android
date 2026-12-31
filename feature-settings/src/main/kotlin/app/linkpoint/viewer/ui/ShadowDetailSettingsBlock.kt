@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -13,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -48,9 +48,9 @@ fun ShadowDetailSettingsBlock(
 
         SunMoonShadowSummaryKey.CONSTRAINED_TIER -> stringResource(
             if (controlCap.sunMoonShadowEnabled) {
-                ViewerResourceBridge.stringResByName("settings_graphics_shadow_sun_moon_summary_constrained_filament", "Sun/Moon shadows are limited to 1 cascade on constrained devices to protect framerate")
+                SettingsR.string.settings_graphics_shadow_sun_moon_summary_constrained_filament
             } else {
-                ViewerResourceBridge.stringResByName("settings_graphics_shadow_sun_moon_summary_constrained", "OpenGL ES Sun/Moon shadows are disabled on constrained devices to protect framerate")
+                SettingsR.string.settings_graphics_shadow_sun_moon_summary_constrained
             },
         )
     }

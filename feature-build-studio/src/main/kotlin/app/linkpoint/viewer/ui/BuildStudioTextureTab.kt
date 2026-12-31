@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
@@ -44,8 +46,6 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
@@ -579,14 +579,14 @@ fun BuildStudioTextureTab(
                             BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null
                         )
                 ) {
-                    onStatus(resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)), true)
+                    onStatus(resources.getString(UiStateR.string.world_build_studio_status_object_uuid_unavailable), true)
                     return@BuildStudioMaterialSwatchTray
                 }
                 val sampleFaceIdx = faceIdx.coerceAtLeast(0)
                 val basePbrId = BuildStudioTextureLogic.resolveFaceMaterialId(liveObject.materialIds, sampleFaceIdx)
                 val label = basePbrId?.let { assetDisplayNames[it] }?.takeIf { it.isNotBlank() }
                     ?: assetDisplayNames[curFace.textureId]?.takeIf { it.isNotBlank() }
-                    ?: resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL), sampleFaceIdx)
+                    ?: resources.getString(UiStateR.string.world_build_studio_swatch_default_face_label, sampleFaceIdx)
                 val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
                     obj = liveObject,
                     faceIndex = sampleFaceIdx,
@@ -600,19 +600,19 @@ fun BuildStudioTextureTab(
                         selectedSwatchId = result.added.id
                         val addedLabel = result.added.label.ifBlank {
                             resources.getString(
-                                ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL),
+                                UiStateR.string.world_build_studio_swatch_default_face_label,
                                 (result.added.sourceFaceIndex ?: sampleFaceIdx).coerceAtLeast(0),
                             )
                         }
                         onStatus(
-                            resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_swatch_saved_status", "Saved swatch %1\$s"), addedLabel),
+                            resources.getString(BuildStudioR.string.world_build_studio_swatch_saved_status, addedLabel),
                             false,
                         )
                     }
 
                     is SwatchAddResult.TrayFullAllPinned -> {
                         onStatus(
-                            resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED)),
+                            resources.getString(UiStateR.string.world_build_studio_swatch_tray_full_pinned),
                             true,
                         )
                     }
@@ -625,7 +625,7 @@ fun BuildStudioTextureTab(
                             BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null
                         )
                 ) {
-                    onStatus(resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)), true)
+                    onStatus(resources.getString(UiStateR.string.world_build_studio_status_object_uuid_unavailable), true)
                     return@BuildStudioMaterialSwatchTray
                 }
                 selectedSwatchId = swatch.id
@@ -659,21 +659,21 @@ fun BuildStudioTextureTab(
                             is SwatchApplyOutcome.Blocked -> {
                                 val msg = when {
                                     outcome.missingCapabilities.isNotEmpty() -> resources.getString(
-                                        ViewerResourceBridge.stringResByName("world_build_studio_swatch_missing_caps_status", "Region does not support required capabilities: %1\$s"),
+                                        BuildStudioR.string.world_build_studio_swatch_missing_caps_status,
                                         outcome.missingCapabilities.joinToString(", "),
                                     )
 
                                     outcome.reason == SwatchApplyBlockReason.NO_CHANNELS_SELECTED -> resources.getString(
-                                        ViewerResourceBridge.stringResByName("world_build_studio_swatch_no_channels_selected", "Select at least one material channel to apply"),
+                                        BuildStudioR.string.world_build_studio_swatch_no_channels_selected,
                                     )
 
                                     outcome.reason == SwatchApplyBlockReason.OBJECT_UUID_UNAVAILABLE -> resources.getString(
-                                        ViewerResourceBridge.stringResByName("world_build_studio_swatch_object_uuid_unavailable", "Object UUID unavailable"),
+                                        BuildStudioR.string.world_build_studio_swatch_object_uuid_unavailable,
                                     )
 
                                     !outcome.errorMessage.isNullOrBlank() -> outcome.errorMessage.orEmpty()
 
-                                    else -> resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_swatch_apply_failed", "Failed to apply material swatch"))
+                                    else -> resources.getString(BuildStudioR.string.world_build_studio_swatch_apply_failed)
                                 }
                                 onStatus(msg, true)
                             }
@@ -706,18 +706,18 @@ fun BuildStudioTextureTab(
                                 if (outcome.partialFailure) {
                                     onStatus(
                                         outcome.errorMessage?.takeIf { it.isNotBlank() }
-                                            ?: resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_swatch_apply_failed", "Failed to apply material swatch")),
+                                            ?: resources.getString(BuildStudioR.string.world_build_studio_swatch_apply_failed),
                                         true,
                                     )
                                 } else {
                                     val appliedLabel = swatch.label.ifBlank {
                                         resources.getString(
-                                            ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL),
+                                            UiStateR.string.world_build_studio_swatch_default_face_label,
                                             (swatch.sourceFaceIndex ?: 0).coerceAtLeast(0),
                                         )
                                     }
                                     onStatus(
-                                        resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_swatch_applied_status", "Applied material swatch %1\$s"), appliedLabel),
+                                        resources.getString(BuildStudioR.string.world_build_studio_swatch_applied_status, appliedLabel),
                                         false,
                                     )
                                 }
@@ -736,12 +736,12 @@ fun BuildStudioTextureTab(
                     if (wasSelected) selectedSwatchId = null
                     val swatchLabel = removedSnapshot.swatch.label.ifBlank {
                         resources.getString(
-                            ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL),
+                            UiStateR.string.world_build_studio_swatch_default_face_label,
                             (removedSnapshot.swatch.sourceFaceIndex ?: 0).coerceAtLeast(0),
                         )
                     }
                     val removedMessage = resources.getString(
-                        ViewerResourceBridge.stringResByName("world_build_studio_swatch_removed_notice", "Removed swatch “%1\$s”"),
+                        BuildStudioR.string.world_build_studio_swatch_removed_notice,
                         swatchLabel,
                     )
                     val restoreRemovedSwatch: () -> Unit = {
@@ -977,7 +977,7 @@ fun BuildStudioTextureTab(
                             sceneVersion = backend.sceneVersion
                             onSceneVersionRefresh?.invoke()
                             onStatus(
-                                resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_local_texture_reverted_status", "Reverted Local Texture preview back to server texture.")),
+                                resources.getString(BuildStudioR.string.world_build_studio_local_texture_reverted_status),
                                 false,
                             )
                         },
@@ -1091,7 +1091,7 @@ fun BuildStudioTextureTab(
                                     onClick = {
                                         texUuidStr = FaceAppearance.BLANK_ID.toString()
                                         pickedLegacyTexName =
-                                            resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_blank_texture_name", "Blank Texture"))
+                                            resources.getString(BuildStudioR.string.world_build_studio_blank_texture_name)
                                         legacyTexUuidError = null
                                     },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
@@ -1155,7 +1155,7 @@ fun BuildStudioTextureTab(
                                     localId = liveObject.localId,
                                     updatedTe = updatedTe,
                                     extendedFields = extendedFields,
-                                    updatedStatusMsg = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_texture", "Updated texture & appearance")),
+                                    updatedStatusMsg = resources.getString(BuildStudioR.string.world_build_studio_status_updated_texture),
                                     onRecordTextureEdit = onRecordTextureEdit,
                                     onStatus = onStatus,
                                 )
@@ -1406,7 +1406,7 @@ fun BuildStudioTextureTab(
                         legacyTexUuidError = invalidUuidMsg
                         showLegacyManualUuid = true
                         legacyChannel = LegacyMaterialChannel.DIFFUSE
-                        onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_invalid_texture_uuid", "Invalid Texture UUID. %1\$s"), invalidUuidMsg), true)
+                        onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_invalid_texture_uuid, invalidUuidMsg), true)
                         return@ThemedButton
                     }
                     legacyTexUuidError = null
@@ -1439,7 +1439,7 @@ fun BuildStudioTextureTab(
                             localId = liveObject.localId,
                             updatedTe = updatedTe,
                             extendedFields = extendedFields,
-                            updatedStatusMsg = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_texture", "Updated texture & appearance")),
+                            updatedStatusMsg = resources.getString(BuildStudioR.string.world_build_studio_status_updated_texture),
                             onRecordTextureEdit = onRecordTextureEdit,
                             onStatus = onStatus,
                             onApplied = { onBufferedEditsDirtyChange(false) },
@@ -1452,7 +1452,7 @@ fun BuildStudioTextureTab(
                         normMapUuidError = invalidUuidMsg
                         showNormManualUuid = true
                         legacyChannel = LegacyMaterialChannel.BUMPINESS
-                        onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_invalid_texture_uuid", "Invalid Texture UUID. %1\$s"), invalidUuidMsg), true)
+                        onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_invalid_texture_uuid, invalidUuidMsg), true)
                         return@ThemedButton
                     }
                     val parsedNormId = parsedNormRes.getOrNull()
@@ -1470,7 +1470,7 @@ fun BuildStudioTextureTab(
                         specMapUuidError = invalidUuidMsg
                         showSpecManualUuid = true
                         legacyChannel = LegacyMaterialChannel.SHININESS
-                        onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_invalid_texture_uuid", "Invalid Texture UUID. %1\$s"), invalidUuidMsg), true)
+                        onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_invalid_texture_uuid, invalidUuidMsg), true)
                         return@ThemedButton
                     }
                     val parsedSpecId = parsedSpecRes.getOrNull()
@@ -1538,7 +1538,7 @@ fun BuildStudioTextureTab(
                             localId = liveObject.localId,
                             updatedTe = updatedTe,
                             extendedFields = extendedFields,
-                            updatedStatusMsg = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_texture", "Updated texture & appearance")),
+                            updatedStatusMsg = resources.getString(BuildStudioR.string.world_build_studio_status_updated_texture),
                             onRecordTextureEdit = onRecordTextureEdit,
                             onStatus = onStatus,
                             onApplied = { onBufferedEditsDirtyChange(false) },
@@ -1595,7 +1595,7 @@ fun BuildStudioTextureTab(
                                 onRecordLegacyMaterialEdit(prevTexSnap, nextTexSnap, prevMatSnap, nextMatSnap)
                                 sceneVersion = backend.sceneVersion
                                 onSceneVersionRefresh?.invoke()
-                                onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_texture", "Updated texture & appearance")), false)
+                                onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_texture), false)
                             }
                         } finally {
                             legacyMaterialInFlight = false

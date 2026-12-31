@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -130,7 +132,7 @@ internal class ParcelAdminScreenState(
                     actionFeedback = AsyncActionFeedback.Success(ctx.getString(confirmedMessageRes))
                     retryAction = null
                 } else {
-                    actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_save_timeout))
+                    actionFeedback = AsyncActionFeedback.Error(ctx.getString(WorldToolsR.string.settings_parcel_admin_save_timeout))
                     retryAction = onRetry
                 }
             } catch (e: CancellationException) {
@@ -166,7 +168,7 @@ internal class ParcelAdminScreenState(
         }
         if (host.session.state.value != ConnectionState.CONNECTED) {
             retryAction = retrySave
-            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.shell_reconnecting_action_unavailable))
+            actionFeedback = AsyncActionFeedback.Error(ctx.getString(UiComponentsR.string.shell_reconnecting_action_unavailable))
             return
         }
         val liveParcel = host.session.parcel.value
@@ -186,7 +188,7 @@ internal class ParcelAdminScreenState(
         }
         if (!canManage || !host.session.canManageParcel(liveParcel)) {
             retryAction = null
-            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
+            actionFeedback = AsyncActionFeedback.Error(ctx.getString(WorldToolsR.string.settings_parcel_admin_not_authorized))
             return
         }
         val revBefore = host.session.parcelPropertiesRevision.value
@@ -258,7 +260,7 @@ internal class ParcelAdminScreenState(
             )
         if (!sent) {
             retryAction = null
-            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
+            actionFeedback = AsyncActionFeedback.Error(ctx.getString(WorldToolsR.string.settings_parcel_admin_not_authorized))
             return
         }
         awaitParcelConfirmation(
@@ -279,7 +281,7 @@ internal class ParcelAdminScreenState(
         val currentDraft = draft ?: p?.let(ParcelEditDraft::fromParcel) ?: return
         if (host.session.state.value != ConnectionState.CONNECTED) {
             retryAction = { applyAutoReturnTimer() }
-            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.shell_reconnecting_action_unavailable))
+            actionFeedback = AsyncActionFeedback.Error(ctx.getString(UiComponentsR.string.shell_reconnecting_action_unavailable))
             return
         }
         val liveParcel = host.session.parcel.value
@@ -299,7 +301,7 @@ internal class ParcelAdminScreenState(
         }
         if (!canManage || !host.session.canManageParcel(liveParcel)) {
             retryAction = null
-            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
+            actionFeedback = AsyncActionFeedback.Error(ctx.getString(WorldToolsR.string.settings_parcel_admin_not_authorized))
             return
         }
         val minutes = currentDraft.autoReturnText.trim().toIntOrNull()?.takeIf { it >= 0 }
@@ -311,7 +313,7 @@ internal class ParcelAdminScreenState(
         val revBefore = host.session.parcelPropertiesRevision.value
         if (!host.session.setParcelAutoReturn(minutes)) {
             retryAction = null
-            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
+            actionFeedback = AsyncActionFeedback.Error(ctx.getString(WorldToolsR.string.settings_parcel_admin_not_authorized))
             return
         }
         awaitParcelConfirmation(
@@ -369,7 +371,7 @@ internal fun ParcelAdminScreenState.ConfirmationDialogs(
                     retryAction = null
                     actionFeedback =
                         AsyncActionFeedback.Error(
-                            ctx.getString(R.string.settings_parcel_admin_not_authorized),
+                            ctx.getString(WorldToolsR.string.settings_parcel_admin_not_authorized),
                         )
                 }
             },
@@ -379,7 +381,7 @@ internal fun ParcelAdminScreenState.ConfirmationDialogs(
     if (showBudgetInspector) {
         app.linkpoint.viewer.ui.components.ThemedBottomSheet(
             onDismissRequest = { showBudgetInspector = false },
-            title = stringResource(R.string.world_parcel_budget_title),
+            title = stringResource(WorldToolsR.string.world_parcel_budget_title),
             closeTestTag = "parcel_budget_inspector_close_btn",
             scrollableBody = false,
             archetype = app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype.CONTENT_READER,
@@ -416,9 +418,9 @@ internal fun ParcelAdminScreenState.ConfirmationDialogs(
             confirmLabel =
             stringResource(
                 if (isOthers) {
-                    R.string.settings_parcel_admin_return_others
+                    WorldToolsR.string.settings_parcel_admin_return_others
                 } else {
-                    R.string.settings_parcel_admin_return_group
+                    WorldToolsR.string.settings_parcel_admin_return_group
                 },
             ),
             onConfirm = {
@@ -442,7 +444,7 @@ internal fun ParcelAdminScreenState.ConfirmationDialogs(
                 } else {
                     retryAction = null
                     actionFeedback =
-                        AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
+                        AsyncActionFeedback.Error(ctx.getString(WorldToolsR.string.settings_parcel_admin_not_authorized))
                 }
             },
             onDismiss = { pendingReturnType = null },
@@ -473,7 +475,7 @@ internal fun ParcelAdminScreenState.ConfirmationDialogs(
                 } else {
                     retryAction = null
                     actionFeedback =
-                        AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
+                        AsyncActionFeedback.Error(ctx.getString(WorldToolsR.string.settings_parcel_admin_not_authorized))
                 }
             },
             onDismiss = { pendingReturnSelectedIds = null },
@@ -519,7 +521,7 @@ internal fun ParcelAccessResidentSuggestions(
             ).take(8)
         }
     val privacyPolicy = LocalDisplayPrivacyPolicy.current
-    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
+    val anonymousResidentLabel = stringResource(UiComponentsR.string.system_dialog_anonymous_resident)
     val suggestionDensityTokens = LocalLinkpointLook.current.densityTokens
     for (suggestion in suggestions) {
         val displaySuggestionName = resolveParcelAccessResidentLabel(
@@ -567,7 +569,7 @@ internal fun ParcelAccessResidentSuggestions(
                                 ctx.getString(R.string.settings_parcel_admin_allowed_requested_named, displaySuggestionName),
                             )
                         } else {
-                            onAccessMutationResult(false, ctx.getString(R.string.settings_parcel_admin_not_authorized))
+                            onAccessMutationResult(false, ctx.getString(WorldToolsR.string.settings_parcel_admin_not_authorized))
                         }
                     },
                     enabled = canManage,

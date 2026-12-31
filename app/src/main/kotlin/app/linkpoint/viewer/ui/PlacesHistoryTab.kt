@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,7 +82,7 @@ internal fun ColumnScope.PlacesHistoryTabContent(
                     .padding(bottom = headerExtraBottomSpace)
                     .worldTextInputFocus(host.worldInput)
                     .testTag("places_history_search"),
-                accessibilityLabel = stringResource(R.string.world_teleport_history_search_cd),
+                accessibilityLabel = stringResource(UiComponentsR.string.world_teleport_history_search_cd),
                 placeholder = {
                     Text(
                         text = stringResource(R.string.shell_teleport_history_dropd_search_region_or_coords),
@@ -129,7 +130,7 @@ internal fun ColumnScope.PlacesHistoryTabContent(
             item(key = "places_history_empty_filter") {
                 LinkpointStateBlock(
                     message = stringResource(R.string.world_places_history_empty_filter),
-                    actionLabel = stringResource(R.string.world_places_clear_search),
+                    actionLabel = stringResource(UiComponentsR.string.world_places_clear_search),
                     onAction = { onHistorySearchQueryChange("") },
                     scrollable = false,
                     modifier = Modifier

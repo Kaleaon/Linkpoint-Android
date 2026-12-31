@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -92,15 +95,15 @@ internal fun InventorySearchInputAndUtilityRow(
                 onFilterQueryChange(it)
             },
             enabled = !mutationBusy,
-            accessibilityLabel = stringResource(R.string.offline_hub_inventory_search_label),
+            accessibilityLabel = stringResource(InventoryR.string.offline_hub_inventory_search_label),
             placeholder = {
                 val allFoldersIndexed = !crawlProgress.isCrawling &&
                     crawlProgress.totalFolders > 0 &&
                     crawlProgress.loadedFolders >= crawlProgress.totalFolders
                 val placeholderRes = if (allFoldersIndexed) {
-                    R.string.inventory_search_placeholder
+                    InventoryR.string.inventory_search_placeholder
                 } else {
-                    R.string.social_info_search_loaded_folders_items
+                    InventoryR.string.social_info_search_loaded_folders_items
                 }
                 Text(
                     text = stringResource(placeholderRes),
@@ -115,7 +118,7 @@ internal fun InventorySearchInputAndUtilityRow(
                         onClick = { clearSearchAndFilters() },
                         enabled = !mutationBusy,
                     ) {
-                        Icon(LinkpointIcons.Action.ClearInput, contentDescription = stringResource(R.string.inventory_share_clear_search_cd))
+                        Icon(LinkpointIcons.Action.ClearInput, contentDescription = stringResource(UiComponentsR.string.inventory_share_clear_search_cd))
                     }
                 }
             },
@@ -166,9 +169,9 @@ internal fun InventoryUtilityChipRow(
             InventoryChipFilterSelection(filterState = filterState, selectedAssetTypes = selectedAssetTypes)
         }
         val activeFilterCount = chipFilterSelection.activeFilterCount
-        val filtersLabel = stringResource(R.string.commerce_grid_search_filters)
+        val filtersLabel = stringResource(UiComponentsR.string.commerce_grid_search_filters)
         val filtersBadgeAnnouncement = if (activeFilterCount > 0) {
-            pluralStringResource(R.plurals.inventory_filters_active_cd, activeFilterCount, activeFilterCount)
+            pluralStringResource(InventoryR.plurals.inventory_filters_active_cd, activeFilterCount, activeFilterCount)
         } else {
             filtersLabel
         }
@@ -245,7 +248,7 @@ internal fun InventoryUtilityChipRow(
                         baseFilterState = next.filterState
                         selectedAssetTypes = next.selectedAssetTypes
                     },
-                    label = { Text(stringResource(R.string.inventory_demo_filter_chip), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { Text(stringResource(InventoryR.string.inventory_demo_filter_chip), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = if (filterState.demosOnly) {
                         {
                             Icon(
@@ -285,7 +288,7 @@ internal fun InventoryUtilityChipRow(
                         onClick = { pendingDemoTrashPlan = demoTrashPlan },
                         label = {
                             Text(
-                                text = stringResource(R.string.inventory_demo_trash_action, demoTrashPlan.totalTrashableCount),
+                                text = stringResource(InventoryR.string.inventory_demo_trash_action, demoTrashPlan.totalTrashableCount),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -344,7 +347,7 @@ internal fun InventoryUtilityChipRow(
                     selected = false,
                     enabled = !mutationBusy,
                     onClick = { clearSearchAndFilters() },
-                    label = { Text(stringResource(R.string.inventory_multi_select_clear), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { Text(stringResource(InventoryR.string.inventory_multi_select_clear), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = {
                         Icon(
                             imageVector = LinkpointIcons.Action.ClearInput,
@@ -486,7 +489,7 @@ internal fun PipBoyFolderRow(
                 }
                 Icon(
                     imageVector = folderIcon,
-                    contentDescription = stringResource(R.string.notecard_asset_type_folder),
+                    contentDescription = stringResource(ViewerHostR.string.notecard_asset_type_folder),
                     tint = accentColor,
                     modifier = Modifier.size(18.dp),
                 )

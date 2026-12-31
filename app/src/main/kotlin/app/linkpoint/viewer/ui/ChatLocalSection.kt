@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -71,7 +74,7 @@ internal fun LocalChat(
     val hideNearbyNames = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canShowNames()
     }
-    val hiddenSenderFallback = stringResource(R.string.social_people_radar_legend_resident)
+    val hiddenSenderFallback = stringResource(UiComponentsR.string.social_people_radar_legend_resident)
     val chatAnnounceLabels = chatAnnouncementLabels()
     val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
@@ -88,7 +91,7 @@ internal fun LocalChat(
         KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
     }
     val keywordAlertStyle = resolveKeywordAlertStyle(keywordAlertConfig.highlightStyle)
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     val queueFullMsg = stringResource(R.string.chat_queue_full_error)
     var slashStatusAnnouncement by remember { mutableStateOf("") }
     var slashErrorAnnouncement by remember { mutableStateOf("") }
@@ -115,12 +118,12 @@ internal fun LocalChat(
     }
     val persistedList = rememberPersistedChatListState(host.chatNavigationState, ChatConversationKey.Local)
     val listState = persistedList.listState
-    val localResidentFallback = stringResource(R.string.notif_fallback_resident)
+    val localResidentFallback = stringResource(ViewerHostR.string.notif_fallback_resident)
     val localChatDisplay = rememberChatDisplayPrefs(host)
     val localFriendIds = rememberFriendIds(host)
-    val imChannelLabel = stringResource(R.string.social_recent_source_im)
-    val groupFallbackLabel = stringResource(R.string.notif_fallback_group)
-    val conferenceFallbackLabel = stringResource(R.string.notif_fallback_conference)
+    val imChannelLabel = stringResource(UiComponentsR.string.social_recent_source_im)
+    val groupFallbackLabel = stringResource(ViewerHostR.string.notif_fallback_group)
+    val conferenceFallbackLabel = stringResource(ViewerHostR.string.notif_fallback_conference)
     val hideMirroredNames = hideNearbyNames || privacyShield.isActive
     val mirroredImEntries = if (localChatDisplay.showImsInLocalChat) {
         val initialIms = remember(host.session.chat) { filterLiveMirroredImEntries(host.session.chat.value) }
@@ -436,7 +439,7 @@ private fun LocalChatComposerSection(
             if (commandError != null) onCommandErrorChange(null)
         },
         hint = if (oocMode) {
-            "${oocStyle.open} ${stringResource(R.string.roleplay_ooc_placeholder)} ${oocStyle.close}"
+            "${oocStyle.open} ${stringResource(SocialR.string.roleplay_ooc_placeholder)} ${oocStyle.close}"
         } else {
             when (range) {
                 LocalChatRange.SAY -> stringResource(R.string.chat_composer_hint_say)
@@ -624,7 +627,7 @@ private fun LocalChatComposerSection(
             !outgoingPreview.isExcluded &&
             !outgoingPreview.translatedText.isNullOrBlank()
         ) {
-            outgoingPreview.translatedText
+            outgoingPreview.translatedText ?: outgoingText
         } else {
             outgoingText
         }

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,9 +45,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.BuildShapeClipboard
 import app.linkpoint.viewer.BuildTransformClipboard
 import app.linkpoint.viewer.data.OfflineOutboxStore
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
@@ -286,9 +284,9 @@ fun OfflineBuildStudioInspectorPane(
                             Text(
                                 stringResource(
                                     if (showWeightBreakdown) {
-                                        ViewerResourceBridge.stringResByName("offline_build_li_breakdown_hide", "Hide weights")
+                                        BuildStudioR.string.offline_build_li_breakdown_hide
                                     } else {
-                                        ViewerResourceBridge.stringResByName("offline_build_li_breakdown_show", "Weights")
+                                        BuildStudioR.string.offline_build_li_breakdown_show
                                     },
                                 ),
                             )
@@ -606,9 +604,9 @@ fun OfflineBuildStudioInspectorPane(
                         Text(
                             text = stringResource(
                                 if (isExportingCollada) {
-                                    ViewerResourceBridge.stringResByName("offline_build_collada_exporting_status", "Exporting COLLADA…")
+                                    BuildStudioR.string.offline_build_collada_exporting_status
                                 } else {
-                                    ViewerResourceBridge.stringResByName("offline_grid_pfs_working_status", "Working on .pfs project…")
+                                    BuildStudioR.string.offline_grid_pfs_working_status
                                 },
                             ),
                             style = MaterialTheme.typography.labelSmall,
@@ -723,7 +721,7 @@ fun OfflineBuildStudioInspectorPane(
                             when {
                                 removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
                                     message = resources.getQuantityString(
-                                        ViewerResourceBridge.pluralResByName("offline_build_delete_blocked_locked", "Cannot delete %1\$d locked prim. Unlock it in the Permissions tab first.", "Cannot delete %1\$d locked prims. Unlock them in the Permissions tab first."),
+                                        BuildStudioR.plurals.offline_build_delete_blocked_locked,
                                         skippedLocked,
                                         skippedLocked,
                                     ),
@@ -732,7 +730,7 @@ fun OfflineBuildStudioInspectorPane(
 
                                 removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
                                     message = resources.getQuantityString(
-                                        ViewerResourceBridge.pluralResByName("offline_build_delete_partial_locked", "Deleted %1\$d prim · Protected %2\$d locked", "Deleted %1\$d prims · Protected %2\$d locked"),
+                                        BuildStudioR.plurals.offline_build_delete_partial_locked,
                                         removed,
                                         removed,
                                         skippedLocked,
@@ -746,7 +744,7 @@ fun OfflineBuildStudioInspectorPane(
                         if (removed > 0) {
                             val deleteEntryId = state.nextUndoEntry?.id
                             val message = resources.getQuantityString(
-                                ViewerResourceBridge.pluralResByName("offline_build_delete_snackbar_message", "Deleted %1\$d prim", "Deleted %1\$d prims"),
+                                BuildStudioR.plurals.offline_build_delete_snackbar_message,
                                 removed,
                                 removed,
                             )
@@ -851,7 +849,7 @@ fun OfflineBuildStudioInspectorPane(
                         ) {
                             onStatusBannerChange(
                                 BuildStudioStatus(
-                                    message = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_delink_requested", "Delink requested")),
+                                    message = resources.getString(BuildStudioR.string.world_build_studio_status_delink_requested),
                                     isError = false,
                                 ),
                             )
@@ -930,7 +928,7 @@ fun OfflineBuildStudioInspectorPane(
                             when {
                                 removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
                                     message = resources.getQuantityString(
-                                        ViewerResourceBridge.pluralResByName("offline_build_delete_blocked_locked", "Cannot delete %1\$d locked prim. Unlock it in the Permissions tab first.", "Cannot delete %1\$d locked prims. Unlock them in the Permissions tab first."),
+                                        BuildStudioR.plurals.offline_build_delete_blocked_locked,
                                         skippedLocked,
                                         skippedLocked,
                                     ),
@@ -939,7 +937,7 @@ fun OfflineBuildStudioInspectorPane(
 
                                 removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
                                     message = resources.getQuantityString(
-                                        ViewerResourceBridge.pluralResByName("offline_build_delete_partial_locked", "Deleted %1\$d prim · Protected %2\$d locked", "Deleted %1\$d prims · Protected %2\$d locked"),
+                                        BuildStudioR.plurals.offline_build_delete_partial_locked,
                                         removed,
                                         removed,
                                         skippedLocked,
@@ -1048,21 +1046,21 @@ fun OfflineBuildStudioInspectorPane(
                             is ConvertEditableMeshResult.AlreadyEditable,
                             -> {
                                 setStatus(
-                                    resources.getString(ViewerResourceBridge.stringResByName("offline_build_sub_object_banner_converted", "Converted to editable mesh. Parametric shape sliders are now disabled for this prim.")),
+                                    resources.getString(BuildStudioR.string.offline_build_sub_object_banner_converted),
                                     false,
                                 )
                             }
 
                             ConvertEditableMeshResult.Locked -> {
                                 setStatus(
-                                    resources.getString(ViewerResourceBridge.stringResByName("offline_build_sub_object_banner_locked", "Unlock this prim before converting or editing sub-object mesh geometry.")),
+                                    resources.getString(BuildStudioR.string.offline_build_sub_object_banner_locked),
                                     true,
                                 )
                             }
 
                             ConvertEditableMeshResult.RiggedUnsupported -> {
                                 setStatus(
-                                    resources.getString(ViewerResourceBridge.stringResByName("offline_build_sub_object_banner_rigged", "Rigged meshes with skin weights or joints cannot be edited in sub-object mode.")),
+                                    resources.getString(BuildStudioR.string.offline_build_sub_object_banner_rigged),
                                     true,
                                 )
                             }
@@ -1190,9 +1188,9 @@ fun OfflineBuildStudioInspectorPane(
                                     Text(
                                         stringResource(
                                             if (isEditingThisPrim) {
-                                                ViewerResourceBridge.stringResByName("offline_build_sub_object_edit_exit", "Exit Sub-Object Mode")
+                                                BuildStudioR.string.offline_build_sub_object_edit_exit
                                             } else {
-                                                ViewerResourceBridge.stringResByName("offline_build_sub_object_edit_enter", "Edit Sub-Objects")
+                                                BuildStudioR.string.offline_build_sub_object_edit_enter
                                             },
                                         ),
                                     )
@@ -1207,17 +1205,17 @@ fun OfflineBuildStudioInspectorPane(
                                         val modeEntries = listOf(
                                             Triple(
                                                 SubObjectEditMode.VERTEX,
-                                                ViewerResourceBridge.stringResByName("offline_build_sub_object_mode_vertex", "Vertex"),
+                                                BuildStudioR.string.offline_build_sub_object_mode_vertex,
                                                 "offline_build_sub_object_mode_vertex",
                                             ),
                                             Triple(
                                                 SubObjectEditMode.EDGE,
-                                                ViewerResourceBridge.stringResByName("offline_build_sub_object_mode_edge", "Edge"),
+                                                BuildStudioR.string.offline_build_sub_object_mode_edge,
                                                 "offline_build_sub_object_mode_edge",
                                             ),
                                             Triple(
                                                 SubObjectEditMode.TRIANGLE,
-                                                ViewerResourceBridge.stringResByName("offline_build_sub_object_mode_triangle", "Triangle"),
+                                                BuildStudioR.string.offline_build_sub_object_mode_triangle,
                                                 "offline_build_sub_object_mode_triangle",
                                             ),
                                         )
@@ -1357,7 +1355,7 @@ fun OfflineBuildStudioInspectorPane(
                             }
                         ) {
                             setStatus(
-                                resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_removed_item", "Removed %1\$s"), item.name),
+                                resources.getString(BuildStudioR.string.world_build_studio_status_removed_item, item.name),
                                 false,
                             )
                         }
@@ -1405,7 +1403,7 @@ fun OfflineBuildStudioInspectorPane(
                             if (outcome.skippedLockedCount > 0 && outcome.eligibleLinksetCount == 0) {
                                 BuildStudioStatus(
                                     message = resources.getQuantityString(
-                                        ViewerResourceBridge.pluralRes(ViewerHostPluralKey.WORLD_BUILD_ALIGN_ALL_LOCKED),
+                                        BuildStudioR.plurals.world_build_align_all_locked,
                                         outcome.skippedLockedCount,
                                         outcome.skippedLockedCount,
                                     ),
@@ -1414,7 +1412,7 @@ fun OfflineBuildStudioInspectorPane(
                             } else if (outcome.skippedLockedCount > 0) {
                                 BuildStudioStatus(
                                     message = resources.getQuantityString(
-                                        ViewerResourceBridge.pluralRes(ViewerHostPluralKey.WORLD_BUILD_ALIGN_ALREADY_ALIGNED_WITH_SKIPPED),
+                                        BuildStudioR.plurals.world_build_align_already_aligned_with_skipped,
                                         outcome.skippedLockedCount,
                                         outcome.skippedLockedCount,
                                     ),
@@ -1422,7 +1420,7 @@ fun OfflineBuildStudioInspectorPane(
                                 )
                             } else {
                                 BuildStudioStatus(
-                                    message = resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_ALIGN_ALREADY_ALIGNED)),
+                                    message = resources.getString(BuildStudioR.string.world_build_align_already_aligned),
                                     isError = false,
                                 )
                             }

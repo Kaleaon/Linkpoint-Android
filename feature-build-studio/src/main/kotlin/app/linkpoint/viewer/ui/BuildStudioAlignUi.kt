@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,7 +33,6 @@ import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -254,9 +254,9 @@ fun BuildStudioAlignTab(
             ThemedSectionTitle(
                 stringResource(
                     if (selectedMode == AlignMode.DISTRIBUTE) {
-                        ViewerResourceBridge.stringResByName("world_build_align_distribute_section", "Spacing")
+                        BuildStudioR.string.world_build_align_distribute_section
                     } else {
-                        ViewerResourceBridge.stringResByName("world_build_align_edge_section", "Align Edge")
+                        BuildStudioR.string.world_build_align_edge_section
                     },
                 ),
             )
@@ -422,9 +422,9 @@ fun formatAlignAxisDescriptor(
             AlignEdge.MAX -> "+"
         }
         val edgeName = when (edge) {
-            AlignEdge.MIN -> resources.getString(ViewerResourceBridge.stringResByName("world_build_align_edge_min", "Min"))
-            AlignEdge.CENTER -> resources.getString(ViewerResourceBridge.stringResByName("world_build_align_edge_center", "Center"))
-            AlignEdge.MAX -> resources.getString(ViewerResourceBridge.stringResByName("world_build_align_edge_max", "Max"))
+            AlignEdge.MIN -> resources.getString(BuildStudioR.string.world_build_align_edge_min)
+            AlignEdge.CENTER -> resources.getString(BuildStudioR.string.world_build_align_edge_center)
+            AlignEdge.MAX -> resources.getString(BuildStudioR.string.world_build_align_edge_max)
         }
         "$sign${axis.name} $edgeName"
     }
@@ -439,7 +439,7 @@ fun formatAlignResultMessage(
 ): String = when (mode) {
     AlignMode.FLUSH -> if (skippedCount > 0) {
         resources.getQuantityString(
-            ViewerResourceBridge.pluralResByName("world_build_align_result_flush_skipped", "Aligned %1\$d linkset to %2\$s · Skipped %3\$d locked", "Aligned %1\$d linksets to %2\$s · Skipped %3\$d locked"),
+            BuildStudioR.plurals.world_build_align_result_flush_skipped,
             movedCount,
             movedCount,
             axisDescriptor,
@@ -447,7 +447,7 @@ fun formatAlignResultMessage(
         )
     } else {
         resources.getQuantityString(
-            ViewerResourceBridge.pluralResByName("world_build_align_result_flush", "Aligned %1\$d linkset to %2\$s · Tap Undo to revert", "Aligned %1\$d linksets to %2\$s · Tap Undo to revert"),
+            BuildStudioR.plurals.world_build_align_result_flush,
             movedCount,
             movedCount,
             axisDescriptor,
@@ -456,7 +456,7 @@ fun formatAlignResultMessage(
 
     AlignMode.STACK -> if (skippedCount > 0) {
         resources.getQuantityString(
-            ViewerResourceBridge.pluralResByName("world_build_align_result_stack_skipped", "Stacked %1\$d linkset along %2\$s · Skipped %3\$d locked", "Stacked %1\$d linksets along %2\$s · Skipped %3\$d locked"),
+            BuildStudioR.plurals.world_build_align_result_stack_skipped,
             movedCount,
             movedCount,
             axisDescriptor,
@@ -464,7 +464,7 @@ fun formatAlignResultMessage(
         )
     } else {
         resources.getQuantityString(
-            ViewerResourceBridge.pluralResByName("world_build_align_result_stack", "Stacked %1\$d linkset along %2\$s · Tap Undo to revert", "Stacked %1\$d linksets along %2\$s · Tap Undo to revert"),
+            BuildStudioR.plurals.world_build_align_result_stack,
             movedCount,
             movedCount,
             axisDescriptor,
@@ -473,7 +473,7 @@ fun formatAlignResultMessage(
 
     AlignMode.DISTRIBUTE -> if (skippedCount > 0) {
         resources.getQuantityString(
-            ViewerResourceBridge.pluralResByName("world_build_align_result_distribute_skipped", "Distributed %1\$d linkset along %2\$s · Skipped %3\$d locked", "Distributed %1\$d linksets along %2\$s · Skipped %3\$d locked"),
+            BuildStudioR.plurals.world_build_align_result_distribute_skipped,
             movedCount,
             movedCount,
             axisDescriptor,
@@ -481,7 +481,7 @@ fun formatAlignResultMessage(
         )
     } else {
         resources.getQuantityString(
-            ViewerResourceBridge.pluralResByName("world_build_align_result_distribute", "Distributed %1\$d linkset along %2\$s · Tap Undo to revert", "Distributed %1\$d linksets along %2\$s · Tap Undo to revert"),
+            BuildStudioR.plurals.world_build_align_result_distribute,
             movedCount,
             movedCount,
             axisDescriptor,

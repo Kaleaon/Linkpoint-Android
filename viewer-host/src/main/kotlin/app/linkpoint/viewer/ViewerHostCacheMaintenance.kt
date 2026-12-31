@@ -1,12 +1,11 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.groups.ScheduledGroupNoticeWorkScheduler
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -60,21 +59,21 @@ fun ViewerHost.setCacheMinFreeDiskMbImpl(minFreeMb: Int) {
 
 fun ViewerHost.runBackgroundCacheMaintenanceNowImpl() {
     val _ = cacheOperationCoordinator.launchGuarded(
-        runningLabel = cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_PURGE_RUNNING)),
-        failureFallback = cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_PURGE_FAILED)),
+        runningLabel = cacheOperationMessage(ViewerHostR.string.settings_cache_operation_purge_running),
+        failureFallback = cacheOperationMessage(ViewerHostR.string.settings_cache_operation_purge_failed),
     ) {
         val startEpoch = cacheTopologyEpoch.get()
         try {
             val summary = backgroundCache.runMaintenanceNow(forceSweep = true)
             if (summary.filesRemoved > 0) {
                 cacheOperationQuantityMessage(
-                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.SETTINGS_CACHE_OPERATION_PURGED),
+                    ViewerHostR.plurals.settings_cache_operation_purged,
                     summary.filesRemoved,
                     summary.filesRemoved,
                     AssetCacheManager.formatBytes(summary.bytesFreed),
                 )
             } else {
-                cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_MAINTENANCE_COMPLETE))
+                cacheOperationMessage(ViewerHostR.string.settings_cache_operation_maintenance_complete)
             }
         } finally {
             val _ = runCatching {

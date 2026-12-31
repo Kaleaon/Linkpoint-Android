@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -17,7 +18,6 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -422,7 +422,7 @@ internal fun handleInventoryPrimaryItemTap(
 
         InventoryPrimaryTapDecision.OPEN_NOTECARD_READER -> {
             if (host.rlvaEnabled.value && !host.session.rlva.canViewNote()) {
-                uiState.outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                uiState.outfitNotice = ctx.getString(UiComponentsR.string.core_notice_rlva_viewnote_restricted)
             } else {
                 uiState.notecardReloadNonce = 0
                 uiState.readingNotecard = item
@@ -448,7 +448,7 @@ internal fun handleInventoryPrimaryItemTap(
 
         InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> {
             if (host.rlvaEnabled.value && !host.session.rlva.canViewScript()) {
-                uiState.outfitNotice = ctx.getString(R.string.core_notice_rlva_viewscript_restricted)
+                uiState.outfitNotice = ctx.getString(UiComponentsR.string.core_notice_rlva_viewscript_restricted)
             } else {
                 uiState.editingScriptIsNewState.value = false
                 uiState.editingScript = item

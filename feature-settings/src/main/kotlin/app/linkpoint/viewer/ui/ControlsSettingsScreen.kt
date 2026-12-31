@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewParent
@@ -50,7 +52,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.DoubleTapLandAction
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.ActionCategory
 import app.linkpoint.viewer.input.CapturedInput
 import app.linkpoint.viewer.input.GamepadButtonCatalog
@@ -86,10 +87,10 @@ private enum class ControlsSectionFilter(
     val label: String,
     @param:StringRes val labelRes: Int,
 ) {
-    ALL("All", labelRes = ViewerResourceBridge.stringResByName("enum_controls_section_filter_all", "All")),
-    CONTROLLER("Visual Controller", labelRes = ViewerResourceBridge.stringResByName("enum_controls_section_filter_controller", "Visual Controller")),
-    TUNING("Sensitivity & Axes", labelRes = ViewerResourceBridge.stringResByName("enum_controls_section_filter_tuning", "Sensitivity & Axes")),
-    BINDINGS("Action List", labelRes = ViewerResourceBridge.stringResByName("enum_controls_section_filter_bindings", "Action List")),
+    ALL("All", labelRes = SettingsR.string.enum_controls_section_filter_all),
+    CONTROLLER("Visual Controller", labelRes = SettingsR.string.enum_controls_section_filter_controller),
+    TUNING("Sensitivity & Axes", labelRes = SettingsR.string.enum_controls_section_filter_tuning),
+    BINDINGS("Action List", labelRes = SettingsR.string.enum_controls_section_filter_bindings),
 }
 
 private sealed class CaptureTarget {
@@ -351,8 +352,8 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             host.updateInputConfig(
                                 config.copy(gamepadBindings = WorldAction.entries.associateWith { 0 }),
                             )
-                            val msg = ctx.getString(ViewerResourceBridge.stringResByName("settings_controls_clear_pad_undo", "Cleared all gamepad bindings"))
-                            val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
+                            val msg = ctx.getString(SettingsR.string.settings_controls_clear_pad_undo)
+                            val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
                             scope.launch {
                                 showUndoSnackbar(snack, msg, undoLabel) {
                                     host.updateInputConfig(previousConfig)
@@ -496,8 +497,8 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             onClick = {
                                 val previousConfig = config
                                 host.updateInputConfig(InputConfig.DEFAULT)
-                                val msg = ctx.getString(ViewerResourceBridge.stringResByName("settings_controls_reset_defaults_undo", "Reset keyboard and gamepad bindings to defaults"))
-                                val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
+                                val msg = ctx.getString(SettingsR.string.settings_controls_reset_defaults_undo)
+                                val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
                                 scope.launch {
                                     showUndoSnackbar(snack, msg, undoLabel) {
                                         host.updateInputConfig(previousConfig)
@@ -582,9 +583,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     val slotLabel =
                         stringResource(
                             if (activeCapture.slot == 0) {
-                                ViewerResourceBridge.stringResByName("settings_controls_capture_slot_primary", "Primary")
+                                SettingsR.string.settings_controls_capture_slot_primary
                             } else {
-                                ViewerResourceBridge.stringResByName("settings_controls_capture_slot_alt", "Alt")
+                                SettingsR.string.settings_controls_capture_slot_alt
                             },
                         )
                     viewerStringResource(
@@ -606,8 +607,8 @@ fun ControlsSettingsScreen(host: ViewerHost) {
         val prompt =
             stringResource(
                 when (activeCapture) {
-                    is CaptureTarget.KeyboardSlot -> ViewerResourceBridge.stringResByName("settings_controls_capture_keyboard_prompt", "Press any hardware key or modifier chord (Ctrl / Alt / Shift + Key). Press Esc to cancel or Tab to navigate dialog actions.")
-                    is CaptureTarget.GamepadSlot -> ViewerResourceBridge.stringResByName("settings_controls_capture_gamepad_prompt", "Press any button on your Bluetooth or USB controller, or pick a button visually below.")
+                    is CaptureTarget.KeyboardSlot -> SettingsR.string.settings_controls_capture_keyboard_prompt
+                    is CaptureTarget.GamepadSlot -> SettingsR.string.settings_controls_capture_gamepad_prompt
                 },
             )
         ThemedDialog(
@@ -920,9 +921,9 @@ fun MouselookVisibilitySelector(
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val summaryRes = when (selected) {
-        MouselookSelfVisibility.HIDE_ALL -> ViewerResourceBridge.stringResByName("settings_mouselook_self_visibility_summary_hide_all", "Hides your avatar body and all body attachments while in first-person Mouselook.")
-        MouselookSelfVisibility.HIDE_HEAD_ONLY -> ViewerResourceBridge.stringResByName("settings_mouselook_self_visibility_summary_hide_head_only", "Hides your classic head, eyes, and head-region attachments while keeping body and held attachments visible in Mouselook.")
-        MouselookSelfVisibility.SHOW_ALL -> ViewerResourceBridge.stringResByName("settings_mouselook_self_visibility_summary_show_all", "Renders your full avatar body and all body attachments during Mouselook.")
+        MouselookSelfVisibility.HIDE_ALL -> SettingsR.string.settings_mouselook_self_visibility_summary_hide_all
+        MouselookSelfVisibility.HIDE_HEAD_ONLY -> SettingsR.string.settings_mouselook_self_visibility_summary_hide_head_only
+        MouselookSelfVisibility.SHOW_ALL -> SettingsR.string.settings_mouselook_self_visibility_summary_show_all
     }
     Column(
         modifier = Modifier
@@ -947,9 +948,9 @@ fun MouselookVisibilitySelector(
         ) {
             for (mode in MouselookSelfVisibility.entries) {
                 val labelRes = when (mode) {
-                    MouselookSelfVisibility.HIDE_ALL -> ViewerResourceBridge.stringResByName("settings_mouselook_self_visibility_hide_all", "Hide All")
-                    MouselookSelfVisibility.HIDE_HEAD_ONLY -> ViewerResourceBridge.stringResByName("settings_mouselook_self_visibility_hide_head_only", "Hide Head Only")
-                    MouselookSelfVisibility.SHOW_ALL -> ViewerResourceBridge.stringResByName("settings_mouselook_self_visibility_show_all", "Show All")
+                    MouselookSelfVisibility.HIDE_ALL -> SettingsR.string.settings_mouselook_self_visibility_hide_all
+                    MouselookSelfVisibility.HIDE_HEAD_ONLY -> SettingsR.string.settings_mouselook_self_visibility_hide_head_only
+                    MouselookSelfVisibility.SHOW_ALL -> SettingsR.string.settings_mouselook_self_visibility_show_all
                 }
                 ThemedChip(
                     selected = selected == mode,

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -365,7 +366,7 @@ class ProfileSocialActionsComposeRobolectricTest {
         )
         val _ = composeRule.onNodeWithTag("profile_friend_controls_status")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.social_profile_friend_permissions_updated, "Aria Resident"))
+            .assertTextContains(app.getString(SocialR.string.social_profile_friend_permissions_updated, "Aria Resident"))
 
         // Tap Remove Friend -> cancel first -> friend remains
         val _ = composeRule.onNodeWithTag("profile_remove_friend_btn")
@@ -391,7 +392,7 @@ class ProfileSocialActionsComposeRobolectricTest {
         composeRule.onNodeWithTag("profile_friend_controls_dialog").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("profile_status_text")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.social_profile_friend_removed, "Aria Resident"))
+            .assertTextContains(app.getString(SocialR.string.social_profile_friend_removed, "Aria Resident"))
         val _ = composeRule.onNodeWithTag("profile_add_friend_btn").assertIsDisplayed()
         composeRule.onNodeWithTag("profile_find_on_map_btn").assertDoesNotExist()
         composeRule.onNodeWithTag("profile_friend_controls_btn").assertDoesNotExist()
@@ -488,7 +489,7 @@ class ProfileSocialActionsComposeRobolectricTest {
         val _ = roleBtn
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
-            .assertTextContains(app.getString(R.string.group_invite_role_everyone))
+            .assertTextContains(app.getString(SocialR.string.group_invite_role_everyone))
 
         // Pick loaded Officer role
         val _ = roleBtn.performClick()
@@ -512,7 +513,7 @@ class ProfileSocialActionsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("profile_status_text")
             .assertIsDisplayed()
             .assertTextContains(
-                app.getString(R.string.social_profile_group_invite_sent, "Aria Resident", "Sky Architects"),
+                app.getString(SocialR.string.social_profile_group_invite_sent, "Aria Resident", "Sky Architects"),
             )
     }
 
@@ -547,7 +548,7 @@ class ProfileSocialActionsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("profile_group_invite_empty")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.social_profile_group_invite_empty))
+            .assertTextContains(app.getString(SocialR.string.social_profile_group_invite_empty))
         val _ = composeRule.onNodeWithTag("profile_group_invite_send_btn").assertIsNotEnabled()
     }
 

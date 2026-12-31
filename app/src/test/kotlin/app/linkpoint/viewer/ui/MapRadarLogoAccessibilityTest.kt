@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uistate.R as UiStateR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -88,26 +91,26 @@ class MapRadarLogoAccessibilityTest {
         assertTrue(source.contains("map_center_badge"))
         assertTrue(source.contains("ImeAction.Go"))
         val worldStrings = resolveAppLocaleCatalogFile("src/main/res/values/strings_world.xml").readText()
-        assertTrue(source.contains("label = { Text(stringResource(R.string.world_map_teleport_to_region_or_slurl)) }"))
+        assertTrue(source.contains("label = { Text(stringResource(UiComponentsR.string.world_map_teleport_to_region_or_slurl)) }"))
         assertTrue(worldStrings.contains("Teleport to region or SLurl"))
     }
 
     @Test
     fun testRadarCompassBearingsAllEightSectors() {
-        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_north, RadarAccessibility.compassBearing(dx = 0.0, dy = 20.0))
-        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_north_east, RadarAccessibility.compassBearing(dx = 15.0, dy = 15.0))
-        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_east, RadarAccessibility.compassBearing(dx = 20.0, dy = 0.0))
-        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_south_east, RadarAccessibility.compassBearing(dx = 15.0, dy = -15.0))
-        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_south, RadarAccessibility.compassBearing(dx = 0.0, dy = -20.0))
-        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_south_west, RadarAccessibility.compassBearing(dx = -15.0, dy = -15.0))
-        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_west, RadarAccessibility.compassBearing(dx = -20.0, dy = 0.0))
-        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_north_west, RadarAccessibility.compassBearing(dx = -15.0, dy = 15.0))
+        assertEquals(UiStateR.string.social_radar_compass_north, RadarAccessibility.compassBearing(dx = 0.0, dy = 20.0))
+        assertEquals(UiStateR.string.social_radar_compass_north_east, RadarAccessibility.compassBearing(dx = 15.0, dy = 15.0))
+        assertEquals(UiStateR.string.social_radar_compass_east, RadarAccessibility.compassBearing(dx = 20.0, dy = 0.0))
+        assertEquals(UiStateR.string.social_radar_compass_south_east, RadarAccessibility.compassBearing(dx = 15.0, dy = -15.0))
+        assertEquals(UiStateR.string.social_radar_compass_south, RadarAccessibility.compassBearing(dx = 0.0, dy = -20.0))
+        assertEquals(UiStateR.string.social_radar_compass_south_west, RadarAccessibility.compassBearing(dx = -15.0, dy = -15.0))
+        assertEquals(UiStateR.string.social_radar_compass_west, RadarAccessibility.compassBearing(dx = -20.0, dy = 0.0))
+        assertEquals(UiStateR.string.social_radar_compass_north_west, RadarAccessibility.compassBearing(dx = -15.0, dy = 15.0))
 
         // Verify sector boundary transitions around North (337.5°..22.5°)
-        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_north, RadarAccessibility.compassBearing(dx = 3.5, dy = 10.0)) // ~19.3°
-        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_north_east, RadarAccessibility.compassBearing(dx = 5.0, dy = 10.0)) // ~26.6°
-        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_north, RadarAccessibility.compassBearing(dx = -3.5, dy = 10.0)) // ~340.7°
-        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_north_west, RadarAccessibility.compassBearing(dx = -5.0, dy = 10.0)) // ~333.4°
+        assertEquals(UiStateR.string.social_radar_compass_north, RadarAccessibility.compassBearing(dx = 3.5, dy = 10.0)) // ~19.3°
+        assertEquals(UiStateR.string.social_radar_compass_north_east, RadarAccessibility.compassBearing(dx = 5.0, dy = 10.0)) // ~26.6°
+        assertEquals(UiStateR.string.social_radar_compass_north, RadarAccessibility.compassBearing(dx = -3.5, dy = 10.0)) // ~340.7°
+        assertEquals(UiStateR.string.social_radar_compass_north_west, RadarAccessibility.compassBearing(dx = -5.0, dy = 10.0)) // ~333.4°
     }
 
     @Test
@@ -157,10 +160,10 @@ class MapRadarLogoAccessibilityTest {
         )
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.social_radar_summary_nearest_bearing,
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 1, 1),
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_meters, Int.MAX_VALUE, Int.MAX_VALUE),
-                UiText.StringResource(app.linkpoint.viewer.R.string.social_radar_compass_east),
+                UiStateR.string.social_radar_summary_nearest_bearing,
+                UiText.PluralResource(UiStateR.plurals.social_radar_avatars_nearby, 1, 1),
+                UiText.PluralResource(UiStateR.plurals.social_radar_meters, Int.MAX_VALUE, Int.MAX_VALUE),
+                UiText.StringResource(UiStateR.string.social_radar_compass_east),
             ),
             RadarAccessibility.summarizeRadar(huge, selfPos),
         )
@@ -169,10 +172,10 @@ class MapRadarLogoAccessibilityTest {
         )
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.social_radar_summary_nearest_bearing,
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 1, 1),
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_meters, 10, 10),
-                UiText.StringResource(app.linkpoint.viewer.R.string.social_radar_compass_east),
+                UiStateR.string.social_radar_summary_nearest_bearing,
+                UiText.PluralResource(UiStateR.plurals.social_radar_avatars_nearby, 1, 1),
+                UiText.PluralResource(UiStateR.plurals.social_radar_meters, 10, 10),
+                UiText.StringResource(UiStateR.string.social_radar_compass_east),
             ),
             RadarAccessibility.summarizeRadar(unknown, selfPos),
         )
@@ -184,8 +187,8 @@ class MapRadarLogoAccessibilityTest {
         assertNull(RadarAccessibility.findNearestAvatar(unknown, selfPosition = null))
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.social_radar_summary_base,
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 1, 1),
+                UiStateR.string.social_radar_summary_base,
+                UiText.PluralResource(UiStateR.plurals.social_radar_avatars_nearby, 1, 1),
             ),
             RadarAccessibility.summarizeRadar(unknown, selfPosition = null),
         )
@@ -197,7 +200,7 @@ class MapRadarLogoAccessibilityTest {
 
         // Empty nearby list
         assertEquals(
-            UiText.StringResource(app.linkpoint.viewer.R.string.social_radar_empty_avatars),
+            UiText.StringResource(UiStateR.string.social_radar_empty_avatars),
             RadarAccessibility.summarizeRadar(emptyList(), selfPos),
         )
 
@@ -209,10 +212,10 @@ class MapRadarLogoAccessibilityTest {
         )
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.social_radar_summary_nearest_bearing,
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 3, 3),
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_meters, 12, 12),
-                UiText.StringResource(app.linkpoint.viewer.R.string.social_radar_compass_north_east),
+                UiStateR.string.social_radar_summary_nearest_bearing,
+                UiText.PluralResource(UiStateR.plurals.social_radar_avatars_nearby, 3, 3),
+                UiText.PluralResource(UiStateR.plurals.social_radar_meters, 12, 12),
+                UiText.StringResource(UiStateR.string.social_radar_compass_north_east),
             ),
             RadarAccessibility.summarizeRadar(avatars, selfPos),
         )
@@ -223,10 +226,10 @@ class MapRadarLogoAccessibilityTest {
         )
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.social_radar_summary_nearest_bearing,
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 1, 1),
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_meters, 1, 1),
-                UiText.StringResource(app.linkpoint.viewer.R.string.social_radar_compass_south),
+                UiStateR.string.social_radar_summary_nearest_bearing,
+                UiText.PluralResource(UiStateR.plurals.social_radar_avatars_nearby, 1, 1),
+                UiText.PluralResource(UiStateR.plurals.social_radar_meters, 1, 1),
+                UiText.StringResource(UiStateR.string.social_radar_compass_south),
             ),
             RadarAccessibility.summarizeRadar(singleAvatar, selfPos),
         )
@@ -237,9 +240,9 @@ class MapRadarLogoAccessibilityTest {
         )
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.social_radar_summary_nearest_here,
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 1, 1),
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_meters, 20, 20),
+                UiStateR.string.social_radar_summary_nearest_here,
+                UiText.PluralResource(UiStateR.plurals.social_radar_avatars_nearby, 1, 1),
+                UiText.PluralResource(UiStateR.plurals.social_radar_meters, 20, 20),
             ),
             RadarAccessibility.summarizeRadar(overheadAvatar, selfPos),
         )
@@ -247,16 +250,16 @@ class MapRadarLogoAccessibilityTest {
         // Unknown self position: never invents a compass bearing (FAKE_DATA_POLICY)
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.social_radar_summary_nearest,
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 3, 3),
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_meters, 12, 12),
+                UiStateR.string.social_radar_summary_nearest,
+                UiText.PluralResource(UiStateR.plurals.social_radar_avatars_nearby, 3, 3),
+                UiText.PluralResource(UiStateR.plurals.social_radar_meters, 12, 12),
             ),
             RadarAccessibility.summarizeRadar(avatars, selfPosition = null),
         )
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.social_radar_summary_base,
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 1, 1),
+                UiStateR.string.social_radar_summary_base,
+                UiText.PluralResource(UiStateR.plurals.social_radar_avatars_nearby, 1, 1),
             ),
             RadarAccessibility.summarizeRadar(singleAvatar, selfPosition = null),
         )
@@ -342,11 +345,11 @@ class MapRadarLogoAccessibilityTest {
         )
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.world_minimap_cd_with_location,
+                SocialR.string.world_minimap_cd_with_location,
                 120,
                 140,
                 "128m",
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_minimap_nearby_avatars, 2, 2),
+                UiText.PluralResource(UiComponentsR.plurals.world_minimap_nearby_avatars, 2, 2),
             ),
             descVisible,
         )
@@ -359,9 +362,9 @@ class MapRadarLogoAccessibilityTest {
         )
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.world_minimap_cd_restricted,
+                SocialR.string.world_minimap_cd_restricted,
                 "128m",
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_minimap_nearby_avatars, 2, 2),
+                UiText.PluralResource(UiComponentsR.plurals.world_minimap_nearby_avatars, 2, 2),
             ),
             descRestricted,
         )
@@ -481,15 +484,15 @@ class MapRadarLogoAccessibilityTest {
         )
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.world_minimap_cd_with_location_roles,
+                SocialR.string.world_minimap_cd_with_location_roles,
                 120,
                 140,
                 "128m",
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_minimap_nearby_avatars, 3, 3),
+                UiText.PluralResource(UiComponentsR.plurals.world_minimap_nearby_avatars, 3, 3),
                 UiText.StringResource(
-                    app.linkpoint.viewer.R.string.social_radar_list_join,
-                    UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_minimap_friend_count, 1, 1),
-                    UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_minimap_blocked_count, 1, 1),
+                    UiStateR.string.social_radar_list_join,
+                    UiText.PluralResource(SocialR.plurals.world_minimap_friend_count, 1, 1),
+                    UiText.PluralResource(SocialR.plurals.world_minimap_blocked_count, 1, 1),
                 ),
             ),
             descWithCounts,

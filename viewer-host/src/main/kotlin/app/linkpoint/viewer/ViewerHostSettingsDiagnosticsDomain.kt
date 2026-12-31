@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.StringRes
@@ -43,7 +44,6 @@ import app.linkpoint.viewer.data.ParcelVenueProfile
 import app.linkpoint.viewer.data.ParcelVenueProfileStore
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.land.LandWatchdogController
@@ -446,7 +446,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
                     id = "chat_link_${System.nanoTime()}",
                     category = NotificationCategory.LINKS,
                     kind = NotificationKind.WEB_LINK,
-                    title = localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIFICATION_WEB_LINK_IN_CHAT)),
+                    title = localizedHostString(ViewerHostR.string.notification_web_link_in_chat),
                     subtitle = cleanSender,
                     body = body,
                     timestampMs = System.currentTimeMillis(),

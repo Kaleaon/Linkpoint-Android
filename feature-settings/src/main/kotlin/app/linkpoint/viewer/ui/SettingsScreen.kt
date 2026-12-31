@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -51,7 +52,6 @@ import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.*
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.locale.AppLanguages
@@ -486,9 +486,9 @@ fun SettingsScreen(
                                             summary =
                                             stringResource(
                                                 if (compactDensityEnabled) {
-                                                    ViewerResourceBridge.stringResByName("settings_compact_density_summary_on", "Enabled — tighter margins and list spacing across all layouts while keeping 48dp touch targets")
+                                                    SettingsR.string.settings_compact_density_summary_on
                                                 } else {
-                                                    ViewerResourceBridge.stringResByName("settings_compact_density_summary_off", "Layout default spacing — turn on for tighter margins and list spacing across all layouts")
+                                                    SettingsR.string.settings_compact_density_summary_off
                                                 },
                                             ),
                                             checked = compactDensityEnabled,
@@ -500,9 +500,9 @@ fun SettingsScreen(
                                             summary =
                                             stringResource(
                                                 if (largeTypeEnabled) {
-                                                    ViewerResourceBridge.stringResByName("settings_large_type_summary_on", "Enabled — scales body text to 18sp and raises small labels to 14sp across all layout packs")
+                                                    SettingsR.string.settings_large_type_summary_on
                                                 } else {
-                                                    ViewerResourceBridge.stringResByName("settings_large_type_summary_off", "Default type scale — turn on for larger 18sp body text and 14sp small labels across all layout packs")
+                                                    SettingsR.string.settings_large_type_summary_off
                                                 },
                                             ),
                                             checked = largeTypeEnabled,
@@ -514,9 +514,9 @@ fun SettingsScreen(
                                             summary =
                                             stringResource(
                                                 if (desktopFloatersEnabled) {
-                                                    ViewerResourceBridge.stringResByName("settings_desktop_floaters_summary_on", "Show overlapping floating tool windows over the 3D world on 1440dp and wider screens")
+                                                    SettingsR.string.settings_desktop_floaters_summary_on
                                                 } else {
-                                                    ViewerResourceBridge.stringResByName("settings_desktop_floaters_summary_off", "Use the two-pane split cockpit on 1440dp and wider screens")
+                                                    SettingsR.string.settings_desktop_floaters_summary_off
                                                 },
                                             ),
                                             checked = desktopFloatersEnabled,
@@ -528,9 +528,9 @@ fun SettingsScreen(
                                             summary =
                                             stringResource(
                                                 if (reduceMotionEnabled) {
-                                                    ViewerResourceBridge.stringResByName("settings_reduce_motion_enabled_summary", "Enabled — decorative branding and recovery animations snap to static frames immediately")
+                                                    SettingsR.string.settings_reduce_motion_enabled_summary
                                                 } else {
-                                                    ViewerResourceBridge.stringResByName("settings_reduce_motion_disabled_summary", "Follows Android Remove Animations setting; turn on to disable non-essential motion in Linkpoint")
+                                                    SettingsR.string.settings_reduce_motion_disabled_summary
                                                 },
                                             ),
                                             checked = reduceMotionEnabled,
@@ -613,15 +613,15 @@ fun SettingsScreen(
                                         stringResource(
                                             when (displayNameFormat) {
                                                 DisplayNameFormat.DISPLAY_NAME_ONLY -> {
-                                                    ViewerResourceBridge.stringResByName("social_display_name_format_display_only", "Display Name only")
+                                                    SettingsR.string.social_display_name_format_display_only
                                                 }
 
                                                 DisplayNameFormat.DISPLAY_NAME_WITH_USERNAME -> {
-                                                    ViewerResourceBridge.stringResByName("social_display_name_format_display_and_username", "Display Name (username)")
+                                                    SettingsR.string.social_display_name_format_display_and_username
                                                 }
 
                                                 DisplayNameFormat.LEGACY_ONLY -> {
-                                                    ViewerResourceBridge.stringResByName("social_display_name_format_legacy_only", "Legacy username only")
+                                                    SettingsR.string.social_display_name_format_legacy_only
                                                 }
                                             },
                                         )
@@ -638,9 +638,9 @@ fun SettingsScreen(
                                         val options =
                                             listOf(
                                                 DisplayNameFormat.DISPLAY_NAME_WITH_USERNAME to
-                                                    ViewerResourceBridge.stringResByName("social_display_name_format_display_and_username", "Display Name (username)"),
-                                                DisplayNameFormat.DISPLAY_NAME_ONLY to ViewerResourceBridge.stringResByName("social_display_name_format_display_only", "Display Name only"),
-                                                DisplayNameFormat.LEGACY_ONLY to ViewerResourceBridge.stringResByName("social_display_name_format_legacy_only", "Legacy username only"),
+                                                    SettingsR.string.social_display_name_format_display_and_username,
+                                                DisplayNameFormat.DISPLAY_NAME_ONLY to SettingsR.string.social_display_name_format_display_only,
+                                                DisplayNameFormat.LEGACY_ONLY to SettingsR.string.social_display_name_format_legacy_only,
                                             )
                                         for ((fmt, labelRes) in options) {
                                             ThemedRadioRow(
@@ -763,7 +763,7 @@ fun SettingsScreen(
                                 SETTINGS_CONTROLS_PANEL_KEY -> item(key = "settings_controls_panel") {
                                     val inputCfg by host.worldInput.config.collectAsStateWithLifecycle()
                                     val connectedPads by host.worldInput.connectedGamepads.collectAsStateWithLifecycle()
-                                    val presetName = stringResource(remember(inputCfg) { inputCfg.matchingGamepadPreset()?.labelRes } ?: ViewerResourceBridge.stringResByName("settings_graphics_game_mode_custom", "Custom"))
+                                    val presetName = stringResource(remember(inputCfg) { inputCfg.matchingGamepadPreset()?.labelRes } ?: SettingsR.string.settings_graphics_game_mode_custom)
                                     val jumpPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.JUMP_FLY_UP] ?: 0)
                                     val flyPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.TOGGLE_FLY] ?: 0)
 
@@ -794,9 +794,9 @@ fun SettingsScreen(
                                             title = viewerStringResource("settings_tactile_haptic_feedback", "Tactile Haptic Feedback"),
                                             summary = stringResource(
                                                 if (hapticsEnabled) {
-                                                    ViewerResourceBridge.stringResByName("settings_tactile_haptics_enabled_summary", "Enabled — crisp touch feedback for 3D object picks, HUD taps, movement controls, and settings toggles (follows system haptic settings)")
+                                                    SettingsR.string.settings_tactile_haptics_enabled_summary
                                                 } else {
-                                                    ViewerResourceBridge.stringResByName("settings_tactile_haptics_disabled_summary", "Disabled — no vibration feedback for 3D viewport or settings controls")
+                                                    SettingsR.string.settings_tactile_haptics_disabled_summary
                                                 },
                                             ),
                                             checked = hapticsEnabled,
@@ -814,9 +814,9 @@ fun SettingsScreen(
                                             summary =
                                             stringResource(
                                                 if (worldHapticsEnabled) {
-                                                    ViewerResourceBridge.stringResByName("settings_world_haptics_summary_on", "Enabled — textured vibrations for collisions, teleports, L\$ payments, sitting, and landings")
+                                                    SettingsR.string.settings_world_haptics_summary_on
                                                 } else {
-                                                    ViewerResourceBridge.stringResByName("settings_world_haptics_summary_off", "Disabled — in-world events will not trigger phone or controller vibrations")
+                                                    SettingsR.string.settings_world_haptics_summary_off
                                                 },
                                             ),
                                             checked = worldHapticsEnabled,
@@ -993,7 +993,7 @@ fun SettingsScreen(
                                                     val candidateHost = lovenseHostText.trim().ifBlank { LovenseConfig.DEFAULT_HOST }
                                                     if (!LovenseLocalTlsPolicy.isAllowedLocalEndpointHost(candidateHost)) {
                                                         lovenseFeedback =
-                                                            ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_endpoint_host_invalid", "Host must be 127.0.0.1, localhost, or a private LAN IP / .lovense.club host."))
+                                                            ctx.getString(SettingsR.string.settings_lovense_endpoint_host_invalid)
                                                     } else {
                                                         host.updateLovenseEndpoint(
                                                             host = candidateHost,
@@ -1003,7 +1003,7 @@ fun SettingsScreen(
                                                         )
                                                         lovenseFeedback =
                                                             ctx.getString(
-                                                                ViewerResourceBridge.stringResByName("settings_lovense_endpoint_saved", "Saved endpoint: %1\$s"),
+                                                                SettingsR.string.settings_lovense_endpoint_saved,
                                                                 LovenseLocalTlsPolicy.buildCommandUrl(
                                                                     host.lovenseConfig.value,
                                                                 ),
@@ -1040,16 +1040,16 @@ fun SettingsScreen(
                                                     enabled = !lovenseBusy,
                                                     onClick = {
                                                         lovenseBusy = true
-                                                        lovenseFeedback = ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_discovering", "Discovering toys…"))
+                                                        lovenseFeedback = ctx.getString(SettingsR.string.settings_lovense_discovering)
                                                         lovenseScope.launch {
                                                             try {
                                                                 val res = host.discoverLovenseToys()
                                                                 lovenseFeedback = if (res.ok) {
                                                                     if (res.toys.isEmpty()) {
-                                                                        ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_connected_no_toys", "Connected — no paired toys reported"))
+                                                                        ctx.getString(SettingsR.string.settings_lovense_connected_no_toys)
                                                                     } else {
                                                                         ctx.resources.getQuantityString(
-                                                                            ViewerResourceBridge.pluralResByName("settings_lovense_found_toys", "Found %1\$d toy: %2\$s", "Found %1\$d toys: %2\$s"),
+                                                                            SettingsR.plurals.settings_lovense_found_toys,
                                                                             res.toys.size,
                                                                             res.toys.size,
                                                                             res.toys.joinToString { it.displayName },
@@ -1058,12 +1058,12 @@ fun SettingsScreen(
                                                                 } else {
                                                                     val reason = (res.error ?: LovenseError.CompanionUnreachable())
                                                                         .formatLocalized(ctx)
-                                                                    ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_discovery_failed", "Discovery failed: %1\$s"), reason)
+                                                                    ctx.getString(SettingsR.string.settings_lovense_discovery_failed, reason)
                                                                 }
                                                             } catch (e: CancellationException) {
                                                                 throw e
                                                             } catch (e: Exception) {
-                                                                lovenseFeedback = formatLovenseError(ctx, ViewerResourceBridge.stringResByName("settings_lovense_discovery_error", "Discovery error: %1\$s"), e)
+                                                                lovenseFeedback = formatLovenseError(ctx, SettingsR.string.settings_lovense_discovery_error, e)
                                                             } finally {
                                                                 lovenseBusy = false
                                                             }
@@ -1082,7 +1082,7 @@ fun SettingsScreen(
                                                     enabled = !lovenseBusy,
                                                     onClick = {
                                                         lovenseBusy = true
-                                                        lovenseFeedback = ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_sending_pulse", "Sending test pulse…"))
+                                                        lovenseFeedback = ctx.getString(SettingsR.string.settings_lovense_sending_pulse)
                                                         lovenseScope.launch {
                                                             try {
                                                                 val res = host.sendLovenseTestPulse()
@@ -1090,7 +1090,7 @@ fun SettingsScreen(
                                                             } catch (e: CancellationException) {
                                                                 throw e
                                                             } catch (e: Exception) {
-                                                                lovenseFeedback = formatLovenseError(ctx, ViewerResourceBridge.stringResByName("settings_lovense_pulse_error", "Test pulse error: %1\$s"), e)
+                                                                lovenseFeedback = formatLovenseError(ctx, SettingsR.string.settings_lovense_pulse_error, e)
                                                             } finally {
                                                                 lovenseBusy = false
                                                             }
@@ -1540,15 +1540,15 @@ private fun formatLovenseError(
     ctx: android.content.Context,
     @androidx.annotation.StringRes errorRes: Int,
     err: Exception,
-): String = ctx.getString(errorRes, err.message ?: ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_unreachable", "unreachable")))
+): String = ctx.getString(errorRes, err.message ?: ctx.getString(SettingsR.string.settings_lovense_unreachable))
 
 private fun formatLovensePulseFeedback(
     ctx: android.content.Context,
     ok: Boolean,
     error: LovenseError?,
 ): String = if (ok) {
-    ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_test_pulse_sent", "Test pulse sent!"))
+    ctx.getString(SettingsR.string.settings_lovense_test_pulse_sent)
 } else {
     val reason = (error ?: LovenseError.TestPulseFailed()).formatLocalized(ctx)
-    ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_test_pulse_failed", "Test pulse failed: %1\$s"), reason)
+    ctx.getString(SettingsR.string.settings_lovense_test_pulse_failed, reason)
 }

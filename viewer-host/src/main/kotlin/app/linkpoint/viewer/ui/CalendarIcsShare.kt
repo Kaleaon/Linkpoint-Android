@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Activity
 import android.content.ClipData
 import android.content.Context
@@ -7,7 +8,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,7 +17,7 @@ import java.util.UUID
 fun buildCalendarShareIntent(
     ctx: Context,
     uri: Uri,
-    chooserTitle: CharSequence = ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CALENDAR_SAVE_EVENT_CHOOSER_TITLE)),
+    chooserTitle: CharSequence = ctx.getString(ViewerHostR.string.social_calendar_save_event_chooser_title),
     addNewTaskFlag: Boolean = ctx !is Activity,
 ): Intent {
     val sendIntent =

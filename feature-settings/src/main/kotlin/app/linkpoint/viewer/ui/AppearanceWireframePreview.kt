@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -22,7 +24,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -1057,9 +1058,9 @@ fun PalettePolarityIcon(
         imageVector = if (isLight) LinkpointIcons.System.LightMode else LinkpointIcons.System.DarkMode,
         contentDescription = stringResource(
             if (isLight) {
-                ViewerResourceBridge.stringResByName("settings_appearance_palette_light_cd", "Light palette")
+                SettingsR.string.settings_appearance_palette_light_cd
             } else {
-                ViewerResourceBridge.stringResByName("settings_appearance_palette_dark_cd", "Dark palette")
+                SettingsR.string.settings_appearance_palette_dark_cd
             },
         ),
         modifier = Modifier.size(13.dp),
@@ -1101,9 +1102,9 @@ fun MaterialYouPaletteTile(
             ),
             summary = stringResource(
                 if (isDynamicColorSupported()) {
-                    ViewerResourceBridge.stringResByName("settings_theme_palette_material_you_note", "Dynamic wallpaper colors following system dark mode")
+                    UiComponentsR.string.settings_theme_palette_material_you_note
                 } else {
-                    ViewerResourceBridge.stringResByName("settings_theme_palette_material_you_fallback_note", "Dynamic color requires Android 12+ (uses Material Design fallback)")
+                    SettingsR.string.settings_theme_palette_material_you_fallback_note
                 },
             ),
             selected = selected,

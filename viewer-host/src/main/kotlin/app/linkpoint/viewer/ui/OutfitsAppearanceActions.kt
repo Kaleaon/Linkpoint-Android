@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
@@ -14,7 +15,6 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.PendingWearableEditRequest
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
@@ -545,7 +545,7 @@ private suspend fun executeOutfitWearActionInternal(
         is OutfitActionResult -> {
             val successText = if (context != null) {
                 context.getString(
-                    if (replace) ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ITEM_WEARING) else ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ITEM_ADDED),
+                    if (replace) ViewerHostR.string.outfits_item_wearing else ViewerHostR.string.outfits_item_added,
                     folderName,
                 )
             } else if (replace) {
@@ -571,7 +571,7 @@ private suspend fun executeOutfitWearActionInternal(
             OutfitStatusMessage(
                 text = if (context != null) {
                     context.getString(
-                        if (replace) ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ITEM_WEARING) else ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ITEM_ADDED),
+                        if (replace) ViewerHostR.string.outfits_item_wearing else ViewerHostR.string.outfits_item_added,
                         folderName,
                     )
                 } else if (replace) {
@@ -585,7 +585,7 @@ private suspend fun executeOutfitWearActionInternal(
 
         false -> {
             OutfitStatusMessage(
-                text = context?.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_BLOCKED_BY_RLVA)) ?: "Blocked by RLVa",
+                text = context?.getString(ViewerHostR.string.outfits_action_blocked_by_rlva) ?: "Blocked by RLVa",
                 isError = true,
             )
         }
@@ -594,7 +594,7 @@ private suspend fun executeOutfitWearActionInternal(
             OutfitStatusMessage(
                 text = if (context != null) {
                     context.getString(
-                        if (replace) ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_ERROR_WEAR_OUTFIT) else ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_ERROR_ADD_OUTFIT),
+                        if (replace) ViewerHostR.string.settings_outfits_error_wear_outfit else ViewerHostR.string.settings_outfits_error_add_outfit,
                         folderName,
                     )
                 } else if (replace) {
@@ -615,7 +615,7 @@ private suspend fun executeOutfitWearActionInternal(
                 it,
                 e,
                 fallbackMessage = it.getString(
-                    if (replace) ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_ERROR_WEAR_OUTFIT) else ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_ERROR_ADD_OUTFIT),
+                    if (replace) ViewerHostR.string.settings_outfits_error_wear_outfit else ViewerHostR.string.settings_outfits_error_add_outfit,
                     folderName,
                 ),
             )
@@ -630,8 +630,8 @@ private suspend fun executeOutfitWearActionInternal(
  */
 suspend fun android.content.Context.executeOutfitRemoveAction(
     folderName: String,
-    fallbackSuccess: String = getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_STATUS_REMOVED_OUTFIT), folderName),
-    fallbackError: String = getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_ERROR_REMOVE_OUTFIT), folderName),
+    fallbackSuccess: String = getString(ViewerHostR.string.settings_outfits_status_removed_outfit, folderName),
+    fallbackError: String = getString(ViewerHostR.string.settings_outfits_error_remove_outfit, folderName),
     action: suspend () -> OutfitActionResult,
 ): OutfitStatusMessage = executeOutfitRemoveActionInternal(
     context = this,

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -324,7 +326,7 @@ internal fun SnapshotPreviewFlickrSection(
             } catch (e: Exception) {
                 val reason = e.toUserFacingError(
                     context = ctx,
-                    fallbackResId = R.string.phototools_error_unknown,
+                    fallbackResId = WorldToolsR.string.phototools_error_unknown,
                     logTag = "SnapshotPreviewFlickr",
                 )
                 val msg = ctx.getString(R.string.snapshot_preview_flickr_auth_failed, reason)
@@ -520,7 +522,7 @@ internal fun SnapshotPreviewFlickrSection(
                                 } catch (e: Exception) {
                                     val reason = e.toUserFacingError(
                                         context = ctx,
-                                        fallbackResId = R.string.phototools_error_unknown,
+                                        fallbackResId = WorldToolsR.string.phototools_error_unknown,
                                         logTag = "SnapshotPreviewFlickr",
                                     )
                                     val msg = ctx.getString(R.string.snapshot_preview_flickr_auth_failed, reason)
@@ -588,7 +590,7 @@ internal fun SnapshotPreviewFlickrSection(
                                     testTag = "snapshot_preview_flickr_verify_button",
                                 ),
                                 AdaptiveCardButtonAction(
-                                    label = stringResource(R.string.action_cancel),
+                                    label = stringResource(UiComponentsR.string.action_cancel),
                                     onClick = {
                                         FlickrAccountStore.clearPendingRequestToken(host.prefs)
                                         pendingRequestToken = null
@@ -850,7 +852,7 @@ internal fun SnapshotPreviewFlickrSection(
                     } catch (e: Exception) {
                         val reason = e.toUserFacingError(
                             context = ctx,
-                            fallbackResId = R.string.phototools_error_unknown,
+                            fallbackResId = WorldToolsR.string.phototools_error_unknown,
                             logTag = "SnapshotPreviewFlickr",
                         )
                         val msg = ctx.getString(R.string.snapshot_preview_flickr_failed, reason)

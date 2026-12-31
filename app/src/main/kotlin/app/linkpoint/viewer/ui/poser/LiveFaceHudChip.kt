@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.poser
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material3.MaterialTheme
@@ -181,9 +182,9 @@ fun LiveFaceHudChip(
     val streaming = state.isStreaming
     val label = stringResource(
         if (streaming) {
-            R.string.world_hud_live_face_on
+            WorldToolsR.string.world_hud_live_face_on
         } else {
-            R.string.world_hud_live_face
+            WorldToolsR.string.world_hud_live_face
         },
     )
     val accessibilityLabel = stringResource(

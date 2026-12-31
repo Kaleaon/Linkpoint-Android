@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -1079,7 +1080,7 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
         extraHudPadTop = base.extraHudPadTop,
         extraHudPadBottom = base.extraHudPadBottom,
         macroStripObstacleBounds = null,
-        extraFixedObstacles = extraFixedObstacles,
+        extraFixedObstacles = extraFixedObstacles.filterNotNull(),
         keypadActive = keypadActive,
         desktopCameraHudActive = minimapClusters.showDesktopCameraHudContent,
         macroStripActive = minimapClusters.showMacroStripContent,
@@ -1465,7 +1466,7 @@ private fun WorldScreenState.WorldStandardRadarAndHudSlot(
             title = stringResource(R.string.world_hud_macro_pin_title),
             initialLabel = defaultLabel,
             hudLabel = hudOptionLabel.ifBlank { defaultLabel },
-            confirmLabel = stringResource(R.string.world_hud_macro_save_button),
+            confirmLabel = stringResource(UiComponentsR.string.world_hud_macro_save_button),
             onConfirm = { label -> savePendingHudMacro(label) },
             onDismiss = { pendingMacroDraftHit = null },
             modifier = Modifier.worldTextInputFocus(host.worldInput),

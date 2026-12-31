@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -130,7 +133,7 @@ internal fun GroupDetailView(
     var landTeleportError by remember(current.id) { mutableStateOf<String?>(null) }
     var showGroupPassSheet by remember(current.id) { mutableStateOf(false) }
     val sharePassLabel = stringResource(R.string.qr_action_share_pass)
-    val copiedLinkMsg = stringResource(R.string.qr_copied_notice)
+    val copiedLinkMsg = stringResource(UiComponentsR.string.qr_copied_notice)
     val launchGroupQrScanner = rememberQrScannerLauncher(
         onPayloadScanned = { payload ->
             val _ = host.handleScannedPairingPayload(payload)
@@ -192,7 +195,7 @@ internal fun GroupDetailView(
     val unbanFailedMsg = stringResource(R.string.group_unban_failed)
     val activeRoleTitle = groupTitles.firstOrNull { it.selected }?.title?.ifBlank { null }
         ?: profile?.memberTitle?.ifBlank { null }
-        ?: stringResource(R.string.group_membership_default_title)
+        ?: stringResource(SocialR.string.group_membership_default_title)
     val totalRolesCount = maxOf(profile?.roleCount ?: 0, groupRoles.size)
     val totalMembersCount = maxOf(profile?.memberCount ?: 0, membersState.totalCount)
 
@@ -238,8 +241,8 @@ internal fun GroupDetailView(
     var noticeLoadAttempt by remember(current.id) { mutableIntStateOf(0) }
     var noticesRefreshing by remember(current.id) { mutableStateOf(false) }
     var noticeRefreshNonce by remember(current.id) { mutableIntStateOf(0) }
-    val noticeLoadFailedMsg = stringResource(R.string.group_notice_load_failed)
-    val noticeLoadTimeoutMsg = stringResource(R.string.group_notice_load_timeout)
+    val noticeLoadFailedMsg = stringResource(SocialR.string.group_notice_load_failed)
+    val noticeLoadTimeoutMsg = stringResource(SocialR.string.group_notice_load_timeout)
     fun requestNoticeBodySafe(noticeId: UUID) {
         noticeLoadError = null
         loadingNoticeId = noticeId
@@ -519,8 +522,8 @@ internal fun GroupDetailView(
                 val groupHeaderSubtitle = if (profile != null) {
                     stringResource(
                         R.string.group_meta_summary,
-                        pluralStringResource(R.plurals.group_member_count, profile.memberCount, profile.memberCount),
-                        pluralStringResource(R.plurals.group_role_count_badge, profile.roleCount, profile.roleCount),
+                        pluralStringResource(SocialR.plurals.group_member_count, profile.memberCount, profile.memberCount),
+                        pluralStringResource(SocialR.plurals.group_role_count_badge, profile.roleCount, profile.roleCount),
                         stringResource(
                             if (profile.openEnrollment) {
                                 R.string.group_enrollment_open
@@ -641,9 +644,9 @@ internal fun GroupDetailView(
 
                     val groupDetailTabs = listOf(
                         SubViewEntry("overview", stringResource(R.string.social_group_tab_overview)),
-                        SubViewEntry("notices", stringResource(R.string.social_group_tab_notices)),
+                        SubViewEntry("notices", stringResource(ViewerHostR.string.social_group_tab_notices)),
                         SubViewEntry("members", stringResource(R.string.social_group_tab_members)),
-                        SubViewEntry("roles", stringResource(R.string.social_group_tab_roles)),
+                        SubViewEntry("roles", stringResource(ViewerHostR.string.social_group_tab_roles)),
                         SubViewEntry("bans", stringResource(R.string.social_group_tab_bans)),
                         SubViewEntry("land_and_money", stringResource(R.string.social_group_tab_land_and_money)),
                     )
@@ -720,10 +723,10 @@ internal fun GroupDetailView(
                                     )
                                     val err = result.exceptionOrNull()?.toUserFacingError(
                                         ctx,
-                                        fallbackResId = R.string.group_scheduled_notice_status_failed,
+                                        fallbackResId = SocialR.string.group_scheduled_notice_status_failed,
                                     )
                                     if (result.isFailure) {
-                                        showMemberSnackbar(err ?: ctx.getString(R.string.group_scheduled_notice_status_failed))
+                                        showMemberSnackbar(err ?: ctx.getString(SocialR.string.group_scheduled_notice_status_failed))
                                     } else {
                                         showMemberSnackbar(ctx.getString(R.string.group_scheduled_notice_sent_snackbar))
                                     }

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -318,7 +320,7 @@ internal fun SaveSmartCollectionDialog(
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
-                Text(stringResource(R.string.action_cancel))
+                Text(stringResource(UiComponentsR.string.action_cancel))
             }
         },
     ) {
@@ -388,7 +390,7 @@ internal fun ManageSmartCollectionDialog(
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
-                Text(stringResource(R.string.action_cancel))
+                Text(stringResource(UiComponentsR.string.action_cancel))
             }
         },
     ) {
@@ -462,7 +464,7 @@ internal fun InventoryItemTagEditorDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("inventory_item_tag_editor_save"),
             ) {
-                Text(stringResource(R.string.social_info_save))
+                Text(stringResource(WorldToolsR.string.social_info_save))
             }
         },
         dismissButton = {
@@ -471,7 +473,7 @@ internal fun InventoryItemTagEditorDialog(
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
-                Text(stringResource(R.string.action_cancel))
+                Text(stringResource(UiComponentsR.string.action_cancel))
             }
         },
     ) {

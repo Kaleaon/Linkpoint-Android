@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
@@ -215,9 +215,9 @@ fun BuildStudioMaterialSwatchTray(
                                         imageVector = LinkpointIcons.Action.Pin,
                                         contentDescription = stringResource(
                                             if (activeSwatch.pinned) {
-                                                ViewerResourceBridge.stringResByName("world_build_studio_swatch_unpin_cd", "Unpin swatch")
+                                                BuildStudioR.string.world_build_studio_swatch_unpin_cd
                                             } else {
-                                                ViewerResourceBridge.stringResByName("world_build_studio_swatch_pin_cd", "Pin swatch")
+                                                BuildStudioR.string.world_build_studio_swatch_pin_cd
                                             },
                                         ),
                                         modifier = Modifier.size(18.dp),
@@ -351,9 +351,9 @@ private fun MaterialSwatchTile(
     }
     val modeBadgeText = stringResource(
         if (swatch.hasPbr) {
-            ViewerResourceBridge.stringResByName("world_build_studio_mode_pbr", "PBR Material")
+            BuildStudioR.string.world_build_studio_mode_pbr
         } else {
-            ViewerResourceBridge.stringResByName("world_build_studio_mode_legacy", "Legacy")
+            BuildStudioR.string.world_build_studio_mode_legacy
         },
     )
     val displayLabel = swatch.label.ifBlank {

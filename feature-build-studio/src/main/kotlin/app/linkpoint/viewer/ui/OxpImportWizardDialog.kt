@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -58,7 +60,6 @@ import app.linkpoint.core.scene.detectLegacyParentLocalOxpArchive
 import app.linkpoint.core.scene.evaluateOxpImportPreflight
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -255,7 +256,7 @@ fun OxpImportWizardDialog(
                 quoteSummary = null
                 quoteSummaryKey = null
                 quoteError = resources.getString(
-                    ViewerResourceBridge.stringResByName("world_oxp_import_quote_error", "Upload fee quote failed: %1\$s"),
+                    BuildStudioR.string.world_oxp_import_quote_error,
                     e.toUserFacingError(context = context, logTag = "OxpImportWizard"),
                 )
             } finally {
@@ -308,7 +309,7 @@ fun OxpImportWizardDialog(
                 quoteSummaryKey = null
                 quoteError = null
                 pendingFeeConfirmation = null
-                trimmedNotice = resources.getString(ViewerResourceBridge.stringResByName("world_oxp_import_memory_trimmed_notice", "Loaded archive was cleared to free memory. Select the .oxp file again to continue."))
+                trimmedNotice = resources.getString(BuildStudioR.string.world_oxp_import_memory_trimmed_notice)
                 onArchiveEvicted?.invoke()
             }
         }
@@ -374,9 +375,9 @@ fun OxpImportWizardDialog(
                     if (result is OxpImportOutcome.Completed) {
                         val msg = resources.getString(
                             if (result.linked) {
-                                ViewerResourceBridge.stringResByName("world_oxp_import_completed_linked", "Imported %1\$d linked prims (%2\$d assets uploaded, %3\$d items restored).")
+                                BuildStudioR.string.world_oxp_import_completed_linked
                             } else {
-                                ViewerResourceBridge.stringResByName("world_oxp_import_completed_unlinked", "Imported %1\$d prims (%2\$d assets uploaded, %3\$d items restored).")
+                                BuildStudioR.string.world_oxp_import_completed_unlinked
                             },
                             result.rezzedPrimsCount,
                             result.uploadedAssetsCount,
@@ -498,7 +499,7 @@ fun OxpImportWizardDialog(
                     trimmedNotice = trimmedNotice,
                     onPickFile = {
                         val _ = filePicker.safeLaunch(arrayOf("*/*")) {
-                            loadError = resources.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                            loadError = resources.getString(UiComponentsR.string.picker_file_unavailable)
                         }
                     },
                 )
@@ -724,9 +725,9 @@ private fun OxpImportArchiveSummarySection(
                 Text(
                     text = stringResource(
                         if (archive == null) {
-                            ViewerResourceBridge.stringResByName("world_oxp_import_pick_file", "Choose .oxp File")
+                            BuildStudioR.string.world_oxp_import_pick_file
                         } else {
-                            ViewerResourceBridge.stringResByName("world_oxp_import_change_file", "Change File")
+                            BuildStudioR.string.world_oxp_import_change_file
                         },
                     ),
                     modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding),
@@ -835,9 +836,9 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
                 Text(
                     text = stringResource(
                         if (creationAllowed) {
-                            ViewerResourceBridge.stringResByName("world_oxp_import_permission_allowed", "Object creation: Allowed")
+                            BuildStudioR.string.world_oxp_import_permission_allowed
                         } else {
-                            ViewerResourceBridge.stringResByName("world_oxp_import_permission_denied", "Object creation: Denied")
+                            BuildStudioR.string.world_oxp_import_permission_denied
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -1121,9 +1122,9 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
                 ThemedInlineStatusBanner(
                     message = stringResource(
                         if (outcome.linked) {
-                            ViewerResourceBridge.stringResByName("world_oxp_import_completed_linked", "Imported %1\$d linked prims (%2\$d assets uploaded, %3\$d items restored).")
+                            BuildStudioR.string.world_oxp_import_completed_linked
                         } else {
-                            ViewerResourceBridge.stringResByName("world_oxp_import_completed_unlinked", "Imported %1\$d prims (%2\$d assets uploaded, %3\$d items restored).")
+                            BuildStudioR.string.world_oxp_import_completed_unlinked
                         },
                         outcome.rezzedPrimsCount,
                         outcome.uploadedAssetsCount,
@@ -1276,31 +1277,31 @@ fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = wh
 }
 
 fun OxpCodecException.formatLocalized(context: Context): String = when (val f = failure) {
-    OxpParseFailure.EmptyArchive -> context.getString(ViewerResourceBridge.stringResByName("world_oxp_import_error_empty", "Archive is empty."))
+    OxpParseFailure.EmptyArchive -> context.getString(BuildStudioR.string.world_oxp_import_error_empty)
 
-    OxpParseFailure.InvalidZip -> context.getString(ViewerResourceBridge.stringResByName("world_oxp_import_error_invalid_zip", "File is not a valid compressed .oxp ZIP archive."))
+    OxpParseFailure.InvalidZip -> context.getString(BuildStudioR.string.world_oxp_import_error_invalid_zip)
 
-    OxpParseFailure.MissingManifest -> context.getString(ViewerResourceBridge.stringResByName("world_oxp_import_error_missing_manifest", "Archive is missing an LLSD manifest."))
+    OxpParseFailure.MissingManifest -> context.getString(BuildStudioR.string.world_oxp_import_error_missing_manifest)
 
-    OxpParseFailure.InvalidManifest -> context.getString(ViewerResourceBridge.stringResByName("world_oxp_import_error_invalid_manifest", "Archive manifest is not valid LLSD XML."))
+    OxpParseFailure.InvalidManifest -> context.getString(BuildStudioR.string.world_oxp_import_error_invalid_manifest)
 
     is OxpParseFailure.UnsupportedFormatVersion ->
-        context.getString(ViewerResourceBridge.stringResByName("world_oxp_import_error_unsupported_version", "Unsupported .oxp format version %1\$d (max %2\$d)."), f.version, f.maxSupportedVersion)
+        context.getString(BuildStudioR.string.world_oxp_import_error_unsupported_version, f.version, f.maxSupportedVersion)
 
     is OxpParseFailure.TotalSizeLimitExceeded -> {
         val maxMb = (f.maxTotalBytes / (1024L * 1024L)).coerceAtLeast(1L)
-        context.getString(ViewerResourceBridge.stringResByName("world_oxp_import_error_too_large", "Archive exceeds this device's %1\$d MB limit."), maxMb)
+        context.getString(BuildStudioR.string.world_oxp_import_error_too_large, maxMb)
     }
 
     is OxpParseFailure.EntrySizeLimitExceeded -> {
         val maxMb = (f.maxEntryBytes / (1024L * 1024L)).coerceAtLeast(1L)
-        context.getString(ViewerResourceBridge.stringResByName("world_oxp_import_error_too_large", "Archive exceeds this device's %1\$d MB limit."), maxMb)
+        context.getString(BuildStudioR.string.world_oxp_import_error_too_large, maxMb)
     }
 
     is OxpParseFailure.UnsafeEntryPath,
     is OxpParseFailure.ZipEntryLimitExceeded,
     is OxpParseFailure.PrimLimitExceeded,
-    -> context.getString(ViewerResourceBridge.stringResByName("world_oxp_import_error_safety_limit", "Archive exceeds decompression safety limits."))
+    -> context.getString(BuildStudioR.string.world_oxp_import_error_safety_limit)
 }
 
 sealed interface OxpUriLoadResult {
@@ -1348,8 +1349,8 @@ suspend fun loadOxpArchiveFromUri(
         if (parsed == null) {
             OxpUriLoadResult.Error(
                 resources.getString(
-                    ViewerResourceBridge.stringResByName("world_oxp_import_load_error", "Could not load .oxp archive: %1\$s"),
-                    resources.getString(ViewerResourceBridge.stringResByName("world_oxp_import_error_open_file", "Could not open selected archive.")),
+                    BuildStudioR.string.world_oxp_import_load_error,
+                    resources.getString(BuildStudioR.string.world_oxp_import_error_open_file),
                 ),
             )
         } else {
@@ -1367,7 +1368,7 @@ suspend fun loadOxpArchiveFromUri(
             e.toUserFacingError(context = context, logTag = "OxpImportWizard")
         }
         OxpUriLoadResult.Error(
-            resources.getString(ViewerResourceBridge.stringResByName("world_oxp_import_load_error", "Could not load .oxp archive: %1\$s"), detail),
+            resources.getString(BuildStudioR.string.world_oxp_import_load_error, detail),
         )
     }
 }

@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.content.Context
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.BuildConfig
@@ -65,7 +68,7 @@ object AppViewerDataHostBridge {
         ViewerDataStringKey.ENUM_DOUBLE_TAP_LAND_ACTION_NONE_SHORT_LABEL -> R.string.enum_double_tap_land_action_none_short_label
         ViewerDataStringKey.ENUM_JOYSTICK_HORIZONTAL_MODE_STRAFE -> R.string.enum_joystick_horizontal_mode_strafe
         ViewerDataStringKey.ENUM_JOYSTICK_HORIZONTAL_MODE_TURN -> R.string.enum_joystick_horizontal_mode_turn
-        ViewerDataStringKey.ENUM_MOVEMENT_CONTROL_STYLE_DPAD -> R.string.enum_movement_control_style_dpad
+        ViewerDataStringKey.ENUM_MOVEMENT_CONTROL_STYLE_DPAD -> UiComponentsR.string.enum_movement_control_style_dpad
         ViewerDataStringKey.ENUM_MOVEMENT_CONTROL_STYLE_DPAD_SHORT_LABEL -> R.string.enum_movement_control_style_dpad_short_label
         ViewerDataStringKey.ENUM_MOVEMENT_CONTROL_STYLE_JOYSTICK -> R.string.enum_movement_control_style_joystick
         ViewerDataStringKey.ENUM_MOVEMENT_CONTROL_STYLE_JOYSTICK_SHORT_LABEL -> R.string.enum_movement_control_style_joystick_short_label
@@ -93,11 +96,11 @@ object AppViewerDataHostBridge {
         ViewerDataStringKey.SETTINGS_BACKUP_CAT_GRIDS_NAVIGATION_SUMMARY -> R.string.settings_backup_cat_grids_navigation_summary
         ViewerDataStringKey.SETTINGS_BACKUP_CAT_SOCIAL_AO -> R.string.settings_backup_cat_social_ao
         ViewerDataStringKey.SETTINGS_BACKUP_CAT_SOCIAL_AO_SUMMARY -> R.string.settings_backup_cat_social_ao_summary
-        ViewerDataStringKey.SHELL_SAF_OPEN_DESTINATION_FAILED -> R.string.shell_saf_open_destination_failed
+        ViewerDataStringKey.SHELL_SAF_OPEN_DESTINATION_FAILED -> BuildStudioR.string.shell_saf_open_destination_failed
         ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_MESSAGE -> R.string.social_presence_default_auto_response_message
         ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE -> R.string.social_presence_default_auto_response_muted_message
         ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE -> R.string.social_presence_default_auto_response_non_friends_message
-        ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AWAY_MESSAGE -> R.string.social_presence_default_away_message
-        ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_BUSY_MESSAGE -> R.string.social_presence_default_busy_message
+        ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AWAY_MESSAGE -> WorldToolsR.string.social_presence_default_away_message
+        ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_BUSY_MESSAGE -> WorldToolsR.string.social_presence_default_busy_message
     }
 }

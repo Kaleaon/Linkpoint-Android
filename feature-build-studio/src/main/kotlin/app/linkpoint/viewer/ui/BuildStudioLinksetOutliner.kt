@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -40,7 +41,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -407,9 +407,9 @@ private fun BuildStudioLinksetOutlinerRow(
                 if (showGroupToggle) {
                     val toggleCd = stringResource(
                         if (isGroupCollapsed) {
-                            ViewerResourceBridge.stringResByName("world_build_studio_outliner_group_expand_cd", "Expand linkset %1\$s")
+                            BuildStudioR.string.world_build_studio_outliner_group_expand_cd
                         } else {
-                            ViewerResourceBridge.stringResByName("world_build_studio_outliner_group_collapse_cd", "Collapse linkset %1\$s")
+                            BuildStudioR.string.world_build_studio_outliner_group_collapse_cd
                         },
                         part.name,
                     )
@@ -565,9 +565,9 @@ fun OfflineBuildStudioLinksetOutlinerSection(
     }
     val toggleCd = stringResource(
         if (expanded) {
-            ViewerResourceBridge.stringResByName("world_inspector_linkset_toggle_collapse_cd", "Collapse linkset parts")
+            BuildStudioR.string.world_inspector_linkset_toggle_collapse_cd
         } else {
-            ViewerResourceBridge.stringResByName("world_inspector_linkset_toggle_expand_cd", "Expand linkset parts")
+            BuildStudioR.string.world_inspector_linkset_toggle_expand_cd
         },
     )
 

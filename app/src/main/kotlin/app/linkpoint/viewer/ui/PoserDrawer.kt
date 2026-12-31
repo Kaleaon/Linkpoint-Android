@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -54,7 +56,6 @@ import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.core.scene.PoseRetargetOptions
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
@@ -196,20 +197,20 @@ fun PoserDrawer(
 
     val panelSubtitle = when {
         stagedAvatarCount > 1 ->
-            pluralStringResource(R.plurals.world_poser_panel_subtitle_staged, stagedAvatarCount, stagedAvatarCount)
+            pluralStringResource(WorldToolsR.plurals.world_poser_panel_subtitle_staged, stagedAvatarCount, stagedAvatarCount)
 
         poseState.enabled ->
-            pluralStringResource(R.plurals.world_poser_panel_subtitle_active, poseState.activeBoneCount, poseState.activeBoneCount)
+            pluralStringResource(WorldToolsR.plurals.world_poser_panel_subtitle_active, poseState.activeBoneCount, poseState.activeBoneCount)
 
         !activeSpatialOffset.isZero ->
-            pluralStringResource(R.plurals.world_poser_panel_subtitle_staged, stagedAvatarCount.coerceAtLeast(1), stagedAvatarCount.coerceAtLeast(1))
+            pluralStringResource(WorldToolsR.plurals.world_poser_panel_subtitle_staged, stagedAvatarCount.coerceAtLeast(1), stagedAvatarCount.coerceAtLeast(1))
 
         else ->
-            stringResource(R.string.world_poser_panel_subtitle_idle)
+            stringResource(WorldToolsR.string.world_poser_panel_subtitle_idle)
     }
 
     ThemedToolPanel(
-        title = stringResource(R.string.world_poser_panel_title),
+        title = stringResource(WorldToolsR.string.world_poser_panel_title),
         subtitle = panelSubtitle,
         accentColor = cs.secondary,
         onClose = onClose,
@@ -248,14 +249,14 @@ fun PoserDrawer(
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSwitchRow(
-                title = stringResource(R.string.world_poser_enable_local_title),
+                title = stringResource(WorldToolsR.string.world_poser_enable_local_title),
                 summary =
                 if (poseState.activeBoneCount >
                     0
                 ) {
-                    pluralStringResource(R.plurals.world_poser_bones_posed_locally, poseState.activeBoneCount, poseState.activeBoneCount)
+                    pluralStringResource(WorldToolsR.plurals.world_poser_bones_posed_locally, poseState.activeBoneCount, poseState.activeBoneCount)
                 } else {
-                    stringResource(R.string.world_poser_override_joints_summary)
+                    stringResource(WorldToolsR.string.world_poser_override_joints_summary)
                 },
                 checked = poseState.enabled,
                 onCheckedChange = { host.avatarPoser.setAvatarPoserEnabled(it) },
@@ -263,8 +264,8 @@ fun PoserDrawer(
             )
 
             ThemedSwitchRow(
-                title = stringResource(R.string.world_poser_mirror_lr_title),
-                summary = stringResource(R.string.world_poser_mirror_lr_summary),
+                title = stringResource(WorldToolsR.string.world_poser_mirror_lr_title),
+                summary = stringResource(WorldToolsR.string.world_poser_mirror_lr_summary),
                 checked = poseState.mirrorSymmetry,
                 onCheckedChange = { host.avatarPoser.setAvatarPoserMirror(it) },
                 modifier = Modifier.testTag("poser_mirror_switch"),
@@ -277,7 +278,7 @@ fun PoserDrawer(
                 timelineState = timelineState,
                 hasActiveBones = poseState.activeBoneCount > 0 || timelineState.hasAnyActiveBones,
                 suggestedName = saveName.ifBlank {
-                    poseState.activePresetName ?: stringResource(R.string.world_poser_publish_default_name)
+                    poseState.activePresetName ?: stringResource(WorldToolsR.string.world_poser_publish_default_name)
                 },
                 suggestedFileBaseName = saveName.ifBlank { poseState.activePresetName ?: "custom_pose" },
                 publishActionsOverride = publishActionsOverride,
@@ -297,7 +298,7 @@ fun PoserDrawer(
             )
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            ThemedSectionTitle(stringResource(R.string.world_poser_section_quick_presets))
+            ThemedSectionTitle(stringResource(WorldToolsR.string.world_poser_section_quick_presets))
             val builtInPresetEntries = remember {
                 AvatarPoser.BUILT_IN_PRESETS.map { preset ->
                     SubViewEntry(id = preset.id, label = preset.name)
@@ -354,7 +355,7 @@ fun PoserDrawer(
                             ) {
                                 Icon(
                                     LinkpointIcons.Action.Trash,
-                                    contentDescription = stringResource(R.string.world_poser_delete_preset_cd, preset.name),
+                                    contentDescription = stringResource(WorldToolsR.string.world_poser_delete_preset_cd, preset.name),
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -402,8 +403,8 @@ fun PoserDrawer(
                     val previousSelf = selfPoseState
                     host.avatarPoser.resetAllAvatars()
                     if (snack != null && (previousMulti.stagedAvatarCount > 0 || previousSelf.activeBoneCount > 0)) {
-                        val msg = ctx.getString(R.string.world_poser_reset_all_avatars_undo)
-                        val undoLabel = ctx.getString(R.string.shell_undo_action)
+                        val msg = ctx.getString(WorldToolsR.string.world_poser_reset_all_avatars_undo)
+                        val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
                         scope.launch {
                             showUndoSnackbar(snack, msg, undoLabel) {
                                 host.avatarPoser.restoreMultiAvatarPoseState(previousMulti, previousSelf)
@@ -414,7 +415,7 @@ fun PoserDrawer(
             )
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            ThemedSectionTitle(stringResource(R.string.world_poser_section_body_group_joint))
+            ThemedSectionTitle(stringResource(WorldToolsR.string.world_poser_section_body_group_joint))
             ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
                 horizontalSpacing = 6.dp,
@@ -468,7 +469,7 @@ fun PoserDrawer(
 
             val activeJointLabel = stringResource(activeJoint.labelRes())
             ThemedLabeledSlider(
-                label = stringResource(R.string.world_poser_joint_pitch, activeJointLabel),
+                label = stringResource(WorldToolsR.string.world_poser_joint_pitch, activeJointLabel),
                 value = currentRot.pitchDeg,
                 onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(pitchDeg = it)) },
                 onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
@@ -482,7 +483,7 @@ fun PoserDrawer(
                 sliderModifier = Modifier.testTag("poser_pitch_slider"),
             )
             ThemedLabeledSlider(
-                label = stringResource(R.string.world_poser_joint_yaw, activeJointLabel),
+                label = stringResource(WorldToolsR.string.world_poser_joint_yaw, activeJointLabel),
                 value = currentRot.yawDeg,
                 onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(yawDeg = it)) },
                 onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
@@ -496,7 +497,7 @@ fun PoserDrawer(
                 sliderModifier = Modifier.testTag("poser_yaw_slider"),
             )
             ThemedLabeledSlider(
-                label = stringResource(R.string.world_poser_joint_roll, activeJointLabel),
+                label = stringResource(WorldToolsR.string.world_poser_joint_roll, activeJointLabel),
                 value = currentRot.rollDeg,
                 onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(rollDeg = it)) },
                 onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
@@ -515,20 +516,20 @@ fun PoserDrawer(
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             ) {
                 ThemedChip(
-                    label = stringResource(R.string.world_poser_reset_joint_chip),
+                    label = stringResource(WorldToolsR.string.world_poser_reset_joint_chip),
                     icon = LinkpointIcons.Action.Restart,
                     onClick = { host.avatarPoser.resetAvatarPoseBone(activeJoint.boneName) },
                     modifier = Modifier.testTag("poser_reset_joint_button"),
                 )
                 ThemedChip(
-                    label = stringResource(R.string.world_build_studio_scripts_reset_all),
+                    label = stringResource(WorldToolsR.string.world_build_studio_scripts_reset_all),
                     icon = LinkpointIcons.Action.Restart,
                     onClick = {
                         val previousPose = poseState
                         host.avatarPoser.resetAvatarPose()
                         if (snack != null && previousPose.activeBoneCount > 0) {
-                            val msg = ctx.getString(R.string.world_poser_reset_all_undo)
-                            val undoLabel = ctx.getString(R.string.shell_undo_action)
+                            val msg = ctx.getString(WorldToolsR.string.world_poser_reset_all_undo)
+                            val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
                             scope.launch {
                                 showUndoSnackbar(snack, msg, undoLabel) {
                                     host.avatarPoser.restoreAvatarPose(previousPose)
@@ -574,7 +575,7 @@ fun PoserDrawer(
                 ThemedTextField(
                     value = saveName,
                     onValueChange = { saveName = it.take(32) },
-                    label = { Text(stringResource(R.string.world_poser_save_pose_name)) },
+                    label = { Text(stringResource(WorldToolsR.string.world_poser_save_pose_name)) },
                     singleLine = true,
                     modifier =
                     Modifier
@@ -596,7 +597,7 @@ fun PoserDrawer(
                 ) {
                     Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.world_poser_save))
+                    Text(stringResource(WorldToolsR.string.world_poser_save))
                 }
             }
         }
@@ -604,9 +605,9 @@ fun PoserDrawer(
 
     pendingDeletePreset?.let { preset ->
         ConfirmDestructiveDialog(
-            title = stringResource(R.string.world_poser_confirm_delete_preset_title),
-            message = stringResource(R.string.world_poser_confirm_delete_preset_message, preset.name),
-            confirmLabel = stringResource(R.string.world_confirm_delete_action),
+            title = stringResource(WorldToolsR.string.world_poser_confirm_delete_preset_title),
+            message = stringResource(WorldToolsR.string.world_poser_confirm_delete_preset_message, preset.name),
+            confirmLabel = stringResource(UiComponentsR.string.world_confirm_delete_action),
             onConfirm = {
                 pendingDeletePreset = null
                 host.avatarPoser.deleteCustomPosePreset(preset.id)
@@ -618,9 +619,9 @@ fun PoserDrawer(
 
     pendingDeleteGroupPreset?.let { preset ->
         ConfirmDestructiveDialog(
-            title = stringResource(R.string.world_poser_confirm_delete_group_preset_title),
-            message = stringResource(R.string.world_poser_confirm_delete_group_preset_message, preset.name),
-            confirmLabel = stringResource(R.string.world_confirm_delete_action),
+            title = stringResource(WorldToolsR.string.world_poser_confirm_delete_group_preset_title),
+            message = stringResource(WorldToolsR.string.world_poser_confirm_delete_group_preset_message, preset.name),
+            confirmLabel = stringResource(UiComponentsR.string.world_confirm_delete_action),
             onConfirm = {
                 pendingDeleteGroupPreset = null
                 host.avatarPoser.deleteCustomGroupPosePreset(preset.id)
@@ -682,7 +683,7 @@ private fun PoserTargetAvatarPickerSection(
     onSelectTarget: (UUID?) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    ThemedSectionTitle(stringResource(R.string.world_poser_section_target_avatar))
+    ThemedSectionTitle(stringResource(WorldToolsR.string.world_poser_section_target_avatar))
     ThemedFlowActionRow(
         modifier = Modifier.selectableGroup().testTag("poser_avatar_picker"),
         horizontalSpacing = 6.dp,
@@ -691,7 +692,7 @@ private fun PoserTargetAvatarPickerSection(
         ThemedChip(
             selected = isSelfTarget,
             onClick = { onSelectTarget(null) },
-            label = { Text(stringResource(R.string.world_poser_target_self)) },
+            label = { Text(stringResource(WorldToolsR.string.world_poser_target_self)) },
             modifier =
             Modifier
                 .defaultMinSize(minHeight = 48.dp)
@@ -702,7 +703,7 @@ private fun PoserTargetAvatarPickerSection(
             val baseName = avatar.name?.takeIf { it.isNotBlank() } ?: avatar.id.toString().take(8)
             val label =
                 if (isJellyDoll) {
-                    stringResource(R.string.world_poser_target_jellydoll_badge, baseName)
+                    stringResource(WorldToolsR.string.world_poser_target_jellydoll_badge, baseName)
                 } else {
                     baseName
                 }
@@ -719,7 +720,7 @@ private fun PoserTargetAvatarPickerSection(
     }
     if (selectedTargetIsJellyDoll) {
         Text(
-            text = stringResource(R.string.world_poser_target_jellydoll_notice),
+            text = stringResource(WorldToolsR.string.world_poser_target_jellydoll_notice),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("poser_target_jellydoll_notice"),
@@ -742,32 +743,32 @@ private fun PoserSpatialAlignmentSection(
         modifier = Modifier.fillMaxWidth().testTag("poser_spatial_alignment_section"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        ThemedSectionTitle(stringResource(R.string.world_poser_section_spatial_alignment))
+        ThemedSectionTitle(stringResource(WorldToolsR.string.world_poser_section_spatial_alignment))
         PoserSpatialStepperRow(
-            label = stringResource(R.string.world_poser_spatial_offset_x),
+            label = stringResource(WorldToolsR.string.world_poser_spatial_offset_x),
             formattedValue = LocaleFormatters.formatSignedDecimal(offset.deltaX, decimals = 2, template = "%s m"),
             tagPrefix = "poser_offset_x",
             onDecrease = { onNudge(-POSER_SPATIAL_TRANSLATION_STEP_M, 0f, 0f, 0f) },
             onIncrease = { onNudge(POSER_SPATIAL_TRANSLATION_STEP_M, 0f, 0f, 0f) },
         )
         PoserSpatialStepperRow(
-            label = stringResource(R.string.world_poser_spatial_offset_y),
+            label = stringResource(WorldToolsR.string.world_poser_spatial_offset_y),
             formattedValue = LocaleFormatters.formatSignedDecimal(offset.deltaY, decimals = 2, template = "%s m"),
             tagPrefix = "poser_offset_y",
             onDecrease = { onNudge(0f, -POSER_SPATIAL_TRANSLATION_STEP_M, 0f, 0f) },
             onIncrease = { onNudge(0f, POSER_SPATIAL_TRANSLATION_STEP_M, 0f, 0f) },
         )
         PoserSpatialStepperRow(
-            label = stringResource(R.string.world_poser_spatial_offset_z),
+            label = stringResource(WorldToolsR.string.world_poser_spatial_offset_z),
             formattedValue = LocaleFormatters.formatSignedDecimal(offset.deltaZ, decimals = 2, template = "%s m"),
             tagPrefix = "poser_offset_z",
             onDecrease = { onNudge(0f, 0f, -POSER_SPATIAL_TRANSLATION_STEP_M, 0f) },
             onIncrease = { onNudge(0f, 0f, POSER_SPATIAL_TRANSLATION_STEP_M, 0f) },
         )
         PoserSpatialStepperRow(
-            label = stringResource(R.string.world_poser_spatial_offset_yaw),
+            label = stringResource(WorldToolsR.string.world_poser_spatial_offset_yaw),
             formattedValue = stringResource(
-                R.string.world_poser_spatial_degrees_value,
+                WorldToolsR.string.world_poser_spatial_degrees_value,
                 LocaleFormatters.formatSignedDecimal(offset.yawDeg, decimals = 0),
             ),
             tagPrefix = "poser_offset_yaw",
@@ -779,27 +780,27 @@ private fun PoserSpatialAlignmentSection(
             verticalSpacing = 6.dp,
         ) {
             ThemedChip(
-                label = stringResource(R.string.world_poser_align_face_target),
+                label = stringResource(WorldToolsR.string.world_poser_align_face_target),
                 icon = LinkpointIcons.Avatar.Profile,
                 enabled = hasReferenceAvatar,
                 onClick = onFaceTarget,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_align_face_target"),
             )
             ThemedChip(
-                label = stringResource(R.string.world_poser_align_match_height),
+                label = stringResource(WorldToolsR.string.world_poser_align_match_height),
                 icon = LinkpointIcons.Action.MoveObject,
                 enabled = hasReferenceAvatar,
                 onClick = onMatchHeight,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_align_match_height"),
             )
             ThemedChip(
-                label = stringResource(R.string.world_poser_reset_target),
+                label = stringResource(WorldToolsR.string.world_poser_reset_target),
                 icon = LinkpointIcons.Action.ResetUndo,
                 onClick = onResetTarget,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_reset_target_button"),
             )
             ThemedChip(
-                label = stringResource(R.string.world_poser_reset_all_avatars),
+                label = stringResource(WorldToolsR.string.world_poser_reset_all_avatars),
                 icon = LinkpointIcons.Action.ResetUndo,
                 enabled = hasAnyStagedState,
                 onClick = onResetAllAvatars,
@@ -835,7 +836,7 @@ private fun PoserSpatialStepperRow(
         ) {
             Icon(
                 LinkpointIcons.Action.Decrease,
-                contentDescription = stringResource(R.string.world_poser_spatial_dec_cd, label),
+                contentDescription = stringResource(WorldToolsR.string.world_poser_spatial_dec_cd, label),
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -851,7 +852,7 @@ private fun PoserSpatialStepperRow(
         ) {
             Icon(
                 LinkpointIcons.Action.Add,
-                contentDescription = stringResource(R.string.world_poser_spatial_inc_cd, label),
+                contentDescription = stringResource(WorldToolsR.string.world_poser_spatial_inc_cd, label),
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -874,9 +875,9 @@ private fun PoserGroupPresetsSection(
         modifier = Modifier.fillMaxWidth().testTag("poser_group_presets_section"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        ThemedSectionTitle(stringResource(R.string.world_poser_section_group_presets))
+        ThemedSectionTitle(stringResource(WorldToolsR.string.world_poser_section_group_presets))
         Text(
-            text = stringResource(R.string.world_poser_group_preset_apply_summary),
+            text = stringResource(WorldToolsR.string.world_poser_group_preset_apply_summary),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
@@ -906,7 +907,7 @@ private fun PoserGroupPresetsSection(
                     ) {
                         Icon(
                             LinkpointIcons.Action.Trash,
-                            contentDescription = stringResource(R.string.world_poser_delete_group_preset_cd, preset.name),
+                            contentDescription = stringResource(WorldToolsR.string.world_poser_delete_group_preset_cd, preset.name),
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -921,7 +922,7 @@ private fun PoserGroupPresetsSection(
             ThemedTextField(
                 value = groupSaveName,
                 onValueChange = onGroupSaveNameChange,
-                label = { Text(stringResource(R.string.world_poser_save_group_preset_name)) },
+                label = { Text(stringResource(WorldToolsR.string.world_poser_save_group_preset_name)) },
                 singleLine = true,
                 modifier =
                 Modifier
@@ -940,7 +941,7 @@ private fun PoserGroupPresetsSection(
             ) {
                 Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.world_poser_save))
+                Text(stringResource(WorldToolsR.string.world_poser_save))
             }
         }
     }
@@ -989,16 +990,16 @@ private fun PoserPublishAndCaptureSection(
                     context = ctx,
                     uri = uri,
                     bytes = compiled.animBytes,
-                    openErrorMessage = ctx.getString(R.string.world_poser_export_open_failed),
+                    openErrorMessage = ctx.getString(WorldToolsR.string.world_poser_export_open_failed),
                 )
             }
             if (snack != null) {
                 val msg = writeResult.fold(
-                    onSuccess = { ctx.resources.getQuantityString(R.plurals.world_poser_export_success, compiled.jointCount, compiled.jointCount) },
+                    onSuccess = { ctx.resources.getQuantityString(WorldToolsR.plurals.world_poser_export_success, compiled.jointCount, compiled.jointCount) },
                     onFailure = { err ->
                         ctx.getString(
-                            R.string.world_poser_export_failed,
-                            err.message ?: ctx.getString(R.string.world_poser_export_io_error),
+                            WorldToolsR.string.world_poser_export_failed,
+                            err.message ?: ctx.getString(WorldToolsR.string.world_poser_export_io_error),
                         )
                     },
                 )
@@ -1029,7 +1030,7 @@ private fun PoserPublishAndCaptureSection(
         }
     }
 
-    ThemedSectionTitle(stringResource(R.string.world_poser_section_publish_capture))
+    ThemedSectionTitle(stringResource(WorldToolsR.string.world_poser_section_publish_capture))
     ThemedFlowActionRow(
         horizontalSpacing = 8.dp,
     ) {
@@ -1042,7 +1043,7 @@ private fun PoserPublishAndCaptureSection(
         ) {
             Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.world_poser_capture_pose_action))
+            Text(stringResource(WorldToolsR.string.world_poser_capture_pose_action))
         }
         ThemedButton(
             onClick = { showPublishDialog.value = true },
@@ -1054,7 +1055,7 @@ private fun PoserPublishAndCaptureSection(
         ) {
             Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.world_poser_publish_anim_action))
+            Text(stringResource(WorldToolsR.string.world_poser_publish_anim_action))
         }
         ThemedButton(
             onClick = {
@@ -1065,8 +1066,8 @@ private fun PoserPublishAndCaptureSection(
                         scope.launch {
                             val _ = snack.showSnackbar(
                                 ctx.getString(
-                                    R.string.world_poser_export_failed,
-                                    err.message ?: ctx.getString(R.string.world_poser_invalid_pose),
+                                    WorldToolsR.string.world_poser_export_failed,
+                                    err.message ?: ctx.getString(WorldToolsR.string.world_poser_invalid_pose),
                                 ),
                             )
                         }
@@ -1083,7 +1084,7 @@ private fun PoserPublishAndCaptureSection(
                     pendingExportAnim.value = null
                     if (snack != null) {
                         scope.launch {
-                            val _ = snack.showSnackbar(ctx.getString(R.string.picker_file_unavailable))
+                            val _ = snack.showSnackbar(ctx.getString(UiComponentsR.string.picker_file_unavailable))
                         }
                     }
                 }
@@ -1096,7 +1097,7 @@ private fun PoserPublishAndCaptureSection(
         ) {
             Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.world_poser_export_anim_action))
+            Text(stringResource(WorldToolsR.string.world_poser_export_anim_action))
         }
     }
 
@@ -1110,9 +1111,9 @@ private fun PoserPublishAndCaptureSection(
                 showPublishDialog.value = false
                 if (snack != null) {
                     val msg = if (playedInWorld) {
-                        ctx.getString(R.string.world_poser_publish_success_playing, uploadedName)
+                        ctx.getString(WorldToolsR.string.world_poser_publish_success_playing, uploadedName)
                     } else {
-                        ctx.getString(R.string.world_poser_publish_success, uploadedName)
+                        ctx.getString(WorldToolsR.string.world_poser_publish_success, uploadedName)
                     }
                     scope.launch { val _ = snack.showSnackbar(msg) }
                 }
@@ -1130,9 +1131,9 @@ private fun PoserPublishAndCaptureSection(
                 showCaptureDialog.value = false
                 if (snack != null) {
                     val msg = if (result.updatedBones.isNotEmpty()) {
-                        ctx.resources.getQuantityString(R.plurals.world_poser_capture_success, result.updatedBones.size, result.updatedBones.size)
+                        ctx.resources.getQuantityString(WorldToolsR.plurals.world_poser_capture_success, result.updatedBones.size, result.updatedBones.size)
                     } else {
-                        ctx.getString(R.string.world_poser_capture_no_pose)
+                        ctx.getString(WorldToolsR.string.world_poser_capture_no_pose)
                     }
                     scope.launch { val _ = snack.showSnackbar(msg) }
                 }
@@ -1145,9 +1146,9 @@ private fun PoserPublishAndCaptureSection(
                 showCaptureDialog.value = false
                 if (snack != null) {
                     val msg = if (result.updatedBones.isNotEmpty()) {
-                        ctx.resources.getQuantityString(R.plurals.world_poser_capture_success, result.updatedBones.size, result.updatedBones.size)
+                        ctx.resources.getQuantityString(WorldToolsR.plurals.world_poser_capture_success, result.updatedBones.size, result.updatedBones.size)
                     } else {
-                        ctx.getString(R.string.world_poser_capture_no_face)
+                        ctx.getString(WorldToolsR.string.world_poser_capture_no_face)
                     }
                     scope.launch { val _ = snack.showSnackbar(msg) }
                 }
@@ -1158,7 +1159,7 @@ private fun PoserPublishAndCaptureSection(
                 if (snack != null) {
                     val durText = LocaleFormatters.formatDecimal(clipResult.durationSec, decimals = 1)
                     val msg = ctx.resources.getQuantityString(
-                        R.plurals.world_poser_capture_clip_imported,
+                        WorldToolsR.plurals.world_poser_capture_clip_imported,
                         clipResult.decimatedKeyframeCount,
                         clipResult.decimatedKeyframeCount,
                         durText,
@@ -1204,11 +1205,11 @@ private fun PoserTimelineSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ThemedSectionTitle(stringResource(R.string.world_poser_timeline_section_title))
+            ThemedSectionTitle(stringResource(WorldToolsR.string.world_poser_timeline_section_title))
             if (keyframes.isNotEmpty()) {
                 Text(
                     text = pluralStringResource(
-                        R.plurals.world_poser_timeline_summary,
+                        WorldToolsR.plurals.world_poser_timeline_summary,
                         keyframes.size,
                         keyframes.size,
                         LocaleFormatters.formatDecimal(durationSec, decimals = 1),
@@ -1239,9 +1240,9 @@ private fun PoserTimelineSection(
                 Text(
                     stringResource(
                         if (timelineState.isPlaying) {
-                            R.string.world_poser_timeline_pause
+                            WorldToolsR.string.world_poser_timeline_pause
                         } else {
-                            R.string.world_poser_timeline_play
+                            WorldToolsR.string.world_poser_timeline_play
                         },
                     ),
                 )
@@ -1255,7 +1256,7 @@ private fun PoserTimelineSection(
             ) {
                 Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.world_poser_timeline_add_keyframe))
+                Text(stringResource(WorldToolsR.string.world_poser_timeline_add_keyframe))
             }
             ThemedButton(
                 onClick = { val _ = host.avatarPoser.duplicateSelectedTimelineKeyframe() },
@@ -1267,7 +1268,7 @@ private fun PoserTimelineSection(
             ) {
                 Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.world_poser_timeline_duplicate_keyframe))
+                Text(stringResource(WorldToolsR.string.world_poser_timeline_duplicate_keyframe))
             }
             if (selectedKf != null) {
                 ThemedButton(
@@ -1279,14 +1280,14 @@ private fun PoserTimelineSection(
                 ) {
                     Icon(LinkpointIcons.Action.Trash, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.world_poser_timeline_delete_keyframe))
+                    Text(stringResource(WorldToolsR.string.world_poser_timeline_delete_keyframe))
                 }
             }
         }
 
         if (keyframes.isEmpty()) {
             Text(
-                text = stringResource(R.string.world_poser_timeline_empty_hint),
+                text = stringResource(WorldToolsR.string.world_poser_timeline_empty_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("poser_timeline_empty_hint"),
@@ -1297,7 +1298,7 @@ private fun PoserTimelineSection(
         if (timelineState.hasMultiKeyframeTrack && durationSec > 1e-4f) {
             ThemedLabeledSlider(
                 label = stringResource(
-                    R.string.world_poser_timeline_scrubber_label,
+                    WorldToolsR.string.world_poser_timeline_scrubber_label,
                     LocaleFormatters.formatDecimal(timelineState.playheadSec, decimals = 2),
                     LocaleFormatters.formatDecimal(durationSec, decimals = 2),
                 ),
@@ -1323,7 +1324,7 @@ private fun PoserTimelineSection(
                     label = {
                         Text(
                             stringResource(
-                                R.string.world_poser_timeline_keyframe_chip,
+                                WorldToolsR.string.world_poser_timeline_keyframe_chip,
                                 idx + 1,
                                 LocaleFormatters.formatDecimal(kf.timeSec, decimals = 1),
                             ),
@@ -1343,7 +1344,7 @@ private fun PoserTimelineSection(
                 content = {
                     Text(
                         text = stringResource(
-                            R.string.world_poser_timeline_selected_time,
+                            WorldToolsR.string.world_poser_timeline_selected_time,
                             selectedIndex + 1,
                             LocaleFormatters.formatDecimal(selectedKf.timeSec, decimals = 2),
                         ),
@@ -1365,7 +1366,7 @@ private fun PoserTimelineSection(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("poser_timeline_move_earlier_button"),
                     ) {
-                        Text(stringResource(R.string.world_poser_timeline_move_earlier))
+                        Text(stringResource(WorldToolsR.string.world_poser_timeline_move_earlier))
                     }
                     ThemedButton(
                         onClick = {
@@ -1380,7 +1381,7 @@ private fun PoserTimelineSection(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("poser_timeline_move_later_button"),
                     ) {
-                        Text(stringResource(R.string.world_poser_timeline_move_later))
+                        Text(stringResource(WorldToolsR.string.world_poser_timeline_move_later))
                     }
                 },
             )
@@ -1388,22 +1389,22 @@ private fun PoserTimelineSection(
 
         if (timelineState.hasMultiKeyframeTrack && durationSec > 1e-4f) {
             ThemedSwitchRow(
-                title = stringResource(R.string.world_poser_timeline_loop_title),
-                summary = stringResource(R.string.world_poser_timeline_loop_summary),
+                title = stringResource(WorldToolsR.string.world_poser_timeline_loop_title),
+                summary = stringResource(WorldToolsR.string.world_poser_timeline_loop_summary),
                 checked = timelineState.loopEnabled,
                 onCheckedChange = { host.avatarPoser.setTimelineLoopEnabled(it) },
                 modifier = Modifier.testTag("poser_timeline_loop_switch"),
             )
             if (timelineState.loopEnabled) {
                 ThemedSwitchRow(
-                    title = stringResource(R.string.world_poser_timeline_seamless_loop_title),
-                    summary = stringResource(R.string.world_poser_timeline_seamless_loop_summary),
+                    title = stringResource(WorldToolsR.string.world_poser_timeline_seamless_loop_title),
+                    summary = stringResource(WorldToolsR.string.world_poser_timeline_seamless_loop_summary),
                     checked = timelineState.seamlessLoopBlend,
                     onCheckedChange = { host.avatarPoser.setTimelineSeamlessLoopBlend(it) },
                     modifier = Modifier.testTag("poser_timeline_seamless_loop_switch"),
                 )
                 ThemedLabeledSlider(
-                    label = stringResource(R.string.world_poser_timeline_loop_in_label),
+                    label = stringResource(WorldToolsR.string.world_poser_timeline_loop_in_label),
                     value = timelineState.loopInSec.coerceIn(0f, durationSec),
                     onValueChange = { nextIn ->
                         host.avatarPoser.setTimelineLoopBounds(
@@ -1419,7 +1420,7 @@ private fun PoserTimelineSection(
                     sliderModifier = Modifier.testTag("poser_timeline_loop_in_slider"),
                 )
                 ThemedLabeledSlider(
-                    label = stringResource(R.string.world_poser_timeline_loop_out_label),
+                    label = stringResource(WorldToolsR.string.world_poser_timeline_loop_out_label),
                     value = timelineState.loopOutSec.coerceIn(0f, durationSec),
                     onValueChange = { nextOut ->
                         host.avatarPoser.setTimelineLoopBounds(

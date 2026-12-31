@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,7 +30,6 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaRestriction
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -270,7 +271,7 @@ class ObjectDropUiMenusRobolectricTest {
             .assertIsDisplayed()
             .assertIsNotEnabled()
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.core_notice_rlva_rez_restricted),
+            app.getString(ViewerHostR.string.core_notice_rlva_rez_restricted),
             useUnmergedTree = true,
         ).assertIsDisplayed()
         assertEquals(0, dropClicks)
@@ -662,7 +663,7 @@ class ObjectDropUiMenusRobolectricTest {
                 .performClick()
             composeRule.waitForIdle()
 
-            val expectedLockReason = app.getString(R.string.core_notice_rlva_detach_locked_restricted)
+            val expectedLockReason = app.getString(UiComponentsR.string.core_notice_rlva_detach_locked_restricted)
             val _ = composeRule.onNodeWithTag("inventory_sheet_drop_item")
                 .performScrollTo()
                 .assertIsDisplayed()

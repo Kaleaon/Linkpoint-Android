@@ -1,11 +1,11 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.chat.OocBracketStyle
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.data.PersonaChatRange
 import app.linkpoint.viewer.data.RoleplayPersona
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.FormattedOutfitActionOutcome
 import app.linkpoint.viewer.ui.LocalChatRange
 import app.linkpoint.viewer.ui.UiText
@@ -46,34 +46,34 @@ sealed interface PersonaSwitchFailure {
 
     fun toUiText(): UiText = when (this) {
         is AoSetNotFound -> UiText.StringResource(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_AO_NOT_FOUND),
+            ViewerHostR.string.roleplay_persona_switch_error_ao_not_found,
             label,
         )
 
         TitlerZeroChannel -> UiText.StringResource(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_TITLER_ZERO_CHANNEL),
+            ViewerHostR.string.roleplay_persona_switch_error_titler_zero_channel,
         )
 
         TitlerNotConnected -> UiText.StringResource(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_TITLER_NOT_CONNECTED),
+            ViewerHostR.string.roleplay_persona_switch_error_titler_not_connected,
         )
 
         is TitlerCommandFailed -> detail?.takeIf { it.isNotBlank() }?.let(UiText::DynamicString)
             ?: UiText.StringResource(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_TITLER_FAILED),
+                ViewerHostR.string.roleplay_persona_switch_error_titler_failed,
             )
 
         OutfitNotConnected -> UiText.StringResource(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_OUTFIT_NOT_CONNECTED),
+            ViewerHostR.string.roleplay_persona_switch_error_outfit_not_connected,
         )
 
         OutfitInventoryLocked -> UiText.StringResource(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE),
+            ViewerHostR.string.world_rlva_inventory_locked_message,
         )
 
         is OutfitEquipFailed -> detail?.takeIf { it.isNotBlank() }?.let(UiText::DynamicString)
             ?: UiText.StringResource(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_OUTFIT_FAILED),
+                ViewerHostR.string.roleplay_persona_switch_error_outfit_failed,
             )
     }
 }

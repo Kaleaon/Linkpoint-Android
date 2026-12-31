@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -464,7 +465,7 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
                             testTag = "profile_save_own_btn",
                         ),
                         AdaptiveCardButtonAction(
-                            label = stringResource(R.string.social_info_cancel),
+                            label = stringResource(UiComponentsR.string.social_info_cancel),
                             onClick = {
                                 editingBio = false
                                 statusText = null

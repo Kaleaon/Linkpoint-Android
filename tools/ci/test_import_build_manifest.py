@@ -71,6 +71,9 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
                 "viewer-ui-components/src/main/",
                 "feature-build-studio/src/main/",
                 "feature-settings/src/main/",
+                "feature-inventory/src/main/",
+                "feature-social/src/main/",
+                "feature-world-tools/src/main/",
                 "gradle/",
                 "materials/",
             ),
@@ -101,6 +104,9 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
         self.assertIn("viewer-ui-components/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("feature-build-studio/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("feature-settings/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
+        self.assertIn("feature-inventory/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
+        self.assertIn("feature-social/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
+        self.assertIn("feature-world-tools/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("compose_stability.conf", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("tools/compile_materials.sh", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("tools/ci/filament_matc.sha256", manifest.IMPORT_BUILD_EXACT_FILES)

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.media.Image
@@ -19,7 +20,6 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertArrayEquals
@@ -258,7 +258,7 @@ class CameraXSessionHelperTest {
         )
         assertTrue(emptyProvider.boundSelectors.isEmpty())
         assertEquals(1, errors.size)
-        assertEquals(app.getString(R.string.upload_camera_unavailable), errors.single().message)
+        assertEquals(app.getString(BuildStudioR.string.upload_camera_unavailable), errors.single().message)
         disposeEmpty()
     }
 

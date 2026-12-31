@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,7 +38,6 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.AvatarOverrideRecord
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -470,16 +470,16 @@ fun AvatarRenderSettingsScreen(
                                 LinkpointStateBlock(
                                     title = stringResource(
                                         if (allRows.isEmpty()) {
-                                            ViewerResourceBridge.stringResByName("avatar_render_settings_empty_title", "No avatar render exceptions")
+                                            SettingsR.string.avatar_render_settings_empty_title
                                         } else {
-                                            ViewerResourceBridge.stringResByName("avatar_render_settings_empty_filtered_title", "No matching residents")
+                                            SettingsR.string.avatar_render_settings_empty_filtered_title
                                         },
                                     ),
                                     message = stringResource(
                                         if (allRows.isEmpty()) {
-                                            ViewerResourceBridge.stringResByName("avatar_render_settings_empty_subtitle", "Add a resident or set Always Render / JellyDoll from 3D World or Nearby Radar.")
+                                            SettingsR.string.avatar_render_settings_empty_subtitle
                                         } else {
-                                            ViewerResourceBridge.stringResByName("avatar_render_settings_empty_filtered_subtitle", "Try a different name, UUID, or filter.")
+                                            SettingsR.string.avatar_render_settings_empty_filtered_subtitle
                                         },
                                     ),
                                     scrollable = false,
@@ -678,20 +678,20 @@ private fun formatAvatarOverrideUpdatedLabel(
         val today = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
         val days = ChronoUnit.DAYS.between(updatedDate, today)
         when {
-            days <= 0L -> context.getString(ViewerResourceBridge.stringResByName("avatar_render_settings_updated_today", "Updated today"))
+            days <= 0L -> context.getString(SettingsR.string.avatar_render_settings_updated_today)
 
-            days == 1L -> context.getString(ViewerResourceBridge.stringResByName("avatar_render_settings_updated_yesterday", "Updated yesterday"))
+            days == 1L -> context.getString(SettingsR.string.avatar_render_settings_updated_yesterday)
 
             days in 2L..6L -> context.resources.getQuantityString(
-                ViewerResourceBridge.pluralResByName("avatar_render_settings_updated_days_ago", "Updated %1\$d day ago", "Updated %1\$d days ago"),
+                SettingsR.plurals.avatar_render_settings_updated_days_ago,
                 days.toInt(),
                 days.toInt(),
             )
 
-            days in 7L..13L -> context.getString(ViewerResourceBridge.stringResByName("avatar_render_settings_updated_last_week", "Updated last week"))
+            days in 7L..13L -> context.getString(SettingsR.string.avatar_render_settings_updated_last_week)
 
             else -> context.getString(
-                ViewerResourceBridge.stringResByName("avatar_render_settings_updated_on", "Updated %1\$s"),
+                SettingsR.string.avatar_render_settings_updated_on,
                 LocaleFormatters.formatLocalizedDateTime(
                     timestampMs = updatedAtMs,
                     zoneId = zoneId,

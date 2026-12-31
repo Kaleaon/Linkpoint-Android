@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +32,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamStatus
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import kotlin.math.roundToInt
@@ -177,21 +177,21 @@ fun UnifiedSoundSheetContent(
     val badgeTone = ParcelAudioBarLogic.resolveBadgeTone(badge, parcelAudioState.meteredPaused)
     val badgeLabel = stringResource(
         when (badge) {
-            ParcelAudioBadge.LIVE -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_live", "LIVE")
-            ParcelAudioBadge.BUFFERING -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_buffering", "BUFFERING")
-            ParcelAudioBadge.PAUSED -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_paused", "PAUSED")
-            ParcelAudioBadge.STOPPED -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_stopped", "STOPPED")
-            ParcelAudioBadge.ERROR -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_error", "ERROR")
+            ParcelAudioBadge.LIVE -> UiComponentsR.string.parcel_audio_bar_badge_live
+            ParcelAudioBadge.BUFFERING -> UiComponentsR.string.parcel_audio_bar_badge_buffering
+            ParcelAudioBadge.PAUSED -> UiComponentsR.string.parcel_audio_bar_badge_paused
+            ParcelAudioBadge.STOPPED -> UiComponentsR.string.parcel_audio_bar_badge_stopped
+            ParcelAudioBadge.ERROR -> UiComponentsR.string.parcel_audio_bar_badge_error
         },
     )
     val primaryAction = ParcelAudioBarLogic.resolvePrimaryAction(parcelAudioState, audioSettings)
     val primaryEnabled = ParcelAudioBarLogic.isPrimaryActionEnabled(parcelAudioState)
     val primaryActionLabel = stringResource(
         when (primaryAction) {
-            ParcelAudioPrimaryAction.PLAY -> ViewerResourceBridge.stringResByName("parcel_audio_play", "Play")
-            ParcelAudioPrimaryAction.PAUSE -> ViewerResourceBridge.stringResByName("parcel_audio_stop", "Stop")
-            ParcelAudioPrimaryAction.RETRY -> ViewerResourceBridge.stringResByName("parcel_audio_bar_retry_cd", "Retry parcel music stream")
-            ParcelAudioPrimaryAction.ALLOW_METERED -> ViewerResourceBridge.stringResByName("parcel_audio_bar_allow_metered_cd", "Allow parcel audio on metered network")
+            ParcelAudioPrimaryAction.PLAY -> UiComponentsR.string.parcel_audio_play
+            ParcelAudioPrimaryAction.PAUSE -> UiComponentsR.string.parcel_audio_stop
+            ParcelAudioPrimaryAction.RETRY -> UiComponentsR.string.parcel_audio_bar_retry_cd
+            ParcelAudioPrimaryAction.ALLOW_METERED -> UiComponentsR.string.parcel_audio_bar_allow_metered_cd
         },
     )
     val primaryIcon = when (primaryAction) {

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Intent
 import android.os.SystemClock
 import app.linkpoint.core.ChatSessionScope
@@ -17,7 +18,6 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.OkHttpViewerHttp
@@ -799,7 +799,7 @@ internal class ViewerHostAccountGridDomainImpl(
     override fun openOwnProfile() {
         with(host) {
             val self = session.selfId ?: return
-            val label = session.selfName?.takeIf { it.isNotBlank() } ?: session.knownName(self) ?: localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.MORE_PROFILE_LABEL))
+            val label = session.selfName?.takeIf { it.isNotBlank() } ?: session.knownName(self) ?: localizedHostString(ViewerHostR.string.more_profile_label)
             openProfile(self, label)
         }
     }
@@ -991,9 +991,9 @@ internal class ViewerHostAccountGridDomainImpl(
                 updateStatus = { LocalGridRuntime.update(it) },
                 startForegroundService = { app.startForegroundService(intent) },
                 backgroundStartMessage =
-                localRegionStartMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.LOGIN_LOCAL_REGION_BACKGROUND_START)),
+                localRegionStartMessage(ViewerHostR.string.login_local_region_background_start),
                 foregroundServiceFailureMessage =
-                localRegionStartMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.LOGIN_LOCAL_REGION_FOREGROUND_SERVICE_FAILED)),
+                localRegionStartMessage(ViewerHostR.string.login_local_region_foreground_service_failed),
             )
         }
     }

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
@@ -446,20 +448,20 @@ class LocalizedContextAndStringsTest {
             ),
         )
         assertEquals("Ahern", presentation.regionName)
-        assertEquals(R.string.presence_status_away, presentation.statusBadgeRes)
+        assertEquals(ViewerHostR.string.presence_status_away, presentation.statusBadgeRes)
         assertEquals(3, presentation.onlineFriendsCount)
 
         val voiceState = mapVoiceMuteTileState(
             SessionPresenceSnapshot(connected = true, voiceActive = true, voiceMuted = true),
         )
         assertEquals(R.string.qs_tile_voice_mute_label, voiceState.labelRes)
-        assertEquals(R.string.voice_status_muted, voiceState.subtitleRes)
+        assertEquals(ViewerHostR.string.voice_status_muted, voiceState.subtitleRes)
 
         val awayState = mapAwayTileState(
             SessionPresenceSnapshot(connected = true, presenceStatus = PresenceStatus.ONLINE),
         )
         assertEquals(R.string.qs_tile_away_label, awayState.labelRes)
-        assertEquals(R.string.presence_status_online, awayState.subtitleRes)
+        assertEquals(ViewerHostR.string.presence_status_online, awayState.subtitleRes)
     }
 
     @Test
@@ -664,7 +666,7 @@ class LocalizedContextAndStringsTest {
         val goodFixture = """
             val actions = listOf(
                 OverflowMenuAction(
-                    label = stringResource(R.string.shell_notification_center_notifications),
+                    label = stringResource(UiComponentsR.string.shell_notification_center_notifications),
                     testTag = "top_bar_notifications",
                     onClick = { doSomething("internal_tag") },
                 ),
@@ -678,7 +680,7 @@ class LocalizedContextAndStringsTest {
                 modifier = Modifier.testTag("people_empty_state"),
             )
             OverflowMenuAction(
-                label = stringResource(R.string.shell_notification_center_notifications),
+                label = stringResource(UiComponentsR.string.shell_notification_center_notifications),
                 testTag = groupIdTestTag("group_thread_overflow", groupId),
                 onClick = {},
             )

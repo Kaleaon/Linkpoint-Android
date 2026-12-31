@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.voice
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.AdHocTranslationOutcome
@@ -10,7 +11,6 @@ import app.linkpoint.viewer.data.voiceLiveCaptionsSpokenLanguageTag
 import app.linkpoint.viewer.data.voiceLiveCaptionsTranslationEnabled
 import app.linkpoint.viewer.data.voiceLiveCaptionsVerticalOffset
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 
 fun ViewerHost.createVoiceLiveCaptionController(): VoiceLiveCaptionController = VoiceLiveCaptionController(
     context = app,
@@ -31,7 +31,7 @@ fun ViewerHost.createVoiceLiveCaptionController(): VoiceLiveCaptionController = 
         if (controller == null) {
             AdHocTranslationOutcome(
                 result = TranslationResult.Error(
-                    localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_TRANSLATION_FAILED)),
+                    localizedHostString(ViewerHostR.string.social_chat_translation_error_translation_failed),
                 ),
                 isMeteredConnection = networkMonitor.isMetered.value,
                 wifiOnlyEnabled = chatTranslationWifiOnly.value,

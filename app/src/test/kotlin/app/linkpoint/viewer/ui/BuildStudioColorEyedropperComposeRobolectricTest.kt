@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -36,7 +37,6 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -415,7 +415,7 @@ class BuildStudioColorEyedropperComposeRobolectricTest {
         // OS prompt launches first even when host already recorded a prior request; denial without rationale opens recovery dialog.
         assertEquals(1, launchCount)
         val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_color_eyedropper_title))
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.camera_permission_recovery_color_eyedropper_title))
             .assertIsDisplayed()
 
         // Dismissing recovery dialog exposes the Open Settings CTA inside the fallback card.

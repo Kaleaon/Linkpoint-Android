@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -480,13 +481,13 @@ class InlineTranscriptSearchComposeRobolectricTest {
 
         val collapsedNode = composeRule.onNodeWithTag("local_chat_search_button").fetchSemanticsNode()
         assertEquals(
-            app.getString(R.string.a11y_state_collapsed),
+            app.getString(UiComponentsR.string.a11y_state_collapsed),
             collapsedNode.config.getOrNull(SemanticsProperties.StateDescription),
         )
         val collapsedDescriptions = collapsedNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
         assertTrue(
             "Closed search header button must announce open action, got: $collapsedDescriptions",
-            collapsedDescriptions.contains(app.getString(R.string.chat_inline_search_open_cd)),
+            collapsedDescriptions.contains(app.getString(UiComponentsR.string.chat_inline_search_open_cd)),
         )
 
         val _ = composeRule.onNodeWithTag("local_chat_search_button").performClick()
@@ -494,13 +495,13 @@ class InlineTranscriptSearchComposeRobolectricTest {
 
         val expandedNode = composeRule.onNodeWithTag("local_chat_search_button").fetchSemanticsNode()
         assertEquals(
-            app.getString(R.string.a11y_state_expanded),
+            app.getString(UiComponentsR.string.a11y_state_expanded),
             expandedNode.config.getOrNull(SemanticsProperties.StateDescription),
         )
         val expandedDescriptions = expandedNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
         assertTrue(
             "Open search header button must announce close action, got: $expandedDescriptions",
-            expandedDescriptions.contains(app.getString(R.string.chat_inline_search_close_cd)),
+            expandedDescriptions.contains(app.getString(UiComponentsR.string.chat_inline_search_close_cd)),
         )
 
         val _ = composeRule.onNodeWithTag("local_chat_search_button").performClick()
@@ -508,7 +509,7 @@ class InlineTranscriptSearchComposeRobolectricTest {
 
         val reopenedCollapsedNode = composeRule.onNodeWithTag("local_chat_search_button").fetchSemanticsNode()
         assertEquals(
-            app.getString(R.string.a11y_state_collapsed),
+            app.getString(UiComponentsR.string.a11y_state_collapsed),
             reopenedCollapsedNode.config.getOrNull(SemanticsProperties.StateDescription),
         )
     }

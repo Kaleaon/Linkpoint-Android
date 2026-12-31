@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -406,8 +407,8 @@ fun AdaptiveSplitCockpitPane(
                         }
                         .linkpointExpandableState(
                             expanded = toolsMenuExpanded,
-                            expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                            collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                            expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded),
+                            collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed),
                         )
                         .testTag("split_cockpit_tools_menu_trigger"),
                 ) {

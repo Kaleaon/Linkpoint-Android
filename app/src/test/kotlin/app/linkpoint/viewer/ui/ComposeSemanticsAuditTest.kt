@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -161,7 +162,7 @@ class ComposeSemanticsAuditTest {
                     if (statefulButtonRegex.find(line) != null) {
                         val block = collectSourceCallBlock(lines, idx)
                         val conveysStateByVariant = "variant = if (" in block
-                        val hasDynamicLabel = "Text(\n" in block && "if (" in block && "R.string.event_action_reminder_set" in block
+                        val hasDynamicLabel = "Text(\n" in block && "if (" in block && "SocialR.string.event_action_reminder_set" in block
                         val hasStateSemantics = "checked =" in block ||
                             "selected =" in block ||
                             "stateDescription =" in block ||

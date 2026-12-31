@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,7 +23,6 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -116,8 +116,8 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         verifyShellInventoryTab(
             layoutKey = "mac_aqua",
-            expectedVisualLabel = app.getString(R.string.tab_inventory),
-            expectedContentDescription = app.getString(R.string.tab_inventory),
+            expectedVisualLabel = app.getString(UiStateR.string.tab_inventory),
+            expectedContentDescription = app.getString(UiStateR.string.tab_inventory),
             expectOverflowEndCue = false,
             shell = { state, body -> MacAquaShell(state, body) },
         )
@@ -129,8 +129,8 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         verifyShellInventoryTab(
             layoutKey = "win95",
-            expectedVisualLabel = app.getString(R.string.tab_inventory),
-            expectedContentDescription = app.getString(R.string.tab_inventory),
+            expectedVisualLabel = app.getString(UiStateR.string.tab_inventory),
+            expectedContentDescription = app.getString(UiStateR.string.tab_inventory),
             expectOverflowEndCue = false,
             shell = { state, body -> Win95ClassicShell(state, body) },
         )
@@ -142,8 +142,8 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         verifyShellInventoryTab(
             layoutKey = "liquid_glass",
-            expectedVisualLabel = app.getString(R.string.tab_inventory),
-            expectedContentDescription = app.getString(R.string.tab_inventory),
+            expectedVisualLabel = app.getString(UiStateR.string.tab_inventory),
+            expectedContentDescription = app.getString(UiStateR.string.tab_inventory),
             expectOverflowEndCue = false,
             shell = { state, body -> LiquidGlassShell(state, body) },
         )
@@ -155,8 +155,8 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         verifyShellInventoryTab(
             layoutKey = "m3_expressive",
-            expectedVisualLabel = app.getString(R.string.tab_inventory),
-            expectedContentDescription = app.getString(R.string.tab_inventory),
+            expectedVisualLabel = app.getString(UiStateR.string.tab_inventory),
+            expectedContentDescription = app.getString(UiStateR.string.tab_inventory),
             expectOverflowEndCue = false,
             shell = { state, body -> M3ExpressiveShell(state, body) },
         )
@@ -213,8 +213,8 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
 
         // Verify both the selected first tab (Chat) and a longer label tab (Inventory).
         val tabsToCheck = listOf(
-            NavDestination.CHAT to app.getString(R.string.tab_chat),
-            NavDestination.INVENTORY to app.getString(R.string.tab_inventory),
+            NavDestination.CHAT to app.getString(UiStateR.string.tab_chat),
+            NavDestination.INVENTORY to app.getString(UiStateR.string.tab_inventory),
         )
         tabsToCheck.forEach { (dest, expectedLabel) ->
             val tabInteraction = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
@@ -266,7 +266,7 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         verifyShellInventoryTab(
             layoutKey = "m3_expressive",
-            expectedVisualLabel = app.getString(R.string.tab_inventory),
+            expectedVisualLabel = app.getString(UiStateR.string.tab_inventory),
             expectedContentDescription = null,
             expectOverflowEndCue = true,
             shell = { state, body -> M3ExpressiveShell(state, body) },
@@ -291,8 +291,8 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         verifyShellInventoryTab(
             layoutKey = "stargate",
-            expectedVisualLabel = app.getString(R.string.tab_inventory).uppercase(),
-            expectedContentDescription = app.getString(R.string.tab_inventory),
+            expectedVisualLabel = app.getString(UiStateR.string.tab_inventory).uppercase(),
+            expectedContentDescription = app.getString(UiStateR.string.tab_inventory),
             expectOverflowEndCue = false,
             shell = { state, body -> StargateCommandShell(state, body) },
         )
@@ -304,8 +304,8 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         verifyShellInventoryTab(
             layoutKey = "brutalist",
-            expectedVisualLabel = app.getString(R.string.tab_inventory).uppercase(),
-            expectedContentDescription = app.getString(R.string.tab_inventory),
+            expectedVisualLabel = app.getString(UiStateR.string.tab_inventory).uppercase(),
+            expectedContentDescription = app.getString(UiStateR.string.tab_inventory),
             expectOverflowEndCue = false,
             shell = { state, body -> BrutalistShell(state, body) },
         )
@@ -317,8 +317,8 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         verifyShellInventoryTab(
             layoutKey = "skeuomorph",
-            expectedVisualLabel = app.getString(R.string.tab_inventory),
-            expectedContentDescription = app.getString(R.string.tab_inventory),
+            expectedVisualLabel = app.getString(UiStateR.string.tab_inventory),
+            expectedContentDescription = app.getString(UiStateR.string.tab_inventory),
             expectOverflowEndCue = false,
             shell = { state, body -> SkeuomorphShell(state, body) },
         )

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -126,7 +127,7 @@ class StargateChevronStripComposeRobolectricTest {
                     destLabel,
                 )
                 val expectedReadout = app.getString(
-                    R.string.shell_design_pack_chv_0_locked,
+                    WorldToolsR.string.shell_design_pack_chv_0_locked,
                     sector.chevronNumber,
                     sectorLabel.uppercase(Locale.getDefault()),
                 )

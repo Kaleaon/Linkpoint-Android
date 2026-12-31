@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -76,25 +78,25 @@ internal enum class ParcelAdminTab(
     val label: String,
     @param:StringRes val labelRes: Int,
 ) {
-    GENERAL("General", labelRes = R.string.enum_parcel_admin_tab_general),
-    MEDIA("Media", labelRes = R.string.enum_parcel_admin_tab_media),
+    GENERAL("General", labelRes = ViewerHostR.string.enum_parcel_admin_tab_general),
+    MEDIA("Media", labelRes = ViewerHostR.string.enum_parcel_admin_tab_media),
     PERMISSIONS("Options", labelRes = R.string.enum_parcel_admin_tab_permissions),
-    OBJECTS("Objects", labelRes = R.string.enum_parcel_admin_tab_objects),
+    OBJECTS("Objects", labelRes = ViewerHostR.string.enum_parcel_admin_tab_objects),
     ACCESS("Access & Return", labelRes = R.string.enum_parcel_admin_tab_access),
-    TERRAFORM("Terraform", labelRes = R.string.enum_parcel_admin_tab_terraform),
+    TERRAFORM("Terraform", labelRes = ViewerHostR.string.enum_parcel_admin_tab_terraform),
     ESTATE("Land & Estate", labelRes = R.string.enum_parcel_admin_tab_estate),
-    EXPERIENCES("Experiences", labelRes = R.string.enum_parcel_admin_tab_experiences),
+    EXPERIENCES("Experiences", labelRes = ViewerHostR.string.enum_parcel_admin_tab_experiences),
 }
 
 internal fun parcelDetailTabLabelRes(tabKey: String): Int = when (tabKey) {
-    "media" -> R.string.enum_parcel_admin_tab_media
+    "media" -> ViewerHostR.string.enum_parcel_admin_tab_media
     "permissions" -> R.string.enum_parcel_admin_tab_permissions
-    "objects" -> R.string.enum_parcel_admin_tab_objects
+    "objects" -> ViewerHostR.string.enum_parcel_admin_tab_objects
     "access" -> R.string.enum_parcel_admin_tab_access
-    "terraform" -> R.string.enum_parcel_admin_tab_terraform
+    "terraform" -> ViewerHostR.string.enum_parcel_admin_tab_terraform
     "estate" -> R.string.enum_parcel_admin_tab_estate
-    "experiences" -> R.string.enum_parcel_admin_tab_experiences
-    else -> R.string.enum_parcel_admin_tab_general
+    "experiences" -> ViewerHostR.string.enum_parcel_admin_tab_experiences
+    else -> ViewerHostR.string.enum_parcel_admin_tab_general
 }
 
 internal enum class ParcelLandToolMode {
@@ -417,7 +419,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
         }
         val embeddedInFloater = LocalEmbeddedInFloater.current
         val privacyPolicy = LocalDisplayPrivacyPolicy.current
-        val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
+        val hiddenLocationLabel = stringResource(UiComponentsR.string.shell_root_location_hidden)
         val headerDisplay = resolveParcelAdminHeader(
             parcelName = p?.name,
             regionName = region?.name,
@@ -499,7 +501,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 if (!sent) {
                                     retryAction = null
                                     actionFeedback = AsyncActionFeedback.Error(
-                                        ctx.getString(R.string.shell_reconnecting_action_unavailable),
+                                        ctx.getString(UiComponentsR.string.shell_reconnecting_action_unavailable),
                                     )
                                 } else {
                                     actionFeedback = AsyncActionFeedback.Idle
@@ -515,7 +517,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 )
                                 .testTag("parcel_admin_retry_btn"),
                         ) {
-                            Text(stringResource(R.string.action_retry))
+                            Text(stringResource(UiComponentsR.string.action_retry))
                         }
                     }
                     return@ThemedToolPanel
@@ -729,7 +731,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 )
                                 .testTag("parcel_action_create_landmark"),
                         ) {
-                            Text(stringResource(R.string.parcel_action_landmark))
+                            Text(stringResource(ViewerHostR.string.parcel_action_landmark))
                         }
                         ThemedButton(
                             onClick = {

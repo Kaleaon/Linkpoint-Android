@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.CategoryDefaultPermissions
 import app.linkpoint.core.model.CreationPermissionCategory
 import app.linkpoint.core.model.DefaultCreationPermissions
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -36,12 +36,12 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @StringRes
 fun CreationPermissionCategory.labelRes(): Int = when (this) {
-    CreationPermissionCategory.OBJECTS -> ViewerResourceBridge.stringResByName("world_build_default_perms_category_objects", "Objects")
-    CreationPermissionCategory.UPLOADS -> ViewerResourceBridge.stringResByName("world_build_default_perms_category_uploads", "Uploads")
-    CreationPermissionCategory.SCRIPTS -> ViewerResourceBridge.stringResByName("world_build_default_perms_category_scripts", "Scripts")
-    CreationPermissionCategory.NOTECARDS -> ViewerResourceBridge.stringResByName("world_build_default_perms_category_notecards", "Notecards")
-    CreationPermissionCategory.GESTURES -> ViewerResourceBridge.stringResByName("world_build_default_perms_category_gestures", "Gestures")
-    CreationPermissionCategory.WEARABLES -> ViewerResourceBridge.stringResByName("world_build_default_perms_category_wearables", "Wearables")
+    CreationPermissionCategory.OBJECTS -> BuildStudioR.string.world_build_default_perms_category_objects
+    CreationPermissionCategory.UPLOADS -> BuildStudioR.string.world_build_default_perms_category_uploads
+    CreationPermissionCategory.SCRIPTS -> BuildStudioR.string.world_build_default_perms_category_scripts
+    CreationPermissionCategory.NOTECARDS -> BuildStudioR.string.world_build_default_perms_category_notecards
+    CreationPermissionCategory.GESTURES -> BuildStudioR.string.world_build_default_perms_category_gestures
+    CreationPermissionCategory.WEARABLES -> BuildStudioR.string.world_build_default_perms_category_wearables
 }
 
 /**

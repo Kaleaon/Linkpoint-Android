@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.ViewerSession.TaskInventoryTransferFence
 import app.linkpoint.core.model.InventoryDeliveryEvent
 import app.linkpoint.core.model.InventoryItem
@@ -12,7 +13,6 @@ import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.CancellationException
@@ -142,13 +142,13 @@ data class BoxUnpackTiming(
 
 data class BoxUnpackMessages(
     val folderCreateFailed: (boxName: String) -> UiText = { boxName ->
-        UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_COPY_FOLDER_CREATE_FAILED), boxName)
+        UiText.StringResource(ViewerHostR.string.world_build_studio_copy_folder_create_failed, boxName)
     },
     val folderRefreshFailed: (boxName: String) -> UiText = { boxName ->
-        UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_COPY_FOLDER_REFRESH_FAILED), boxName)
+        UiText.StringResource(ViewerHostR.string.world_build_studio_copy_folder_refresh_failed, boxName)
     },
     val wearFailed: (boxName: String) -> UiText = { boxName ->
-        UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_COPY_WEAR_FAILED), boxName)
+        UiText.StringResource(ViewerHostR.string.world_build_studio_copy_wear_failed, boxName)
     },
     val unpackedItemFallback: () -> String = { "Unpacked Item" },
     val unpackedObjectFallback: () -> String = { "Unpacked Object" },
@@ -192,7 +192,7 @@ class BoxUnpackCoordinator(
         if (fence?.isCurrent() != true) {
             val _ = _unpackProgress.compareAndSet(
                 expected,
-                UnpackProgressState.Error(expected.itemName, UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPY_DELIVERY_UNVERIFIED), expected.itemName)),
+                UnpackProgressState.Error(expected.itemName, UiText.StringResource(ViewerHostR.string.unpack_copy_delivery_unverified, expected.itemName)),
             )
             return
         }
@@ -224,7 +224,7 @@ class BoxUnpackCoordinator(
         val boxName = item.name.ifBlank { messages.unpackedItemFallback() }
         launchSingleFlight(
             itemName = boxName,
-            initialStepLabel = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_REZZING_BOX)),
+            initialStepLabel = UiText.StringResource(ViewerHostR.string.unpack_rezzing_box),
             requireCanRez = true,
         ) {
             runInventoryBoxUnpack(item, boxName, alsoTryOn)
@@ -249,7 +249,7 @@ class BoxUnpackCoordinator(
             ?: messages.unpackedObjectFallback()
         launchSingleFlight(
             itemName = boxName,
-            initialStepLabel = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_READING_NAMED_BOX_CONTENTS), boxName),
+            initialStepLabel = UiText.StringResource(ViewerHostR.string.unpack_reading_named_box_contents, boxName),
             targetLocalId = obj.localId,
             targetObjectId = objId,
         ) {
@@ -274,13 +274,13 @@ class BoxUnpackCoordinator(
         if (!gateway.canOpenInventory()) {
             return TaskItemCopyResult.PermissionDenied(
                 itemName = itemName,
-                reason = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE)),
+                reason = UiText.StringResource(ViewerHostR.string.world_rlva_inventory_locked_message),
             )
         }
         if (!gateway.canEditObject(localId = obj.localId, objectId = objId)) {
             return TaskItemCopyResult.PermissionDenied(
                 itemName = itemName,
-                reason = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED)),
+                reason = UiText.StringResource(ViewerHostR.string.core_notice_rlva_edit_restricted),
             )
         }
         val objectProperties = objId?.let { gateway.objectProperties()[it] }
@@ -295,14 +295,14 @@ class BoxUnpackCoordinator(
             ObjectPermissionsLogic.TaskItemCopyEligibility.NOT_OWNER -> {
                 return TaskItemCopyResult.PermissionDenied(
                     itemName = itemName,
-                    reason = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPY_NO_PERMISSION), itemName),
+                    reason = UiText.StringResource(ViewerHostR.string.unpack_copy_no_permission, itemName),
                 )
             }
 
             ObjectPermissionsLogic.TaskItemCopyEligibility.NO_COPY_PERMISSION -> {
                 return TaskItemCopyResult.PermissionDenied(
                     itemName = itemName,
-                    reason = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPY_NO_COPY_PERMISSION), itemName),
+                    reason = UiText.StringResource(ViewerHostR.string.unpack_copy_no_copy_permission, itemName),
                 )
             }
 
@@ -333,14 +333,14 @@ class BoxUnpackCoordinator(
             verification.fetchFailed -> {
                 TaskItemCopyResult.Error(
                     itemName = itemName,
-                    reason = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPY_DELIVERY_UNVERIFIED), itemName),
+                    reason = UiText.StringResource(ViewerHostR.string.unpack_copy_delivery_unverified, itemName),
                 )
             }
 
             else -> {
                 TaskItemCopyResult.Unconfirmed(
                     itemName = itemName,
-                    reason = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPY_NOT_ARRIVED_TIMEOUT), itemName),
+                    reason = UiText.StringResource(ViewerHostR.string.unpack_copy_not_arrived_timeout, itemName),
                 )
             }
         }
@@ -361,28 +361,28 @@ class BoxUnpackCoordinator(
             if (!gateway.isConnected()) {
                 _unpackProgress.value = UnpackProgressState.Error(
                     itemName,
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_NOT_CONNECTED)),
+                    UiText.StringResource(ViewerHostR.string.unpack_not_connected),
                 )
                 return
             }
             if (!gateway.canOpenInventory()) {
                 _unpackProgress.value = UnpackProgressState.Error(
                     itemName,
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE)),
+                    UiText.StringResource(ViewerHostR.string.world_rlva_inventory_locked_message),
                 )
                 return
             }
             if (requireCanRez && !gateway.canRez()) {
                 _unpackProgress.value = UnpackProgressState.Error(
                     itemName,
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_REZ_RESTRICTED)),
+                    UiText.StringResource(ViewerHostR.string.core_notice_rlva_rez_restricted),
                 )
                 return
             }
             if (!gateway.canEditObject(localId = targetLocalId, objectId = targetObjectId)) {
                 _unpackProgress.value = UnpackProgressState.Error(
                     itemName,
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED)),
+                    UiText.StringResource(ViewerHostR.string.core_notice_rlva_edit_restricted),
                 )
                 return
             }
@@ -396,7 +396,7 @@ class BoxUnpackCoordinator(
                     _unpackProgress.value = UnpackProgressState.Error(
                         itemName,
                         e.message?.takeIf { it.isNotBlank() }?.let { UiText.DynamicString(it) }
-                            ?: UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_ACTION_ERROR_REQUEST_FAILED)),
+                            ?: UiText.StringResource(ViewerHostR.string.world_action_error_request_failed),
                     )
                 } finally {
                     synchronized(activeJobLock) {
@@ -423,7 +423,7 @@ class BoxUnpackCoordinator(
         if (rezContext == null) {
             _unpackProgress.value = UnpackProgressState.Error(
                 boxName,
-                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_NOT_CONNECTED)),
+                UiText.StringResource(ViewerHostR.string.unpack_not_connected),
             )
             return
         }
@@ -504,14 +504,14 @@ class BoxUnpackCoordinator(
                 refreshNoCopySourceFolder()
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_BOX_DID_NOT_REZ)),
+                    UiText.StringResource(ViewerHostR.string.unpack_box_did_not_rez),
                 )
                 return
             }
 
             _unpackProgress.value = UnpackProgressState.Working(
                 boxName,
-                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_READING_BOX_CONTENTS)),
+                UiText.StringResource(ViewerHostR.string.unpack_reading_box_contents),
             )
             targetReadFence = targetObj.fullId?.let { gateway.captureTaskInventoryTransferFence(targetObj.localId, it) }
             gateway.inspectObject(targetObj.localId)
@@ -519,7 +519,7 @@ class BoxUnpackCoordinator(
             if (targetReadFence?.isCurrent() == false) {
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPY_DELIVERY_UNVERIFIED), boxName),
+                    UiText.StringResource(ViewerHostR.string.unpack_copy_delivery_unverified, boxName),
                 )
                 return
             }
@@ -528,7 +528,7 @@ class BoxUnpackCoordinator(
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
                     if (requestedReturn) {
-                        UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_FAILED_RETURNED), loadResult.failureReason)
+                        UiText.StringResource(ViewerHostR.string.unpack_failed_returned, loadResult.failureReason)
                     } else {
                         UiText.DynamicString(loadResult.failureReason)
                     },
@@ -581,7 +581,7 @@ class BoxUnpackCoordinator(
             if (!eligibility.hasEligibleItems) {
                 val requestedReturn = cleanupRezzedBox(targetObj)
                 val reason = if (eligibility.skippedNotOwnerCount > 0 && eligibility.skippedNoCopyCount == 0) {
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_NOT_OWNER), boxName)
+                    UiText.StringResource(ViewerHostR.string.unpack_not_owner, boxName)
                 } else {
                     UiText.StringResource(
                         ViewerHostBridge.stringRes(
@@ -598,7 +598,7 @@ class BoxUnpackCoordinator(
                 val _ = cleanupRezzedBox(targetObj)
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE)),
+                    UiText.StringResource(ViewerHostR.string.world_rlva_inventory_locked_message),
                 )
                 return
             }
@@ -606,7 +606,7 @@ class BoxUnpackCoordinator(
                 val _ = cleanupRezzedBox(targetObj)
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED)),
+                    UiText.StringResource(ViewerHostR.string.core_notice_rlva_edit_restricted),
                 )
                 return
             }
@@ -624,13 +624,13 @@ class BoxUnpackCoordinator(
                 }
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_MOVE_CONFIRM_CANCELLED)),
+                    UiText.StringResource(ViewerHostR.string.unpack_move_confirm_cancelled),
                 )
                 return
             }
             _unpackProgress.value = UnpackProgressState.Working(
                 boxName,
-                UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_CREATING_FOLDER_AND_COPYING), expectedCount, expectedCount),
+                UiText.PluralResource(ViewerHostR.plurals.unpack_creating_folder_and_copying, expectedCount, expectedCount),
             )
             val parentId = if (gateway.isWritableUnpackParent(item)) {
                 item.parentId
@@ -647,7 +647,7 @@ class BoxUnpackCoordinator(
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
                     if (requestedReturn) {
-                        UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_FAILED_RETURNED), messages.folderCreateFailed(boxName))
+                        UiText.StringResource(ViewerHostR.string.unpack_failed_returned, messages.folderCreateFailed(boxName))
                     } else {
                         messages.folderCreateFailed(boxName)
                     },
@@ -667,9 +667,9 @@ class BoxUnpackCoordinator(
                     _unpackProgress.value = UnpackProgressState.Working(
                         boxName,
                         if (verified > 0) {
-                            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_VERIFYING_PROGRESS), verified, expected)
+                            UiText.StringResource(ViewerHostR.string.unpack_verifying_progress, verified, expected)
                         } else {
-                            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_VERIFYING_INVENTORY))
+                            UiText.StringResource(ViewerHostR.string.unpack_verifying_inventory)
                         },
                     )
                 },
@@ -679,7 +679,7 @@ class BoxUnpackCoordinator(
                 // Do not publish an actionable local-ID-only recovery card for another simulator.
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPY_DELIVERY_UNVERIFIED), boxName),
+                    UiText.StringResource(ViewerHostR.string.unpack_copy_delivery_unverified, boxName),
                 )
                 return
             }
@@ -687,7 +687,7 @@ class BoxUnpackCoordinator(
             if (verification.verifiedCount >= expectedCount) {
                 _unpackProgress.value = UnpackProgressState.Working(
                     boxName,
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_RETURNING_BOX)),
+                    UiText.StringResource(ViewerHostR.string.unpack_returning_box),
                 )
                 val boxReturnedToInventory: Boolean
                 val resolvedSourceBoxItemId: UUID?
@@ -765,7 +765,7 @@ class BoxUnpackCoordinator(
                 _unpackProgress.value = UnpackProgressState.Unconfirmed(
                     itemName = boxName,
                     reason = UiText.PluralResource(
-                        ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_UNCONFIRMED_TIMEOUT),
+                        ViewerHostR.plurals.unpack_unconfirmed_timeout,
                         expectedCount,
                         verification.verifiedCount,
                         expectedCount,
@@ -888,7 +888,7 @@ class BoxUnpackCoordinator(
         ) {
             _unpackProgress.value = UnpackProgressState.Error(
                 boxName,
-                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_NOT_OWNER), boxName),
+                UiText.StringResource(ViewerHostR.string.unpack_not_owner, boxName),
             )
             return
         }
@@ -898,7 +898,7 @@ class BoxUnpackCoordinator(
         if (targetReadFence?.isCurrent() == false) {
             _unpackProgress.value = UnpackProgressState.Error(
                 boxName,
-                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPY_DELIVERY_UNVERIFIED), boxName),
+                UiText.StringResource(ViewerHostR.string.unpack_copy_delivery_unverified, boxName),
             )
             return
         }
@@ -910,14 +910,14 @@ class BoxUnpackCoordinator(
         if (contents == null) {
             _unpackProgress.value = UnpackProgressState.Error(
                 boxName,
-                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_TIMEOUT_READING), boxName),
+                UiText.StringResource(ViewerHostR.string.unpack_timeout_reading, boxName),
             )
             return
         }
         if (contents.isEmpty()) {
             _unpackProgress.value = UnpackProgressState.Error(
                 boxName,
-                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_NO_COPYABLE), boxName),
+                UiText.StringResource(ViewerHostR.string.unpack_no_copyable, boxName),
             )
             return
         }
@@ -935,9 +935,9 @@ class BoxUnpackCoordinator(
         )
         if (!eligibility.hasEligibleItems) {
             val reason = if (eligibility.skippedNotOwnerCount > 0 && eligibility.skippedNoCopyCount == 0) {
-                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_NOT_OWNER), boxName)
+                UiText.StringResource(ViewerHostR.string.unpack_not_owner, boxName)
             } else {
-                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_NO_COPYABLE), boxName)
+                UiText.StringResource(ViewerHostR.string.unpack_no_copyable, boxName)
             }
             _unpackProgress.value = UnpackProgressState.Error(boxName, reason)
             return
@@ -946,14 +946,14 @@ class BoxUnpackCoordinator(
         if (!gateway.canOpenInventory()) {
             _unpackProgress.value = UnpackProgressState.Error(
                 boxName,
-                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE)),
+                UiText.StringResource(ViewerHostR.string.world_rlva_inventory_locked_message),
             )
             return
         }
         if (!gateway.canEditObject(localId = obj.localId, objectId = resolvedObj.fullId)) {
             _unpackProgress.value = UnpackProgressState.Error(
                 boxName,
-                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED)),
+                UiText.StringResource(ViewerHostR.string.core_notice_rlva_edit_restricted),
             )
             return
         }
@@ -970,13 +970,13 @@ class BoxUnpackCoordinator(
         if (!approveBulkMove(boxName, movedItemCount, resolvedObj, contents, resolvedProps, moveFence)) {
             _unpackProgress.value = UnpackProgressState.Error(
                 boxName,
-                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_MOVE_CONFIRM_CANCELLED)),
+                UiText.StringResource(ViewerHostR.string.unpack_move_confirm_cancelled),
             )
             return
         }
         _unpackProgress.value = UnpackProgressState.Working(
             boxName,
-            UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_COPYING_TO_INVENTORY), expectedCount, expectedCount),
+            UiText.PluralResource(ViewerHostR.plurals.unpack_copying_to_inventory, expectedCount, expectedCount),
         )
         val parentId = gateway.receivedItemsOrObjectsFolderId()
         val destFolderId = try {
@@ -1002,9 +1002,9 @@ class BoxUnpackCoordinator(
                 _unpackProgress.value = UnpackProgressState.Working(
                     boxName,
                     if (verified > 0) {
-                        UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_VERIFYING_PROGRESS), verified, expected)
+                        UiText.StringResource(ViewerHostR.string.unpack_verifying_progress, verified, expected)
                     } else {
-                        UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_VERIFYING_INVENTORY))
+                        UiText.StringResource(ViewerHostR.string.unpack_verifying_inventory)
                     },
                 )
             },
@@ -1026,7 +1026,7 @@ class BoxUnpackCoordinator(
                 if (verification.fetchFailed) {
                     messages.folderRefreshFailed(boxName)
                 } else {
-                    UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_NO_ITEMS_ARRIVED), expectedCount, boxName, expectedCount)
+                    UiText.PluralResource(ViewerHostR.plurals.unpack_no_items_arrived, expectedCount, boxName, expectedCount)
                 },
             )
             return
@@ -1040,7 +1040,7 @@ class BoxUnpackCoordinator(
             _unpackProgress.value = UnpackProgressState.Error(
                 boxName,
                 UiText.PluralResource(
-                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_PARTIAL_TIMEOUT),
+                    ViewerHostR.plurals.unpack_partial_timeout,
                     expectedCount,
                     verification.verifiedCount,
                     expectedCount,
@@ -1276,7 +1276,7 @@ class BoxUnpackCoordinator(
         val confirmation = BulkUnpackMoveConfirmation(movedCount)
         _unpackProgress.value = UnpackProgressState.Working(
             boxName,
-            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_MOVE_CONFIRM_TITLE)),
+            UiText.StringResource(ViewerHostR.string.unpack_move_confirm_title),
             moveConfirmation = confirmation,
         )
         if (!confirmation.awaitApproval() || !gateway.isConnected() || gateway.selfId() != account ||
@@ -1290,7 +1290,7 @@ class BoxUnpackCoordinator(
         // item IDs/permissions/owners, missing response or changed target identity.
         _unpackProgress.value = UnpackProgressState.Working(
             boxName,
-            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_READING_BOX_CONTENTS)),
+            UiText.StringResource(ViewerHostR.string.unpack_reading_box_contents),
         )
         gateway.inspectObject(obj.localId)
         val refreshed = loadTaskInventory(obj, reuseCached = false, requireFreshReply = true).items ?: return false
@@ -1337,29 +1337,29 @@ class BoxUnpackCoordinator(
         val baseSummary: UiText = when {
             actualMoved == 0 -> when {
                 wornCount > 0 -> UiText.StringResource(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPIED_AND_WEARING),
+                    ViewerHostR.string.unpack_copied_and_wearing,
                     UiText.PluralResource(
-                        ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT),
+                        ViewerHostR.plurals.unpack_item_count,
                         verifiedCount,
                         verifiedCount,
                     ),
                     boxName,
                     UiText.PluralResource(
-                        ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT),
+                        ViewerHostR.plurals.unpack_item_count,
                         wornCount,
                         wornCount,
                     ),
                 )
 
                 boxReturned -> UiText.PluralResource(
-                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_COPIED_AND_RETURNED),
+                    ViewerHostR.plurals.unpack_copied_and_returned,
                     verifiedCount,
                     verifiedCount,
                     boxName,
                 )
 
                 else -> UiText.PluralResource(
-                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_COPIED_INTO_FOLDER),
+                    ViewerHostR.plurals.unpack_copied_into_folder,
                     verifiedCount,
                     verifiedCount,
                     boxName,
@@ -1368,29 +1368,29 @@ class BoxUnpackCoordinator(
 
             copiedCount == 0 -> when {
                 wornCount > 0 -> UiText.StringResource(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_MOVED_AND_WEARING),
+                    ViewerHostR.string.unpack_moved_and_wearing,
                     UiText.PluralResource(
-                        ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT),
+                        ViewerHostR.plurals.unpack_item_count,
                         actualMoved,
                         actualMoved,
                     ),
                     boxName,
                     UiText.PluralResource(
-                        ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT),
+                        ViewerHostR.plurals.unpack_item_count,
                         wornCount,
                         wornCount,
                     ),
                 )
 
                 boxReturned -> UiText.PluralResource(
-                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_MOVED_AND_RETURNED),
+                    ViewerHostR.plurals.unpack_moved_and_returned,
                     actualMoved,
                     actualMoved,
                     boxName,
                 )
 
                 else -> UiText.PluralResource(
-                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_MOVED_INTO_FOLDER),
+                    ViewerHostR.plurals.unpack_moved_into_folder,
                     actualMoved,
                     actualMoved,
                     boxName,
@@ -1399,37 +1399,37 @@ class BoxUnpackCoordinator(
 
             else -> {
                 val copiedPart = UiText.PluralResource(
-                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT),
+                    ViewerHostR.plurals.unpack_item_count,
                     copiedCount,
                     copiedCount,
                 )
                 val movedPart = UiText.PluralResource(
-                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT),
+                    ViewerHostR.plurals.unpack_item_count,
                     actualMoved,
                     actualMoved,
                 )
                 when {
                     wornCount > 0 -> UiText.StringResource(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPIED_AND_MOVED_WEARING),
+                        ViewerHostR.string.unpack_copied_and_moved_wearing,
                         copiedPart,
                         movedPart,
                         boxName,
                         UiText.PluralResource(
-                            ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT),
+                            ViewerHostR.plurals.unpack_item_count,
                             wornCount,
                             wornCount,
                         ),
                     )
 
                     boxReturned -> UiText.StringResource(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPIED_AND_MOVED_RETURNED),
+                        ViewerHostR.string.unpack_copied_and_moved_returned,
                         copiedPart,
                         movedPart,
                         boxName,
                     )
 
                     else -> UiText.StringResource(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPIED_AND_MOVED_INTO_FOLDER),
+                        ViewerHostR.string.unpack_copied_and_moved_into_folder,
                         copiedPart,
                         movedPart,
                         boxName,
@@ -1439,10 +1439,10 @@ class BoxUnpackCoordinator(
         }
         return if (skippedCount > 0) {
             UiText.StringResource(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_SUMMARY_WITH_SKIPPED),
+                ViewerHostR.string.unpack_summary_with_skipped,
                 baseSummary,
                 UiText.PluralResource(
-                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_SKIPPED_ITEM_COUNT),
+                    ViewerHostR.plurals.unpack_skipped_item_count,
                     skippedCount,
                     skippedCount,
                 ),

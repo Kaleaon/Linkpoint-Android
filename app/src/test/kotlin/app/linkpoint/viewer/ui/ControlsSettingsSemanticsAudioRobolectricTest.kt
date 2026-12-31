@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import android.content.Context
 import android.view.KeyEvent
 import android.widget.FrameLayout
@@ -228,7 +229,7 @@ class ControlsSettingsSemanticsAudioRobolectricTest {
                 localizedSelected = app.getString(R.string.settings_language_selected_cd),
                 localizedPressed = app.getString(R.string.settings_controller_mapping_state_pressed),
                 localizedBound = app.getString(R.string.settings_controls_binding_bound),
-                localizedUnbound = app.getString(R.string.settings_controller_mapping_unbound),
+                localizedUnbound = app.getString(SettingsR.string.settings_controller_mapping_unbound),
             )
             val expectedActionLabel = app.getString(R.string.settings_controller_map_button_action, localizedFullName)
 

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,7 +31,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.setAntiSpamEnabled
 import app.linkpoint.viewer.setAntiSpamEventThreshold
 import app.linkpoint.viewer.setAntiSpamIncludeOwnObjects
@@ -82,9 +82,9 @@ fun settingsAdvancedSubtitle(rlvaEnabled: Boolean, restrictionCount: Int): Strin
 @Composable
 fun settingsDiagnosticsSubtitle(autoCapture: Boolean, reportCount: Int): String = pluralStringResource(
     if (autoCapture) {
-        ViewerResourceBridge.pluralResByName("settings_diagnostics_subtitle_auto_capture_on", "%1\$d report recorded · auto-capture on", "%1\$d reports recorded · auto-capture on")
+        SettingsR.plurals.settings_diagnostics_subtitle_auto_capture_on
     } else {
-        ViewerResourceBridge.pluralResByName("settings_diagnostics_subtitle_auto_capture_off", "%1\$d report recorded · auto-capture off", "%1\$d reports recorded · auto-capture off")
+        SettingsR.plurals.settings_diagnostics_subtitle_auto_capture_off
     },
     reportCount,
     reportCount,
@@ -336,9 +336,9 @@ fun DisplayAccessibilityDyslexiaSection(
         title = viewerStringResource("settings_dyslexia_reading_mode_title", "Dyslexia Reading Mode"),
         summary = stringResource(
             if (dyslexiaReadingModeEnabled) {
-                ViewerResourceBridge.stringResByName("settings_dyslexia_reading_mode_summary_on", "Atkinson Hyperlegible font with wider letter spacing and 1.55× line height across chat, notecards, and group notices.")
+                SettingsR.string.settings_dyslexia_reading_mode_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_dyslexia_reading_mode_summary_off", "Use Atkinson Hyperlegible font with wider letter spacing and 1.55× line height on reading surfaces.")
+                SettingsR.string.settings_dyslexia_reading_mode_summary_off
             },
         ),
         checked = dyslexiaReadingModeEnabled,
@@ -403,9 +403,9 @@ fun settingsChatBehaviorSubtitle(
             add(
                 stringResource(
                     if (showChatTimestampSeconds) {
-                        ViewerResourceBridge.stringResByName("settings_chat_behavior_subtitle_timestamps_seconds", "Timestamps (seconds)")
+                        SettingsR.string.settings_chat_behavior_subtitle_timestamps_seconds
                     } else {
-                        ViewerResourceBridge.stringResByName("settings_chat_behavior_subtitle_timestamps", "Timestamps")
+                        SettingsR.string.settings_chat_behavior_subtitle_timestamps
                     },
                 ),
             )
@@ -467,9 +467,9 @@ fun SettingsChatBehaviorPanel(
             summary =
             stringResource(
                 if (autoSendDictatedChat) {
-                    ViewerResourceBridge.stringResByName("settings_auto_send_dictated_chat_summary_on", "Enabled — voice dictation in the 3D chat bar sends immediately when recognition finishes")
+                    SettingsR.string.settings_auto_send_dictated_chat_summary_on
                 } else {
-                    ViewerResourceBridge.stringResByName("settings_auto_send_dictated_chat_summary_off", "Off — dictated text stays in the chat bar so you can review before sending")
+                    SettingsR.string.settings_auto_send_dictated_chat_summary_off
                 },
             ),
             checked = autoSendDictatedChat,
@@ -501,9 +501,9 @@ fun SettingsAntiSpamSection(host: ViewerHost) {
         title = viewerStringResource("settings_anti_spam_enabled_title", "Enable anti-spam protection"),
         summary = stringResource(
             if (antiSpamEnabled) {
-                ViewerResourceBridge.stringResByName("settings_anti_spam_enabled_summary_on", "Auto-quarantine chat, IM, script dialog, offer, and teleport lure floods")
+                SettingsR.string.settings_anti_spam_enabled_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_anti_spam_enabled_summary_off", "Communication flood and newline-bomb protection is paused")
+                SettingsR.string.settings_anti_spam_enabled_summary_off
             },
         ),
         checked = antiSpamEnabled,
@@ -514,9 +514,9 @@ fun SettingsAntiSpamSection(host: ViewerHost) {
         title = viewerStringResource("settings_anti_spam_own_objects_title", "Check own objects"),
         summary = stringResource(
             if (includeOwnObjects) {
-                ViewerResourceBridge.stringResByName("settings_anti_spam_own_objects_summary_on", "Apply anti-spam rate limits to non-HUD objects you own")
+                SettingsR.string.settings_anti_spam_own_objects_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_anti_spam_own_objects_summary_off", "Objects you own are exempt from anti-spam rate limits")
+                SettingsR.string.settings_anti_spam_own_objects_summary_off
             },
         ),
         checked = includeOwnObjects,
@@ -583,9 +583,9 @@ fun SettingsChatTypingSection(host: ViewerHost) {
         summary =
         stringResource(
             if (playTypingAnimation) {
-                ViewerResourceBridge.stringResByName("settings_chat_play_typing_animation_summary_on", "Enabled — play avatar typing animation while typing in local chat")
+                SettingsR.string.settings_chat_play_typing_animation_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_chat_play_typing_animation_summary_off", "Off — avatar keeps its current pose while typing in local chat")
+                SettingsR.string.settings_chat_play_typing_animation_summary_off
             },
         ),
         checked = playTypingAnimation,
@@ -597,9 +597,9 @@ fun SettingsChatTypingSection(host: ViewerHost) {
         summary =
         stringResource(
             if (sendLocalTypingIndicators) {
-                ViewerResourceBridge.stringResByName("settings_chat_send_local_typing_indicators_summary_on", "Enabled — broadcast typing status to nearby residents in local chat")
+                SettingsR.string.settings_chat_send_local_typing_indicators_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_chat_send_local_typing_indicators_summary_off", "Off — do not broadcast typing status to nearby residents in local chat")
+                SettingsR.string.settings_chat_send_local_typing_indicators_summary_off
             },
         ),
         checked = sendLocalTypingIndicators,
@@ -611,9 +611,9 @@ fun SettingsChatTypingSection(host: ViewerHost) {
         summary =
         stringResource(
             if (sendImTypingIndicators) {
-                ViewerResourceBridge.stringResByName("settings_chat_send_im_typing_indicators_summary_on", "Enabled — notify the other resident when you are typing in 1-to-1 instant messages")
+                SettingsR.string.settings_chat_send_im_typing_indicators_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_chat_send_im_typing_indicators_summary_off", "Off — hide your typing indicator during 1-to-1 instant messages")
+                SettingsR.string.settings_chat_send_im_typing_indicators_summary_off
             },
         ),
         checked = sendImTypingIndicators,

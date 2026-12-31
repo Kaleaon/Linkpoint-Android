@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.audio.TranscodedAudioResult
 import app.linkpoint.core.diagnostics.MeshAnomalyType
@@ -22,7 +23,6 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.R
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -641,7 +641,7 @@ class AssetUploadLogicTest {
         val insufficient = AssetUploadLogic.validateUploadFeeBalance(quotedFeeLinden = 23, currentBalance = 10)
         assertEquals(PaymentValidationResult.InsufficientBalance(available = 10, requested = 23), insufficient)
         assertFalse(LindenPaymentModalDefaults.canTransmitMoneyTransfer(PaymentModalStep.CONFIRM, insufficient))
-        assertEquals(R.string.commerce_linden_payment_error_insufficient_balance, LindenPaymentModalDefaults.validationMessageRes(insufficient))
+        assertEquals(ViewerHostR.string.commerce_linden_payment_error_insufficient_balance, LindenPaymentModalDefaults.validationMessageRes(insufficient))
         assertEquals(
             "L$ 23|L$ 10",
             LindenPaymentModalDefaults.validationMessage(

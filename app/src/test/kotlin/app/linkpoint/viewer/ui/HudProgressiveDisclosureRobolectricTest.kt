@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -27,7 +29,6 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -474,7 +475,7 @@ class HudProgressiveDisclosureRobolectricTest {
     @Test
     fun wornHudPanelDisablesMutationsWhenOfflineOrBusyWithoutFalseMissingInventoryLabel() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val offlineNotice = app.getString(R.string.outfits_action_not_connected)
+        val offlineNotice = app.getString(ViewerHostR.string.outfits_action_not_connected)
         val wornHud = HudOption(
             localId = 301L,
             pointId = 31,
@@ -594,7 +595,7 @@ class HudProgressiveDisclosureRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
         val _ = trashedLabel.assertTextContains(
-            app.getString(R.string.core_notice_item_in_trash_attach, trashedHud.label),
+            app.getString(UiComponentsR.string.core_notice_item_in_trash_attach, trashedHud.label),
             substring = false,
         )
 
@@ -603,7 +604,7 @@ class HudProgressiveDisclosureRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
         val _ = missingLabel.assertTextContains(
-            app.getString(R.string.world_hud_reattach_unavailable),
+            app.getString(UiComponentsR.string.world_hud_reattach_unavailable),
             substring = false,
         )
     }
@@ -665,7 +666,7 @@ class HudProgressiveDisclosureRobolectricTest {
             composeRule.onNodeWithTag("world_hud_reattach_loading_404").assertDoesNotExist()
             composeRule.onNodeWithTag("world_hud_reattach_unavailable_404").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("world_hud_reattach_404").performScrollTo().assertIsEnabled()
-            assertTrue(app.getString(R.string.world_hud_reattach_loading).isNotBlank())
+            assertTrue(app.getString(UiComponentsR.string.world_hud_reattach_loading).isNotBlank())
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
@@ -674,23 +675,23 @@ class HudProgressiveDisclosureRobolectricTest {
     @Test
     fun formatHudOutfitActionErrorFormatsAllVariantsAndDisplaysInStatusBanner() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val unavailableFallback = app.getString(R.string.world_hud_reattach_unavailable)
+        val unavailableFallback = app.getString(UiComponentsR.string.world_hud_reattach_unavailable)
 
         assertNull(formatHudOutfitActionError(app, OutfitActionResult.Success()))
 
         val expectedByResult = listOf(
-            OutfitActionResult.NotConnected to app.getString(R.string.outfits_action_not_connected),
-            OutfitActionResult.BlockedByRlva(null) to app.getString(R.string.outfits_action_blocked_by_rlva),
-            OutfitActionResult.BlockedByRlva("   ") to app.getString(R.string.outfits_action_blocked_by_rlva),
+            OutfitActionResult.NotConnected to app.getString(ViewerHostR.string.outfits_action_not_connected),
+            OutfitActionResult.BlockedByRlva(null) to app.getString(ViewerHostR.string.outfits_action_blocked_by_rlva),
+            OutfitActionResult.BlockedByRlva("   ") to app.getString(ViewerHostR.string.outfits_action_blocked_by_rlva),
             OutfitActionResult.BlockedByRlva("Locked by collar") to "Locked by collar",
-            OutfitActionResult.NotWorn() to app.getString(R.string.outfits_action_not_worn),
-            OutfitActionResult.UnsupportedItem() to app.getString(R.string.outfits_action_unsupported_item),
+            OutfitActionResult.NotWorn() to app.getString(ViewerHostR.string.outfits_action_not_worn),
+            OutfitActionResult.UnsupportedItem() to app.getString(ViewerHostR.string.outfits_action_unsupported_item),
             OutfitActionResult.MandatoryBodyPart(WearableType.SHAPE) to app.getString(
-                R.string.outfits_action_mandatory_body_part,
+                ViewerHostR.string.outfits_action_mandatory_body_part,
                 WearableType.SHAPE.label,
             ),
-            OutfitActionResult.MandatoryBodyPart(null) to app.getString(R.string.outfits_action_mandatory_body_part_generic),
-            OutfitActionResult.Failed("") to app.getString(R.string.outfits_action_failed),
+            OutfitActionResult.MandatoryBodyPart(null) to app.getString(ViewerHostR.string.outfits_action_mandatory_body_part_generic),
+            OutfitActionResult.Failed("") to app.getString(ViewerHostR.string.outfits_action_failed),
             OutfitActionResult.Failed("Another outfit change is already in progress.") to
                 "Another outfit change is already in progress.",
         )
@@ -729,7 +730,7 @@ class HudProgressiveDisclosureRobolectricTest {
 
         val statusNode = composeRule.onNodeWithTag("world_hud_panel_status").assertIsDisplayed()
         val _ = statusNode.assertTextContains(
-            app.getString(R.string.outfits_action_not_connected),
+            app.getString(ViewerHostR.string.outfits_action_not_connected),
             substring = false,
         )
     }

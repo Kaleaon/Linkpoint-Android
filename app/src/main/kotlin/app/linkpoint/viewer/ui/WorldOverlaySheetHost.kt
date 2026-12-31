@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -88,20 +92,20 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                     val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                     val isToolsMenu = activeTool == ActiveWorldTool.TOOLS_MENU
                     val modalToolPaneTitle = when (activeTool) {
-                        ActiveWorldTool.TOOLS_MENU -> stringResource(R.string.world_tools_sheet_title)
+                        ActiveWorldTool.TOOLS_MENU -> stringResource(WorldToolsR.string.world_tools_sheet_title)
                         ActiveWorldTool.VOICE_MIXER -> stringResource(R.string.social_voice_title)
                         ActiveWorldTool.RLVA_AUDIT -> "RLVa Status & Audit"
-                        ActiveWorldTool.LOVENSE_CONTROL -> stringResource(R.string.settings_lovense_sheet_title)
-                        ActiveWorldTool.LSL_BRIDGE -> stringResource(R.string.lsl_bridge_sheet_title)
-                        ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
+                        ActiveWorldTool.LOVENSE_CONTROL -> stringResource(UiComponentsR.string.settings_lovense_sheet_title)
+                        ActiveWorldTool.LSL_BRIDGE -> stringResource(WorldToolsR.string.lsl_bridge_sheet_title)
+                        ActiveWorldTool.AVATAR_HEALTH -> stringResource(InventoryR.string.world_avatar_health_title)
                         ActiveWorldTool.COMBAT_STATUS -> stringResource(R.string.world_combat_status_title)
-                        ActiveWorldTool.PARCEL_BUDGET -> stringResource(R.string.world_parcel_budget_title)
-                        ActiveWorldTool.VENUE_PROFILE -> stringResource(R.string.venue_profile_sheet_title)
+                        ActiveWorldTool.PARCEL_BUDGET -> stringResource(WorldToolsR.string.world_parcel_budget_title)
+                        ActiveWorldTool.VENUE_PROFILE -> stringResource(SocialR.string.venue_profile_sheet_title)
                         ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
                         ActiveWorldTool.VISUAL_COMFORT -> stringResource(R.string.world_visual_comfort_title)
-                        ActiveWorldTool.GESTURES -> stringResource(R.string.world_gestures_title)
+                        ActiveWorldTool.GESTURES -> stringResource(UiComponentsR.string.world_gestures_title)
                         ActiveWorldTool.TARGET_PICKER -> stringResource(R.string.world_target_picker_title)
-                        else -> stringResource(R.string.world_tools_sheet_title)
+                        else -> stringResource(WorldToolsR.string.world_tools_sheet_title)
                     }
                     WorldModalToolSheet(
                         onDismissRequest = { activeTool = ActiveWorldTool.NONE },

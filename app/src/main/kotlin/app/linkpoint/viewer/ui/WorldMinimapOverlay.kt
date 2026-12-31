@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -456,12 +459,12 @@ fun WorldMinimapOverlay(
     val heightConstraintModifier = if (maxHeightDp.isSpecified) Modifier.heightIn(max = maxHeightDp) else Modifier
     val radarCanvasSize = canvasSizeOverride ?: if (compact) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
 
-    val miniMapLabel = stringResource(R.string.world_tools_minimap)
-    val panNorthLabel = stringResource(R.string.world_map_pan_north_cd)
-    val panSouthLabel = stringResource(R.string.world_map_pan_south_cd)
-    val panEastLabel = stringResource(R.string.world_map_pan_east_cd)
-    val panWestLabel = stringResource(R.string.world_map_pan_west_cd)
-    val maskedResidentName = stringResource(R.string.world_minimap_masked_resident_name)
+    val miniMapLabel = stringResource(WorldToolsR.string.world_tools_minimap)
+    val panNorthLabel = stringResource(UiComponentsR.string.world_map_pan_north_cd)
+    val panSouthLabel = stringResource(UiComponentsR.string.world_map_pan_south_cd)
+    val panEastLabel = stringResource(UiComponentsR.string.world_map_pan_east_cd)
+    val panWestLabel = stringResource(UiComponentsR.string.world_map_pan_west_cd)
+    val maskedResidentName = stringResource(SocialR.string.world_minimap_masked_resident_name)
     val stepPan: (stepRight: Float, stepUp: Float) -> Unit = { stepRight, stepUp ->
         val (nextX, nextY) = MiniMapNavigation.applyStepPan(
             selfPos = currentSelfPosState.value,

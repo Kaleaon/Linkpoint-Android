@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -30,7 +31,6 @@ import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
@@ -415,8 +415,8 @@ internal class ViewerHostNotificationsDomainImpl(
                 val localized = LocalizedContextProvider.wrap(app)
                 PrivacyShieldPolicy.redactNotificationToast(
                     record = record,
-                    redactedTitle = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_NOTIFICATION_TITLE)),
-                    redactedBody = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_NOTIFICATION_BODY)),
+                    redactedTitle = localized.getString(ViewerHostR.string.privacy_shield_redacted_notification_title),
+                    redactedBody = localized.getString(ViewerHostR.string.privacy_shield_redacted_notification_body),
                 )
             }
         },
@@ -495,7 +495,7 @@ internal class ViewerHostNotificationsDomainImpl(
                 InventoryActionLogic.formatOutfitActionOutcome(
                     context = localizedContext,
                     result = result,
-                    fallbackErrorMessage = localizedContext.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_FAILED)),
+                    fallbackErrorMessage = localizedContext.getString(ViewerHostR.string.outfits_action_failed),
                 ) { ok -> ok.toUserMessage() }
             }
         },

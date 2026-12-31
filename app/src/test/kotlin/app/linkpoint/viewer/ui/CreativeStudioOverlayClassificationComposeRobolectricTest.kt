@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -10,7 +11,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -40,7 +40,7 @@ class CreativeStudioOverlayClassificationComposeRobolectricTest {
     @Test
     fun poseCaptureDialogExpandsToCreativeStudioWidthOnLargeTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val expectedPaneTitle = app.getString(R.string.world_poser_capture_dialog_title)
+        val expectedPaneTitle = app.getString(WorldToolsR.string.world_poser_capture_dialog_title)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {

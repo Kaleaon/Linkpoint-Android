@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +42,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -120,11 +120,11 @@ fun DeveloperSettingsScreen(
     fun handleSaveResult(res: BugReportSaveResult) {
         when (res) {
             is BugReportSaveResult.Saved -> {
-                exportFeedback = ctx.getString(ViewerResourceBridge.stringResByName("settings_dev_export_saved", "Saved to %1\$s"), res.locationLabel)
+                exportFeedback = ctx.getString(SettingsR.string.settings_dev_export_saved, res.locationLabel)
             }
 
             is BugReportSaveResult.Failed -> {
-                exportFeedback = ctx.getString(ViewerResourceBridge.stringResByName("settings_dev_export_failed", "Export failed: %1\$s"), res.reason)
+                exportFeedback = ctx.getString(SettingsR.string.settings_dev_export_failed, res.reason)
             }
         }
     }
@@ -159,9 +159,9 @@ fun DeveloperSettingsScreen(
                         SettingsAccentBadge(
                             text = stringResource(
                                 if (diagnosticHudEnabled) {
-                                    ViewerResourceBridge.stringResByName("settings_developer_badge_3d_hud_on", "3D HUD: ON")
+                                    SettingsR.string.settings_developer_badge_3d_hud_on
                                 } else {
-                                    ViewerResourceBridge.stringResByName("settings_developer_badge_3d_hud_off", "3D HUD: OFF")
+                                    SettingsR.string.settings_developer_badge_3d_hud_off
                                 },
                             ),
                             accent = if (diagnosticHudEnabled) lp.ok else cs.outline,
@@ -169,9 +169,9 @@ fun DeveloperSettingsScreen(
                         SettingsAccentBadge(
                             text = stringResource(
                                 if (fileLogExportEnabled) {
-                                    ViewerResourceBridge.stringResByName("settings_developer_badge_file_log_export_on", "File Log Export: ON")
+                                    SettingsR.string.settings_developer_badge_file_log_export_on
                                 } else {
-                                    ViewerResourceBridge.stringResByName("settings_developer_badge_file_log_export_off", "File Log Export: OFF")
+                                    SettingsR.string.settings_developer_badge_file_log_export_off
                                 },
                             ),
                             accent = if (fileLogExportEnabled) lp.info else cs.outline,
@@ -179,9 +179,9 @@ fun DeveloperSettingsScreen(
                         SettingsAccentBadge(
                             text = stringResource(
                                 if (perfMonitorEnabled) {
-                                    ViewerResourceBridge.stringResByName("settings_developer_badge_perf_overlay_on", "Perf Overlay: ON")
+                                    SettingsR.string.settings_developer_badge_perf_overlay_on
                                 } else {
-                                    ViewerResourceBridge.stringResByName("settings_developer_badge_perf_overlay_off", "Perf Overlay: OFF")
+                                    SettingsR.string.settings_developer_badge_perf_overlay_off
                                 },
                             ),
                             accent = if (perfMonitorEnabled) cs.tertiary else cs.outline,
@@ -213,7 +213,7 @@ fun DeveloperSettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("settings_dev_open_mcp_cd", "Open MCP Agent Server control center")) }
+                            .semantics { contentDescription = ctx.getString(SettingsR.string.settings_dev_open_mcp_cd) }
                             .testTag("dev_settings_open_mcp_agent_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
@@ -228,7 +228,7 @@ fun DeveloperSettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_open_cd", "Open searchable Debug Settings inspector")) }
+                            .semantics { contentDescription = ctx.getString(SettingsR.string.debug_settings_open_cd) }
                             .testTag("dev_settings_open_debug_settings_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
@@ -243,7 +243,7 @@ fun DeveloperSettingsScreen(
                 ThemedToolPanel(
                     title = viewerStringResource("shell_dev_3d_hud_title", "3D Diagnostic HUD"),
                     subtitle = stringResource(
-                        if (diagnosticHudEnabled) ViewerResourceBridge.stringResByName("shell_dev_3d_hud_active_subtitle", "Floating Inspect 3D overlay active on World view") else ViewerResourceBridge.stringResByName("shell_dev_3d_hud_hidden_subtitle", "Hidden on World view"),
+                        if (diagnosticHudEnabled) SettingsR.string.shell_dev_3d_hud_active_subtitle else SettingsR.string.shell_dev_3d_hud_hidden_subtitle,
                     ),
                     accentColor = diagAccent,
                     modifier = Modifier.testTag("dev_settings_3d_hud_panel"),
@@ -251,7 +251,7 @@ fun DeveloperSettingsScreen(
                     ThemedSwitchRow(
                         title = viewerStringResource("settings_dev_activate_3d_hud", "Activate 3D Diagnostic HUD"),
                         summary = stringResource(
-                            if (diagnosticHudEnabled) ViewerResourceBridge.stringResByName("shell_dev_3d_hud_enabled_summary", "Enabled — shows the floating Inspect 3D HUD button for Tap-to-Inspect, layer isolation, mesh integrity checks, and Self-Diagnostic Sweep.") else ViewerResourceBridge.stringResByName("shell_dev_3d_hud_disabled_summary", "Disabled — hides the 3D object inspector, layer isolation filters, and Self-Diagnostic HUD from the World view."),
+                            if (diagnosticHudEnabled) SettingsR.string.shell_dev_3d_hud_enabled_summary else SettingsR.string.shell_dev_3d_hud_disabled_summary,
                         ),
                         checked = diagnosticHudEnabled,
                         onCheckedChange = { host.setDeveloperModeEnabled(it) },
@@ -413,12 +413,12 @@ fun DeveloperSettingsScreen(
                         modifier = Modifier.testTag("dev_settings_highlight_transparent_toggle"),
                     )
                     val categoryRows = listOf(
-                        BeaconCategory.SCRIPTED to ViewerResourceBridge.stringResByName("world_beacon_scripted_title", "Scripted Beacons"),
-                        BeaconCategory.TOUCH_SCRIPTED to ViewerResourceBridge.stringResByName("world_beacon_touch_scripted_title", "Touch-Scripted Beacons"),
-                        BeaconCategory.PHYSICAL to ViewerResourceBridge.stringResByName("world_beacon_physical_title", "Physical Beacons"),
-                        BeaconCategory.SOUND to ViewerResourceBridge.stringResByName("world_beacon_sound_title", "Sound Source Beacons"),
-                        BeaconCategory.PARTICLE to ViewerResourceBridge.stringResByName("world_beacon_particle_title", "Particle Source Beacons"),
-                        BeaconCategory.MEDIA to ViewerResourceBridge.stringResByName("world_beacon_media_title", "Media Source Beacons"),
+                        BeaconCategory.SCRIPTED to SettingsR.string.world_beacon_scripted_title,
+                        BeaconCategory.TOUCH_SCRIPTED to SettingsR.string.world_beacon_touch_scripted_title,
+                        BeaconCategory.PHYSICAL to SettingsR.string.world_beacon_physical_title,
+                        BeaconCategory.SOUND to SettingsR.string.world_beacon_sound_title,
+                        BeaconCategory.PARTICLE to SettingsR.string.world_beacon_particle_title,
+                        BeaconCategory.MEDIA to SettingsR.string.world_beacon_media_title,
                     )
                     for ((category, titleRes) in categoryRows) {
                         ThemedSwitchRow(
@@ -473,10 +473,10 @@ fun DeveloperSettingsScreen(
                     modifier = Modifier.testTag("dev_settings_render_metadata_panel"),
                 ) {
                     val groupedOverlays = listOf(
-                        RenderMetadataOverlayGroup.GEOMETRY to ViewerResourceBridge.stringResByName("world_render_metadata_group_geometry", "Geometry"),
-                        RenderMetadataOverlayGroup.AVATAR_RIGGING to ViewerResourceBridge.stringResByName("world_render_metadata_group_avatar_rigging", "Avatar Rigging"),
-                        RenderMetadataOverlayGroup.LIGHTING_AND_PROBES to ViewerResourceBridge.stringResByName("world_render_metadata_group_lighting_probes", "Lighting & Probes"),
-                        RenderMetadataOverlayGroup.PERFORMANCE_AND_TEXTURES to ViewerResourceBridge.stringResByName("world_render_metadata_group_performance_textures", "Performance & Textures"),
+                        RenderMetadataOverlayGroup.GEOMETRY to SettingsR.string.world_render_metadata_group_geometry,
+                        RenderMetadataOverlayGroup.AVATAR_RIGGING to SettingsR.string.world_render_metadata_group_avatar_rigging,
+                        RenderMetadataOverlayGroup.LIGHTING_AND_PROBES to SettingsR.string.world_render_metadata_group_lighting_probes,
+                        RenderMetadataOverlayGroup.PERFORMANCE_AND_TEXTURES to SettingsR.string.world_render_metadata_group_performance_textures,
                     )
                     for ((group, groupTitleRes) in groupedOverlays) {
                         Text(
@@ -535,7 +535,7 @@ fun DeveloperSettingsScreen(
                 ThemedToolPanel(
                     title = viewerStringResource("shell_dev_perf_overlay_title", "Performance Monitor Overlay"),
                     subtitle = stringResource(
-                        if (perfMonitorEnabled) ViewerResourceBridge.stringResByName("shell_dev_perf_overlay_enabled_subtitle", "Live renderer & memory HUD enabled on World view") else ViewerResourceBridge.stringResByName("shell_dev_perf_overlay_disabled_subtitle", "Uses World Tools Stats toggle (hidden by default)"),
+                        if (perfMonitorEnabled) SettingsR.string.shell_dev_perf_overlay_enabled_subtitle else SettingsR.string.shell_dev_perf_overlay_disabled_subtitle,
                     ),
                     accentColor = perfAccent,
                     modifier = Modifier.testTag("dev_settings_perf_panel"),
@@ -543,7 +543,7 @@ fun DeveloperSettingsScreen(
                     ThemedSwitchRow(
                         title = viewerStringResource("settings_dev_activate_perf_overlay", "Activate Performance Monitor Overlay"),
                         summary = stringResource(
-                            if (perfMonitorEnabled) ViewerResourceBridge.stringResByName("shell_dev_perf_overlay_enabled_summary", "Enabled — overlays real-time FPS, frame time (ms), drawn/culled object counts, VRAM budget usage, GPU skinning, and mipmap preloading on World view.") else ViewerResourceBridge.stringResByName("shell_dev_perf_overlay_disabled_summary", "Disabled — compact stats remain hidden unless turned on via World Tools → Stats."),
+                            if (perfMonitorEnabled) SettingsR.string.shell_dev_perf_overlay_enabled_summary else SettingsR.string.shell_dev_perf_overlay_disabled_summary,
                         ),
                         checked = perfMonitorEnabled,
                         onCheckedChange = { host.setPerformanceMonitorEnabled(it) },
@@ -595,7 +595,7 @@ fun DeveloperSettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("texture_console_open_cd", "Open live Texture Console")) }
+                            .semantics { contentDescription = ctx.getString(SettingsR.string.texture_console_open_cd) }
                             .testTag("dev_open_texture_console_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
@@ -608,7 +608,7 @@ fun DeveloperSettingsScreen(
 
             item(key = "dev_settings_file_log_panel") {
                 val exportModeLabel = stringResource(
-                    if (fileLogExportEnabled) ViewerResourceBridge.stringResByName("shell_dev_auto_export_on", "Auto-export ON") else ViewerResourceBridge.stringResByName("shell_dev_manual_export", "Manual export"),
+                    if (fileLogExportEnabled) SettingsR.string.shell_dev_auto_export_on else SettingsR.string.shell_dev_manual_export,
                 )
                 ThemedToolPanel(
                     title = viewerStringResource("shell_dev_file_log_export_title", "File Log Export"),
@@ -630,7 +630,7 @@ fun DeveloperSettingsScreen(
                     ThemedSwitchRow(
                         title = viewerStringResource("settings_dev_auto_crash_capture", "Automatic Crash & Error Capture"),
                         summary = stringResource(
-                            if (autoCaptureEnabled) ViewerResourceBridge.stringResByName("shell_dev_auto_capture_enabled_summary", "Enabled — records fatal crashes, native exits/ANRs, coroutine failures, and shader compile errors.") else ViewerResourceBridge.stringResByName("shell_dev_auto_capture_disabled_summary", "Disabled — only manual exports and feedback reports are recorded."),
+                            if (autoCaptureEnabled) SettingsR.string.shell_dev_auto_capture_enabled_summary else SettingsR.string.shell_dev_auto_capture_disabled_summary,
                         ),
                         checked = autoCaptureEnabled,
                         onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
@@ -654,7 +654,7 @@ fun DeveloperSettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("settings_dev_export_session_log_cd", "Export current session and telemetry log file to Downloads")) }
+                            .semantics { contentDescription = ctx.getString(SettingsR.string.settings_dev_export_session_log_cd) }
                             .testTag("dev_settings_export_session_log_button"),
                         variant = ThemedButtonVariant.TONAL,
                     ) {
@@ -672,7 +672,7 @@ fun DeveloperSettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("settings_dev_export_bug_reports_cd", "Export all captured bug reports to Downloads")) }
+                            .semantics { contentDescription = ctx.getString(SettingsR.string.settings_dev_export_bug_reports_cd) }
                             .testTag("dev_settings_export_all_reports_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
@@ -687,7 +687,7 @@ fun DeveloperSettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("settings_dev_open_bug_reports_cd", "Open full Bug Reports and shader diagnostics view")) }
+                            .semantics { contentDescription = ctx.getString(SettingsR.string.settings_dev_open_bug_reports_cd) }
                             .testTag("dev_settings_open_bug_reports_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
@@ -702,7 +702,7 @@ fun DeveloperSettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("settings_dev_open_offline_grid_cd", "Open Offline Grid sandbox host controls")) }
+                            .semantics { contentDescription = ctx.getString(SettingsR.string.settings_dev_open_offline_grid_cd) }
                             .testTag("dev_open_offline_grid_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
@@ -717,7 +717,7 @@ fun DeveloperSettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("settings_dev_open_telemetry_console_cd", "Open live Grid Telemetry Console")) }
+                            .semantics { contentDescription = ctx.getString(SettingsR.string.settings_dev_open_telemetry_console_cd) }
                             .testTag("dev_open_grid_console_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
@@ -732,7 +732,7 @@ fun DeveloperSettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("region_debug_console_open_cd", "Open Region Debug Console")) }
+                            .semantics { contentDescription = ctx.getString(SettingsR.string.region_debug_console_open_cd) }
                             .testTag("dev_open_region_debug_console_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
@@ -800,32 +800,32 @@ fun DeveloperSettingsScreen(
 
 fun renderMetadataStringPair(overlay: RenderMetadataOverlay): Pair<Int, Int> = when (overlay) {
     RenderMetadataOverlay.BOUNDING_BOXES ->
-        ViewerResourceBridge.stringResByName("world_render_metadata_bounding_boxes_title", "Bounding Boxes") to ViewerResourceBridge.stringResByName("world_render_metadata_bounding_boxes_summary", "Draw 3D oriented bounding boxes around nearby objects")
+        SettingsR.string.world_render_metadata_bounding_boxes_title to SettingsR.string.world_render_metadata_bounding_boxes_summary
 
     RenderMetadataOverlay.SURFACE_NORMALS ->
-        ViewerResourceBridge.stringResByName("world_render_metadata_surface_normals_title", "Surface Normals") to ViewerResourceBridge.stringResByName("world_render_metadata_surface_normals_summary", "Draw surface normal needles on nearby prims and meshes")
+        SettingsR.string.world_render_metadata_surface_normals_title to SettingsR.string.world_render_metadata_surface_normals_summary
 
     RenderMetadataOverlay.AVATAR_JOINTS ->
-        ViewerResourceBridge.stringResByName("world_render_metadata_avatar_joints_title", "Avatar Joints") to ViewerResourceBridge.stringResByName("world_render_metadata_avatar_joints_summary", "Display bone hierarchies and joint pivots on nearby avatars")
+        SettingsR.string.world_render_metadata_avatar_joints_title to SettingsR.string.world_render_metadata_avatar_joints_summary
 
     RenderMetadataOverlay.COLLISION_SKELETON ->
-        ViewerResourceBridge.stringResByName("world_render_metadata_collision_skeleton_title", "Collision Skeleton") to ViewerResourceBridge.stringResByName("world_render_metadata_collision_skeleton_summary", "Visualize fitted-mesh collision volume boxes on nearby avatars")
+        SettingsR.string.world_render_metadata_collision_skeleton_title to SettingsR.string.world_render_metadata_collision_skeleton_summary
 
     RenderMetadataOverlay.LIGHTS ->
-        ViewerResourceBridge.stringResByName("world_render_metadata_lights_title", "Lights") to ViewerResourceBridge.stringResByName("world_render_metadata_lights_summary", "Show local point light falloff spheres and spotlight cones")
+        SettingsR.string.world_render_metadata_lights_title to SettingsR.string.world_render_metadata_lights_summary
 
     RenderMetadataOverlay.REFLECTION_PROBES ->
-        ViewerResourceBridge.stringResByName("world_render_metadata_reflection_probes_title", "Reflection Probes") to ViewerResourceBridge.stringResByName("world_render_metadata_reflection_probes_summary", "Show PBR reflection probe volumes and influence bounds")
+        SettingsR.string.world_render_metadata_reflection_probes_title to SettingsR.string.world_render_metadata_reflection_probes_summary
 
     RenderMetadataOverlay.RAYCAST ->
-        ViewerResourceBridge.stringResByName("world_render_metadata_raycast_title", "Raycast") to ViewerResourceBridge.stringResByName("world_render_metadata_raycast_summary", "Draw camera raycast probes and hit markers in 3D")
+        SettingsR.string.world_render_metadata_raycast_title to SettingsR.string.world_render_metadata_raycast_summary
 
     RenderMetadataOverlay.LOD_INFO ->
-        ViewerResourceBridge.stringResByName("world_render_metadata_lod_info_title", "LOD Info") to ViewerResourceBridge.stringResByName("world_render_metadata_lod_info_summary", "Project active LOD tier badges above nearby objects")
+        SettingsR.string.world_render_metadata_lod_info_title to SettingsR.string.world_render_metadata_lod_info_summary
 
     RenderMetadataOverlay.TRIANGLE_COUNT ->
-        ViewerResourceBridge.stringResByName("world_render_metadata_triangle_count_title", "Triangle Count") to ViewerResourceBridge.stringResByName("world_render_metadata_triangle_count_summary", "Project triangle count badges above nearby objects")
+        SettingsR.string.world_render_metadata_triangle_count_title to SettingsR.string.world_render_metadata_triangle_count_summary
 
     RenderMetadataOverlay.TEXTURE_DENSITY ->
-        ViewerResourceBridge.stringResByName("world_render_metadata_texture_density_title", "Texture Density") to ViewerResourceBridge.stringResByName("world_render_metadata_texture_density_summary", "Project estimated texel density (px/m) badges above nearby objects")
+        SettingsR.string.world_render_metadata_texture_density_title to SettingsR.string.world_render_metadata_texture_density_summary
 }

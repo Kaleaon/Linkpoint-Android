@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import android.os.Build
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -42,7 +43,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.CellularDataSaverPreset
@@ -139,16 +139,16 @@ fun ConnectionSettingsPanel(
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.CONNECTIVITY, presetGroup, cs, lp)
     val reconnectSubtitle = stringResource(
         if (autoReconnect) {
-            ViewerResourceBridge.stringResByName("settings_connection_subtitle_reconnect_on", "Auto-reconnect on")
+            SettingsR.string.settings_connection_subtitle_reconnect_on
         } else {
-            ViewerResourceBridge.stringResByName("settings_connection_subtitle_reconnect_off", "Auto-reconnect off")
+            SettingsR.string.settings_connection_subtitle_reconnect_off
         },
     )
     val batterySubtitle = stringResource(
         when (batteryComplianceState) {
-            BatteryComplianceState.UNRESTRICTED -> ViewerResourceBridge.stringResByName("settings_connection_subtitle_battery_unrestricted", "Battery Unrestricted")
-            BatteryComplianceState.OPTIMIZED -> ViewerResourceBridge.stringResByName("settings_connection_subtitle_battery_optimized", "Battery Optimized")
-            BatteryComplianceState.RESTRICTED -> ViewerResourceBridge.stringResByName("settings_connection_subtitle_battery_restricted", "Battery Restricted")
+            BatteryComplianceState.UNRESTRICTED -> SettingsR.string.settings_connection_subtitle_battery_unrestricted
+            BatteryComplianceState.OPTIMIZED -> SettingsR.string.settings_connection_subtitle_battery_optimized
+            BatteryComplianceState.RESTRICTED -> SettingsR.string.settings_connection_subtitle_battery_restricted
         },
     )
     val baseSubtitle = viewerStringResource(
@@ -160,9 +160,9 @@ fun ConnectionSettingsPanel(
     val panelSubtitle = if (showExactAlarmSetting) {
         val exactAlarmSubtitle = stringResource(
             if (exactAlarmAllowed) {
-                ViewerResourceBridge.stringResByName("settings_connection_subtitle_exact_alarm_allowed", "Alarms allowed")
+                SettingsR.string.settings_connection_subtitle_exact_alarm_allowed
             } else {
-                ViewerResourceBridge.stringResByName("settings_connection_subtitle_exact_alarm_restricted", "Alarms restricted")
+                SettingsR.string.settings_connection_subtitle_exact_alarm_restricted
             },
         )
         viewerStringResource(
@@ -314,9 +314,9 @@ fun ConnectionSettingsPanel(
                 Text(
                     text = stringResource(
                         if (proxyConfig.isAnyProxyEnabled) {
-                            ViewerResourceBridge.stringResByName("settings_proxy_status_badge_active", "Active")
+                            SettingsR.string.settings_proxy_status_badge_active
                         } else {
-                            ViewerResourceBridge.stringResByName("settings_proxy_status_badge_direct", "Direct")
+                            SettingsR.string.settings_proxy_status_badge_direct
                         },
                     ),
                     style = MaterialTheme.typography.labelSmall,
@@ -386,9 +386,9 @@ fun ConnectionSettingsPanel(
                 Text(
                     text = stringResource(
                         when (batteryComplianceState) {
-                            BatteryComplianceState.UNRESTRICTED -> ViewerResourceBridge.stringResByName("settings_background_battery_opt_unrestricted", "Unrestricted — Android will not pause Linkpoint in the background. Tap to review system settings.")
-                            BatteryComplianceState.OPTIMIZED -> ViewerResourceBridge.stringResByName("settings_background_battery_opt_optimized", "Optimized — Android may throttle or pause background sessions. Tap to open system battery settings.")
-                            BatteryComplianceState.RESTRICTED -> ViewerResourceBridge.stringResByName("settings_background_battery_opt_restricted", "Restricted — Android blocks background sessions and service restarts. Tap to open battery settings and choose Optimized or Unrestricted.")
+                            BatteryComplianceState.UNRESTRICTED -> SettingsR.string.settings_background_battery_opt_unrestricted
+                            BatteryComplianceState.OPTIMIZED -> SettingsR.string.settings_background_battery_opt_optimized
+                            BatteryComplianceState.RESTRICTED -> SettingsR.string.settings_background_battery_opt_restricted
                         },
                     ),
                     style = MaterialTheme.typography.labelSmall,
@@ -408,9 +408,9 @@ fun ConnectionSettingsPanel(
                 Text(
                     text = stringResource(
                         when (batteryComplianceState) {
-                            BatteryComplianceState.UNRESTRICTED -> ViewerResourceBridge.stringResByName("settings_background_battery_opt_badge_unrestricted", "Unrestricted")
-                            BatteryComplianceState.OPTIMIZED -> ViewerResourceBridge.stringResByName("settings_background_battery_opt_badge_optimized", "Optimized")
-                            BatteryComplianceState.RESTRICTED -> ViewerResourceBridge.stringResByName("settings_background_battery_opt_badge_restricted", "Restricted")
+                            BatteryComplianceState.UNRESTRICTED -> SettingsR.string.settings_background_battery_opt_badge_unrestricted
+                            BatteryComplianceState.OPTIMIZED -> SettingsR.string.settings_background_battery_opt_badge_optimized
+                            BatteryComplianceState.RESTRICTED -> SettingsR.string.settings_background_battery_opt_badge_restricted
                         },
                     ),
                     style = MaterialTheme.typography.labelSmall,
@@ -460,9 +460,9 @@ fun ConnectionSettingsPanel(
                     Text(
                         text = stringResource(
                             if (exactAlarmAllowed) {
-                                ViewerResourceBridge.stringResByName("settings_background_exact_alarm_allowed", "Allowed — Linkpoint can schedule exact 25-second background keepalive alarms during Doze. Tap to review system settings.")
+                                SettingsR.string.settings_background_exact_alarm_allowed
                             } else {
-                                ViewerResourceBridge.stringResByName("settings_background_exact_alarm_restricted", "Restricted — Android may delay 25-second background keepalive alarms under Doze and drop idle sessions. Tap to allow Alarms & reminders.")
+                                SettingsR.string.settings_background_exact_alarm_restricted
                             },
                         ),
                         style = MaterialTheme.typography.labelSmall,
@@ -482,9 +482,9 @@ fun ConnectionSettingsPanel(
                     Text(
                         text = stringResource(
                             if (exactAlarmAllowed) {
-                                ViewerResourceBridge.stringResByName("settings_background_exact_alarm_badge_allowed", "Allowed")
+                                SettingsR.string.settings_background_exact_alarm_badge_allowed
                             } else {
-                                ViewerResourceBridge.stringResByName("settings_background_exact_alarm_badge_restricted", "Restricted")
+                                SettingsR.string.settings_background_exact_alarm_badge_restricted
                             },
                         ),
                         style = MaterialTheme.typography.labelSmall,

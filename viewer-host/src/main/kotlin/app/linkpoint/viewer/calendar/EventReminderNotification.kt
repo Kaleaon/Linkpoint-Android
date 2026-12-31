@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.calendar
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -22,7 +23,6 @@ import app.linkpoint.viewer.data.notificationToneUri
 import app.linkpoint.viewer.data.pendingNotificationChannelRestoreReconcile
 import app.linkpoint.viewer.data.setNotificationChannelRevision
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.notifications.EventReminderReceiver
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CancellationException
@@ -339,18 +339,18 @@ object EventReminderNotification {
         )
         val isRezDay = RezDayReminderSupport.isRezDayReminder(reminder)
         val regionLabel = reminder.regionName.ifBlank {
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_UNKNOWN_REGION))
+            localized.getString(ViewerHostR.string.event_reminder_unknown_region)
         }
         val bodyText = if (isRezDay) {
             reminder.description.ifBlank {
                 localized.getString(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_REZ_DAY_BODY),
+                    ViewerHostR.string.event_reminder_rez_day_body,
                     startTimeFormatted,
                 )
             }
         } else {
             localized.getString(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_NOTIFICATION_BODY),
+                ViewerHostR.string.event_reminder_notification_body,
                 startTimeFormatted,
                 regionLabel,
             )
@@ -364,9 +364,9 @@ object EventReminderNotification {
 
         val primaryActionLabel = localized.getString(
             when {
-                isRezDay -> ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_ACTION_SEND_IM)
-                reminder.hasReadyKit -> ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_ACTION_LAUNCH_READY_KIT)
-                else -> ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_ACTION_TELEPORT_NOW)
+                isRezDay -> ViewerHostR.string.event_reminder_action_send_im
+                reminder.hasReadyKit -> ViewerHostR.string.event_reminder_action_launch_ready_kit
+                else -> ViewerHostR.string.event_reminder_action_teleport_now
             },
         )
         val builder = NotificationCompat.Builder(localized, channelId)
@@ -384,7 +384,7 @@ object EventReminderNotification {
             )
             .addAction(
                 android.R.drawable.ic_menu_recent_history,
-                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_ACTION_SNOOZE_10_MIN)),
+                localized.getString(ViewerHostR.string.event_reminder_action_snooze_10_min),
                 snoozePi,
             )
         if (promoteLiveUpdate) {
@@ -397,7 +397,7 @@ object EventReminderNotification {
                 .setShowWhen(true)
                 .setTimeoutAfter(remainingMs)
             LiveUpdateNotificationSupport.formatShortCriticalText(
-                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_EVENT)),
+                localized.getString(ViewerHostR.string.service_live_update_chip_event),
             )?.let { chipText ->
                 val _ = builder.setShortCriticalText(chipText)
             }

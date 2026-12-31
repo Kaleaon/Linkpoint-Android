@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,7 +24,6 @@ import app.linkpoint.core.scene.ProceduralArraySourceMode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -301,13 +302,13 @@ private fun BuildStudioArrayTabController(
                         val count = result.createdLocalIds.size
                         val statusMsg = if (result.linked) {
                             resources.getQuantityString(
-                                ViewerResourceBridge.pluralResByName("world_build_array_status_generated_linked", "Generated and linked %1\$d prim.", "Generated and linked %1\$d prims."),
+                                BuildStudioR.plurals.world_build_array_status_generated_linked,
                                 count,
                                 count,
                             )
                         } else {
                             resources.getQuantityString(
-                                ViewerResourceBridge.pluralResByName("world_build_array_status_generated", "Generated %1\$d prim.", "Generated %1\$d prims."),
+                                BuildStudioR.plurals.world_build_array_status_generated,
                                 count,
                                 count,
                             )
@@ -316,21 +317,21 @@ private fun BuildStudioArrayTabController(
                     } else if (result.cancelled) {
                         partialCreatedLocalIds = result.createdLocalIds.ifEmpty { trackedIds.toList() }
                         onStatus(
-                            resources.getString(ViewerResourceBridge.stringResByName("world_build_array_status_cancelled", "Array generation cancelled.")),
+                            resources.getString(BuildStudioR.string.world_build_array_status_cancelled),
                             true,
                         )
                     } else {
                         partialCreatedLocalIds = result.createdLocalIds.ifEmpty { trackedIds.toList() }
                         onStatus(
                             result.errorMessage
-                                ?: resources.getString(ViewerResourceBridge.stringResByName("world_build_array_status_failed", "Array generation failed.")),
+                                ?: resources.getString(BuildStudioR.string.world_build_array_status_failed),
                             true,
                         )
                     }
                 } catch (ce: CancellationException) {
                     partialCreatedLocalIds = trackedIds.toList()
                     onStatus(
-                        resources.getString(ViewerResourceBridge.stringResByName("world_build_array_status_cancelled", "Array generation cancelled.")),
+                        resources.getString(BuildStudioR.string.world_build_array_status_cancelled),
                         true,
                     )
                     throw ce
@@ -355,7 +356,7 @@ private fun BuildStudioArrayTabController(
                 partialCreatedLocalIds = emptyList()
                 onStatus(
                     resources.getQuantityString(
-                        ViewerResourceBridge.pluralResByName("world_build_array_status_cleaned_partial", "Deleted %1\$d partial prim.", "Deleted %1\$d partial prims."),
+                        BuildStudioR.plurals.world_build_array_status_cleaned_partial,
                         deletedCount,
                         deletedCount,
                     ),
@@ -379,7 +380,7 @@ fun replayBuildStudioBatchCreationUndo(
     if (!backend.canMutate) {
         history.record(entry)
         onReject()
-        onStatus(resources.getString(ViewerResourceBridge.stringResByName("shell_reconnecting_action_unavailable", "Reconnecting to simulator. Please wait until connected.")), true)
+        onStatus(resources.getString(UiComponentsR.string.shell_reconnecting_action_unavailable), true)
         return
     }
     var deletedCount = 0
@@ -391,7 +392,7 @@ fun replayBuildStudioBatchCreationUndo(
     onUndone()
     onStatus(
         resources.getQuantityString(
-            ViewerResourceBridge.pluralResByName("world_build_array_status_undone", "Undid array generation (%1\$d prim deleted).", "Undid array generation (%1\$d prims deleted)."),
+            BuildStudioR.plurals.world_build_array_status_undone,
             deletedCount,
             deletedCount,
         ),

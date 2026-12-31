@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -160,10 +161,10 @@ internal fun RadarPlotPanel(
         }
         val nearestBandLabel = nearestDistMeters?.let { dist ->
             when (RadarAccessibility.classifyDistanceBand(dist)) {
-                RadarDistanceBand.WHISPER -> stringResource(R.string.radar_band_whisper)
-                RadarDistanceBand.CHAT -> stringResource(R.string.radar_band_chat)
-                RadarDistanceBand.SHOUT -> stringResource(R.string.radar_band_shout)
-                RadarDistanceBand.OUT_OF_RANGE -> stringResource(R.string.radar_band_far)
+                RadarDistanceBand.WHISPER -> stringResource(WorldToolsR.string.radar_band_whisper)
+                RadarDistanceBand.CHAT -> stringResource(WorldToolsR.string.radar_band_chat)
+                RadarDistanceBand.SHOUT -> stringResource(WorldToolsR.string.radar_band_shout)
+                RadarDistanceBand.OUT_OF_RANGE -> stringResource(WorldToolsR.string.radar_band_far)
             }
         }
         val nearestMeters = nearestDistMeters?.let {
@@ -621,10 +622,10 @@ internal fun RadarScope(
     }
     val nearestBandLabel = nearestDistMeters?.let { dist ->
         when (RadarAccessibility.classifyDistanceBand(dist)) {
-            RadarDistanceBand.WHISPER -> stringResource(R.string.radar_band_whisper)
-            RadarDistanceBand.CHAT -> stringResource(R.string.radar_band_chat)
-            RadarDistanceBand.SHOUT -> stringResource(R.string.radar_band_shout)
-            RadarDistanceBand.OUT_OF_RANGE -> stringResource(R.string.radar_band_far)
+            RadarDistanceBand.WHISPER -> stringResource(WorldToolsR.string.radar_band_whisper)
+            RadarDistanceBand.CHAT -> stringResource(WorldToolsR.string.radar_band_chat)
+            RadarDistanceBand.SHOUT -> stringResource(WorldToolsR.string.radar_band_shout)
+            RadarDistanceBand.OUT_OF_RANGE -> stringResource(WorldToolsR.string.radar_band_far)
         }
     }
     val nearestMeters = nearestDistMeters?.let { RadarAccessibility.saturatingRoundedMeters(it) }

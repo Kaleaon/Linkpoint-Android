@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
@@ -14,7 +15,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -38,9 +38,9 @@ fun SettingsChatCommandAndAutoReplaceSection(
         summary =
         stringResource(
             if (chatBarCommandLineEnabled) {
-                ViewerResourceBridge.stringResByName("settings_chat_bar_command_line_summary_on", "Run Firestorm commands (gth, gtp, flr, tp2cam, dd, cao, calc) without a leading slash")
+                SettingsR.string.settings_chat_bar_command_line_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_chat_bar_command_line_summary_off", "Require a leading slash for chat bar commands; bare words send to local chat")
+                SettingsR.string.settings_chat_bar_command_line_summary_off
             },
         ),
         checked = chatBarCommandLineEnabled,
@@ -52,9 +52,9 @@ fun SettingsChatCommandAndAutoReplaceSection(
         summary =
         stringResource(
             if (chatAllowMuPose) {
-                ViewerResourceBridge.stringResByName("settings_chat_allow_mu_pose_summary_on", "Convert leading : and :' poses into /me emotes on channel 0, IM, and group chat")
+                SettingsR.string.settings_chat_allow_mu_pose_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_chat_allow_mu_pose_summary_off", "Send leading : text as typed without converting to /me emotes")
+                SettingsR.string.settings_chat_allow_mu_pose_summary_off
             },
         ),
         checked = chatAllowMuPose,
@@ -66,9 +66,9 @@ fun SettingsChatCommandAndAutoReplaceSection(
         summary =
         stringResource(
             if (chatAutoCloseOoc) {
-                ViewerResourceBridge.stringResByName("settings_chat_auto_close_ooc_summary_on", "Automatically append )) or ]] to unclosed out-of-character remarks")
+                SettingsR.string.settings_chat_auto_close_ooc_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_chat_auto_close_ooc_summary_off", "Send out-of-character (( and [[ remarks without appending closing delimiters")
+                SettingsR.string.settings_chat_auto_close_ooc_summary_off
             },
         ),
         checked = chatAutoCloseOoc,
@@ -80,9 +80,9 @@ fun SettingsChatCommandAndAutoReplaceSection(
         summary =
         stringResource(
             if (chatAutoSplitLongMessages) {
-                ViewerResourceBridge.stringResByName("settings_chat_auto_split_long_messages_summary_on", "Split messages over 1,023 bytes on word boundaries into ordered packets")
+                SettingsR.string.settings_chat_auto_split_long_messages_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_chat_auto_split_long_messages_summary_off", "Send messages in a single packet without splitting at 1,023 bytes")
+                SettingsR.string.settings_chat_auto_split_long_messages_summary_off
             },
         ),
         checked = chatAutoSplitLongMessages,
@@ -94,9 +94,9 @@ fun SettingsChatCommandAndAutoReplaceSection(
         summary =
         stringResource(
             if (chatAutoReplaceEnabled) {
-                ViewerResourceBridge.stringResByName("settings_chat_auto_replace_summary_on", "Enabled — expand configured chat keywords automatically across local chat, IMs, and groups")
+                SettingsR.string.settings_chat_auto_replace_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_chat_auto_replace_summary_off", "Off — chat abbreviations and spelling corrections are sent as typed")
+                SettingsR.string.settings_chat_auto_replace_summary_off
             },
         ),
         checked = chatAutoReplaceEnabled,

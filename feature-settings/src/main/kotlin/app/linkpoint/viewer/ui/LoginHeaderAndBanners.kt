@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,7 +27,6 @@ import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.PendingShortcutAction
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.disconnectBannerActions
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -221,7 +221,7 @@ fun ColumnScope.LoginBrandHeader(
                     )
                     Text(
                         text = stringResource(
-                            if (crtEnabled) ViewerResourceBridge.stringResByName("shell_login_crt_on", "CRT:ON") else ViewerResourceBridge.stringResByName("shell_login_crt_off", "CRT:OFF"),
+                            if (crtEnabled) SettingsR.string.shell_login_crt_on else SettingsR.string.shell_login_crt_off,
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.secondary,
@@ -848,9 +848,9 @@ fun ColumnScope.LoginStatusBanners(
                             Text(
                                 text = stringResource(
                                     if (notice.kicked) {
-                                        ViewerResourceBridge.stringResByName("login_disconnect_kicked_title", "You were disconnected")
+                                        SettingsR.string.login_disconnect_kicked_title
                                     } else {
-                                        ViewerResourceBridge.stringResByName("login_disconnect_title", "Session disconnected")
+                                        SettingsR.string.login_disconnect_title
                                     },
                                 ),
                                 style = MaterialTheme.typography.titleSmall,

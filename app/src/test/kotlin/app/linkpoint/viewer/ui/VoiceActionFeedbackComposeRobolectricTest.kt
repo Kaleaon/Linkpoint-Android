@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -113,12 +116,12 @@ class VoiceActionFeedbackComposeRobolectricTest {
         gate.complete(VoiceActionResult.Failure(VoiceFailure.MissingCapability("SpatialVoiceModerationRequest")))
         composeRule.waitForIdle()
 
-        val expectedError = app.getString(R.string.voice_error_missing_moderation_capability)
+        val expectedError = app.getString(ViewerHostR.string.voice_error_missing_moderation_capability)
         val _ = composeRule.onNodeWithTag("voice_moderation_feedback_banner").assertIsDisplayed()
         val _ = composeRule.onNodeWithText(expectedError).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("voice_moderate_mute_all").assertIsEnabled()
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.social_info_dismiss)).performClick()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.social_info_dismiss)).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("voice_moderation_feedback_banner").assertDoesNotExist()
 
@@ -177,7 +180,7 @@ class VoiceActionFeedbackComposeRobolectricTest {
         val job = app.host.voiceActionCoordinator.tryLaunch(
             scope = scope,
             group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
-            runningLabel = app.getString(R.string.voice_action_busy_switching),
+            runningLabel = app.getString(SocialR.string.voice_action_busy_switching),
             formatFailure = { formatVoiceFailure(app, it, "Switch failed") },
         ) { gate.await() }
         composeRule.waitForIdle()
@@ -191,7 +194,7 @@ class VoiceActionFeedbackComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("voice_channel_feedback_banner").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.voice_error_signaling_http, 500)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(ViewerHostR.string.voice_error_signaling_http, 500)).assertIsDisplayed()
 
         job?.cancel()
         scope.cancel()
@@ -227,7 +230,7 @@ class VoiceActionFeedbackComposeRobolectricTest {
         val job = app.host.voiceActionCoordinator.tryLaunch(
             scope = scope,
             group = VoiceActionGroup.CALL_SIGNALING,
-            runningLabel = app.getString(R.string.voice_action_busy_calling),
+            runningLabel = app.getString(SocialR.string.voice_action_busy_calling),
             scopeKey = "incoming",
             formatFailure = { formatVoiceFailure(app, it, "Accept failed", isCallAction = true) },
         ) { gate.await() }
@@ -240,7 +243,7 @@ class VoiceActionFeedbackComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("voice_incoming_call_feedback_banner").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.voice_error_missing_call_capability)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(ViewerHostR.string.voice_error_missing_call_capability)).assertIsDisplayed()
 
         job?.cancel()
         scope.cancel()
@@ -271,7 +274,7 @@ class VoiceActionFeedbackComposeRobolectricTest {
         val job = app.host.voiceActionCoordinator.tryLaunch(
             scope = scope,
             group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
-            runningLabel = app.getString(R.string.voice_action_busy_switching),
+            runningLabel = app.getString(SocialR.string.voice_action_busy_switching),
             formatFailure = { formatVoiceFailure(app, it, "Rejoin failed") },
         ) {
             VoiceActionResult.Failure(VoiceFailure.ListenOnlyFallback())
@@ -279,9 +282,9 @@ class VoiceActionFeedbackComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("chat_voice_bar_feedback_banner").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.voice_error_listen_only_fallback)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(ViewerHostR.string.voice_error_listen_only_fallback)).assertIsDisplayed()
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.social_info_dismiss)).performClick()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.social_info_dismiss)).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("chat_voice_bar_feedback_banner").assertDoesNotExist()
 

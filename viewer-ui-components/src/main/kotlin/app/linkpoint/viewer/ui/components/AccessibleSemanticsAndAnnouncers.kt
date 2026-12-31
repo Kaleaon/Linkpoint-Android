@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
@@ -37,7 +38,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.scene.WaypointTarget
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -291,7 +291,7 @@ fun chatAnnouncementLabels(): ChatAnnouncementLabels {
             incomingFrom = incomingFrom,
             newMessagesLatest = { count, sender, body ->
                 resources.getQuantityString(
-                    ViewerResourceBridge.pluralResByName("social_chat_announce_new_messages_latest", "%1\$d new message. Latest from %2\$s: %3\$s", "%1\$d new messages. Latest from %2\$s: %3\$s"),
+                    UiComponentsR.plurals.social_chat_announce_new_messages_latest,
                     count,
                     count,
                     sender,
@@ -302,7 +302,7 @@ fun chatAnnouncementLabels(): ChatAnnouncementLabels {
             incomingGroupMessageFrom = incomingGroupMessageFrom,
             newGroupMessagesLatestIn = { count, group, sender, body ->
                 resources.getQuantityString(
-                    ViewerResourceBridge.pluralResByName("social_chat_announce_new_group_messages_latest_in", "%1\$d new group message. Latest in %2\$s from %3\$s: %4\$s", "%1\$d new group messages. Latest in %2\$s from %3\$s: %4\$s"),
+                    UiComponentsR.plurals.social_chat_announce_new_group_messages_latest_in,
                     count,
                     count,
                     group,
@@ -312,7 +312,7 @@ fun chatAnnouncementLabels(): ChatAnnouncementLabels {
             },
             newGroupMessagesLatest = { count, sender, body ->
                 resources.getQuantityString(
-                    ViewerResourceBridge.pluralResByName("social_chat_announce_new_group_messages_latest", "%1\$d new group message. Latest from %2\$s: %3\$s", "%1\$d new group messages. Latest from %2\$s: %3\$s"),
+                    UiComponentsR.plurals.social_chat_announce_new_group_messages_latest,
                     count,
                     count,
                     sender,
@@ -322,7 +322,7 @@ fun chatAnnouncementLabels(): ChatAnnouncementLabels {
             incomingConferenceMessageFrom = incomingConferenceMessageFrom,
             newConferenceMessagesLatestIn = { count, conference, sender, body ->
                 resources.getQuantityString(
-                    ViewerResourceBridge.pluralResByName("social_chat_announce_new_conference_messages_latest_in", "%1\$d new conference message. Latest in %2\$s from %3\$s: %4\$s", "%1\$d new conference messages. Latest in %2\$s from %3\$s: %4\$s"),
+                    UiComponentsR.plurals.social_chat_announce_new_conference_messages_latest_in,
                     count,
                     count,
                     conference,
@@ -332,7 +332,7 @@ fun chatAnnouncementLabels(): ChatAnnouncementLabels {
             },
             newConferenceMessagesLatest = { count, sender, body ->
                 resources.getQuantityString(
-                    ViewerResourceBridge.pluralResByName("social_chat_announce_new_conference_messages_latest", "%1\$d new conference message. Latest from %2\$s: %3\$s", "%1\$d new conference messages. Latest from %2\$s: %3\$s"),
+                    UiComponentsR.plurals.social_chat_announce_new_conference_messages_latest,
                     count,
                     count,
                     sender,
@@ -589,7 +589,7 @@ fun Modifier.accessibleOverlayPane(
  * Exposes expanded/collapsed `stateDescription` semantics on an expandable trigger such as an
  * accordion row, panel collapse button, or popup menu trigger (WCAG 2.2 SC 4.1.2, Techniques
  * G10 & G135, avoiding Failure F15). Callers must pass localized labels (for example
- * `ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded")` / `ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed")`); there is deliberately no
+ * `UiComponentsR.string.a11y_state_expanded` / `UiComponentsR.string.a11y_state_collapsed`); there is deliberately no
  * English default, so a trigger cannot silently announce English state in another locale.
  */
 fun Modifier.linkpointExpandableState(
@@ -608,7 +608,7 @@ fun Modifier.linkpointExpandableState(
 
 /**
  * Composable modifier that exposes localized expanded/collapsed `stateDescription` (using
- * `ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded")` and `ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed")`), semantic [role], and
+ * `UiComponentsR.string.a11y_state_expanded` and `UiComponentsR.string.a11y_state_collapsed`), semantic [role], and
  * optional [onClickLabel] on an expandable trigger (WCAG 2.2 SC 4.1.2, SC 1.3.1).
  */
 @Composable

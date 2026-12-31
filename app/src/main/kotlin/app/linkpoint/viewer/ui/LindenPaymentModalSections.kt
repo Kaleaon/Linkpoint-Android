@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -272,7 +274,7 @@ internal fun LindenPaymentStepContent(state: LindenPaymentModalState) {
                         onClick = handleDismiss,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         variant = ThemedButtonVariant.TEXT,
-                    ) { Text(stringResource(R.string.commerce_inventory_shopping_too_close)) }
+                    ) { Text(stringResource(UiComponentsR.string.commerce_inventory_shopping_too_close)) }
                     ThemedButton(
                         enabled = isConnected,
                         onClick = { retryToken++ },
@@ -280,7 +282,7 @@ internal fun LindenPaymentStepContent(state: LindenPaymentModalState) {
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("payment_retry_pay_price"),
                         variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(stringResource(R.string.action_retry)) }
+                    ) { Text(stringResource(UiComponentsR.string.action_retry)) }
                 }
             }
 
@@ -300,7 +302,7 @@ internal fun LindenPaymentStepContent(state: LindenPaymentModalState) {
                         onClick = handleDismiss,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         variant = ThemedButtonVariant.TEXT,
-                    ) { Text(stringResource(R.string.commerce_inventory_shopping_too_close)) }
+                    ) { Text(stringResource(UiComponentsR.string.commerce_inventory_shopping_too_close)) }
                 }
             }
 
@@ -499,7 +501,7 @@ private fun LindenPaymentEntryFooterSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("payment_entry_buy_l_button"),
             ) {
-                Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
+                Text(stringResource(WorldToolsR.string.commerce_linden_payment_modal_buy_l))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Icon(
                     imageVector = LinkpointIcons.Action.OpenExternal,
@@ -526,7 +528,7 @@ private fun LindenPaymentEntryFooterSection(
                     .testTag("payment_cancel_button"),
                 variant = ThemedButtonVariant.TEXT,
             ) {
-                Text(stringResource(R.string.commerce_grid_search_cancel))
+                Text(stringResource(UiComponentsR.string.commerce_grid_search_cancel))
             }
             ThemedButton(
                 enabled = canReview,
@@ -655,7 +657,7 @@ internal fun LindenPaymentConfirmStep(state: LindenPaymentModalState) {
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("payment_confirm_buy_l_button"),
             ) {
-                Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
+                Text(stringResource(WorldToolsR.string.commerce_linden_payment_modal_buy_l))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Icon(
                     imageVector = LinkpointIcons.Action.OpenExternal,
@@ -754,7 +756,7 @@ private fun LindenPaymentConfirmActionsRow(
                         .testTag("payment_cancel_button"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Text(stringResource(R.string.commerce_grid_search_cancel))
+                    Text(stringResource(UiComponentsR.string.commerce_grid_search_cancel))
                 }
             } else {
                 ThemedButton(
@@ -973,11 +975,11 @@ internal fun LindenPaymentModalDialogSurface(state: LindenPaymentModalState) {
                     amountValue = formattedAmount,
                     amountTestTag = "payment_ledger_amount",
                     amountIsError = insufficientFunds,
-                    currentBalanceLabel = stringResource(R.string.commerce_linden_payment_modal_current_balance),
+                    currentBalanceLabel = stringResource(WorldToolsR.string.commerce_linden_payment_modal_current_balance),
                     currentBalanceValue = formattedBalance,
                     currentBalanceTestTag = "payment_current_balance",
                     currentBalanceIsError = insufficientFunds,
-                    projectedBalanceLabel = stringResource(R.string.commerce_ledger_projected_balance),
+                    projectedBalanceLabel = stringResource(WorldToolsR.string.commerce_ledger_projected_balance),
                     projectedBalanceValue = formattedProjectedBalance,
                     projectedBalanceTestTag = "payment_projected_balance",
                     projectedBalanceIsError = projectedBalance != null && projectedBalance < 0,

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.Application
 import android.app.Notification
@@ -1113,11 +1114,11 @@ class ChatDirectReplyReceiverBlockedRobolectricTest {
         assertTrue(posted.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
         assertTrue(posted.flags and Notification.FLAG_AUTO_CANCEL != 0)
         assertEquals(
-            app.getString(R.string.privacy_shield_redacted_chat_sender),
+            app.getString(ViewerHostR.string.privacy_shield_redacted_chat_sender),
             posted.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
         )
         assertEquals(
-            app.getString(R.string.notif_direct_reply_blocked_text),
+            app.getString(ViewerHostR.string.notif_direct_reply_blocked_text),
             posted.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
         )
         assertTrue(
@@ -1161,7 +1162,7 @@ class ChatDirectReplyReceiverBlockedRobolectricTest {
         assertTrue(posted.flags and Notification.FLAG_AUTO_CANCEL != 0)
         assertEquals("Alice", posted.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
         assertEquals(
-            app.getString(R.string.notif_direct_reply_blocked_text),
+            app.getString(ViewerHostR.string.notif_direct_reply_blocked_text),
             posted.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
         )
         assertTrue(
@@ -1199,7 +1200,7 @@ class ChatDirectReplyReceiverBlockedRobolectricTest {
 
         val posted = shadowNm.getNotification(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID)
         assertNotNull("Summary notification must be posted", posted)
-        val expectedBody = app.getString(R.string.privacy_shield_redacted_notification_body)
+        val expectedBody = app.getString(ViewerHostR.string.privacy_shield_redacted_notification_body)
         assertEquals(expectedBody, posted.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
         val inboxLines = posted.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
             ?.map { it.toString() }

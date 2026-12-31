@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -391,7 +392,7 @@ class WorldGesturesSheetComposeRobolectricTest {
             "Cannot play gesture ${clapItem.name} while it is in Trash.",
         ).assertIsDisplayed()
 
-        // 3) Null-message exception falls back to R.string.core_error_generic instead of disappearing silently.
+        // 3) Null-message exception falls back to UiComponentsR.string.core_error_generic instead of disappearing silently.
         composeRule.runOnUiThread { mode = "null_message" }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_gestures_mode_list").performClick()

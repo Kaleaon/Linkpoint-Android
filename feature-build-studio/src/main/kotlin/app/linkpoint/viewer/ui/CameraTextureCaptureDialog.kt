@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.graphics.Bitmap
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.Preview
@@ -60,7 +61,6 @@ import app.linkpoint.core.image.PbrSynthesisParams
 import app.linkpoint.core.image.SynthesizedPbrMaps
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -235,7 +235,7 @@ private fun defaultCameraSessionBinder(
                                     rotationDegrees = rotation,
                                     maxDimension = clampedCap,
                                     decodeFailureMessage =
-                                    ctx.getString(ViewerResourceBridge.stringResByName("upload_camera_decode_failed", "Failed to decode captured frame")),
+                                    ctx.getString(BuildStudioR.string.upload_camera_decode_failed),
                                 )
                             },
                             onSuccess = onSuccess,
@@ -531,7 +531,7 @@ fun CameraTextureCaptureDialog(
                                                                 maxDimension = clampedCap,
                                                                 decodeFailureMessage =
                                                                 ctx.getString(
-                                                                    ViewerResourceBridge.stringResByName("upload_camera_decode_failed", "Failed to decode captured frame"),
+                                                                    BuildStudioR.string.upload_camera_decode_failed,
                                                                 ),
                                                             )
                                                         },
@@ -569,7 +569,7 @@ fun CameraTextureCaptureDialog(
                     captureHandle = null
                     cameraError = err.toUserFacingError(
                         context = ctx,
-                        fallbackResId = ViewerResourceBridge.stringResByName("upload_camera_unavailable", "Camera preview unavailable on this device."),
+                        fallbackResId = BuildStudioR.string.upload_camera_unavailable,
                         logTag = "CameraTextureCapture",
                     )
                 },
@@ -584,9 +584,9 @@ fun CameraTextureCaptureDialog(
     ThemedDialog(
         title = stringResource(
             if (mode == CameraCaptureMode.PBR_MATERIAL) {
-                ViewerResourceBridge.stringResByName("upload_pbr_dialog_title", "Scan PBR Material")
+                BuildStudioR.string.upload_pbr_dialog_title
             } else {
-                ViewerResourceBridge.stringResByName("upload_camera_dialog_title", "Capture Texture Photo")
+                BuildStudioR.string.upload_camera_dialog_title
             },
         ),
         onDismissRequest = {
@@ -702,9 +702,9 @@ fun CameraTextureCaptureDialog(
                         Text(
                             stringResource(
                                 if (isPbrBusy) {
-                                    ViewerResourceBridge.stringResByName("upload_pbr_synthesizing", "Synthesizing PBR maps…")
+                                    BuildStudioR.string.upload_pbr_synthesizing
                                 } else {
-                                    ViewerResourceBridge.stringResByName("upload_camera_encoding", "Preparing…")
+                                    BuildStudioR.string.upload_camera_encoding
                                 },
                             ),
                         )
@@ -714,9 +714,9 @@ fun CameraTextureCaptureDialog(
                         Text(
                             stringResource(
                                 if (mode == CameraCaptureMode.PBR_MATERIAL) {
-                                    ViewerResourceBridge.stringResByName("upload_pbr_use_material", "Use PBR Material")
+                                    BuildStudioR.string.upload_pbr_use_material
                                 } else {
-                                    ViewerResourceBridge.stringResByName("upload_camera_use_photo", "Use Photo")
+                                    BuildStudioR.string.upload_camera_use_photo
                                 },
                             ),
                         )
@@ -743,7 +743,7 @@ fun CameraTextureCaptureDialog(
                                 captureBusy = false
                                 cameraError = err.toUserFacingError(
                                     context = ctx,
-                                    fallbackResId = ViewerResourceBridge.stringResByName("upload_camera_unavailable", "Camera preview unavailable on this device."),
+                                    fallbackResId = BuildStudioR.string.upload_camera_unavailable,
                                     logTag = "CameraTextureCapture",
                                 )
                             },

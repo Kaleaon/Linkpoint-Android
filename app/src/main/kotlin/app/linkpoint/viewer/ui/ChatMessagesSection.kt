@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.*
@@ -114,7 +118,7 @@ internal fun Messages(
 ) {
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     val offers by host.session.offers.collectAsStateWithLifecycle()
     val resolvedLures by host.session.resolvedLures.collectAsStateWithLifecycle()
     val conferenceSessions by host.session.conferenceSessions.collectAsStateWithLifecycle()
@@ -169,8 +173,8 @@ internal fun Messages(
         }
         onActiveImChanged?.invoke(label)
     }
-    val imResidentFallback = stringResource(R.string.notif_fallback_resident)
-    val teleportOfferFallback = stringResource(R.string.social_chat_teleport_offer)
+    val imResidentFallback = stringResource(ViewerHostR.string.notif_fallback_resident)
+    val teleportOfferFallback = stringResource(SocialR.string.social_chat_teleport_offer)
     LaunchedEffect(
         openId,
         openName,
@@ -299,7 +303,7 @@ internal fun Messages(
     // announcer below is bound the same way to the open conference.
     val chatAnnounceLabels = chatAnnouncementLabels()
     val hideNames = remember(rlvaEnabled, rlvaRestrictions) { rlvaEnabled && !host.session.rlva.canShowNames() }
-    val residentFallback = stringResource(R.string.social_people_radar_legend_resident)
+    val residentFallback = stringResource(UiComponentsR.string.social_people_radar_legend_resident)
     val imCoalescer = remember(id, chatAnnounceLabels) { ChatAnnouncementCoalescer(labels = chatAnnounceLabels) }
     var imLiveAnnouncement by remember(id) { mutableStateOf("") }
     var imPendingVersion by remember(id) { mutableIntStateOf(0) }
@@ -410,7 +414,7 @@ internal fun Messages(
                             val conf = sortedConferences[entryIndex]
                             val confUnreadCount = unreadConferences[conf.sessionId] ?: 0
                             val confUnreadCd = if (confUnreadCount > 0) {
-                                pluralStringResource(R.plurals.notif_unread_messages_count, confUnreadCount, confUnreadCount)
+                                pluralStringResource(ViewerHostR.plurals.notif_unread_messages_count, confUnreadCount, confUnreadCount)
                             } else {
                                 null
                             }
@@ -441,7 +445,7 @@ internal fun Messages(
                             val sessionKey = me?.let { Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
                             val imUnreadCount = unreadIms[sessionKey] ?: 0
                             val imUnreadCd = if (imUnreadCount > 0) {
-                                pluralStringResource(R.plurals.notif_unread_messages_count, imUnreadCount, imUnreadCount)
+                                pluralStringResource(ViewerHostR.plurals.notif_unread_messages_count, imUnreadCount, imUnreadCount)
                             } else {
                                 null
                             }
@@ -462,9 +466,9 @@ internal fun Messages(
                                 }
                                 val dotCd = stringResource(
                                     when (markerKind) {
-                                        PresenceMarkerKind.BLOCKED -> R.string.social_people_badge_blocked
-                                        PresenceMarkerKind.ONLINE -> R.string.presence_status_online
-                                        PresenceMarkerKind.OFFLINE -> R.string.presence_status_offline
+                                        PresenceMarkerKind.BLOCKED -> ViewerHostR.string.social_people_badge_blocked
+                                        PresenceMarkerKind.ONLINE -> ViewerHostR.string.presence_status_online
+                                        PresenceMarkerKind.OFFLINE -> ViewerHostR.string.presence_status_offline
                                     },
                                 )
                                 val dotTag = when (markerKind) {
@@ -646,7 +650,7 @@ internal fun Messages(
                         message = stringResource(R.string.chat_im_empty_message),
                         actionLabel = stringResource(R.string.chat_im_new_message),
                         onAction = { showComposeSheet = true },
-                        secondaryActionLabel = stringResource(R.string.tab_people),
+                        secondaryActionLabel = stringResource(UiStateR.string.tab_people),
                         onSecondaryAction = { host.requestAppNavigation(tab = "PEOPLE") },
                         modifier = Modifier
                             .fillMaxSize()
@@ -813,7 +817,7 @@ internal fun Messages(
                             ImHeaderTitleWithContactContext(id, visibleOpenName, imContactSetState, imKnownNames, blocked)
                         },
                         primaryAction = AdaptiveActionItem(
-                            label = stringResource(R.string.chat_inline_search_open_cd),
+                            label = stringResource(UiComponentsR.string.chat_inline_search_open_cd),
                             onClick = { imSearchState.toggle() },
                             testTag = "im_search_button",
                             inlineContent = {
@@ -1049,7 +1053,7 @@ internal fun Messages(
                 if (peerIsTyping) {
                     ResponsiveReadingChromeContainer {
                         Text(
-                            text = stringResource(R.string.social_chat_is_typing, LocaleFormatters.isolateBidi(visibleOpenName)),
+                            text = stringResource(UiComponentsR.string.social_chat_is_typing, LocaleFormatters.isolateBidi(visibleOpenName)),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
@@ -1187,7 +1191,7 @@ private fun ImChatComposerSection(
             onDismiss = { showReplyLanguagePicker = false },
         )
     }
-    val rlvaImRestrictedMsg = stringResource(R.string.core_notice_rlva_im_restricted)
+    val rlvaImRestrictedMsg = stringResource(UiComponentsR.string.core_notice_rlva_im_restricted)
     Composer(
         host = host,
         text = text,

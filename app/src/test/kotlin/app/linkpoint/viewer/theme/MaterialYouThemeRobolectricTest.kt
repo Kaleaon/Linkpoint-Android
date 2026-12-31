@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.theme
 
+import app.linkpoint.viewer.theme.R as ViewerThemeR
 import android.app.UiModeManager
 import android.content.ContextWrapper
 import android.content.res.Configuration
@@ -32,7 +33,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.BubbleChatActivity
 import app.linkpoint.viewer.MainActivity
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
 import app.linkpoint.viewer.ui.SettingsHeroBanner
@@ -219,7 +219,7 @@ class MaterialYouThemeRobolectricTest {
         assertEquals("", app.host.prefs.customThemeJson)
         val _ = composeRule.onNodeWithTag("palette_material_you").assertIsSelected()
         composeRule.onNodeWithTag("palette_family_dynamic").assertDoesNotExist()
-        val dynamicLabel = composeRule.activity.getString(R.string.enum_palette_family_dynamic)
+        val dynamicLabel = composeRule.activity.getString(ViewerThemeR.string.enum_palette_family_dynamic)
         assertTrue(
             "Appearance Studio active theme badge must display Dynamic label when Material You is active",
             composeRule.onAllNodesWithText(dynamicLabel, substring = true).fetchSemanticsNodes().isNotEmpty(),
@@ -628,8 +628,8 @@ class MaterialYouThemeRobolectricTest {
     @Test
     fun settingsHeroBannerAndSearchSubtitleDisplayDynamicFamilyForMaterialYou() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val dynamicLabel = composeRule.activity.getString(R.string.enum_palette_family_dynamic)
-        val metalJewelLabel = composeRule.activity.getString(R.string.enum_palette_family_metal_jewel)
+        val dynamicLabel = composeRule.activity.getString(ViewerThemeR.string.enum_palette_family_dynamic)
+        val metalJewelLabel = composeRule.activity.getString(ViewerThemeR.string.enum_palette_family_metal_jewel)
         var observedPanelSubtitles: Map<String, String> = emptyMap()
 
         composeRule.setContent {

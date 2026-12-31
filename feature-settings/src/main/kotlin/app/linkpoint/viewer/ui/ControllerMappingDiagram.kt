@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import android.view.KeyEvent
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
@@ -56,7 +57,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.ActionCategory
 import app.linkpoint.viewer.input.GamepadButtonCatalog
 import app.linkpoint.viewer.input.GamepadButtonSpec
@@ -131,41 +131,41 @@ object ControllerMappingLabels {
     /** Localized badge label; UI renders this, [shortActionLabel] stays the English form. */
     @StringRes
     fun shortActionLabelRes(action: WorldAction?): Int = when (action) {
-        null -> ViewerResourceBridge.stringResByName("settings_controller_mapping_unbound", "Unbound")
-        WorldAction.MOVE_FORWARD -> ViewerResourceBridge.stringResByName("settings_controller_action_short_move_forward", "Move Fwd")
-        WorldAction.MOVE_BACKWARD -> ViewerResourceBridge.stringResByName("settings_controller_action_short_move_backward", "Move Back")
-        WorldAction.TURN_LEFT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_turn_left", "Turn Left")
-        WorldAction.TURN_RIGHT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_turn_right", "Turn Right")
-        WorldAction.STRAFE_LEFT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_strafe_left", "Strafe L")
-        WorldAction.STRAFE_RIGHT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_strafe_right", "Strafe R")
-        WorldAction.JUMP_FLY_UP -> ViewerResourceBridge.stringResByName("settings_controller_action_short_jump_fly_up", "Jump / Up")
-        WorldAction.CROUCH_FLY_DOWN -> ViewerResourceBridge.stringResByName("settings_controller_action_short_crouch_fly_down", "Crouch / Dn")
-        WorldAction.TOGGLE_FLY -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_fly", "Toggle Fly")
-        WorldAction.TOGGLE_RUN -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_run", "Always Run")
-        WorldAction.TOGGLE_MOUSELOOK -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_mouselook", "Mouselook")
-        WorldAction.RESET_CAMERA -> ViewerResourceBridge.stringResByName("settings_controller_action_short_reset_camera", "Reset Cam")
-        WorldAction.ZOOM_IN -> ViewerResourceBridge.stringResByName("settings_controller_action_short_zoom_in", "Zoom In")
-        WorldAction.ZOOM_OUT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_zoom_out", "Zoom Out")
-        WorldAction.ORBIT_UP -> ViewerResourceBridge.stringResByName("settings_controller_action_short_orbit_up", "Orbit Up")
-        WorldAction.ORBIT_DOWN -> ViewerResourceBridge.stringResByName("settings_controller_action_short_orbit_down", "Orbit Down")
-        WorldAction.ORBIT_LEFT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_orbit_left", "Orbit Left")
-        WorldAction.ORBIT_RIGHT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_orbit_right", "Orbit Right")
-        WorldAction.INTERACT_RETICLE -> ViewerResourceBridge.stringResByName("settings_controller_action_short_interact_reticle", "Interact")
-        WorldAction.PRIMARY_FIRE -> ViewerResourceBridge.stringResByName("settings_controller_action_short_primary_fire", "Fire")
-        WorldAction.RELEASE_CONTROLS -> ViewerResourceBridge.stringResByName("settings_controller_action_short_release_controls", "Release Keys")
-        WorldAction.SIT_OR_STAND -> ViewerResourceBridge.stringResByName("settings_controller_action_short_sit_or_stand", "Sit / Stand")
-        WorldAction.SIT_ON_GROUND -> ViewerResourceBridge.stringResByName("settings_controller_action_short_sit_on_ground", "Ground Sit")
-        WorldAction.TOGGLE_VOICE_MUTE -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_voice_mute", "Voice Mic")
-        WorldAction.FOCUS_CHAT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_focus_chat", "Local Chat")
-        WorldAction.TOGGLE_ZEN_HUD -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_zen_hud", "Hide HUD")
-        WorldAction.OPEN_QUICK_MENU -> ViewerResourceBridge.stringResByName("settings_controller_action_short_open_quick_menu", "Quick Menu")
-        WorldAction.TOGGLE_MASTER_MUTE -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_master_mute", "Mute Audio")
+        null -> SettingsR.string.settings_controller_mapping_unbound
+        WorldAction.MOVE_FORWARD -> SettingsR.string.settings_controller_action_short_move_forward
+        WorldAction.MOVE_BACKWARD -> SettingsR.string.settings_controller_action_short_move_backward
+        WorldAction.TURN_LEFT -> SettingsR.string.settings_controller_action_short_turn_left
+        WorldAction.TURN_RIGHT -> SettingsR.string.settings_controller_action_short_turn_right
+        WorldAction.STRAFE_LEFT -> SettingsR.string.settings_controller_action_short_strafe_left
+        WorldAction.STRAFE_RIGHT -> SettingsR.string.settings_controller_action_short_strafe_right
+        WorldAction.JUMP_FLY_UP -> SettingsR.string.settings_controller_action_short_jump_fly_up
+        WorldAction.CROUCH_FLY_DOWN -> SettingsR.string.settings_controller_action_short_crouch_fly_down
+        WorldAction.TOGGLE_FLY -> SettingsR.string.settings_controller_action_short_toggle_fly
+        WorldAction.TOGGLE_RUN -> SettingsR.string.settings_controller_action_short_toggle_run
+        WorldAction.TOGGLE_MOUSELOOK -> SettingsR.string.settings_controller_action_short_toggle_mouselook
+        WorldAction.RESET_CAMERA -> SettingsR.string.settings_controller_action_short_reset_camera
+        WorldAction.ZOOM_IN -> SettingsR.string.settings_controller_action_short_zoom_in
+        WorldAction.ZOOM_OUT -> SettingsR.string.settings_controller_action_short_zoom_out
+        WorldAction.ORBIT_UP -> SettingsR.string.settings_controller_action_short_orbit_up
+        WorldAction.ORBIT_DOWN -> SettingsR.string.settings_controller_action_short_orbit_down
+        WorldAction.ORBIT_LEFT -> SettingsR.string.settings_controller_action_short_orbit_left
+        WorldAction.ORBIT_RIGHT -> SettingsR.string.settings_controller_action_short_orbit_right
+        WorldAction.INTERACT_RETICLE -> SettingsR.string.settings_controller_action_short_interact_reticle
+        WorldAction.PRIMARY_FIRE -> SettingsR.string.settings_controller_action_short_primary_fire
+        WorldAction.RELEASE_CONTROLS -> SettingsR.string.settings_controller_action_short_release_controls
+        WorldAction.SIT_OR_STAND -> SettingsR.string.settings_controller_action_short_sit_or_stand
+        WorldAction.SIT_ON_GROUND -> SettingsR.string.settings_controller_action_short_sit_on_ground
+        WorldAction.TOGGLE_VOICE_MUTE -> SettingsR.string.settings_controller_action_short_toggle_voice_mute
+        WorldAction.FOCUS_CHAT -> SettingsR.string.settings_controller_action_short_focus_chat
+        WorldAction.TOGGLE_ZEN_HUD -> SettingsR.string.settings_controller_action_short_toggle_zen_hud
+        WorldAction.OPEN_QUICK_MENU -> SettingsR.string.settings_controller_action_short_open_quick_menu
+        WorldAction.TOGGLE_MASTER_MUTE -> SettingsR.string.settings_controller_action_short_toggle_master_mute
     }
 
     @StringRes
     fun leftStickSummaryRes(mode: LeftStickMode): Int = when (mode) {
-        LeftStickMode.SL_STRAFE -> ViewerResourceBridge.stringResByName("settings_controller_left_stick_move_strafe", "Move & Strafe")
-        LeftStickMode.SL_TURN -> ViewerResourceBridge.stringResByName("settings_controller_left_stick_move_turn", "Move & Turn")
+        LeftStickMode.SL_STRAFE -> SettingsR.string.settings_controller_left_stick_move_strafe
+        LeftStickMode.SL_TURN -> SettingsR.string.settings_controller_left_stick_move_turn
     }
 
     /** Inverted axis letters for the right-stick summary, or null when neither axis inverts. */

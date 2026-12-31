@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -246,7 +250,7 @@ fun WorldRadialPieMenu(
 
     val displayName = if (hit.isAvatar) {
         if (hideNames) {
-            stringResource(R.string.world_minimap_resident_fallback)
+            stringResource(UiComponentsR.string.world_minimap_resident_fallback)
         } else {
             targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
                 ?: stringResource(R.string.world_radial_resident_fallback_id, obj.localId)
@@ -297,12 +301,12 @@ fun WorldRadialPieMenu(
                 } ?: stringResource(notice.resId)
             }
 
-            sitReach.blockedByUnsitRestriction -> stringResource(R.string.world_action_stand_blocked_rlva)
+            sitReach.blockedByUnsitRestriction -> stringResource(WorldToolsR.string.world_action_stand_blocked_rlva)
 
-            else -> stringResource(R.string.world_action_sit_blocked_rlva)
+            else -> stringResource(UiStateR.string.world_action_sit_blocked_rlva)
         },
-        takeRlvaBlockedState = stringResource(R.string.core_notice_rlva_edit_restricted),
-        payRlvaBlockedState = commerceRlva.payBlockedMessage ?: stringResource(R.string.core_notice_rlva_pay_restricted),
+        takeRlvaBlockedState = stringResource(ViewerHostR.string.core_notice_rlva_edit_restricted),
+        payRlvaBlockedState = commerceRlva.payBlockedMessage ?: stringResource(UiComponentsR.string.core_notice_rlva_pay_restricted),
     )
 
     val pickedAttachmentHit = if (hit.isAvatar) hit.sourceAttachmentHit else null
@@ -536,8 +540,8 @@ internal fun WorldRadialPieMenuContent(
         currentOnDismiss()
     }
     val optionsSoftKeyLabel = stringResource(R.string.shell_soft_key_options)
-    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val closeSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
+    val selectSoftKeyLabel = stringResource(UiComponentsR.string.shell_soft_key_select)
+    val closeSoftKeyLabel = stringResource(WorldToolsR.string.shell_soft_key_close)
     RegisterSoftKeys(
         left = SoftKeyAction(
             label = optionsSoftKeyLabel,

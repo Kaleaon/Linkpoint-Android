@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.Context
 import android.view.View
 import androidx.compose.foundation.layout.Box
@@ -309,8 +310,8 @@ class PipBoyBottomDockAndHapticsRobolectricTest {
             }
         }
 
-        val expectedShort = app.getString(R.string.tab_inventory).uppercase()
-        val expectedFull = app.getString(R.string.tab_inventory)
+        val expectedShort = app.getString(UiStateR.string.tab_inventory).uppercase()
+        val expectedFull = app.getString(UiStateR.string.tab_inventory)
         val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
         assertEquals(
             listOf(expectedShort),
@@ -359,7 +360,7 @@ class PipBoyBottomDockAndHapticsRobolectricTest {
 
         // Scrollable dock activates at 360dp and 1.3x font scale with overflow fade cues and full label.
         val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed()
-        val expectedFullUpper = app.getString(R.string.tab_inventory).uppercase()
+        val expectedFullUpper = app.getString(UiStateR.string.tab_inventory).uppercase()
         val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
         assertEquals(
             listOf(expectedFullUpper),

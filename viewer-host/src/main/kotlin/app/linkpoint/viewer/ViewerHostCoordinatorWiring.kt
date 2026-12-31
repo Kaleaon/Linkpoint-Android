@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.os.SystemClock
 import app.linkpoint.core.OutgoingTypingSettings
 import app.linkpoint.core.ViewerSession
@@ -107,7 +108,7 @@ internal fun createViewerHostSoundController(runtime: ViewerHostRuntime, domain:
             weatherSettings = { with(runtime.host) { weatherSettings.value } },
             maxBinauralSources = prefs.deviceTierDefaults.maxBinauralAudioSources,
             resolveVoiceSpeakerName = { id -> with(runtime.host) { session.knownName(id) } },
-            formatFallbackSpeakerLabel = { id -> with(runtime.host) { localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_SOUND_RADAR_UNKNOWN_SPEAKER), id.toString().take(8)) } },
+            formatFallbackSpeakerLabel = { id -> with(runtime.host) { localizedHostString(ViewerHostR.string.world_sound_radar_unknown_speaker, id.toString().take(8)) } },
             voiceRadarCaptionsProvider = {
                 with(runtime.host) {
                     val captionState = voiceLiveCaptions.state.value
@@ -366,7 +367,7 @@ internal fun createViewerHostEventReadyKitCoordinator(runtime: ViewerHostRuntime
             formatMissingOutfitNotice = { label ->
                 with(runtime.host) {
                     LocalizedContextProvider.wrap(app).getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_READY_KIT_MISSING_OUTFIT_NOTICE),
+                        ViewerHostR.string.event_ready_kit_missing_outfit_notice,
                         label,
                     )
                 }
@@ -374,7 +375,7 @@ internal fun createViewerHostEventReadyKitCoordinator(runtime: ViewerHostRuntime
             formatMissingLookPresetNotice = { name ->
                 with(runtime.host) {
                     LocalizedContextProvider.wrap(app).getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_READY_KIT_MISSING_LOOK_NOTICE),
+                        ViewerHostR.string.event_ready_kit_missing_look_notice,
                         name,
                     )
                 }
@@ -384,12 +385,12 @@ internal fun createViewerHostEventReadyKitCoordinator(runtime: ViewerHostRuntime
                     val localized = LocalizedContextProvider.wrap(app)
                     if (eventTitle.isNotBlank()) {
                         localized.getString(
-                            ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_READY_KIT_INVITE_MESSAGE_WITH_TITLE),
+                            ViewerHostR.string.event_ready_kit_invite_message_with_title,
                             eventTitle,
                         )
                     } else {
                         localized.getString(
-                            ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_READY_KIT_INVITE_MESSAGE_DEFAULT),
+                            ViewerHostR.string.event_ready_kit_invite_message_default,
                         )
                     }
                 }

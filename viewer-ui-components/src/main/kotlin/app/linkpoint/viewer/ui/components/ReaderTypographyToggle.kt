@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,7 +27,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled
@@ -76,17 +76,17 @@ fun ReaderTypographyToggle(
     }
     val labelText = stringResource(
         if (largeText) {
-            ViewerResourceBridge.stringResByName("shell_reader_typography_large", "Aa LARGE")
+            UiComponentsR.string.shell_reader_typography_large
         } else {
-            ViewerResourceBridge.stringResByName("shell_reader_typography_normal", "Aa NORMAL")
+            UiComponentsR.string.shell_reader_typography_normal
         },
     )
     val toggleContentDescription = viewerStringResource("shell_reader_typography_toggle_cd", "Reader text size")
     val toggleStateDescription = stringResource(
         if (largeText) {
-            ViewerResourceBridge.stringResByName("shell_reader_typography_state_large", "Large text")
+            UiComponentsR.string.shell_reader_typography_state_large
         } else {
-            ViewerResourceBridge.stringResByName("shell_reader_typography_state_normal", "Normal text")
+            UiComponentsR.string.shell_reader_typography_state_normal
         },
     )
     val containerColor = if (largeText) look.chipActiveContainer else look.chipInactiveContainer
@@ -178,9 +178,9 @@ fun ReaderDyslexiaToggle(
     val toggleContentDescription = viewerStringResource("shell_reader_dyslexia_toggle_cd", "Dyslexia reading mode")
     val toggleStateDescription = stringResource(
         if (dyslexiaEnabled) {
-            ViewerResourceBridge.stringResByName("shell_reader_dyslexia_state_on", "Dyslexia reading mode on")
+            UiComponentsR.string.shell_reader_dyslexia_state_on
         } else {
-            ViewerResourceBridge.stringResByName("shell_reader_dyslexia_state_off", "Dyslexia reading mode off")
+            UiComponentsR.string.shell_reader_dyslexia_state_off
         },
     )
     val containerColor = if (dyslexiaEnabled) look.chipActiveContainer else look.chipInactiveContainer

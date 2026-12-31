@@ -1,5 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -209,7 +214,7 @@ fun QuickPrefsDrawer(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("quick_prefs_edit_reset_button"),
                 ) {
-                    Text(stringResource(R.string.world_quick_prefs_edit_reset))
+                    Text(stringResource(WorldToolsR.string.world_quick_prefs_edit_reset))
                 }
                 Spacer(Modifier.width(4.dp))
                 ThemedButton(
@@ -324,9 +329,9 @@ fun QuickPrefsDrawer(
                             // Unified Privacy Shield one-tap toggle
                             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_privacy_section))
                             ThemedSwitchRow(
-                                title = stringResource(R.string.world_quick_prefs_privacy_shield_title),
+                                title = stringResource(WorldToolsR.string.world_quick_prefs_privacy_shield_title),
                                 summary = if (privacyShield.screenRecordingActive) {
-                                    stringResource(R.string.world_quick_prefs_privacy_shield_recording_summary)
+                                    stringResource(WorldToolsR.string.world_quick_prefs_privacy_shield_recording_summary)
                                 } else {
                                     stringResource(R.string.world_quick_prefs_privacy_shield_summary)
                                 },
@@ -348,7 +353,7 @@ fun QuickPrefsDrawer(
 
                         QuickPrefsLayoutSettings.SECTION_PRESENCE -> {
                             // Presence quick bar
-                            ThemedSectionTitle(stringResource(R.string.automation_step_presence))
+                            ThemedSectionTitle(stringResource(UiComponentsR.string.automation_step_presence))
                             val presenceEntries = PresenceStatus.entries.map { status ->
                                 SubViewEntry(
                                     id = status.name.lowercase(),
@@ -394,7 +399,7 @@ fun QuickPrefsDrawer(
                                 Text(stringResource(R.string.shell_login_sound))
                             }
                             ThemedSwitchRow(
-                                title = stringResource(R.string.world_quick_prefs_audio_master_mute),
+                                title = stringResource(WorldToolsR.string.world_quick_prefs_audio_master_mute),
                                 checked = audioCfg.masterMuted,
                                 onCheckedChange = { muted -> host.setAudio { it.copy(masterMuted = muted) } },
                                 invertAudioCue = true,
@@ -414,7 +419,7 @@ fun QuickPrefsDrawer(
                                     showSummary = false,
                                 )
                                 ThemedSwitchRow(
-                                    title = stringResource(R.string.world_quick_prefs_audio_ui_chimes),
+                                    title = stringResource(WorldToolsR.string.world_quick_prefs_audio_ui_chimes),
                                     checked = audioCfg.uiSoundsOn,
                                     onCheckedChange = { enabled -> host.setAudio { it.copy(uiSoundsOn = enabled) } },
                                     modifier = Modifier.testTag("quick_prefs_audio_ui_chimes"),
@@ -428,7 +433,7 @@ fun QuickPrefsDrawer(
                                     modifier = Modifier.testTag("quick_prefs_audio_ui_interaction"),
                                 )
                                 ThemedSwitchRow(
-                                    title = stringResource(R.string.world_quick_prefs_audio_spoken_readout),
+                                    title = stringResource(WorldToolsR.string.world_quick_prefs_audio_spoken_readout),
                                     summary = stringResource(R.string.world_quick_prefs_audio_spoken_readout_summary),
                                     checked = audioCfg.spokenReadoutEnabled,
                                     onCheckedChange = { enabled -> host.setAudio { it.copy(spokenReadoutEnabled = enabled) } },
@@ -477,7 +482,7 @@ fun QuickPrefsDrawer(
                             ) {
                                 if (envLockedByRlva) {
                                     Text(
-                                        text = stringResource(R.string.world_phototools_sky_env_locked_rlva),
+                                        text = stringResource(UiComponentsR.string.world_phototools_sky_env_locked_rlva),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = cs.tertiary,
                                         modifier = Modifier.testTag("quick_prefs_rlva_env_locked"),
@@ -489,7 +494,7 @@ fun QuickPrefsDrawer(
                                 val myEnvironmentsLabel = if (phototoolsSky.activeAssetId != null) {
                                     phototoolsSky.activePreset
                                 } else {
-                                    stringResource(R.string.phototools_action_my_environments)
+                                    stringResource(WorldToolsR.string.phototools_action_my_environments)
                                 }
                                 val skyPresetEntries = buildList {
                                     add(SubViewEntry(id = "my_environments", label = myEnvironmentsLabel))
@@ -552,7 +557,7 @@ fun QuickPrefsDrawer(
                             val drawDistanceBadgeLabel = controlCap.sliderGovernorBadgeKey(drawDistanceScaledDown)?.localizedLabel()
                             val drawDistanceEffectiveLabel = if (drawDistanceBadgeLabel != null) {
                                 stringResource(
-                                    R.string.settings_graphics_slider_effective_value,
+                                    WorldToolsR.string.settings_graphics_slider_effective_value,
                                     "${drawDistance.roundToInt()} m",
                                     "${effectiveDrawDistance.roundToInt()} m",
                                 )
@@ -560,7 +565,7 @@ fun QuickPrefsDrawer(
                                 null
                             }
                             ThemedLabeledSlider(
-                                label = stringResource(R.string.settings_graphics_draw_distance_label),
+                                label = stringResource(WorldToolsR.string.settings_graphics_draw_distance_label),
                                 value = drawDistance,
                                 onValueChange = { host.setDrawDistanceMeters(it) },
                                 valueRange = RenderSettingBounds.MIN_DRAW_DISTANCE_METERS..RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
@@ -586,7 +591,7 @@ fun QuickPrefsDrawer(
                             val activeLocale = LocalConfiguration.current.locales.get(0)
                                 ?: LocaleFormatters.defaultLocale()
                             val unlimitedArcLabel = stringResource(
-                                R.string.settings_graphics_max_non_impostor_avatars_unlimited,
+                                WorldToolsR.string.settings_graphics_max_non_impostor_avatars_unlimited,
                             )
                             val clampedMaxComplexity = RenderSettingBounds.clampMaxAvatarComplexity(maxComplexity)
                             val effectiveMaxComplexity = controlCap.effectiveMaxAvatarComplexity(
@@ -615,7 +620,7 @@ fun QuickPrefsDrawer(
                             ) {
                                 val effectiveComplexityReadout = if (maxComplexityCapped) {
                                     stringResource(
-                                        R.string.settings_graphics_slider_effective_value,
+                                        WorldToolsR.string.settings_graphics_slider_effective_value,
                                         formatMaxAvatarComplexityCompactLabel(
                                             limit = clampedMaxComplexity,
                                             unlimitedLabel = unlimitedArcLabel,
@@ -627,7 +632,7 @@ fun QuickPrefsDrawer(
                                     null
                                 }
                                 ThemedLabeledSlider(
-                                    label = stringResource(R.string.world_quick_prefs_max_avatar_complexity_label),
+                                    label = stringResource(WorldToolsR.string.world_quick_prefs_max_avatar_complexity_label),
                                     value = maxAvatarComplexityToSliderValue(clampedMaxComplexity),
                                     onValueChange = { incoming ->
                                         val snapped = (incoming / MAX_AVATAR_COMPLEXITY_SLIDER_STEP).roundToInt() *
@@ -663,8 +668,8 @@ fun QuickPrefsDrawer(
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     ThemedSwitchRow(
-                                        title = stringResource(R.string.avatar_render_settings_show_friends_only_title),
-                                        summary = stringResource(R.string.avatar_render_settings_show_friends_only_summary),
+                                        title = stringResource(UiStateR.string.avatar_render_settings_show_friends_only_title),
+                                        summary = stringResource(InventoryR.string.avatar_render_settings_show_friends_only_summary),
                                         checked = renderFriendsOnly,
                                         onCheckedChange = host::setRenderFriendsOnly,
                                         modifier = Modifier.testTag("quick_prefs_show_friends_only"),
@@ -677,7 +682,7 @@ fun QuickPrefsDrawer(
                                     stringResource(R.string.avatar_render_settings_always_show_friends_summary_unlimited)
                                 }
                                 ThemedSwitchRow(
-                                    title = stringResource(R.string.avatar_render_settings_always_show_friends_title),
+                                    title = stringResource(WorldToolsR.string.avatar_render_settings_always_show_friends_title),
                                     summary = friendsSummary,
                                     checked = alwaysShowFriends,
                                     onCheckedChange = host::setAlwaysShowFriends,
@@ -704,7 +709,7 @@ fun QuickPrefsDrawer(
                                 }
                                 val glowBadgeLabel = controlCap.glowBloomBadgeKey?.localizedLabel()
                                 ThemedSwitchRow(
-                                    title = stringResource(R.string.settings_graphics_glow_bloom),
+                                    title = stringResource(WorldToolsR.string.settings_graphics_glow_bloom),
                                     summary = stringResource(glowBloomSummaryRes(controlCap.glowBloomSummaryKey(glowOn))),
                                     checked = controlCap.effectiveGlowBloomChecked(glowOn),
                                     enabled = controlCap.glowBloomEnabled,
@@ -724,7 +729,7 @@ fun QuickPrefsDrawer(
                                 )
                                 val batterySaverBadgeLabel = controlCap.batterySaverBadgeKey?.localizedLabel()
                                 ThemedSwitchRow(
-                                    title = stringResource(R.string.world_quick_prefs_battery_saver_30fps),
+                                    title = stringResource(WorldToolsR.string.world_quick_prefs_battery_saver_30fps),
                                     summary = batterySaverQuickPrefsSummaryText(
                                         controlCap.batterySaverSummaryKey(batterySaver),
                                     ),
@@ -743,7 +748,7 @@ fun QuickPrefsDrawer(
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
                                 ) {
                                     ThemedSectionTitle(
-                                        title = stringResource(R.string.frame_rate_cap_title),
+                                        title = stringResource(WorldToolsR.string.frame_rate_cap_title),
                                         modifier = Modifier.weight(1f, fill = false),
                                     )
                                     frameRateCapBadgeLabel?.let { badgeLabel ->
@@ -794,7 +799,7 @@ fun QuickPrefsDrawer(
                                     else -> stringResource(R.string.world_quick_prefs_gyro_look_summary)
                                 }
                                 ThemedSwitchRow(
-                                    title = stringResource(R.string.world_quick_prefs_gyro_look_title),
+                                    title = stringResource(WorldToolsR.string.world_quick_prefs_gyro_look_title),
                                     summary = gyroSummary,
                                     checked = handheldGyroEnabled && hasGyroSensor,
                                     enabled = hasGyroSensor,
@@ -828,7 +833,7 @@ fun QuickPrefsDrawer(
                                     Modifier
                                 }.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 2.dp)
                                 ThemedSwitchRow(
-                                    title = stringResource(R.string.world_quick_prefs_disable_camera_constraints_title),
+                                    title = stringResource(WorldToolsR.string.world_quick_prefs_disable_camera_constraints_title),
                                     summary = stringResource(R.string.world_quick_prefs_disable_camera_constraints_summary),
                                     checked = disableCameraConstraints,
                                     onCheckedChange = host::setDisableCameraConstraints,
@@ -840,7 +845,7 @@ fun QuickPrefsDrawer(
                         QuickPrefsLayoutSettings.SECTION_TOUCH_INPUT -> {
                             // Touch Input: Thumbstick Placement, Joystick Horizontal Mode, Always Run, Double-Tap on Land
                             ThemedAccordionSection(
-                                title = stringResource(R.string.world_quick_prefs_section_touch_input),
+                                title = stringResource(WorldToolsR.string.world_quick_prefs_section_touch_input),
                                 icon = LinkpointIcons.Action.TouchInteract,
                                 expanded = touchInputExpanded,
                                 onToggle = { touchInputExpanded = !touchInputExpanded },
@@ -862,12 +867,12 @@ fun QuickPrefsDrawer(
                             ) {
                                 val labelsHiddenByPrivacyShield = privacyShield.isActive
                                 val labelsOverrideSummary = if (labelsHiddenByPrivacyShield) {
-                                    stringResource(R.string.world_quick_prefs_labels_hidden_by_privacy_shield)
+                                    stringResource(WorldToolsR.string.world_quick_prefs_labels_hidden_by_privacy_shield)
                                 } else {
                                     null
                                 }
                                 ThemedSwitchRow(
-                                    title = stringResource(R.string.world_quick_prefs_hover_text),
+                                    title = stringResource(WorldToolsR.string.world_quick_prefs_hover_text),
                                     summary = labelsOverrideSummary,
                                     checked = privacyShield.effectiveShowHoverText(showHoverText),
                                     enabled = !labelsHiddenByPrivacyShield,
@@ -880,9 +885,9 @@ fun QuickPrefsDrawer(
                                 )
                                 val nameplateModeOptions = remember {
                                     listOf(
-                                        AvatarNameplateMode.OFF to R.string.world_quick_prefs_avatar_nameplate_mode_off,
-                                        AvatarNameplateMode.ON to R.string.world_quick_prefs_avatar_nameplate_mode_on,
-                                        AvatarNameplateMode.BRIEFLY to R.string.world_quick_prefs_avatar_nameplate_mode_briefly,
+                                        AvatarNameplateMode.OFF to SettingsR.string.world_quick_prefs_avatar_nameplate_mode_off,
+                                        AvatarNameplateMode.ON to SettingsR.string.world_quick_prefs_avatar_nameplate_mode_on,
+                                        AvatarNameplateMode.BRIEFLY to SettingsR.string.world_quick_prefs_avatar_nameplate_mode_briefly,
                                     )
                                 }
                                 val nameplateModeEntries = nameplateModeOptions.map { (mode, labelRes) ->
@@ -907,7 +912,7 @@ fun QuickPrefsDrawer(
                                         },
                                     verticalArrangement = Arrangement.spacedBy(4.dp), // guardrail-allow-literal-spacing: compact nameplate mode header
                                 ) {
-                                    ThemedSectionTitle(stringResource(R.string.world_quick_prefs_avatar_nameplates))
+                                    ThemedSectionTitle(stringResource(WorldToolsR.string.world_quick_prefs_avatar_nameplates))
                                     if (labelsOverrideSummary != null) {
                                         Text(
                                             text = labelsOverrideSummary,
@@ -955,13 +960,13 @@ fun QuickPrefsDrawer(
                             ) {
                                 ParcelVenueQuickPrefsCard(host = host)
                                 ThemedSwitchRow(
-                                    title = stringResource(R.string.world_quick_prefs_property_lines),
+                                    title = stringResource(WorldToolsR.string.world_quick_prefs_property_lines),
                                     checked = showPropertyLines,
                                     onCheckedChange = host::setShowPropertyLines,
                                     modifier = Modifier.testTag("quick_prefs_property_lines"),
                                 )
                                 ThemedSwitchRow(
-                                    title = stringResource(R.string.world_quick_prefs_land_owners),
+                                    title = stringResource(WorldToolsR.string.world_quick_prefs_land_owners),
                                     checked = showLandOwners,
                                     onCheckedChange = host::setShowLandOwners,
                                     modifier = Modifier.testTag("quick_prefs_land_owners"),
@@ -969,9 +974,9 @@ fun QuickPrefsDrawer(
                                 ThemedSectionTitle(stringResource(R.string.world_quick_prefs_ban_lines_title))
                                 val banLineOptions = remember {
                                     listOf(
-                                        BanLineMode.HIDE to R.string.world_quick_prefs_ban_lines_hide,
-                                        BanLineMode.ON_COLLISION to R.string.world_quick_prefs_ban_lines_collision,
-                                        BanLineMode.ON_PROXIMITY to R.string.world_quick_prefs_ban_lines_proximity,
+                                        BanLineMode.HIDE to WorldToolsR.string.world_quick_prefs_ban_lines_hide,
+                                        BanLineMode.ON_COLLISION to WorldToolsR.string.world_quick_prefs_ban_lines_collision,
+                                        BanLineMode.ON_PROXIMITY to WorldToolsR.string.world_quick_prefs_ban_lines_proximity,
                                     )
                                 }
                                 val banLineEntries = banLineOptions.map { (mode, labelRes) ->
@@ -1222,7 +1227,7 @@ private fun QuickPrefsHudLayoutSection(
     onOpenSettings: () -> Unit,
     onEdit2dLayout: () -> Unit,
 ) {
-    ThemedSectionTitle(stringResource(R.string.hud_layout_one_handed_label))
+    ThemedSectionTitle(stringResource(WorldToolsR.string.hud_layout_one_handed_label))
     val oneHandedEntries = OneHandedHudMode.entries.map { mode ->
         SubViewEntry(
             id = mode.key,
@@ -1259,7 +1264,7 @@ private fun QuickPrefsHudLayoutSection(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
-                    text = stringResource(R.string.hud_layout_section_title),
+                    text = stringResource(SettingsR.string.hud_layout_section_title),
                     style = MaterialTheme.typography.titleSmall,
                     color = contentCs.onSurface,
                 )
@@ -1313,7 +1318,7 @@ private fun QuickPrefsTouchInputSection(
     val alwaysRun by host.session.alwaysRun.collectAsStateWithLifecycle()
     val doubleTapLandAction by host.doubleTapLandAction.collectAsStateWithLifecycle()
 
-    ThemedSectionTitle(stringResource(R.string.world_quick_prefs_thumbstick_section))
+    ThemedSectionTitle(stringResource(WorldToolsR.string.world_quick_prefs_thumbstick_section))
     val thumbstickEntries = ThumbstickPlacement.entries.map { placement ->
         SubViewEntry(
             id = placement.name.lowercase(),
@@ -1332,15 +1337,15 @@ private fun QuickPrefsTouchInputSection(
     )
 
     // Joystick Horizontal Mode (Turn / Strafe)
-    ThemedSectionTitle(stringResource(R.string.world_quick_prefs_joystick_horizontal_section))
+    ThemedSectionTitle(stringResource(WorldToolsR.string.world_quick_prefs_joystick_horizontal_section))
     val joystickHorizontalEntries = JoystickHorizontalMode.entries.map { mode ->
         SubViewEntry(
             id = mode.name.lowercase(),
             label = stringResource(
                 if (mode == JoystickHorizontalMode.STRAFE) {
-                    R.string.world_joystick_mode_strafe
+                    WorldToolsR.string.world_joystick_mode_strafe
                 } else {
-                    R.string.world_joystick_mode_turn
+                    WorldToolsR.string.world_joystick_mode_turn
                 },
             ),
         )
@@ -1361,7 +1366,7 @@ private fun QuickPrefsTouchInputSection(
     // Always Run toggle (2-tap access from Quick HUD chip)
     ThemedSwitchRow(
         title = stringResource(R.string.world_quick_prefs_always_run),
-        summary = if (!rlvaCanAlwaysRun) stringResource(R.string.world_always_run_locked_cd) else null,
+        summary = if (!rlvaCanAlwaysRun) stringResource(WorldToolsR.string.world_always_run_locked_cd) else null,
         checked = alwaysRun,
         enabled = rlvaCanAlwaysRun,
         onCheckedChange = { enabled -> host.session.setAlwaysRun(enabled) },
@@ -1369,7 +1374,7 @@ private fun QuickPrefsTouchInputSection(
     )
 
     // Double-Tap on Land (None / Auto-pilot Walk / Local Teleport)
-    ThemedSectionTitle(stringResource(R.string.world_quick_prefs_double_tap_land_section))
+    ThemedSectionTitle(stringResource(WorldToolsR.string.world_quick_prefs_double_tap_land_section))
     val doubleTapEntries = DoubleTapLandAction.entries.map { action ->
         SubViewEntry(
             id = action.name.lowercase(),
@@ -1400,28 +1405,28 @@ private fun QuickPrefsLookAtPrivacySection(host: ViewerHost) {
     val privatePointAtTarget by host.privatePointAtTarget.collectAsStateWithLifecycle()
 
     ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_pointat_show_beam_title),
+        title = stringResource(WorldToolsR.string.world_quick_prefs_pointat_show_beam_title),
         summary = stringResource(R.string.world_quick_prefs_pointat_show_beam_summary),
         checked = showSelectionBeam,
         onCheckedChange = host::setShowSelectionBeam,
         modifier = Modifier.testTag("quick_prefs_pointat_show_beam"),
     )
     ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_pointat_private_title),
+        title = stringResource(WorldToolsR.string.world_quick_prefs_pointat_private_title),
         summary = stringResource(R.string.world_quick_prefs_pointat_private_summary),
         checked = privatePointAtTarget,
         onCheckedChange = host::setPrivatePointAtTarget,
         modifier = Modifier.testTag("quick_prefs_pointat_private"),
     )
     ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_lookat_hide_others_title),
+        title = stringResource(WorldToolsR.string.world_quick_prefs_lookat_hide_others_title),
         summary = stringResource(R.string.world_quick_prefs_lookat_hide_others_summary),
         checked = hideLookAtFromOthers,
         onCheckedChange = host::setHideLookAtFromOthers,
         modifier = Modifier.testTag("quick_prefs_lookat_hide_others"),
     )
     ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_lookat_dont_send_any_title),
+        title = stringResource(WorldToolsR.string.world_quick_prefs_lookat_dont_send_any_title),
         summary = stringResource(R.string.world_quick_prefs_lookat_dont_send_any_summary),
         checked = dontSendAnyLookAt,
         onCheckedChange = host::setDontSendAnyLookAt,

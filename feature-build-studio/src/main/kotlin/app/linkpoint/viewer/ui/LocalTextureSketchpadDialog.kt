@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.graphics.Bitmap
 import android.view.MotionEvent
 import androidx.annotation.StringRes
@@ -58,7 +59,6 @@ import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -110,16 +110,16 @@ private data class SketchpadSwatch(
 )
 
 private val SKETCHPAD_SWATCHES: List<SketchpadSwatch> = listOf(
-    SketchpadSwatch(0xFF1A1A1A.toInt(), ViewerResourceBridge.stringResByName("sketchpad_color_jet_black", "Jet black")),
-    SketchpadSwatch(0xFFFFFFFF.toInt(), ViewerResourceBridge.stringResByName("sketchpad_color_pure_white", "Pure white")),
-    SketchpadSwatch(0xFFE63946.toInt(), ViewerResourceBridge.stringResByName("sketchpad_color_crimson_red", "Crimson red")),
-    SketchpadSwatch(0xFFF4A261.toInt(), ViewerResourceBridge.stringResByName("sketchpad_color_warm_terracotta", "Warm terracotta")),
-    SketchpadSwatch(0xFFE9C46A.toInt(), ViewerResourceBridge.stringResByName("sketchpad_color_gold", "Gold")),
-    SketchpadSwatch(0xFF2A9D8F.toInt(), ViewerResourceBridge.stringResByName("sketchpad_color_teal", "Teal")),
-    SketchpadSwatch(0xFF3A86FF.toInt(), ViewerResourceBridge.stringResByName("sketchpad_color_cobalt_blue", "Cobalt blue")),
-    SketchpadSwatch(0xFF8338EC.toInt(), ViewerResourceBridge.stringResByName("sketchpad_color_violet", "Violet")),
-    SketchpadSwatch(0xFFFF66B3.toInt(), ViewerResourceBridge.stringResByName("sketchpad_color_rose_pink", "Rose pink")),
-    SketchpadSwatch(0xFF8D5524.toInt(), ViewerResourceBridge.stringResByName("sketchpad_color_bronze_brown", "Bronze brown")),
+    SketchpadSwatch(0xFF1A1A1A.toInt(), BuildStudioR.string.sketchpad_color_jet_black),
+    SketchpadSwatch(0xFFFFFFFF.toInt(), BuildStudioR.string.sketchpad_color_pure_white),
+    SketchpadSwatch(0xFFE63946.toInt(), BuildStudioR.string.sketchpad_color_crimson_red),
+    SketchpadSwatch(0xFFF4A261.toInt(), BuildStudioR.string.sketchpad_color_warm_terracotta),
+    SketchpadSwatch(0xFFE9C46A.toInt(), BuildStudioR.string.sketchpad_color_gold),
+    SketchpadSwatch(0xFF2A9D8F.toInt(), BuildStudioR.string.sketchpad_color_teal),
+    SketchpadSwatch(0xFF3A86FF.toInt(), BuildStudioR.string.sketchpad_color_cobalt_blue),
+    SketchpadSwatch(0xFF8338EC.toInt(), BuildStudioR.string.sketchpad_color_violet),
+    SketchpadSwatch(0xFFFF66B3.toInt(), BuildStudioR.string.sketchpad_color_rose_pink),
+    SketchpadSwatch(0xFF8D5524.toInt(), BuildStudioR.string.sketchpad_color_bronze_brown),
 )
 
 /**
@@ -678,7 +678,7 @@ fun LocalTextureSketchpadDialog(
             ) {
                 ThemedChip(
                     label = stringResource(
-                        if (isEraser) ViewerResourceBridge.stringResByName("sketchpad_tool_eraser", "Eraser") else ViewerResourceBridge.stringResByName("sketchpad_tool_brush", "Brush"),
+                        if (isEraser) BuildStudioR.string.sketchpad_tool_eraser else BuildStudioR.string.sketchpad_tool_brush,
                     ),
                     icon = if (isEraser) LinkpointIcons.Action.AutoFixNormal else LinkpointIcons.Action.Brush,
                     selected = isEraser,
@@ -836,10 +836,10 @@ fun LocalTextureSketchpadDialog(
             ) {
                 for (overlay in SecondLifeUvOverlay.entries) {
                     val labelRes = when (overlay) {
-                        SecondLifeUvOverlay.NONE -> ViewerResourceBridge.stringResByName("sketchpad_uv_none", "No UV")
-                        SecondLifeUvOverlay.HEAD -> ViewerResourceBridge.stringResByName("sketchpad_uv_head", "Head UV")
-                        SecondLifeUvOverlay.UPPER -> ViewerResourceBridge.stringResByName("sketchpad_uv_upper", "Upper UV")
-                        SecondLifeUvOverlay.LOWER -> ViewerResourceBridge.stringResByName("sketchpad_uv_lower", "Lower UV")
+                        SecondLifeUvOverlay.NONE -> BuildStudioR.string.sketchpad_uv_none
+                        SecondLifeUvOverlay.HEAD -> BuildStudioR.string.sketchpad_uv_head
+                        SecondLifeUvOverlay.UPPER -> BuildStudioR.string.sketchpad_uv_upper
+                        SecondLifeUvOverlay.LOWER -> BuildStudioR.string.sketchpad_uv_lower
                     }
                     ThemedChip(
                         label = stringResource(labelRes),
@@ -855,7 +855,7 @@ fun LocalTextureSketchpadDialog(
             // Drawing surface with checkerboard alpha backdrop, bitmap, and non-destructive UV wireframe
             val canvasCd = viewerStringResource("sketchpad_canvas_cd", "UV texture drawing canvas")
             val activeToolLabel = stringResource(
-                if (isEraser) ViewerResourceBridge.stringResByName("sketchpad_tool_eraser", "Eraser") else ViewerResourceBridge.stringResByName("sketchpad_tool_brush", "Brush"),
+                if (isEraser) BuildStudioR.string.sketchpad_tool_eraser else BuildStudioR.string.sketchpad_tool_brush,
             )
             val canvasState = viewerStringResource(
                 "sketchpad_canvas_state",

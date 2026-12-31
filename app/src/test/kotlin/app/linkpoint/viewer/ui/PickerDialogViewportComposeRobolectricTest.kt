@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.graphics.Bitmap
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -24,7 +25,6 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.WearableTextureSlotSpec
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -229,7 +229,7 @@ class PickerDialogViewportComposeRobolectricTest {
     @Test
     fun appearanceTexturePickerDialogEmptyStateKeepsUuidInputVisible() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val emptyText = app.getString(R.string.settings_outfits_appearance_no_inventory_textures)
+        val emptyText = app.getString(UiComponentsR.string.settings_outfits_appearance_no_inventory_textures)
         withCompactLandscapeViewport(fontScale = 2.0f) {
             composeRule.setContent {
                 val baseDensity = LocalDensity.current
@@ -319,7 +319,7 @@ class PickerDialogViewportComposeRobolectricTest {
 
     private fun verifyAttachmentPointPickerViewport(fontScale: Float) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val cancelLabel = app.getString(R.string.settings_cache_settings_cancel)
+        val cancelLabel = app.getString(UiComponentsR.string.settings_cache_settings_cancel)
         var dismissed = false
         withCompactLandscapeViewport(fontScale = fontScale) {
             composeRule.setContent {

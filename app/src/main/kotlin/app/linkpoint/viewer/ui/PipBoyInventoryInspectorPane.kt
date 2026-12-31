@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -283,7 +285,7 @@ internal fun PipBoyInventoryInspectorPane(
                         }
                         val childCount = InventoryActionLogic.directChildren(inv, folder.id).size +
                             (inv.items[folder.id]?.size ?: 0)
-                        val countText = pluralStringResource(R.plurals.inventory_folder_item_count, childCount, childCount)
+                        val countText = pluralStringResource(InventoryR.plurals.inventory_folder_item_count, childCount, childCount)
                         val statusTokens = buildList {
                             if (isUserProtected) {
                                 add(stringResource(R.string.inventory_protected_folder_lock_cd).uppercase(Locale.getDefault()))
@@ -429,7 +431,7 @@ internal fun PipBoyInventoryInspectorPane(
                         null
                     }
                     if (wornEntry?.isMandatoryBodyPart == true) {
-                        stringResource(R.string.social_info_required_body_part_cannot_be)
+                        stringResource(InventoryR.string.social_info_required_body_part_cannot_be)
                     } else {
                         null
                     }
@@ -501,7 +503,7 @@ internal fun PipBoyInventoryInspectorPane(
                                     val wornEntry = InventoryActionLogic.findWornWearable(inv, item, wornWearables)
                                     val wt = wornEntry?.wearableType ?: inv.resolveWearableType(item)
                                     val takeOffFailedMsg = stringResource(
-                                        R.string.inventory_takeoff_failed,
+                                        InventoryR.string.inventory_takeoff_failed,
                                         LocaleFormatters.isolateBidi(item.name),
                                     )
                                     if (caps.canUseItemActions) {
@@ -512,7 +514,7 @@ internal fun PipBoyInventoryInspectorPane(
                                             onClick = {
                                                 val isLibraryItem = inv.isLibraryItem(resolved)
                                                 routeOutcome(host.session.wearItemResult(item, replace = true)) { ok ->
-                                                    formatPipBoyOutfitDetail(ctx, ok.detail, isLibraryItem, R.string.world_drop_wearing_item, item.name)
+                                                    formatPipBoyOutfitDetail(ctx, ok.detail, isLibraryItem, UiComponentsR.string.world_drop_wearing_item, item.name)
                                                 }
                                             },
                                             modifier = Modifier.testTag("inventory_pipboy_action_wear"),
@@ -524,7 +526,7 @@ internal fun PipBoyInventoryInspectorPane(
                                                 onClick = {
                                                     val isLibraryItem = inv.isLibraryItem(resolved)
                                                     routeOutcome(host.session.wearItemResult(item, replace = false)) { ok ->
-                                                        formatPipBoyOutfitDetail(ctx, ok.detail, isLibraryItem, R.string.social_info_notice_added_item, item.name)
+                                                        formatPipBoyOutfitDetail(ctx, ok.detail, isLibraryItem, InventoryR.string.social_info_notice_added_item, item.name)
                                                     }
                                                 },
                                                 modifier = Modifier.testTag("inventory_pipboy_action_add"),
@@ -547,7 +549,7 @@ internal fun PipBoyInventoryInspectorPane(
                                                     host.session.takeOffWearableItemResult(wornEntry.itemId),
                                                     takeOffFailedMsg,
                                                 ) {
-                                                    ctx.getString(R.string.social_info_remove_from_layer, item.name)
+                                                    ctx.getString(InventoryR.string.social_info_remove_from_layer, item.name)
                                                 }
                                             },
                                             modifier = Modifier.testTag("inventory_pipboy_action_remove"),
@@ -560,7 +562,7 @@ internal fun PipBoyInventoryInspectorPane(
                                 -> {
                                     val isAttached = InventoryActionLogic.isItemAttached(item, inv, wornAttachmentIds)
                                     val attachFailedMsg = stringResource(
-                                        R.string.inventory_attach_failed,
+                                        InventoryR.string.inventory_attach_failed,
                                         LocaleFormatters.isolateBidi(item.name),
                                     )
                                     if (caps.canUseItemActions) {
@@ -571,7 +573,7 @@ internal fun PipBoyInventoryInspectorPane(
                                             onClick = {
                                                 performPipBoyInlineAttach(
                                                     host, inv, ctx, item, resolved, add = false, attachFailedMsg,
-                                                    R.string.social_info_notice_attached_item, onAttachConflict, onOutfitNotice, onOutfitError,
+                                                    InventoryR.string.social_info_notice_attached_item, onAttachConflict, onOutfitNotice, onOutfitError,
                                                 )
                                             },
                                             modifier = Modifier.testTag("inventory_pipboy_action_wear"),
@@ -582,7 +584,7 @@ internal fun PipBoyInventoryInspectorPane(
                                             onClick = {
                                                 performPipBoyInlineAttach(
                                                     host, inv, ctx, item, resolved, add = true, attachFailedMsg,
-                                                    R.string.social_info_notice_added_item, onAttachConflict, onOutfitNotice, onOutfitError,
+                                                    InventoryR.string.social_info_notice_added_item, onAttachConflict, onOutfitNotice, onOutfitError,
                                                 )
                                             },
                                             modifier = Modifier.testTag("inventory_pipboy_action_add"),
@@ -602,7 +604,7 @@ internal fun PipBoyInventoryInspectorPane(
                                             onClick = {
                                                 val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
                                                 routeOutcome(host.session.detachInventoryItemResult(targetId, pointName)) {
-                                                    ctx.getString(R.string.social_info_detach)
+                                                    ctx.getString(UiComponentsR.string.social_info_detach)
                                                 }
                                             },
                                             modifier = Modifier.testTag("inventory_pipboy_action_remove"),

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,7 +35,6 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.ViewerAgentVerb
 import app.linkpoint.viewer.PendingObjectImInfo
 import app.linkpoint.viewer.PendingUriAgentAction
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.UriClassifiedInspectorState
 import app.linkpoint.viewer.UriEventInspectorState
@@ -293,8 +294,8 @@ class ViewerUriActionSheetsComposeRobolectricTest {
         val longDescription = (1..12).joinToString("\n\n") { idx ->
             "Paragraph $idx: Detailed server-authored inspector description that exceeds a compact landscape viewport."
         }
-        val closeLabel = app.getString(R.string.uri_dialog_close)
-        val teleportLabel = app.getString(R.string.uri_object_im_teleport_cta)
+        val closeLabel = app.getString(UiComponentsR.string.uri_dialog_close)
+        val teleportLabel = app.getString(WorldToolsR.string.uri_object_im_teleport_cta)
 
         host.pendingTeleportPrompt.value = null
         host.experienceInspectorState.value = UriExperienceInspectorState.Loaded(

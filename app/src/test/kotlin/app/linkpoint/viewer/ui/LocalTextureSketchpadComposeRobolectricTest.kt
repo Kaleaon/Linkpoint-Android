@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.view.View
@@ -720,16 +721,16 @@ class LocalTextureSketchpadComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val expectedColorNameRes = listOf(
-            R.string.sketchpad_color_jet_black,
-            R.string.sketchpad_color_pure_white,
-            R.string.sketchpad_color_crimson_red,
-            R.string.sketchpad_color_warm_terracotta,
-            R.string.sketchpad_color_gold,
-            R.string.sketchpad_color_teal,
-            R.string.sketchpad_color_cobalt_blue,
-            R.string.sketchpad_color_violet,
-            R.string.sketchpad_color_rose_pink,
-            R.string.sketchpad_color_bronze_brown,
+            BuildStudioR.string.sketchpad_color_jet_black,
+            BuildStudioR.string.sketchpad_color_pure_white,
+            BuildStudioR.string.sketchpad_color_crimson_red,
+            BuildStudioR.string.sketchpad_color_warm_terracotta,
+            BuildStudioR.string.sketchpad_color_gold,
+            BuildStudioR.string.sketchpad_color_teal,
+            BuildStudioR.string.sketchpad_color_cobalt_blue,
+            BuildStudioR.string.sketchpad_color_violet,
+            BuildStudioR.string.sketchpad_color_rose_pink,
+            BuildStudioR.string.sketchpad_color_bronze_brown,
         )
 
         expectedColorNameRes.forEachIndexed { index, nameRes ->
@@ -771,7 +772,7 @@ class LocalTextureSketchpadComposeRobolectricTest {
                     app.getString(
                         R.string.sketchpad_canvas_state,
                         100,
-                        app.getString(R.string.sketchpad_tool_brush),
+                        app.getString(BuildStudioR.string.sketchpad_tool_brush),
                     ),
                 ),
             )
@@ -798,8 +799,8 @@ class LocalTextureSketchpadComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val brushLabel = app.getString(R.string.sketchpad_tool_brush)
-        val eraserLabel = app.getString(R.string.sketchpad_tool_eraser)
+        val brushLabel = app.getString(BuildStudioR.string.sketchpad_tool_brush)
+        val eraserLabel = app.getString(BuildStudioR.string.sketchpad_tool_eraser)
 
         composeRule.onNodeWithTag("sketchpad_zoom_out_btn")
             .assertIsDisplayed()

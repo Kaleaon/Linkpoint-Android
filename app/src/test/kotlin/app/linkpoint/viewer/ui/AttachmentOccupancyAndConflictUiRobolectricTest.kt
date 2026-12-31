@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -52,7 +53,6 @@ import app.linkpoint.core.model.OccupiedAttachmentEntry
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
@@ -1510,7 +1510,7 @@ class AttachmentOccupancyAndConflictUiRobolectricTest {
 
         // Card titles expose SemanticsProperties.Heading.
         val title = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-            .getString(R.string.outfits_hud_anchors_title, 1, 8)
+            .getString(UiComponentsR.string.outfits_hud_anchors_title, 1, 8)
         val hudTitleNode = composeRule.onNodeWithText(title, useUnmergedTree = true)
             .assertIsDisplayed()
             .fetchSemanticsNode()

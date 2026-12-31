@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1371,7 +1373,7 @@ class PipBoyInventoryTerminalUiTest {
             itemId = shapeItem.id,
             assetId = shapeItem.assetId!!,
         )
-        val expectedNotice = app.getString(R.string.social_info_required_body_part_cannot_be)
+        val expectedNotice = app.getString(InventoryR.string.social_info_required_body_part_cannot_be)
 
         composeRule.setContent {
             LinkpointTheme(
@@ -2766,7 +2768,7 @@ class PipBoyInventoryTerminalUiTest {
             composeRule.onNodeWithTag("attach_picker_point_1").assertDoesNotExist()
 
             // Dismiss picker and tap inline Attach -> picker must reset back to ALL and show occupied Chest (1).
-            composeRule.onNodeWithText(app.getString(R.string.settings_cache_settings_cancel)).performClick()
+            composeRule.onNodeWithText(app.getString(UiComponentsR.string.settings_cache_settings_cancel)).performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("inventory_pipboy_action_attach").performClick()
             composeRule.waitForIdle()

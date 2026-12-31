@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -58,7 +59,6 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.data.GridWebViewStorageManager
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -92,9 +92,9 @@ import java.io.ByteArrayInputStream
 import java.net.URI
 
 enum class GridSplashTab(val label: String, @param:StringRes val labelRes: Int) {
-    SPLASH("Splash", labelRes = ViewerResourceBridge.stringResByName("enum_grid_splash_tab_splash", "Splash")),
-    DESTINATIONS("Destinations", labelRes = ViewerResourceBridge.stringResByName("enum_grid_splash_tab_destinations", "Destinations")),
-    INFO("Grid Info", labelRes = ViewerResourceBridge.stringResByName("enum_grid_splash_tab_info", "Grid Info")),
+    SPLASH("Splash", labelRes = SettingsR.string.enum_grid_splash_tab_splash),
+    DESTINATIONS("Destinations", labelRes = SettingsR.string.enum_grid_splash_tab_destinations),
+    INFO("Grid Info", labelRes = SettingsR.string.enum_grid_splash_tab_info),
 }
 
 /** Returns true when a WebView navigation target must be blocked (anything other than a valid public `https://` URL). */
@@ -177,7 +177,7 @@ fun rememberGridLiveInfoState(
         } catch (e: Exception) {
             liveInfo = null
             infoError = e.message?.takeIf { it.isNotBlank() }
-                ?: context.getString(ViewerResourceBridge.stringResByName("shell_grid_splash_live_status_load_failed", "Could not load live grid status."))
+                ?: context.getString(SettingsR.string.shell_grid_splash_live_status_load_failed)
         } finally {
             loadingInfo = false
         }
@@ -246,7 +246,7 @@ fun GridSplashPanel(
     ThemedToolPanel(
         title = grid.label,
         subtitle = localizedGridStatusDescription(liveInfo) ?: stringResource(
-            if (infoError != null) ViewerResourceBridge.stringResByName("shell_grid_splash_live_status_unavailable", "Live status unavailable") else ViewerResourceBridge.stringResByName("shell_grid_splash_subtitle", "Live Grid Splash & Destinations"),
+            if (infoError != null) SettingsR.string.shell_grid_splash_live_status_unavailable else SettingsR.string.shell_grid_splash_subtitle,
         ),
         modifier = modifier.testTag("grid_splash_panel"),
         headerActions = {
@@ -878,10 +878,10 @@ fun SlurlWebViewErrorFallback(
                             }.onFailure { err ->
                                 browserLaunchError = when (err) {
                                     is ActivityNotFoundException ->
-                                        context.getString(ViewerResourceBridge.stringResByName("world_shared_media_error_no_browser", "No browser app is available to open this link."))
+                                        context.getString(SettingsR.string.world_shared_media_error_no_browser)
 
                                     else -> err.message?.takeIf { it.isNotBlank() }
-                                        ?: context.getString(ViewerResourceBridge.stringResByName("shell_grid_splash_open_link_failed", "Could not open link in an external browser."))
+                                        ?: context.getString(SettingsR.string.shell_grid_splash_open_link_failed)
                                 }
                             }
                         }
@@ -905,7 +905,7 @@ fun SlurlWebViewErrorFallback(
                         ThemedButton(
                             onClick = {
                                 val cm = context.getSystemService(ClipboardManager::class.java)
-                                cm?.setPrimaryClip(ClipData.newPlainText(context.getString(ViewerResourceBridge.stringResByName("shell_grid_splash_link_clipboard_label", "Grid Link")), url))
+                                cm?.setPrimaryClip(ClipData.newPlainText(context.getString(SettingsR.string.shell_grid_splash_link_clipboard_label), url))
                                 linkCopied = true
                             },
                             modifier = Modifier
@@ -915,7 +915,7 @@ fun SlurlWebViewErrorFallback(
                         ) {
                             Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(if (linkCopied) ViewerResourceBridge.stringResByName("shell_action_link_copied", "Link Copied") else ViewerResourceBridge.stringResByName("shell_action_copy_link", "Copy Link")))
+                            Text(stringResource(if (linkCopied) SettingsR.string.shell_action_link_copied else SettingsR.string.shell_action_copy_link))
                         }
                     },
                 )
@@ -1124,7 +1124,7 @@ fun SlurlWebView(
                                     controller.onError()
                                     val desc = error?.description?.toString().orEmpty()
                                     crashOrErrorMessage = desc.ifBlank {
-                                        context.getString(ViewerResourceBridge.stringResByName("shell_slurl_webview_preview_load_failed", "Unable to load web preview"))
+                                        context.getString(SettingsR.string.shell_slurl_webview_preview_load_failed)
                                     }
                                 }
                             }
@@ -1137,7 +1137,7 @@ fun SlurlWebView(
                                 if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 200) >= 400) {
                                     controller.onError()
                                     crashOrErrorMessage = context.getString(
-                                        ViewerResourceBridge.stringResByName("shell_slurl_webview_http_error", "Page returned HTTP %1\$d"),
+                                        SettingsR.string.shell_slurl_webview_http_error,
                                         errorResponse?.statusCode ?: 0,
                                     )
                                 }
@@ -1155,7 +1155,7 @@ fun SlurlWebView(
                                 if (webViewRef === view) webViewRef = null
                                 controller.onError()
                                 crashOrErrorMessage =
-                                    context.getString(ViewerResourceBridge.stringResByName("shell_slurl_webview_renderer_closed", "Web preview renderer closed — tap Reload or Open in Browser."))
+                                    context.getString(SettingsR.string.shell_slurl_webview_renderer_closed)
                                 return true
                             }
                         }

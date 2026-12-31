@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -99,10 +100,10 @@ class ReaderTypographyToggleRobolectricTest {
     @Test
     fun readerTypographyToggleUpdatesStateSemanticsTouchTargetAndAudio() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val normalLabel = app.getString(R.string.shell_reader_typography_normal)
-        val largeLabel = app.getString(R.string.shell_reader_typography_large)
-        val normalState = app.getString(R.string.shell_reader_typography_state_normal)
-        val largeState = app.getString(R.string.shell_reader_typography_state_large)
+        val normalLabel = app.getString(UiComponentsR.string.shell_reader_typography_normal)
+        val largeLabel = app.getString(UiComponentsR.string.shell_reader_typography_large)
+        val normalState = app.getString(UiComponentsR.string.shell_reader_typography_state_normal)
+        val largeState = app.getString(UiComponentsR.string.shell_reader_typography_state_large)
         val toggleCd = app.getString(R.string.shell_reader_typography_toggle_cd)
 
         var largeText by mutableStateOf(false)
@@ -381,8 +382,8 @@ class ReaderTypographyToggleRobolectricTest {
     @Test
     fun globalLargeTypeSeedsReaderToggleAndAllowsLocalScaleDownWithoutGlobalMutation() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val normalLabel = app.getString(R.string.shell_reader_typography_normal)
-        val largeLabel = app.getString(R.string.shell_reader_typography_large)
+        val normalLabel = app.getString(UiComponentsR.string.shell_reader_typography_normal)
+        val largeLabel = app.getString(UiComponentsR.string.shell_reader_typography_large)
         val pack = LayoutPacks.ALL.first()
         val expectedNormalBody = LayoutPacks.typographyFor(pack, false).bodyMedium.fontSize
         val expectedLargeBody = LayoutPacks.typographyFor(pack, true).bodyMedium.fontSize

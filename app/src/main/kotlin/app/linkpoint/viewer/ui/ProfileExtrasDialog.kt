@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -460,11 +461,11 @@ internal fun ProfileExtrasDialog(
             val onlineFlag = profile?.let { (it.flags and ProfileFlagBits.ONLINE) != 0L } == true
             if (!isOwnProfile && onlineFlag) {
                 append(" · ")
-                append(stringResource(R.string.presence_status_online))
+                append(stringResource(ViewerHostR.string.presence_status_online))
             }
             if (!isOwnProfile && isBlocked) {
                 append(" · ")
-                append(stringResource(R.string.social_people_badge_blocked))
+                append(stringResource(ViewerHostR.string.social_people_badge_blocked))
             }
         }
 

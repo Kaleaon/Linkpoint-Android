@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import android.content.res.Resources
 import androidx.compose.foundation.background
@@ -46,9 +49,7 @@ import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.TaskItemCopyResult
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -232,7 +233,7 @@ fun BuildStudioContentsTab(
                 } else {
                     try {
                         if (backend.createTaskScript(selectedObject.localId) { onStatus(it, true) }) {
-                            onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_created_new_script", "Created New Script in prim")), false)
+                            onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_created_new_script), false)
                         }
                     } catch (e: IllegalArgumentException) {
                         onStatus(
@@ -398,7 +399,7 @@ fun BuildStudioContentsTab(
                         enabled = canControlLiveScripts && rlvaAllowsViewScript && host != null,
                         onClick = {
                             if (!rlvaAllowsViewScript) {
-                                onStatus(resources.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_viewscript_restricted", "Viewing or editing scripts is blocked by RLVa restrictions.")), true)
+                                onStatus(resources.getString(UiComponentsR.string.core_notice_rlva_viewscript_restricted), true)
                             } else if (!canModify) {
                                 onStatus(readOnlyMsg, true)
                             } else if (!canMutate) {
@@ -882,9 +883,9 @@ fun BuildStudioContentsTab(
                                     Text(
                                         stringResource(
                                             if (canEditScript) {
-                                                ViewerResourceBridge.stringResByName("world_build_studio_edit", "Edit")
+                                                BuildStudioR.string.world_build_studio_edit
                                             } else {
-                                                ViewerResourceBridge.stringResByName("world_build_studio_inspect", "Inspect")
+                                                BuildStudioR.string.world_build_studio_inspect
                                             },
                                         ),
                                     )
@@ -922,7 +923,7 @@ fun BuildStudioContentsTab(
                                                     } else {
                                                         err.toUserFacingError(
                                                             context = context,
-                                                            fallbackMessage = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_copy_to_inventory_failed", "Could not copy %1\$s to Inventory."), item.name),
+                                                            fallbackMessage = resources.getString(BuildStudioR.string.world_build_studio_copy_to_inventory_failed, item.name),
                                                             logTag = "BuildStudioContents",
                                                         )
                                                     },
@@ -949,9 +950,9 @@ fun BuildStudioContentsTab(
                                         LinkpointIcons.Action.Copy,
                                         contentDescription = stringResource(
                                             if ((item.ownerMask and ObjectPermissionsLogic.PERM_COPY) == 0L) {
-                                                ViewerResourceBridge.stringResByName("world_build_move_to_inventory_cd", "Move item to inventory")
+                                                BuildStudioR.string.world_build_move_to_inventory_cd
                                             } else {
-                                                ViewerResourceBridge.stringResByName("world_build_copy_to_inventory_cd", "Copy item to inventory")
+                                                BuildStudioR.string.world_build_copy_to_inventory_cd
                                             },
                                         ),
                                         tint = frostedCs.primary,
@@ -1201,9 +1202,9 @@ fun formatBuildStudioBulkUnpackStatus(
     return when {
         actualMoved == 0 -> resources.getQuantityString(
             if (alsoWear) {
-                ViewerResourceBridge.pluralResByName("world_build_studio_copying_wearing_items", "Copying & wearing %1\$d item…", "Copying & wearing %1\$d items…")
+                BuildStudioR.plurals.world_build_studio_copying_wearing_items
             } else {
-                ViewerResourceBridge.pluralResByName("world_build_studio_copying_items", "Copying %1\$d item to Inventory…", "Copying %1\$d items to Inventory…")
+                BuildStudioR.plurals.world_build_studio_copying_items
             },
             eligibleCount,
             eligibleCount,
@@ -1211,22 +1212,22 @@ fun formatBuildStudioBulkUnpackStatus(
 
         copiedCount == 0 -> resources.getQuantityString(
             if (alsoWear) {
-                ViewerResourceBridge.pluralResByName("world_build_studio_moving_wearing_items", "Moving & wearing %1\$d item…", "Moving & wearing %1\$d items…")
+                BuildStudioR.plurals.world_build_studio_moving_wearing_items
             } else {
-                ViewerResourceBridge.pluralResByName("world_build_studio_moving_items", "Moving %1\$d item to Inventory…", "Moving %1\$d items to Inventory…")
+                BuildStudioR.plurals.world_build_studio_moving_items
             },
             actualMoved,
             actualMoved,
         )
 
         else -> {
-            val copiedPart = resources.getQuantityString(ViewerResourceBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT), copiedCount, copiedCount)
-            val movedPart = resources.getQuantityString(ViewerResourceBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT), actualMoved, actualMoved)
+            val copiedPart = resources.getQuantityString(ViewerHostR.plurals.unpack_item_count, copiedCount, copiedCount)
+            val movedPart = resources.getQuantityString(ViewerHostR.plurals.unpack_item_count, actualMoved, actualMoved)
             resources.getString(
                 if (alsoWear) {
-                    ViewerResourceBridge.stringResByName("world_build_studio_copying_moving_wearing_items", "Copying %1\$s, moving %2\$s & wearing…")
+                    BuildStudioR.string.world_build_studio_copying_moving_wearing_items
                 } else {
-                    ViewerResourceBridge.stringResByName("world_build_studio_copying_and_moving_items", "Copying %1\$s and moving %2\$s to Inventory…")
+                    BuildStudioR.string.world_build_studio_copying_and_moving_items
                 },
                 copiedPart,
                 movedPart,
@@ -1244,9 +1245,9 @@ fun handleTaskItemCopyOutcome(
     when (outcome) {
         is TaskItemCopyResult.Verified -> {
             val statusRes = if (outcome.wasMoved) {
-                ViewerResourceBridge.stringResByName("world_build_studio_status_moved_to_inventory", "Moved %1\$s to Inventory")
+                BuildStudioR.string.world_build_studio_status_moved_to_inventory
             } else {
-                ViewerResourceBridge.stringResByName("world_build_studio_status_copied_to_inventory", "Copied %1\$s to Inventory")
+                BuildStudioR.string.world_build_studio_status_copied_to_inventory
             }
             onStatus(context.getString(statusRes, itemName), false)
         }
@@ -1350,9 +1351,9 @@ private fun BuildStudioPreflightSummaryStrip(
                         imageVector = if (expanded) LinkpointIcons.Nav.ChevronUp else LinkpointIcons.Nav.ChevronDown,
                         contentDescription = stringResource(
                             if (expanded) {
-                                ViewerResourceBridge.stringResByName("world_build_studio_preflight_collapse_cd", "Collapse preflight audit")
+                                BuildStudioR.string.world_build_studio_preflight_collapse_cd
                             } else {
-                                ViewerResourceBridge.stringResByName("world_build_studio_preflight_expand_cd", "Expand preflight audit")
+                                BuildStudioR.string.world_build_studio_preflight_expand_cd
                             },
                         ),
                     )

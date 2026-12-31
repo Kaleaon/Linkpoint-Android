@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.liveIoTestScope
@@ -18,7 +20,6 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
-import app.linkpoint.viewer.R
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -450,7 +451,7 @@ class BomLayerManagerLogicTest {
             assertEquals(OutfitActionResult.NotConnected, offlineRes)
             assertFalse(session.moveWearableLayer(layerId, 1))
             assertEquals(
-                OutfitActionFeedback.Resource(R.string.outfits_action_not_connected),
+                OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_not_connected),
                 InventoryActionLogic.resolveOutfitActionResult(offlineRes) { OutfitActionFeedback.Text("ok") },
             )
         } finally {
@@ -986,7 +987,7 @@ class BomLayerManagerLogicTest {
             unnamedItemLabel = "名称未設定アイテム",
         )
         assertEquals(listOf(tattooId), byLocalizedSlot.map { it.targetItemId })
-        assertEquals(app.linkpoint.viewer.R.string.enum_wearable_type_tattoo, byLocalizedSlot.first().typeBadgeLabelRes)
+        assertEquals(UiComponentsR.string.enum_wearable_type_tattoo, byLocalizedSlot.first().typeBadgeLabelRes)
 
         val allCandidates = BomLayerManagerLogic.collectWardrobeCandidates(
             inv = inv,
@@ -998,7 +999,7 @@ class BomLayerManagerLogicTest {
         val blankShirt = allCandidates.first { it.targetItemId == blankShirtId }
         assertEquals("名称未設定アイテム", blankShirt.resolvedName)
         val meshCandidate = allCandidates.first { it.targetItemId == meshAttachId }
-        assertEquals(app.linkpoint.viewer.R.string.bom_wardrobe_type_mesh, meshCandidate.typeBadgeLabelRes)
+        assertEquals(UiComponentsR.string.bom_wardrobe_type_mesh, meshCandidate.typeBadgeLabelRes)
 
         // 2. Slot stacks and attachment summaries accept localized BoM channel short labels and attachment points.
         val localizedChannels = mapOf(

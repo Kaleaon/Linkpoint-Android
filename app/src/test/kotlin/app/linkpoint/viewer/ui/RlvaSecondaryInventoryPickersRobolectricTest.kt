@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
@@ -20,7 +21,6 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.RlvaRestriction
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
@@ -201,7 +201,7 @@ class RlvaSecondaryInventoryPickersRobolectricTest {
 
         // Close animation picker and verify notecard picker is also locked.
         val _ = composeRule.onNodeWithText(
-            ApplicationProvider.getApplicationContext<Application>().getString(R.string.social_info_close),
+            ApplicationProvider.getApplicationContext<Application>().getString(UiComponentsR.string.social_info_close),
         ).performClick()
         val _ = composeRule.onNodeWithTag("ao_import_notecard_button").performClick()
         awaitNodeWithTag("ao_notecard_picker_rlva_locked")

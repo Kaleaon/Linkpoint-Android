@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,7 +55,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -155,7 +156,7 @@ fun AutoReplaceSettingsScreen(
                                 parsed.lists.firstOrNull()?.let { selectedListName = it.name }
                                 statusIsError = false
                                 statusBanner = ctx.resources.getQuantityString(
-                                    ViewerResourceBridge.pluralResByName("settings_auto_replace_import_success", "Imported %1\$d replacement list.", "Imported %1\$d replacement lists."),
+                                    SettingsR.plurals.settings_auto_replace_import_success,
                                     parsed.lists.size,
                                     parsed.lists.size,
                                 )
@@ -170,13 +171,13 @@ fun AutoReplaceSettingsScreen(
 
                     is SafDocumentReadResult.TooLarge -> {
                         statusIsError = true
-                        statusBanner = ctx.getString(ViewerResourceBridge.stringResByName("settings_auto_replace_import_too_large", "Selected file is too large to import."))
+                        statusBanner = ctx.getString(SettingsR.string.settings_auto_replace_import_too_large)
                     }
 
                     is SafDocumentReadResult.Unreadable -> {
                         statusIsError = true
                         statusBanner = ctx.getString(
-                            ViewerResourceBridge.stringResByName("settings_auto_replace_import_read_error", "Could not read file: %1\$s"),
+                            SettingsR.string.settings_auto_replace_import_read_error,
                             readResult.message,
                         )
                     }
@@ -197,15 +198,15 @@ fun AutoReplaceSettingsScreen(
                 writeOutcome.fold(
                     onSuccess = {
                         statusIsError = false
-                        statusBanner = ctx.getString(ViewerResourceBridge.stringResByName("settings_auto_replace_export_success", "Exported auto-replace lists to LLSD XML."))
+                        statusBanner = ctx.getString(SettingsR.string.settings_auto_replace_export_success)
                     },
                     onFailure = { err ->
                         statusIsError = true
                         statusBanner = ctx.getString(
-                            ViewerResourceBridge.stringResByName("settings_auto_replace_export_failed", "Could not export lists: %1\$s"),
+                            SettingsR.string.settings_auto_replace_export_failed,
                             err.toUserFacingError(
                                 context = ctx,
-                                fallbackResId = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
+                                fallbackResId = UiComponentsR.string.core_error_generic,
                                 logTag = "AutoReplaceSettings",
                             ),
                         )
@@ -355,7 +356,7 @@ fun AutoReplaceSettingsScreen(
                                 onClick = {
                                     val _ = importLauncher.safeLaunch(arrayOf("text/xml", "application/xml", "*/*")) {
                                         statusIsError = true
-                                        statusBanner = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                                        statusBanner = ctx.getString(UiComponentsR.string.picker_file_unavailable)
                                     }
                                 },
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -377,7 +378,7 @@ fun AutoReplaceSettingsScreen(
                                 onClick = {
                                     val _ = exportLauncher.safeLaunch(DEFAULT_EXPORT_FILENAME) {
                                         statusIsError = true
-                                        statusBanner = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                                        statusBanner = ctx.getString(UiComponentsR.string.picker_file_unavailable)
                                     }
                                 },
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -919,9 +920,9 @@ private fun AutoReplaceEntryEditorDialog(
             Text(
                 stringResource(
                     if (request.originalKeyword == null) {
-                        ViewerResourceBridge.stringResByName("settings_auto_replace_add_entry_dialog_title", "Add Auto-Replace Entry")
+                        SettingsR.string.settings_auto_replace_add_entry_dialog_title
                     } else {
-                        ViewerResourceBridge.stringResByName("settings_auto_replace_edit_entry_dialog_title", "Edit Auto-Replace Entry")
+                        SettingsR.string.settings_auto_replace_edit_entry_dialog_title
                     },
                 ),
             )

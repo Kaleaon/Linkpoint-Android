@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.Context
@@ -75,7 +77,6 @@ import app.linkpoint.viewer.data.notifyPrivateIm
 import app.linkpoint.viewer.data.notifyRadarAlerts
 import app.linkpoint.viewer.data.notifyVipFriendIm
 import app.linkpoint.viewer.data.notifyWorldAlerts
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.setLindenSalesMinThreshold
 import app.linkpoint.viewer.setNotifyLindenSales
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -935,78 +936,78 @@ fun NotificationAlertsAndTonesPanel(
     val categories = listOf(
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.PRIVATE_IM,
-            titleRes = ViewerResourceBridge.stringResByName("sound_notif_channel_private_im_title", "Private IMs"),
-            descRes = ViewerResourceBridge.stringResByName("sound_notif_channel_private_im_desc", "Direct and object IMs"),
+            titleRes = SettingsR.string.sound_notif_channel_private_im_title,
+            descRes = SettingsR.string.sound_notif_channel_private_im_desc,
             enabled = notifyPrivateIm,
             onEnabledChange = host::setNotifyPrivateIm,
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.VIP_FRIEND_IM,
-            titleRes = ViewerResourceBridge.stringResByName("notif_channel_vip_friend_im_name", "VIP Friend IMs"),
-            descRes = ViewerResourceBridge.stringResByName("notif_channel_vip_friend_im_desc", "Direct instant messages from starred VIP friends. Enable Override Do Not Disturb in Android channel settings to break through Do Not Disturb."),
+            titleRes = SettingsR.string.notif_channel_vip_friend_im_name,
+            descRes = SettingsR.string.notif_channel_vip_friend_im_desc,
             enabled = notifyVipFriendIm,
             onEnabledChange = host::setNotifyVipFriendIm,
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.GROUP_CHAT,
-            titleRes = ViewerResourceBridge.stringResByName("sound_notif_channel_group_chat_title", "Group Chat & Notices"),
-            descRes = ViewerResourceBridge.stringResByName("sound_notif_channel_group_chat_desc", "Group chat and notices"),
+            titleRes = SettingsR.string.sound_notif_channel_group_chat_title,
+            descRes = SettingsR.string.sound_notif_channel_group_chat_desc,
             enabled = notifyGroupChat,
             onEnabledChange = host::setNotifyGroupChat,
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.INVENTORY_OFFERS,
-            titleRes = ViewerResourceBridge.stringResByName("sound_notif_channel_inventory_offers_title", "Inventory Offers"),
-            descRes = ViewerResourceBridge.stringResByName("sound_notif_channel_inventory_offers_desc", "Item and landmark offers"),
+            titleRes = SettingsR.string.sound_notif_channel_inventory_offers_title,
+            descRes = SettingsR.string.sound_notif_channel_inventory_offers_desc,
             enabled = notifyInventoryOffers,
             onEnabledChange = host::setNotifyInventoryOffers,
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.LINDEN_SALES,
-            titleRes = ViewerResourceBridge.stringResByName("notif_channel_linden_sales_name", "L\$ Sales & Tips"),
-            descRes = ViewerResourceBridge.stringResByName("notif_channel_linden_sales_desc", "Incoming L\$ sales, tips, and payouts while Linkpoint is in the background"),
+            titleRes = ViewerHostR.string.notif_channel_linden_sales_name,
+            descRes = SettingsR.string.notif_channel_linden_sales_desc,
             enabled = notifyLindenSales,
             onEnabledChange = host::setNotifyLindenSales,
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.WORLD_ALERTS,
-            titleRes = ViewerResourceBridge.stringResByName("sound_notif_channel_world_alerts_title", "World Alerts"),
-            descRes = ViewerResourceBridge.stringResByName("sound_notif_channel_world_alerts_desc", "Lures, friend requests, dialogs"),
+            titleRes = SettingsR.string.sound_notif_channel_world_alerts_title,
+            descRes = SettingsR.string.sound_notif_channel_world_alerts_desc,
             enabled = notifyWorldAlerts,
             onEnabledChange = host::setNotifyWorldAlerts,
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.LOCAL_CHAT,
-            titleRes = ViewerResourceBridge.stringResByName("sound_notif_channel_local_chat_title", "Local Chat"),
-            descRes = ViewerResourceBridge.stringResByName("sound_notif_channel_local_chat_desc", "Nearby chat"),
+            titleRes = SettingsR.string.sound_notif_channel_local_chat_title,
+            descRes = SettingsR.string.sound_notif_channel_local_chat_desc,
             enabled = notifyLocalChat,
             onEnabledChange = host::setNotifyLocalChat,
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.RADAR_ALERTS,
-            titleRes = ViewerResourceBridge.stringResByName("sound_notif_channel_radar_alerts_title", "Radar Presence"),
-            descRes = ViewerResourceBridge.stringResByName("sound_notif_channel_radar_alerts_desc", "Avatar arrivals and departures detected by Radar"),
+            titleRes = SettingsR.string.sound_notif_channel_radar_alerts_title,
+            descRes = SettingsR.string.sound_notif_channel_radar_alerts_desc,
             enabled = notifyRadarAlerts,
             onEnabledChange = host::setNotifyRadarAlerts,
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
-            titleRes = ViewerResourceBridge.stringResByName("sound_notif_channel_keyword_alerts_title", "Keyword Alerts"),
-            descRes = ViewerResourceBridge.stringResByName("sound_notif_channel_keyword_alerts_desc", "Custom chat keyword matches (bypasses muted channels)"),
+            titleRes = SettingsR.string.sound_notif_channel_keyword_alerts_title,
+            descRes = SettingsR.string.sound_notif_channel_keyword_alerts_desc,
             enabled = keywordAlertConfig.enabled,
             onEnabledChange = host::setKeywordAlertsEnabled,
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.MCP_APPROVALS,
-            titleRes = ViewerResourceBridge.stringResByName("sound_notif_channel_mcp_approvals_title", "MCP Approvals"),
-            descRes = ViewerResourceBridge.stringResByName("sound_notif_channel_mcp_approvals_desc", "Pending MCP agent approval prompts"),
+            titleRes = SettingsR.string.sound_notif_channel_mcp_approvals_title,
+            descRes = SettingsR.string.sound_notif_channel_mcp_approvals_desc,
             enabled = notifyMcpApprovals,
             onEnabledChange = host::setNotifyMcpApprovals,
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.EVENT_REMINDERS,
-            titleRes = ViewerResourceBridge.stringResByName("notif_channel_event_reminders_name", "Event Reminders"),
-            descRes = ViewerResourceBridge.stringResByName("notif_channel_event_reminders_desc", "Scheduled teleport reminders for upcoming Second Life events"),
+            titleRes = SettingsR.string.notif_channel_event_reminders_name,
+            descRes = SettingsR.string.notif_channel_event_reminders_desc,
             enabled = notifyEventReminders,
             onEnabledChange = host::setNotifyEventReminders,
         ),
@@ -1295,9 +1296,9 @@ private fun VipDndOverrideStatusSection(
         Text(
             text = stringResource(
                 when (canBypassDnd) {
-                    true -> ViewerResourceBridge.stringResByName("sound_notif_vip_dnd_status_on", "Do Not Disturb override: Enabled")
-                    false -> ViewerResourceBridge.stringResByName("sound_notif_vip_dnd_status_off", "Do Not Disturb override: Off — enable in Android channel settings")
-                    null -> ViewerResourceBridge.stringResByName("sound_notif_vip_dnd_status_unknown", "Do Not Disturb override: —")
+                    true -> SettingsR.string.sound_notif_vip_dnd_status_on
+                    false -> SettingsR.string.sound_notif_vip_dnd_status_off
+                    null -> SettingsR.string.sound_notif_vip_dnd_status_unknown
                 },
             ),
             style = MaterialTheme.typography.labelMedium,

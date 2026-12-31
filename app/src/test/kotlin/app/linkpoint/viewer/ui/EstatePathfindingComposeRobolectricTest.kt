@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
@@ -48,7 +49,6 @@ import app.linkpoint.core.model.PathfindingWalkability
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -671,7 +671,7 @@ class EstatePathfindingComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("pathfinding_unavailable_banner")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
-        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_estate_pathfinding_unavailable_title))
+        val _ = composeRule.onNodeWithText(app.getString(WorldToolsR.string.settings_estate_pathfinding_unavailable_title))
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
 
         // Switch to available with empty linksets and empty characters to verify all polite live regions.
@@ -700,7 +700,7 @@ class EstatePathfindingComposeRobolectricTest {
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
         val _ = composeRule.onNodeWithTag("pathfinding_linksets_empty")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
-        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_estate_pathfinding_terrain_walkability))
+        val _ = composeRule.onNodeWithText(app.getString(WorldToolsR.string.settings_estate_pathfinding_terrain_walkability))
             .performScrollTo()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
 
@@ -713,7 +713,7 @@ class EstatePathfindingComposeRobolectricTest {
     @Test
     fun walkabilityDialogsExposeSelectableGroupAssertiveErrorBannerAndPerFieldErrors() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val expectedError = app.getString(R.string.settings_estate_pathfinding_invalid_walkability)
+        val expectedError = app.getString(WorldToolsR.string.settings_estate_pathfinding_invalid_walkability)
 
         // Pure validation logic check
         val errors = EstatePathfindingLogic.validateWalkabilityDraft("100", "abc", "150", "-1")
@@ -785,7 +785,7 @@ class EstatePathfindingComposeRobolectricTest {
     @Test
     fun terrainWalkabilityDialogExposesAssertiveErrorBannerAndPerFieldErrors() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val expectedError = app.getString(R.string.settings_estate_pathfinding_invalid_walkability)
+        val expectedError = app.getString(WorldToolsR.string.settings_estate_pathfinding_invalid_walkability)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -872,7 +872,7 @@ class EstatePathfindingComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("pathfinding_character_take_confirm_btn").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("pathfinding_character_take_dismiss_btn").assertIsDisplayed()
         val expectedTakeMessage = app.getString(
-            R.string.settings_estate_pathfinding_character_take_confirm_message,
+            WorldToolsR.string.settings_estate_pathfinding_character_take_confirm_message,
             "Guard NPC",
             "Aria Vance",
         )
@@ -892,7 +892,7 @@ class EstatePathfindingComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("pathfinding_character_take_confirm_btn").assertDoesNotExist()
         assertEquals(
-            listOf(app.getString(R.string.settings_estate_pathfinding_character_taken, "Guard NPC")),
+            listOf(app.getString(WorldToolsR.string.settings_estate_pathfinding_character_taken, "Guard NPC")),
             statuses,
         )
 
@@ -904,7 +904,7 @@ class EstatePathfindingComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("pathfinding_character_return_confirm_btn").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("pathfinding_character_return_dismiss_btn").assertIsDisplayed()
         val expectedReturnMessage = app.getString(
-            R.string.settings_estate_pathfinding_character_return_confirm_message,
+            WorldToolsR.string.settings_estate_pathfinding_character_return_confirm_message,
             "Guard NPC",
             "Aria Vance",
         )
@@ -924,7 +924,7 @@ class EstatePathfindingComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("pathfinding_character_return_confirm_btn").assertDoesNotExist()
         assertEquals(
-            listOf(app.getString(R.string.settings_estate_pathfinding_character_returned, "Guard NPC")),
+            listOf(app.getString(WorldToolsR.string.settings_estate_pathfinding_character_returned, "Guard NPC")),
             statuses,
         )
     }

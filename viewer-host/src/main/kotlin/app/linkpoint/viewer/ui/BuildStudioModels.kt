@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.annotation.StringRes
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.InventoryItem
@@ -35,15 +36,15 @@ enum class BuildStudioTab(
     val label: String,
     @param:StringRes val labelRes: Int,
 ) {
-    CREATE("Create", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_CREATE)),
+    CREATE("Create", labelRes = ViewerHostR.string.enum_build_studio_tab_create),
     OBJECT("Object", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_OBJECT)),
     PERMISSIONS("Perms", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_PERMISSIONS)),
-    SHAPE("Shape", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_SHAPE)),
-    TEXTURE("Texture", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_TEXTURE)),
+    SHAPE("Shape", labelRes = ViewerHostR.string.enum_build_studio_tab_shape),
+    TEXTURE("Texture", labelRes = ViewerHostR.string.enum_build_studio_tab_texture),
     CONTENTS("Contents", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_CONTENTS)),
-    FEATURES("Features", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_FEATURES)),
-    ALIGN("Align", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ALIGN)),
-    ARRAY("Array", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ARRAY)),
+    FEATURES("Features", labelRes = ViewerHostR.string.enum_build_studio_tab_features),
+    ALIGN("Align", labelRes = ViewerHostR.string.enum_build_studio_tab_align),
+    ARRAY("Array", labelRes = ViewerHostR.string.enum_build_studio_tab_array),
 }
 
 enum class BuildEditKind {

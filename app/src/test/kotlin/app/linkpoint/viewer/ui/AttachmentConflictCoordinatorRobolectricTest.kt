@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -243,7 +244,7 @@ class AttachmentConflictCoordinatorRobolectricTest {
             successText = "Took off Shape",
         )
         assertTrue(mandatory.isError)
-        assertEquals(ctx.getString(R.string.outfits_action_mandatory_body_part, WearableType.SHAPE.label), mandatory.text)
+        assertEquals(ctx.getString(ViewerHostR.string.outfits_action_mandatory_body_part, WearableType.SHAPE.label), mandatory.text)
         assertNotEquals(genericFailed, mandatory.text)
 
         val notConnected = formatFavoriteWearableOutfitResult(
@@ -252,7 +253,7 @@ class AttachmentConflictCoordinatorRobolectricTest {
             successText = "Wearing",
         )
         assertTrue(notConnected.isError)
-        assertEquals(ctx.getString(R.string.outfits_action_not_connected), notConnected.text)
+        assertEquals(ctx.getString(ViewerHostR.string.outfits_action_not_connected), notConnected.text)
         assertNotEquals(genericFailed, notConnected.text)
 
         val notWorn = formatFavoriteWearableOutfitResult(
@@ -261,7 +262,7 @@ class AttachmentConflictCoordinatorRobolectricTest {
             successText = "Took off",
         )
         assertTrue(notWorn.isError)
-        assertEquals(ctx.getString(R.string.outfits_action_not_worn), notWorn.text)
+        assertEquals(ctx.getString(ViewerHostR.string.outfits_action_not_worn), notWorn.text)
         assertNotEquals(genericFailed, notWorn.text)
 
         val unsupported = formatFavoriteWearableOutfitResult(
@@ -270,7 +271,7 @@ class AttachmentConflictCoordinatorRobolectricTest {
             successText = "Wearing",
         )
         assertTrue(unsupported.isError)
-        assertEquals(ctx.getString(R.string.outfits_action_unsupported_item), unsupported.text)
+        assertEquals(ctx.getString(ViewerHostR.string.outfits_action_unsupported_item), unsupported.text)
         assertNotEquals(genericFailed, unsupported.text)
     }
 
@@ -293,7 +294,7 @@ class AttachmentConflictCoordinatorRobolectricTest {
             val _ = composeRule.onNodeWithTag("outfits_favorites_attach_$candidateFavLinkId").performClick()
             val _ = composeRule.onNodeWithTag("outfits_favorites_status_banner")
                 .assertIsDisplayed()
-                .assertTextContains(app.getString(R.string.outfits_item_added, "Laser Gauntlet"), substring = true)
+                .assertTextContains(app.getString(ViewerHostR.string.outfits_item_added, "Laser Gauntlet"), substring = true)
 
             // Reset worn state so the Wear (Replace) overflow action is visible again
             composeRule.runOnIdle {
@@ -305,7 +306,7 @@ class AttachmentConflictCoordinatorRobolectricTest {
             val _ = composeRule.onNodeWithTag("outfits_favorites_wear_replace_$candidateFavLinkId").performClick()
             val _ = composeRule.onNodeWithTag("outfits_favorites_status_banner")
                 .assertIsDisplayed()
-                .assertTextContains(app.getString(R.string.outfits_item_wearing, "Laser Gauntlet"), substring = true)
+                .assertTextContains(app.getString(ViewerHostR.string.outfits_item_wearing, "Laser Gauntlet"), substring = true)
         } finally {
             detachTestCircuit(app.host.session, circuitScope, circuit)
         }
@@ -329,7 +330,7 @@ class AttachmentConflictCoordinatorRobolectricTest {
         val _ = composeRule.onNodeWithTag("outfits_favorites_attach_$candidateFavLinkId").performClick()
         val _ = composeRule.onNodeWithTag("outfits_favorites_status_banner")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.outfits_action_not_connected), substring = true)
+            .assertTextContains(app.getString(ViewerHostR.string.outfits_action_not_connected), substring = true)
     }
 
     @Test

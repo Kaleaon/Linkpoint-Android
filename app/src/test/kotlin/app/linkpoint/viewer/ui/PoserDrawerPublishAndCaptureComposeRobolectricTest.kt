@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.Manifest
 import android.graphics.ImageFormat
 import android.graphics.Rect
@@ -65,7 +67,6 @@ import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceHeadEulerDeg
 import app.linkpoint.core.scene.MocapProcessResult
 import app.linkpoint.core.scene.PoseAnimExportOptions
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.resolveLocaleCatalogFile
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -831,7 +832,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     @Test
     fun captureDialogSurfacesMlKitFrameFailureWithLocalizedFallbackAndClearsOnValidFrame() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val expectedFallback = app.getString(R.string.world_poser_capture_detection_failed)
+        val expectedFallback = app.getString(WorldToolsR.string.world_poser_capture_detection_failed)
 
         var onLandmarksCallback: ((Map<BodyLandmarkType, BodyLandmark3D>) -> Unit)? = null
         var onErrorCallback: ((Throwable) -> Unit)? = null
@@ -1007,7 +1008,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
 
         assertEquals(1, launchCount)
         val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_pose_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.camera_permission_recovery_pose_title)).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
@@ -1064,7 +1065,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("poser_capture_status_message")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.world_poser_capture_camera_denied))
+            .assertTextContains(app.getString(WorldToolsR.string.world_poser_capture_camera_denied))
         val _ = composeRule.onNodeWithTag("poser_capture_pick_photo_button")
             .assertIsDisplayed()
             .assertIsEnabled()
@@ -1731,7 +1732,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         assertEquals(0, activePreviewCount)
         assertEquals(1, previewDisposeCount)
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.world_poser_capture_paused_low_memory),
+            app.getString(WorldToolsR.string.world_poser_capture_paused_low_memory),
         ).assertIsDisplayed()
     }
 

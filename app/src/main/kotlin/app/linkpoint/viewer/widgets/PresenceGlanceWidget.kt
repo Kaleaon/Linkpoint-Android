@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.widgets
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.DrawableRes
@@ -78,9 +81,9 @@ enum class PresenceWidgetDestination(
     val tabName: String,
     @param:StringRes val labelRes: Int,
 ) {
-    WORLD(wireValue = "world", tabName = "WORLD", labelRes = R.string.tab_world),
-    CHAT(wireValue = "chat", tabName = "CHAT", labelRes = R.string.tab_chat),
-    PEOPLE(wireValue = "people", tabName = "PEOPLE", labelRes = R.string.tab_people),
+    WORLD(wireValue = "world", tabName = "WORLD", labelRes = SocialR.string.tab_world),
+    CHAT(wireValue = "chat", tabName = "CHAT", labelRes = UiStateR.string.tab_chat),
+    PEOPLE(wireValue = "people", tabName = "PEOPLE", labelRes = UiStateR.string.tab_people),
     ;
 
     companion object {
@@ -125,8 +128,8 @@ internal fun mapWidgetPresentation(snapshot: SessionPresenceSnapshot): PresenceW
     if (!normalized.connected) {
         return PresenceWidgetPresentation(
             regionName = null,
-            regionFallbackRes = R.string.presence_status_offline,
-            statusBadgeRes = R.string.presence_status_offline,
+            regionFallbackRes = ViewerHostR.string.presence_status_offline,
+            statusBadgeRes = ViewerHostR.string.presence_status_offline,
             onlineFriendsCount = null,
             unreadImBadge = null,
             isConnected = false,
@@ -136,9 +139,9 @@ internal fun mapWidgetPresentation(snapshot: SessionPresenceSnapshot): PresenceW
         )
     }
     val statusBadgeRes = when (normalized.presenceStatus) {
-        PresenceStatus.ONLINE -> R.string.presence_status_online
-        PresenceStatus.AWAY -> R.string.presence_status_away
-        PresenceStatus.BUSY -> R.string.presence_status_busy
+        PresenceStatus.ONLINE -> ViewerHostR.string.presence_status_online
+        PresenceStatus.AWAY -> ViewerHostR.string.presence_status_away
+        PresenceStatus.BUSY -> ViewerHostR.string.presence_status_busy
     }
     val unreadBadge = when {
         normalized.unreadImCount <= 0 -> null
@@ -162,8 +165,8 @@ internal fun mapWidgetPresentation(snapshot: SessionPresenceSnapshot): PresenceW
 @StringRes
 internal fun PresenceWidgetPresentation.voiceStatusBadgeRes(): Int? = when {
     !isConnected || !isVoiceActive -> null
-    isVoiceMuted -> R.string.voice_status_muted
-    else -> R.string.qs_tile_voice_mic_live
+    isVoiceMuted -> ViewerHostR.string.voice_status_muted
+    else -> ViewerHostR.string.qs_tile_voice_mic_live
 }
 
 /** Pure, JVM-testable presentation state for the expanded Voice Mute toggle chip. */
@@ -178,7 +181,7 @@ internal data class WidgetVoiceToggleModel(
 /** Maps [PresenceWidgetPresentation] into the expanded Voice Mute toggle chip state. */
 internal fun mapWidgetVoiceToggle(model: PresenceWidgetPresentation): WidgetVoiceToggleModel = when {
     !model.isConnected || !model.isVoiceActive -> WidgetVoiceToggleModel(
-        labelRes = R.string.qs_tile_voice_off,
+        labelRes = ViewerHostR.string.qs_tile_voice_off,
         iconRes = R.drawable.ic_qs_voice_mic_off,
         actionHintRes = R.string.qs_tile_voice_mute_label,
         isEnabled = false,
@@ -186,7 +189,7 @@ internal fun mapWidgetVoiceToggle(model: PresenceWidgetPresentation): WidgetVoic
     )
 
     model.isVoiceMuted -> WidgetVoiceToggleModel(
-        labelRes = R.string.voice_status_muted,
+        labelRes = ViewerHostR.string.voice_status_muted,
         iconRes = R.drawable.ic_qs_voice_mic_off,
         actionHintRes = R.string.pip_action_unmute,
         isEnabled = true,
@@ -194,7 +197,7 @@ internal fun mapWidgetVoiceToggle(model: PresenceWidgetPresentation): WidgetVoic
     )
 
     else -> WidgetVoiceToggleModel(
-        labelRes = R.string.qs_tile_voice_mic_live,
+        labelRes = ViewerHostR.string.qs_tile_voice_mic_live,
         iconRes = R.drawable.ic_qs_voice_mic,
         actionHintRes = R.string.pip_action_mute,
         isEnabled = true,
@@ -212,24 +215,24 @@ internal data class WidgetAwayToggleModel(
 
 /** Maps [PresenceWidgetPresentation] into the expanded Away / Busy toggle chip state. */
 internal fun mapWidgetAwayToggle(model: PresenceWidgetPresentation): WidgetAwayToggleModel = when {
-    model.isAway && model.statusBadgeRes == R.string.presence_status_busy -> WidgetAwayToggleModel(
-        labelRes = R.string.presence_status_busy,
-        accessibilityPrefixRes = R.string.qs_tile_busy_label,
-        accessibilityStateRes = R.string.presence_status_busy,
+    model.isAway && model.statusBadgeRes == ViewerHostR.string.presence_status_busy -> WidgetAwayToggleModel(
+        labelRes = ViewerHostR.string.presence_status_busy,
+        accessibilityPrefixRes = ViewerHostR.string.qs_tile_busy_label,
+        accessibilityStateRes = ViewerHostR.string.presence_status_busy,
         isActive = true,
     )
 
     model.isAway -> WidgetAwayToggleModel(
-        labelRes = R.string.presence_status_away,
+        labelRes = ViewerHostR.string.presence_status_away,
         accessibilityPrefixRes = R.string.qs_tile_away_label,
-        accessibilityStateRes = R.string.presence_status_away,
+        accessibilityStateRes = ViewerHostR.string.presence_status_away,
         isActive = true,
     )
 
     else -> WidgetAwayToggleModel(
-        labelRes = R.string.presence_status_away,
+        labelRes = ViewerHostR.string.presence_status_away,
         accessibilityPrefixRes = R.string.qs_tile_away_label,
-        accessibilityStateRes = R.string.presence_status_online,
+        accessibilityStateRes = ViewerHostR.string.presence_status_online,
         isActive = false,
     )
 }
@@ -632,7 +635,7 @@ private fun PresenceWidgetContent(
                         if (voiceBadgeRes != null) {
                             val voiceBadgeText = context.getString(voiceBadgeRes)
                             val voiceBadgeDescription = context.getString(
-                                R.string.qs_tile_content_description,
+                                ViewerHostR.string.qs_tile_content_description,
                                 context.getString(R.string.qs_tile_voice_mute_label),
                                 voiceBadgeText,
                             )
@@ -735,13 +738,13 @@ private fun PresenceWidgetContent(
                     val voiceLabel = context.getString(voiceToggle.labelRes)
                     val voiceAccessibleLabel = if (voiceToggle.isEnabled) {
                         context.getString(
-                            R.string.qs_tile_content_description,
+                            ViewerHostR.string.qs_tile_content_description,
                             voiceLabel,
                             context.getString(voiceToggle.actionHintRes),
                         )
                     } else {
                         context.getString(
-                            R.string.qs_tile_content_description,
+                            ViewerHostR.string.qs_tile_content_description,
                             context.getString(voiceToggle.actionHintRes),
                             voiceLabel,
                         )
@@ -753,7 +756,7 @@ private fun PresenceWidgetContent(
                     }
                     val awayLabel = context.getString(awayToggle.labelRes)
                     val awayAccessibleLabel = context.getString(
-                        R.string.qs_tile_content_description,
+                        ViewerHostR.string.qs_tile_content_description,
                         context.getString(awayToggle.accessibilityPrefixRes),
                         context.getString(awayToggle.accessibilityStateRes),
                     )

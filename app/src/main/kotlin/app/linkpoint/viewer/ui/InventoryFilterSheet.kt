@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -114,7 +117,7 @@ internal fun InventoryFilterSheet(
         )
     }
 
-    val filterSheetTitle = stringResource(R.string.commerce_grid_search_filters)
+    val filterSheetTitle = stringResource(UiComponentsR.string.commerce_grid_search_filters)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         title = filterSheetTitle,
@@ -151,7 +154,7 @@ internal fun InventoryFilterSheet(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("inventory_filter_sheet_reset"),
                 ) {
-                    Text(stringResource(R.string.commerce_grid_search_reset_filters))
+                    Text(stringResource(SocialR.string.commerce_grid_search_reset_filters))
                 }
                 ThemedButton(
                     onClick = onDismiss,
@@ -160,7 +163,7 @@ internal fun InventoryFilterSheet(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("inventory_filter_sheet_done"),
                 ) {
-                    Text(stringResource(R.string.theme_studio_color_picker_done))
+                    Text(stringResource(WorldToolsR.string.theme_studio_color_picker_done))
                 }
             }
         },

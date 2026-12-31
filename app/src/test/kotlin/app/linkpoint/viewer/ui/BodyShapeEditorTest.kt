@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import app.linkpoint.core.KotlinPackageSourceLookup
@@ -9,7 +10,6 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SliderNumericInputMode
@@ -852,7 +852,7 @@ class BodyShapeEditorTest {
             hasLocalVisualEffect = false,
         )
         assertEquals(
-            R.string.settings_outfits_appearance_classic_morph_no_preview,
+            UiStateR.string.settings_outfits_appearance_classic_morph_no_preview,
             BodyShapeEditorLogic.sliderSummaryRes(unmappedShapeSpec),
         )
 

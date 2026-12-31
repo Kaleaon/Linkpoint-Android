@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.update
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.NotificationManager
 import android.content.Intent
@@ -7,7 +8,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.updateDeferredInstall
@@ -298,7 +298,7 @@ class UpdateControllerTest {
         controller.downloadAndInstall(release)
 
         assertEquals(
-            UiText.StringResource(R.string.shell_update_failed_signer_mismatch),
+            UiText.StringResource(ViewerHostR.string.shell_update_failed_signer_mismatch),
             (controller.state.value as UpdateUiState.Failed).message,
         )
         assertTrue(launched.isEmpty())
@@ -580,7 +580,7 @@ class UpdateControllerTest {
         val _ = escapedTarget.delete()
         controller.downloadAndInstall(sampleRelease(assetName = "../escaped.apk"))
         assertEquals(
-            UiText.StringResource(R.string.shell_update_failed_invalid_file_name),
+            UiText.StringResource(ViewerHostR.string.shell_update_failed_invalid_file_name),
             (controller.state.value as UpdateUiState.Failed).message,
         )
         assertFalse("Traversal must not create file outside updatesDir", escapedTarget.exists())

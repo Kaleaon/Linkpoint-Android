@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -40,7 +41,6 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -436,7 +436,7 @@ class EstateTelehubDialogComposeRobolectricTest {
         // Disconnect button remains exposed in semantics tree (not merged into status card).
         val _ = composeRule.onNodeWithTag("estate_telehub_disconnect_btn").assertExists()
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_estate_telehub_select_nearby_object))
+        val _ = composeRule.onNodeWithText(app.getString(WorldToolsR.string.settings_estate_telehub_select_nearby_object))
             .performScrollTo()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
         val _ = composeRule.onNodeWithTag("estate_telehub_spawnpoints_header")

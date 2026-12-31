@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -34,7 +35,6 @@ import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
@@ -476,7 +476,7 @@ class SellLandAndAbandonUiTest {
         val _ = composeRule.onNodeWithTag("sell_land_scope_specific").performClick()
         composeRule.waitForIdle()
 
-        val buyerRequiredText = app.getString(R.string.settings_sell_land_buyer_required)
+        val buyerRequiredText = app.getString(WorldToolsR.string.settings_sell_land_buyer_required)
         val buyerRequiredSemantics = composeRule.onNodeWithText(buyerRequiredText).fetchSemanticsNode()
         assertEquals(
             LiveRegionMode.Polite,
@@ -486,7 +486,7 @@ class SellLandAndAbandonUiTest {
         composeRule.onNodeWithTag("sell_land_resident_search").performTextInput("zzz-no-match")
         composeRule.waitForIdle()
 
-        val noResidentsText = app.getString(R.string.settings_sell_land_no_residents_found)
+        val noResidentsText = app.getString(WorldToolsR.string.settings_sell_land_no_residents_found)
         val noResidentsSemantics = composeRule.onNodeWithText(noResidentsText).fetchSemanticsNode()
         assertEquals(
             LiveRegionMode.Polite,

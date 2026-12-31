@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -45,7 +47,6 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalGridServer
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -443,7 +444,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
             }
 
             // Blank row name resolves to German world_parcel_budget_unnamed_object
-            composeRule.onNodeWithText(context.getString(R.string.world_parcel_budget_unnamed_object))
+            composeRule.onNodeWithText(context.getString(WorldToolsR.string.world_parcel_budget_unnamed_object))
                 .performScrollTo()
                 .assertIsDisplayed()
             // Combined score uses German decimal comma and localized High severity label ("Hoch")
@@ -451,10 +452,10 @@ class ParcelBudgetInspectorComposeRobolectricTest {
                 .performScrollTo()
                 .assertIsDisplayed()
             // Summary and row VRAM use German decimal comma ("1,5 MB")
-            composeRule.onNodeWithText(context.getString(R.string.world_parcel_budget_summary_vram, "1,5 MB"))
+            composeRule.onNodeWithText(context.getString(WorldToolsR.string.world_parcel_budget_summary_vram, "1,5 MB"))
                 .performScrollTo()
                 .assertIsDisplayed()
-            composeRule.onNodeWithText(context.getString(R.string.world_parcel_budget_row_vram, "1,5 MB"))
+            composeRule.onNodeWithText(context.getString(WorldToolsR.string.world_parcel_budget_row_vram, "1,5 MB"))
                 .performScrollTo()
                 .assertIsDisplayed()
 
@@ -544,10 +545,10 @@ class ParcelBudgetInspectorComposeRobolectricTest {
         }
 
         val expectedCd = context.getString(
-            R.string.world_parcel_budget_badge_cd,
-            context.getString(R.string.world_parcel_budget_unnamed_object),
+            WorldToolsR.string.world_parcel_budget_badge_cd,
+            context.getString(WorldToolsR.string.world_parcel_budget_unnamed_object),
             "1,5 MB",
-            context.getString(R.string.world_parcel_budget_severity_high),
+            context.getString(WorldToolsR.string.world_parcel_budget_severity_high),
         )
         composeRule.onNodeWithTag("world_budget_badge_606")
             .assertIsDisplayed()
@@ -624,7 +625,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
 
         // Tapping Retry increments scanGeneration and clears the error banner.
         composeRule.onNode(
-            hasText(context.getString(R.string.action_retry)) and
+            hasText(context.getString(UiComponentsR.string.action_retry)) and
                 hasAnyAncestor(hasTestTag("parcel_budget_cost_scan_banner")),
         ).performScrollTo().performClick()
         assertEquals(1, scanGeneration)
@@ -702,7 +703,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
 
         // Retry on LandResources banner increments scanGeneration and clears the banner.
         composeRule.onNode(
-            hasText(context.getString(R.string.action_retry)) and
+            hasText(context.getString(UiComponentsR.string.action_retry)) and
                 hasAnyAncestor(hasTestTag("parcel_budget_land_resources_banner")),
         ).performScrollTo().performClick()
         assertEquals(1, scanGeneration)
@@ -711,7 +712,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
 
         // Dismiss on cost scan banner clears it without incrementing scanGeneration.
         composeRule.onNode(
-            hasText(context.getString(R.string.social_info_dismiss)) and
+            hasText(context.getString(UiComponentsR.string.social_info_dismiss)) and
                 hasAnyAncestor(hasTestTag("parcel_budget_cost_scan_banner")),
         ).performScrollTo().performClick()
         assertEquals(1, scanGeneration)
@@ -813,7 +814,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
                 objectLabel = "Crystal Fountain",
             ) {}
             assertEquals(
-                AsyncActionFeedback.Error(context.getString(R.string.shell_reconnecting_action_unavailable)),
+                AsyncActionFeedback.Error(context.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)),
                 disconnectedFeedback,
             )
 
@@ -831,7 +832,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
                     objectLabel = "Crystal Fountain",
                 ) {}
                 assertEquals(
-                    AsyncActionFeedback.Error(context.getString(R.string.world_parcel_budget_return_unauthorized)),
+                    AsyncActionFeedback.Error(context.getString(WorldToolsR.string.world_parcel_budget_return_unauthorized)),
                     unauthorizedFeedback,
                 )
 
@@ -848,7 +849,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
                 assertEquals(1, dispatchedCount)
                 assertEquals(
                     AsyncActionFeedback.Success(
-                        context.getString(R.string.world_parcel_budget_return_sent, "Crystal Fountain"),
+                        context.getString(WorldToolsR.string.world_parcel_budget_return_sent, "Crystal Fountain"),
                     ),
                     successFeedback,
                 )
@@ -857,10 +858,10 @@ class ParcelBudgetInspectorComposeRobolectricTest {
                 composeRule.waitForIdle()
                 composeRule.onNodeWithTag("parcel_budget_return_feedback_banner").performScrollTo().assertIsDisplayed()
                 composeRule.onNodeWithText(
-                    context.getString(R.string.world_parcel_budget_return_sent, "Crystal Fountain"),
+                    context.getString(WorldToolsR.string.world_parcel_budget_return_sent, "Crystal Fountain"),
                 ).performScrollTo().assertIsDisplayed()
                 composeRule.onNode(
-                    hasText(context.getString(R.string.social_info_dismiss)) and
+                    hasText(context.getString(UiComponentsR.string.social_info_dismiss)) and
                         hasAnyAncestor(hasTestTag("parcel_budget_return_feedback_banner")),
                 ).performScrollTo().performClick()
                 assertEquals(AsyncActionFeedback.Idle, returnFeedback)
@@ -885,7 +886,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
                 composeRule.waitForIdle()
                 composeRule.onNodeWithTag("parcel_budget_return_feedback_banner").performScrollTo().assertIsDisplayed()
                 composeRule.onNode(
-                    hasText(context.getString(R.string.social_info_dismiss)) and
+                    hasText(context.getString(UiComponentsR.string.social_info_dismiss)) and
                         hasAnyAncestor(hasTestTag("parcel_budget_return_feedback_banner")),
                 ).performScrollTo().performClick()
                 assertEquals(AsyncActionFeedback.Idle, returnFeedback)
@@ -900,7 +901,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
                     throw IllegalStateException("Not connected")
                 }
                 assertEquals(
-                    AsyncActionFeedback.Error(context.getString(R.string.shell_reconnecting_action_unavailable)),
+                    AsyncActionFeedback.Error(context.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)),
                     raceFeedback,
                 )
 

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.view.SurfaceView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -48,7 +50,6 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.MemoryBudgetProfile
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -1002,7 +1003,7 @@ class ArSpatialInspectorSheetRobolectricTest {
         composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("ar_spatial_inspector_fallback_badge").assertIsDisplayed()
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.ar_inspector_fallback_badge_camera_denied),
+            app.getString(WorldToolsR.string.ar_inspector_fallback_badge_camera_denied),
         ).assertIsDisplayed()
         val retryBtn = composeRule.onNodeWithTag("ar_spatial_inspector_retry_camera_btn")
         val _ = retryBtn.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
@@ -1019,10 +1020,10 @@ class ArSpatialInspectorSheetRobolectricTest {
         assertEquals(2, runtimeLaunchCount)
         val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.camera_permission_recovery_ar_inspector_title),
+            app.getString(UiComponentsR.string.camera_permission_recovery_ar_inspector_title),
         ).assertIsDisplayed()
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.camera_permission_recovery_ar_inspector_body),
+            app.getString(UiComponentsR.string.camera_permission_recovery_ar_inspector_body),
         ).assertIsDisplayed()
 
         // 3. Open Settings -> return on ON_RESUME without granting -> remains in camera-denied 3D fallback.

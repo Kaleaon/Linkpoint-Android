@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.content.Context
 import android.graphics.Bitmap
 import android.view.TextureView
@@ -1029,8 +1030,8 @@ private fun posePresetLabelRes(preset: DressingRoomPosePreset): Int = when (pres
 }
 
 private fun lightingPresetLabelRes(preset: DressingRoomLightingPreset): Int = when (preset) {
-    DressingRoomLightingPreset.SOFT_STUDIO -> R.string.offline_dressing_room_light_soft_studio
-    DressingRoomLightingPreset.WARM_PORTRAIT -> R.string.offline_dressing_room_light_warm_portrait
-    DressingRoomLightingPreset.RIM_DRAMA -> R.string.offline_dressing_room_light_rim_drama
-    DressingRoomLightingPreset.NEUTRAL_DAYLIGHT -> R.string.offline_dressing_room_light_neutral_daylight
+    DressingRoomLightingPreset.SOFT_STUDIO -> BuildStudioR.string.offline_dressing_room_light_soft_studio
+    DressingRoomLightingPreset.WARM_PORTRAIT -> BuildStudioR.string.offline_dressing_room_light_warm_portrait
+    DressingRoomLightingPreset.RIM_DRAMA -> BuildStudioR.string.offline_dressing_room_light_rim_drama
+    DressingRoomLightingPreset.NEUTRAL_DAYLIGHT -> BuildStudioR.string.offline_dressing_room_light_neutral_daylight
 }

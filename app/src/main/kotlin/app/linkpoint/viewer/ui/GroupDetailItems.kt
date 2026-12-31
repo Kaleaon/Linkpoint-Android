@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -115,7 +117,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
             if (groupTitles.isEmpty()) {
                 GroupInlineLoaderStateView(
                     state = groupTitlesLoader.state,
-                    loadingText = stringResource(R.string.group_role_title_loading),
+                    loadingText = stringResource(SocialR.string.group_role_title_loading),
                     onRetry = groupTitlesLoader.retry,
                     loadingTestTag = "group_detail_titles_loading",
                     errorTestTag = "group_detail_titles_error",
@@ -139,7 +141,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = stringResource(R.string.social_rlva_group_locked_notice),
+                            text = stringResource(UiComponentsR.string.social_rlva_group_locked_notice),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.tertiary,
                         )
@@ -157,7 +159,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
                             icon = if (canSetGroup) LinkpointIcons.Avatar.Badge else LinkpointIcons.System.Locked,
                             selected = roleTitle.selected,
                             enabled = canSetGroup,
-                            stateDescription = if (!canSetGroup) stringResource(R.string.social_rlva_flag_setgroup_locked) else null,
+                            stateDescription = if (!canSetGroup) stringResource(UiComponentsR.string.social_rlva_flag_setgroup_locked) else null,
                             onClick = {
                                 runGroupInlineSessionAction(titleUpdateFailedMsg) {
                                     host.session.updateGroupTitle(current.id, roleTitle.roleId)
@@ -296,7 +298,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
                     icon = if (canLeaveGroup) LinkpointIcons.System.Logout else LinkpointIcons.System.Locked,
                     accent = cs.error,
                     enabled = canLeaveGroup,
-                    stateDescription = if (!canLeaveGroup) stringResource(R.string.social_rlva_flag_setgroup_locked) else null,
+                    stateDescription = if (!canLeaveGroup) stringResource(UiComponentsR.string.social_rlva_flag_setgroup_locked) else null,
                     onClick = { modals.confirmLeave = current },
                     modifier = Modifier.testTag("group_leave_button"),
                 )
@@ -349,7 +351,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
             ) {
                 Icon(LinkpointIcons.Comms.GroupNotice, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                Text(stringResource(R.string.group_action_post_notice))
+                Text(stringResource(SocialR.string.group_action_post_notice))
             }
         }
     }
@@ -405,7 +407,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                 } else {
                     Icon(
                         imageVector = LinkpointIcons.Action.Refresh,
-                        contentDescription = stringResource(R.string.group_notices_refresh_cd),
+                        contentDescription = stringResource(SocialR.string.group_notices_refresh_cd),
                     )
                 }
             }
@@ -420,9 +422,9 @@ internal fun LazyListScope.groupDetailNoticesItems(
             ThemedSearchTextField(
                 value = noticeSearch,
                 onValueChange = { onNoticeSearchChange(it) },
-                accessibilityLabel = stringResource(R.string.group_notices_search_placeholder),
+                accessibilityLabel = stringResource(SocialR.string.group_notices_search_placeholder),
                 placeholder = {
-                    Text(stringResource(R.string.group_notices_search_placeholder))
+                    Text(stringResource(SocialR.string.group_notices_search_placeholder))
                 },
                 leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 trailingIcon = if (noticeSearch.isNotEmpty()) {
@@ -436,7 +438,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                             Icon(
                                 imageVector = LinkpointIcons.Action.ClearInput,
                                 contentDescription = stringResource(
-                                    R.string.group_notices_search_clear_cd,
+                                    SocialR.string.group_notices_search_clear_cd,
                                 ),
                             )
                         }
@@ -462,7 +464,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                         )
                     },
                     label = {
-                        Text(stringResource(R.string.group_notices_filter_attachments))
+                        Text(stringResource(SocialR.string.group_notices_filter_attachments))
                     },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -470,10 +472,10 @@ internal fun LazyListScope.groupDetailNoticesItems(
                 )
                 Box {
                     val sortLabelRes = when (noticeSortMode) {
-                        GroupNoticeSortMode.DATE_DESC -> R.string.group_notices_sort_date_desc
-                        GroupNoticeSortMode.DATE_ASC -> R.string.group_notices_sort_date_asc
-                        GroupNoticeSortMode.SUBJECT_ASC -> R.string.group_notices_sort_subject_asc
-                        GroupNoticeSortMode.SENDER_ASC -> R.string.group_notices_sort_sender_asc
+                        GroupNoticeSortMode.DATE_DESC -> SocialR.string.group_notices_sort_date_desc
+                        GroupNoticeSortMode.DATE_ASC -> SocialR.string.group_notices_sort_date_asc
+                        GroupNoticeSortMode.SUBJECT_ASC -> SocialR.string.group_notices_sort_subject_asc
+                        GroupNoticeSortMode.SENDER_ASC -> SocialR.string.group_notices_sort_sender_asc
                     }
                     ThemedChip(
                         selected = noticeSortMode != GroupNoticeSortMode.DATE_DESC,
@@ -482,7 +484,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                             Icon(
                                 imageVector = LinkpointIcons.Action.SortAlpha,
                                 contentDescription = stringResource(
-                                    R.string.group_notices_sort_cd,
+                                    SocialR.string.group_notices_sort_cd,
                                 ),
                                 modifier = Modifier.size(16.dp),
                             )
@@ -499,16 +501,16 @@ internal fun LazyListScope.groupDetailNoticesItems(
                         GroupNoticeSortMode.entries.forEach { mode ->
                             val modeLabelRes = when (mode) {
                                 GroupNoticeSortMode.DATE_DESC ->
-                                    R.string.group_notices_sort_date_desc
+                                    SocialR.string.group_notices_sort_date_desc
 
                                 GroupNoticeSortMode.DATE_ASC ->
-                                    R.string.group_notices_sort_date_asc
+                                    SocialR.string.group_notices_sort_date_asc
 
                                 GroupNoticeSortMode.SUBJECT_ASC ->
-                                    R.string.group_notices_sort_subject_asc
+                                    SocialR.string.group_notices_sort_subject_asc
 
                                 GroupNoticeSortMode.SENDER_ASC ->
-                                    R.string.group_notices_sort_sender_asc
+                                    SocialR.string.group_notices_sort_sender_asc
                             }
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(modeLabelRes)) },
@@ -552,7 +554,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
-                    text = stringResource(R.string.group_notices_empty_filter),
+                    text = stringResource(SocialR.string.group_notices_empty_filter),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -566,7 +568,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("group_notices_filter_reset_button"),
                 ) {
-                    Text(stringResource(R.string.group_notices_filter_reset))
+                    Text(stringResource(SocialR.string.group_notices_filter_reset))
                 }
             }
         }
@@ -581,7 +583,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
             }
             val attachmentLabel = if (n.hasAttachment) {
                 n.attachmentTypeLabel
-                    ?: stringResource(R.string.group_notice_attachment_generic)
+                    ?: stringResource(SocialR.string.group_notice_attachment_generic)
             } else {
                 null
             }
@@ -641,13 +643,13 @@ internal fun LazyListScope.groupDetailNoticesItems(
                         ) {
                             Text(
                                 text = n.subject.ifBlank {
-                                    stringResource(R.string.group_notice_no_subject)
+                                    stringResource(SocialR.string.group_notice_no_subject)
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                             )
                             val senderText = stringResource(
-                                R.string.social_info_by_sender,
+                                SocialR.string.social_info_by_sender,
                                 LocaleFormatters.isolateBidi(n.fromName.ifBlank { "—" }),
                             )
                             val metaText = if (formattedDate != null) {
@@ -693,9 +695,9 @@ internal fun LazyListScope.groupDetailNoticesItems(
                             Text(
                                 text = stringResource(
                                     if (isExpanded) {
-                                        R.string.group_notice_hide
+                                        SocialR.string.group_notice_hide
                                     } else {
-                                        R.string.social_info_read
+                                        UiComponentsR.string.social_info_read
                                     },
                                 ),
                                 style = MaterialTheme.typography.labelMedium,
@@ -730,7 +732,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                                 .testTag("group_notice_loading_${n.noticeId}"),
                         ) {
                             SkeletonDetail(
-                                contentDescription = stringResource(R.string.group_notice_loading),
+                                contentDescription = stringResource(SocialR.string.group_notice_loading),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -756,7 +758,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("group_notice_retry_${n.noticeId}"),
                             ) {
-                                Text(stringResource(R.string.action_retry))
+                                Text(stringResource(UiComponentsR.string.action_retry))
                             }
                         }
                     }
@@ -926,7 +928,7 @@ internal fun LazyListScope.groupDetailMembersItems(
         item(key = "grp_members_protected_excluded_notice") {
             ThemedInlineStatusBanner(
                 message = pluralStringResource(
-                    R.plurals.group_bulk_protected_skipped_warning,
+                    SocialR.plurals.group_bulk_protected_skipped_warning,
                     skippedProtectedCount,
                     skippedProtectedCount,
                 ),
@@ -974,7 +976,7 @@ internal fun LazyListScope.groupDetailMembersItems(
                 knownNames[member.agentId],
             )
             val roleDisplay = member.title.ifBlank {
-                if (member.isOwner) stringResource(R.string.group_member_owner_badge) else "—"
+                if (member.isOwner) stringResource(SocialR.string.group_member_owner_badge) else "—"
             }
             val statusDisplay = member.onlineStatus.ifBlank {
                 stringResource(R.string.group_member_status_unknown)
@@ -1055,7 +1057,7 @@ internal fun LazyListScope.groupDetailMembersItems(
                     }
                     if (dispatched && !failed) {
                         showMemberSnackbar(
-                            ctx.getString(R.string.group_member_friend_request_sent, LocaleFormatters.isolateBidi(resolvedName)),
+                            ctx.getString(SocialR.string.group_member_friend_request_sent, LocaleFormatters.isolateBidi(resolvedName)),
                         )
                     }
                 },

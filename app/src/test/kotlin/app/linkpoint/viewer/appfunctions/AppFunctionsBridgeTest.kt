@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.appfunctions
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -1147,7 +1148,7 @@ class AppFunctionsBridgeTest {
             advanceTimeBy(ExternalRoutineTriggerReceiver.DEFAULT_TIMEOUT_MS)
             ExternalRoutineTriggerReceiver.awaitPendingWorkForTesting()
 
-            val expectedJaTimeout = jaContext.getString(R.string.app_functions_error_external_routine_timeout)
+            val expectedJaTimeout = jaContext.getString(ViewerHostR.string.app_functions_error_external_routine_timeout)
             assertFalse(expectedJaTimeout == ExternalRoutineTriggerReceiver.RESULT_DATA_TIMEOUT)
             assertEquals(ExternalRoutineTriggerReceiver.RESULT_CODE_ERROR, timeoutHandle.resultCode.get())
             assertEquals(expectedJaTimeout, timeoutHandle.resultData.get())
@@ -1168,7 +1169,7 @@ class AppFunctionsBridgeTest {
             rejectingReceiver.onReceive(app, Intent(ExternalRoutineTriggerReceiver.ACTION_RUN_ROUTINE))
             ExternalRoutineTriggerReceiver.awaitPendingWorkForTesting()
 
-            val expectedJaUnexpected = jaContext.getString(R.string.app_functions_error_external_routine_unexpected)
+            val expectedJaUnexpected = jaContext.getString(ViewerHostR.string.app_functions_error_external_routine_unexpected)
             assertFalse(expectedJaUnexpected == ExternalRoutineTriggerReceiver.RESULT_DATA_UNEXPECTED_ERROR)
             assertEquals(ExternalRoutineTriggerReceiver.RESULT_CODE_ERROR, unexpectedHandle.resultCode.get())
             assertEquals(expectedJaUnexpected, unexpectedHandle.resultData.get())

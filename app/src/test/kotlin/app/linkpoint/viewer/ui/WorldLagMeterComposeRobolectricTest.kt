@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,7 +51,6 @@ import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopStopStatus
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.TelemetryVerbosity
@@ -152,12 +153,12 @@ class WorldLagMeterComposeRobolectricTest {
         )
 
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val normalLabel = context.getString(R.string.world_lag_meter_severity_normal)
-        val warningLabel = context.getString(R.string.world_lag_meter_severity_warning)
-        val expandedLabel = context.getString(R.string.a11y_state_expanded)
-        val collapsedLabel = context.getString(R.string.a11y_state_collapsed)
-        val bottleneckBadge = context.getString(R.string.world_lag_meter_bottleneck_badge)
-        val bottleneckState = context.getString(R.string.world_lag_meter_bottleneck_state)
+        val normalLabel = context.getString(WorldToolsR.string.world_lag_meter_severity_normal)
+        val warningLabel = context.getString(WorldToolsR.string.world_lag_meter_severity_warning)
+        val expandedLabel = context.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedLabel = context.getString(UiComponentsR.string.a11y_state_collapsed)
+        val bottleneckBadge = context.getString(WorldToolsR.string.world_lag_meter_bottleneck_badge)
+        val bottleneckState = context.getString(WorldToolsR.string.world_lag_meter_bottleneck_state)
 
         val pillNode = composeRule.onNodeWithTag("world_lag_meter_pill")
             .assertHeightIsAtLeast(48.dp)
@@ -289,7 +290,7 @@ class WorldLagMeterComposeRobolectricTest {
         }
 
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val unknownLabel = context.getString(R.string.world_lag_meter_severity_unknown)
+        val unknownLabel = context.getString(WorldToolsR.string.world_lag_meter_severity_unknown)
 
         val _ = composeRule.onNodeWithTag("world_lag_meter_network_indicator")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, unknownLabel))
@@ -341,7 +342,7 @@ class WorldLagMeterComposeRobolectricTest {
         }
 
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val criticalLabel = context.getString(R.string.world_lag_meter_severity_critical)
+        val criticalLabel = context.getString(WorldToolsR.string.world_lag_meter_severity_critical)
         val _ = composeRule.onNodeWithTag("world_lag_meter_network_indicator")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, criticalLabel))
             .assertTextContains("450 ms", substring = true)
@@ -374,7 +375,7 @@ class WorldLagMeterComposeRobolectricTest {
         }
 
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val expectedSummary = context.getString(R.string.world_lag_meter_network_summary, "—", "—")
+        val expectedSummary = context.getString(WorldToolsR.string.world_lag_meter_network_summary, "—", "—")
         val _ = composeRule.onNodeWithTag("world_lag_meter_network_indicator")
             .assertTextContains("—", substring = true)
         val _ = composeRule.onNodeWithTag("world_lag_meter_network_section").assertIsDisplayed()

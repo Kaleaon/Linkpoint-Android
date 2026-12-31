@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -41,7 +42,6 @@ import app.linkpoint.core.scene.DofFocusMode
 import app.linkpoint.core.scene.DofTapFocusTarget
 import app.linkpoint.core.scene.RackFocusDirection
 import app.linkpoint.core.scene.RackFocusPullState
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -111,9 +111,9 @@ class PhototoolsDofAutofocusComposeTest {
         val _ = composeRule.onNodeWithTag("phototools_dof_mode_manual").assertIsNotSelected().assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("phototools_dof_status_label")
             .performScrollTo()
-            .assertTextEquals(app.getString(R.string.world_phototools_dof_target_distance))
+            .assertTextEquals(app.getString(WorldToolsR.string.world_phototools_dof_target_distance))
         val _ = composeRule.onNodeWithTag("phototools_dof_distance_readout")
-            .assertTextEquals(app.getString(R.string.world_phototools_dof_distance_meters, 3.4f))
+            .assertTextEquals(app.getString(WorldToolsR.string.world_phototools_dof_distance_meters, 3.4f))
         val _ = composeRule.onNodeWithTag("phototools_dof_lock_toggle")
             .assertIsDisplayed()
             .assertIsEnabled()
@@ -128,12 +128,12 @@ class PhototoolsDofAutofocusComposeTest {
         assertEquals(3.4f, host.cinematicLook.value.dofFocusDistanceMeters, 1e-4f)
         val _ = composeRule.onNodeWithTag("phototools_dof_mode_locked").assertIsSelected()
         val _ = composeRule.onNodeWithTag("phototools_dof_status_label")
-            .assertTextEquals(app.getString(R.string.world_phototools_dof_locked_focus))
+            .assertTextEquals(app.getString(WorldToolsR.string.world_phototools_dof_locked_focus))
 
         liveDistance = 9.2f
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("phototools_dof_distance_readout")
-            .assertTextEquals(app.getString(R.string.world_phototools_dof_distance_meters, 3.4f))
+            .assertTextEquals(app.getString(WorldToolsR.string.world_phototools_dof_distance_meters, 3.4f))
         composeRule.onNodeWithTag("phototools_dof_focus").assertDoesNotExist()
 
         // One-tap Unlock returns to Auto and resumes tracking live distance (9.2 m).
@@ -142,7 +142,7 @@ class PhototoolsDofAutofocusComposeTest {
         assertEquals(DofFocusMode.AUTO, host.cinematicLook.value.dofFocusMode)
         val _ = composeRule.onNodeWithTag("phototools_dof_mode_auto").assertIsSelected()
         val _ = composeRule.onNodeWithTag("phototools_dof_distance_readout")
-            .assertTextEquals(app.getString(R.string.world_phototools_dof_distance_meters, 9.2f))
+            .assertTextEquals(app.getString(WorldToolsR.string.world_phototools_dof_distance_meters, 9.2f))
 
         // Switching to Manual reveals Focus Distance slider initialized to 9.2 m with no jump; Aperture stays visible.
         val _ = composeRule.onNodeWithTag("phototools_dof_mode_manual").performScrollTo().performClick()
@@ -368,7 +368,7 @@ class PhototoolsDofAutofocusComposeTest {
         liveDistanceFlow.value = 7.8f
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("phototools_dof_distance_readout")
-            .assertTextEquals(app.getString(R.string.world_phototools_dof_distance_meters, 7.8f))
+            .assertTextEquals(app.getString(WorldToolsR.string.world_phototools_dof_distance_meters, 7.8f))
 
         val _ = composeRule.onNodeWithTag("phototools_dof_mode_locked")
             .performScrollTo()
@@ -405,14 +405,14 @@ class PhototoolsDofAutofocusComposeTest {
         }
 
         val _ = composeRule.onNodeWithTag("phototools_dof_distance_readout")
-            .assertTextEquals(app.getString(R.string.world_phototools_dof_distance_meters, 5.2f))
+            .assertTextEquals(app.getString(WorldToolsR.string.world_phototools_dof_distance_meters, 5.2f))
 
         liveDistance = null
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("phototools_dof_distance_readout")
             .assertTextEquals(
                 app.getString(
-                    R.string.world_phototools_dof_distance_meters,
+                    WorldToolsR.string.world_phototools_dof_distance_meters,
                     CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS,
                 ),
             )
@@ -422,7 +422,7 @@ class PhototoolsDofAutofocusComposeTest {
         val _ = composeRule.onNodeWithTag("phototools_dof_distance_readout")
             .assertTextEquals(
                 app.getString(
-                    R.string.world_phototools_dof_distance_meters,
+                    WorldToolsR.string.world_phototools_dof_distance_meters,
                     CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS,
                 ),
             )
@@ -462,7 +462,7 @@ class PhototoolsDofAutofocusComposeTest {
         val _ = composeRule.onNodeWithTag("dof_focus_reticle_track_chip")
             .assertIsDisplayed()
             .assertIsSelected()
-            .assertTextEquals(app.getString(R.string.world_phototools_dof_track_subject))
+            .assertTextEquals(app.getString(WorldToolsR.string.world_phototools_dof_track_subject))
 
         currentLook = currentLook.copy(
             dofFocusMode = DofFocusMode.LOCKED,
@@ -473,7 +473,7 @@ class PhototoolsDofAutofocusComposeTest {
         val _ = composeRule.onNodeWithTag("dof_focus_reticle_track_chip")
             .assertIsDisplayed()
             .assertIsNotSelected()
-            .assertTextEquals(app.getString(R.string.world_phototools_dof_track_subject_cd))
+            .assertTextEquals(app.getString(WorldToolsR.string.world_phototools_dof_track_subject_cd))
     }
 
     @Test

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.feature.settings.R as SettingsR
 import android.content.Context
 import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +45,6 @@ import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.viewer.DiscoveredLanGrid
 import app.linkpoint.viewer.LanGridDiscoveryClient
 import app.linkpoint.viewer.NsdLanGridDiscoveryClient
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -185,7 +186,7 @@ fun AddCustomGridDialog(
                 }
 
                 else -> {
-                    errorMessage = context.getString(ViewerResourceBridge.stringResByName("qr_scan_error_unrecognized", "No supported Linkpoint SLurl or pairing code found in that QR code."))
+                    errorMessage = context.getString(UiComponentsR.string.qr_scan_error_unrecognized)
                 }
             }
         },
@@ -199,7 +200,7 @@ fun AddCustomGridDialog(
             payload = scanned,
             onConfirm = {
                 uriText = scanned.loginUrl
-                nicknameText = scanned.label ?: context.getString(ViewerResourceBridge.stringResByName("shell_local_region_default_name", "Local Region"))
+                nicknameText = scanned.label ?: context.getString(SettingsR.string.shell_local_region_default_name)
                 tlsFingerprintSha256 = scanned.tlsFingerprintSha256
                 onApplyScannedInviteCode(scanned.inviteCode)
                 errorMessage = null
@@ -235,7 +236,7 @@ fun AddCustomGridDialog(
 
     ThemedDialog(
         title = stringResource(
-            if (isEditMode) ViewerResourceBridge.stringResByName("custom_grid_edit_title", "Edit Custom Grid") else ViewerResourceBridge.stringResByName("shell_login_add_custom_grid_2", "Add Custom Grid"),
+            if (isEditMode) SettingsR.string.custom_grid_edit_title else SettingsR.string.shell_login_add_custom_grid_2,
         ),
         onDismissRequest = cancelAndDismiss,
         canDismiss = true,
@@ -245,7 +246,7 @@ fun AddCustomGridDialog(
                 onClick = {
                     val validationError = validateCurrentUri()
                     if (validationError != null) {
-                        errorMessage = validationError.message ?: context.getString(ViewerResourceBridge.stringResByName("shell_login_invalid_uri_error", "Enter a valid http:// or https:// login URI"))
+                        errorMessage = validationError.message ?: context.getString(SettingsR.string.shell_login_invalid_uri_error)
                         return@ThemedButton
                     }
                     probeJob?.cancel()
@@ -289,9 +290,9 @@ fun AddCustomGridDialog(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: IllegalArgumentException) {
-                            errorMessage = e.message ?: context.getString(ViewerResourceBridge.stringResByName("shell_login_invalid_uri_error", "Enter a valid http:// or https:// login URI"))
+                            errorMessage = e.message ?: context.getString(SettingsR.string.shell_login_invalid_uri_error)
                         } catch (e: Exception) {
-                            errorMessage = e.message ?: context.getString(ViewerResourceBridge.stringResByName("shell_login_add_grid_failed_error", "Could not add custom grid"))
+                            errorMessage = e.message ?: context.getString(SettingsR.string.shell_login_add_grid_failed_error)
                         } finally {
                             if (probeJob === coroutineContext[Job]) {
                                 probeJob = null
@@ -306,7 +307,7 @@ fun AddCustomGridDialog(
             ) {
                 Text(
                     stringResource(
-                        if (isEditMode) ViewerResourceBridge.stringResByName("custom_grid_save_changes", "Save Changes") else ViewerResourceBridge.stringResByName("shell_login_add_grid", "Add Grid"),
+                        if (isEditMode) SettingsR.string.custom_grid_save_changes else SettingsR.string.shell_login_add_grid,
                     ),
                 )
             }
@@ -325,7 +326,7 @@ fun AddCustomGridDialog(
         val contentCs = MaterialTheme.colorScheme
         Text(
             stringResource(
-                if (isEditMode) ViewerResourceBridge.stringResByName("custom_grid_edit_subtitle", "Update connection details or refresh /get_grid_info without losing saved accounts.") else ViewerResourceBridge.stringResByName("shell_login_enter_an_opensim_login_uri", "Enter an OpenSim login URI. Linkpoint checks /get_grid_info automatically and falls back to the login URI if unavailable."),
+                if (isEditMode) SettingsR.string.custom_grid_edit_subtitle else SettingsR.string.shell_login_enter_an_opensim_login_uri,
             ),
             style = MaterialTheme.typography.bodySmall,
             color = contentCs.onSurfaceVariant,
@@ -515,7 +516,7 @@ fun AddCustomGridDialog(
                         if (validationError != null) {
                             errorMessage = validationError.toUserFacingError(
                                 context = context,
-                                fallbackMessage = context.getString(ViewerResourceBridge.stringResByName("shell_login_invalid_uri_error", "Enter a valid http:// or https:// login URI")),
+                                fallbackMessage = context.getString(SettingsR.string.shell_login_invalid_uri_error),
                             )
                             return@ThemedButton
                         }
@@ -537,13 +538,13 @@ fun AddCustomGridDialog(
                                 if (nicknameText.isBlank()) {
                                     nicknameText = refreshed.label
                                 }
-                                refreshStatusMessage = context.getString(ViewerResourceBridge.stringResByName("custom_grid_refresh_success", "Grid info refreshed."))
+                                refreshStatusMessage = context.getString(SettingsR.string.custom_grid_refresh_success)
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
                                 errorMessage = e.toUserFacingError(
                                     context = context,
-                                    fallbackMessage = context.getString(ViewerResourceBridge.stringResByName("custom_grid_refresh_failed_error", "Could not reach /get_grid_info for this grid.")),
+                                    fallbackMessage = context.getString(SettingsR.string.custom_grid_refresh_failed_error),
                                 )
                             } finally {
                                 if (probeJob === coroutineContext[Job]) {
@@ -623,9 +624,9 @@ fun AddCustomGridDialog(
                     Text(
                         text = stringResource(
                             if (endpointChangesCacheNamespace) {
-                                ViewerResourceBridge.stringResByName("custom_grid_cache_namespace_notice", "Saved accounts stay linked. Changing the endpoint host or port uses a fresh cache namespace.")
+                                SettingsR.string.custom_grid_cache_namespace_notice
                             } else {
-                                ViewerResourceBridge.stringResByName("custom_grid_accounts_intact_note", "Saved accounts and caches stay intact.")
+                                SettingsR.string.custom_grid_accounts_intact_note
                             },
                         ),
                         style = MaterialTheme.typography.bodySmall,

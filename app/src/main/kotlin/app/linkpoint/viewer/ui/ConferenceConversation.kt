@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.items
@@ -183,7 +186,7 @@ internal fun ConferenceConversationView(
     val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canShowNames()
     }
-    val residentFallback = stringResource(R.string.social_people_radar_legend_resident)
+    val residentFallback = stringResource(UiComponentsR.string.social_people_radar_legend_resident)
     val conferenceDraftKey = ChatDraftKey.Conference(conference.sessionId)
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
@@ -204,7 +207,7 @@ internal fun ConferenceConversationView(
         style = keywordAlertConfig.highlightStyle,
         baseSurface = look.cardSurface,
     )
-    val keywordAlertStateA11y = stringResource(R.string.chat_keyword_alert_state_a11y)
+    val keywordAlertStateA11y = stringResource(SocialR.string.chat_keyword_alert_state_a11y)
     val visibleEntries = remember(entries, mutedIds) {
         entries.filter { e -> e.fromId == null || e.fromId !in mutedIds }
     }
@@ -332,7 +335,7 @@ internal fun ConferenceConversationView(
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.MoreVertical,
-                            contentDescription = stringResource(R.string.tab_more),
+                            contentDescription = stringResource(UiStateR.string.tab_more),
                         )
                     }
                     ThemedDropdownMenu(
@@ -369,7 +372,7 @@ internal fun ConferenceConversationView(
                         )
                         if (onOpenFullLog != null) {
                             ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
+                                text = { Text(stringResource(SocialR.string.social_presence_and_logs_chat_im_logs)) },
                                 leadingIcon = {
                                     Icon(LinkpointIcons.Nav.History, contentDescription = null)
                                 },
@@ -869,7 +872,7 @@ private fun ConferenceChatComposerSection(
         host.chatDrafts.draftFlow(conferenceDraftKey)
     }.collectAsStateWithLifecycle()
     var conferenceError by remember(conference.sessionId) { mutableStateOf<String?>(null) }
-    val rlvaImRestrictedMsg = stringResource(R.string.core_notice_rlva_im_restricted)
+    val rlvaImRestrictedMsg = stringResource(UiComponentsR.string.core_notice_rlva_im_restricted)
     Composer(
         host = host,
         text = text,

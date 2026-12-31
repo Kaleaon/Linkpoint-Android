@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -979,7 +980,7 @@ internal fun ShellHeaderRow(
             ) {
                 Icon(
                     LinkpointIcons.Nav.Back,
-                    subscreenHeader.backContentDescription ?: stringResource(R.string.shell_more_back_cd),
+                    subscreenHeader.backContentDescription ?: stringResource(WorldToolsR.string.shell_more_back_cd),
                 )
             }
         }
@@ -988,10 +989,12 @@ internal fun ShellHeaderRow(
     }
     val effectiveTrailingActions: @Composable () -> Unit = {
         subscreenHeader?.extraActions?.invoke()
-        if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
+        val returnToTabLabel = subscreenHeader?.returnToTabLabel
+        val onReturnToTab = subscreenHeader?.onReturnToTab
+        if (returnToTabLabel != null && onReturnToTab != null) {
             ThemedChip(
-                onClick = subscreenHeader.onReturnToTab,
-                label = { Text(subscreenHeader.returnToTabLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                onClick = onReturnToTab,
+                label = { Text(returnToTabLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 respectLookChips = true,
                 modifier = Modifier
                     .widthIn(max = 176.dp)

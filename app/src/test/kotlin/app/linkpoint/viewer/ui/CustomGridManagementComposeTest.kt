@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.FocusInteraction
@@ -535,7 +536,7 @@ class CustomGridManagementComposeTest {
         val _ = composeRule.onNodeWithTag("login_edit_grid_${customGrid.key}").performClick()
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.custom_grid_edit_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SettingsR.string.custom_grid_edit_title)).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("custom_grid_uri_input")
             .assertTextContains(customGrid.loginUrl)
         val _ = composeRule.onNodeWithTag("custom_grid_label_input")
@@ -656,7 +657,7 @@ class CustomGridManagementComposeTest {
         val _ = composeRule.onNodeWithTag("custom_grid_cache_namespace_notice")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.custom_grid_cache_namespace_notice))
+            .assertTextContains(app.getString(SettingsR.string.custom_grid_cache_namespace_notice))
         val _ = composeRule.onNodeWithTag("custom_grid_confirm").performClick()
         composeRule.waitForIdle()
         assertTrue("Dialog should remain open on cleartext validation error", dialogOpen)
@@ -704,7 +705,7 @@ class CustomGridManagementComposeTest {
             .assertIsEnabled()
             .performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.custom_grid_edit_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SettingsR.string.custom_grid_edit_title)).assertIsDisplayed()
 
         // Start auto-reconnect backoff; dialog must dismiss and edit/delete buttons must disable.
         controller.start(
@@ -716,7 +717,7 @@ class CustomGridManagementComposeTest {
                 host.autoReconnectState.value.isActive
             }
             composeRule.waitForIdle()
-            composeRule.onNodeWithText(app.getString(R.string.custom_grid_edit_title)).assertDoesNotExist()
+            composeRule.onNodeWithText(app.getString(SettingsR.string.custom_grid_edit_title)).assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("login_edit_grid_${customGrid.key}").assertIsNotEnabled()
             val _ = composeRule.onNodeWithTag("login_delete_grid_${customGrid.key}").assertIsNotEnabled()
         } finally {

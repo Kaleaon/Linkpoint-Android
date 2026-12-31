@@ -1,5 +1,7 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import app.linkpoint.core.TryOnAttachmentDiffEntry
 import app.linkpoint.core.TryOnAttachmentDiffKind
 import app.linkpoint.core.TryOnBlockedSlot
@@ -203,8 +205,8 @@ class TryOnSandboxControllerTest {
         assertTrue(remaining.lastNoticeIsError)
         assertEquals(
             UiText.StringResource(
-                R.string.try_on_notice_rlva_blocked_revert,
-                UiText.StringResource(R.string.enum_attachment_point_skull),
+                ViewerHostR.string.try_on_notice_rlva_blocked_revert,
+                UiText.StringResource(UiComponentsR.string.enum_attachment_point_skull),
             ),
             remaining.lastNotice,
         )
@@ -397,7 +399,7 @@ class TryOnSandboxControllerTest {
         assertTrue(remaining.lastNoticeIsError)
         assertEquals(
             UiText.StringResource(
-                R.string.try_on_notice_unresolved_revert,
+                ViewerHostR.string.try_on_notice_unresolved_revert,
                 UiText.DynamicString("Default Hair"),
             ),
             remaining.lastNotice,
@@ -415,13 +417,13 @@ class TryOnSandboxControllerTest {
         val _ = controller.revert()
         assertEquals(
             UiText.StringResource(
-                R.string.try_on_notice_partial_revert_pair,
+                ViewerHostR.string.try_on_notice_partial_revert_pair,
                 UiText.StringResource(
-                    R.string.try_on_notice_rlva_blocked_revert,
-                    UiText.StringResource(R.string.enum_attachment_point_skull),
+                    ViewerHostR.string.try_on_notice_rlva_blocked_revert,
+                    UiText.StringResource(UiComponentsR.string.enum_attachment_point_skull),
                 ),
                 UiText.StringResource(
-                    R.string.try_on_notice_unresolved_revert,
+                    ViewerHostR.string.try_on_notice_unresolved_revert,
                     UiText.DynamicString("Default Hair"),
                 ),
             ),
@@ -494,7 +496,7 @@ class TryOnSandboxControllerTest {
             OutfitActionResult.NotConnected
         }
         assertEquals(
-            UiText.StringResource(R.string.outfits_action_not_connected),
+            UiText.StringResource(ViewerHostR.string.outfits_action_not_connected),
             controller.session.value?.lastNotice,
         )
 
@@ -502,7 +504,7 @@ class TryOnSandboxControllerTest {
             OutfitActionResult.BlockedByRlva(reason = null)
         }
         assertEquals(
-            UiText.StringResource(R.string.outfits_action_blocked_by_rlva),
+            UiText.StringResource(ViewerHostR.string.outfits_action_blocked_by_rlva),
             controller.session.value?.lastNotice,
         )
 
@@ -519,8 +521,8 @@ class TryOnSandboxControllerTest {
         }
         assertEquals(
             UiText.StringResource(
-                R.string.outfits_action_mandatory_body_part,
-                UiText.StringResource(R.string.enum_wearable_type_shape),
+                ViewerHostR.string.outfits_action_mandatory_body_part,
+                UiText.StringResource(UiComponentsR.string.enum_wearable_type_shape),
             ),
             controller.session.value?.lastNotice,
         )
@@ -529,7 +531,7 @@ class TryOnSandboxControllerTest {
             OutfitActionResult.Failed("")
         }
         assertEquals(
-            UiText.StringResource(R.string.outfits_action_failed),
+            UiText.StringResource(ViewerHostR.string.outfits_action_failed),
             controller.session.value?.lastNotice,
         )
     }
@@ -548,7 +550,7 @@ class TryOnSandboxControllerTest {
         )
         val _ = controller.revert()
         assertEquals(
-            UiText.StringResource(R.string.try_on_notice_revert_not_connected),
+            UiText.StringResource(ViewerHostR.string.try_on_notice_revert_not_connected),
             controller.session.value?.lastNotice,
         )
 
@@ -558,7 +560,7 @@ class TryOnSandboxControllerTest {
         )
         val _ = controller.revert()
         assertEquals(
-            UiText.StringResource(R.string.try_on_notice_revert_cof_sync_failed),
+            UiText.StringResource(ViewerHostR.string.try_on_notice_revert_cof_sync_failed),
             controller.session.value?.lastNotice,
         )
 
@@ -584,16 +586,16 @@ class TryOnSandboxControllerTest {
         )
         val _ = controller.revert()
         val expectedJoined = listOf(
-            UiText.StringResource(R.string.enum_wearable_type_alpha),
-            UiText.StringResource(R.string.enum_attachment_point_right_hand),
-            UiText.StringResource(R.string.enum_attachment_point_numbered, 99),
-            UiText.StringResource(R.string.enum_attachment_point_generic),
+            UiText.StringResource(UiComponentsR.string.enum_wearable_type_alpha),
+            UiText.StringResource(UiComponentsR.string.enum_attachment_point_right_hand),
+            UiText.StringResource(UiComponentsR.string.enum_attachment_point_numbered, 99),
+            UiText.StringResource(ViewerHostR.string.enum_attachment_point_generic),
             UiText.DynamicString("Legacy Slot"),
         ).reduce { acc, item ->
-            UiText.StringResource(R.string.try_on_notice_slot_list_pair, acc, item)
+            UiText.StringResource(ViewerHostR.string.try_on_notice_slot_list_pair, acc, item)
         }
         assertEquals(
-            UiText.StringResource(R.string.try_on_notice_rlva_blocked_revert, expectedJoined),
+            UiText.StringResource(ViewerHostR.string.try_on_notice_rlva_blocked_revert, expectedJoined),
             controller.session.value?.lastNotice,
         )
         assertNull("Partial RLVa revert must not emit trash handoff prompt", controller.handoff.value)

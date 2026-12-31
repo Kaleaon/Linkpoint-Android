@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -144,9 +145,9 @@ internal fun WorldCameraPassthroughOverlay(
     val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
     val performUiAudio = LocalUiAudioFeedback.current
     val modalTransitionCloseAudio = LocalModalTransitionCloseAudio.current
-    val paneTitle = stringResource(R.string.enum_studio_backdrop_mode_camera_passthrough)
-    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val backSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
+    val paneTitle = stringResource(UiComponentsR.string.enum_studio_backdrop_mode_camera_passthrough)
+    val selectSoftKeyLabel = stringResource(UiComponentsR.string.shell_soft_key_select)
+    val backSoftKeyLabel = stringResource(UiComponentsR.string.shell_soft_key_back)
     RegisterSoftKeys(
         left = null,
         center = SoftKeyAction(

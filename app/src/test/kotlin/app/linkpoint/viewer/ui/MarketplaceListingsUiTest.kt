@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.SnackbarHost
@@ -34,7 +36,6 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.GridCapabilityProfile
 import app.linkpoint.core.net.GridPlatform
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -543,24 +544,24 @@ class MarketplaceListingsUiTest {
         }
 
         // English initial render: fallback title + MissingCapability error banner
-        composeRule.onNodeWithText(enCtx.getString(R.string.inventory_marketplace_fallback_listing_title, 4242))
+        composeRule.onNodeWithText(enCtx.getString(InventoryR.string.inventory_marketplace_fallback_listing_title, 4242))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(enCtx.getString(R.string.inventory_marketplace_error_missing_capability))
+        composeRule.onNodeWithText(enCtx.getString(UiComponentsR.string.inventory_marketplace_error_missing_capability))
             .assertIsDisplayed()
 
         // Switch locale to German without refetching -> fallback title and error banner update immediately
         composeRule.runOnIdle { activeLocale = Locale.GERMAN }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(deCtx.getString(R.string.inventory_marketplace_fallback_listing_title, 4242))
+        composeRule.onNodeWithText(deCtx.getString(InventoryR.string.inventory_marketplace_fallback_listing_title, 4242))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(deCtx.getString(R.string.inventory_marketplace_error_missing_capability))
+        composeRule.onNodeWithText(deCtx.getString(UiComponentsR.string.inventory_marketplace_error_missing_capability))
             .assertIsDisplayed()
 
         // Trigger failing Sync Stock action on SLM-only listing without Stock folder -> localized MissingStockFolder error shown
         composeRule.onNodeWithTag("marketplace_sync_stock_listing_4242").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             runCatching {
-                composeRule.onNodeWithText(deCtx.getString(R.string.inventory_marketplace_error_missing_stock_folder))
+                composeRule.onNodeWithText(deCtx.getString(UiComponentsR.string.inventory_marketplace_error_missing_stock_folder))
                     .assertIsDisplayed()
                 true
             }.getOrDefault(false)
@@ -751,7 +752,7 @@ class MarketplaceListingsUiTest {
             },
         )
 
-        val expectedNotice = app.getString(R.string.inventory_marketplace_stock_synced_notice, "Neon Katana (No-Copy)", 4)
+        val expectedNotice = app.getString(InventoryR.string.inventory_marketplace_stock_synced_notice, "Neon Katana (No-Copy)", 4)
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 val snack = remember { SnackbarHostState() }
@@ -846,7 +847,7 @@ class MarketplaceListingsUiTest {
         }
 
         composeRule.onNodeWithTag("marketplace_sync_stock_listing_2849218").performClick()
-        val expectedError = app.getString(R.string.inventory_marketplace_error_stock_folder_fetch_failed)
+        val expectedError = app.getString(UiComponentsR.string.inventory_marketplace_error_stock_folder_fetch_failed)
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             runCatching {
                 composeRule.onNodeWithText(expectedError).assertIsDisplayed()

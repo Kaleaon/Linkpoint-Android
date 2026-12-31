@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import android.media.RingtoneManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +44,6 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -278,10 +278,10 @@ fun KeywordAlertsSettingsPanel(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val styleOptions = listOf(
-                    KeywordHighlightStyle.AMBER to ViewerResourceBridge.stringResByName("settings_keyword_highlight_amber", "Amber"),
-                    KeywordHighlightStyle.PRIMARY to ViewerResourceBridge.stringResByName("settings_keyword_highlight_primary", "Primary"),
-                    KeywordHighlightStyle.TERTIARY to ViewerResourceBridge.stringResByName("settings_keyword_highlight_tertiary", "Tertiary"),
-                    KeywordHighlightStyle.ERROR to ViewerResourceBridge.stringResByName("settings_keyword_highlight_alert", "Alert"),
+                    KeywordHighlightStyle.AMBER to SettingsR.string.settings_keyword_highlight_amber,
+                    KeywordHighlightStyle.PRIMARY to SettingsR.string.settings_keyword_highlight_primary,
+                    KeywordHighlightStyle.TERTIARY to SettingsR.string.settings_keyword_highlight_tertiary,
+                    KeywordHighlightStyle.ERROR to SettingsR.string.settings_keyword_highlight_alert,
                 )
                 for ((style, labelRes) in styleOptions) {
                     ThemedChip(

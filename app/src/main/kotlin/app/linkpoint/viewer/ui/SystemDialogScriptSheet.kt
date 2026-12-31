@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,11 +113,11 @@ internal fun ScriptDialogSheetContent(
     val ownerId = dialog.ownerId?.takeIf { it != UUID(0, 0) && it != session.selfId }
     val ownerMuted = ownerId != null && ownerId in mutedIds
 
-    val objectFallback = stringResource(R.string.system_dialog_object_fallback)
-    val residentFallback = stringResource(R.string.notif_fallback_resident)
+    val objectFallback = stringResource(WorldToolsR.string.system_dialog_object_fallback)
+    val residentFallback = stringResource(ViewerHostR.string.notif_fallback_resident)
     val mutedHistoryMessage = stringResource(R.string.script_dialog_history_muted_notice)
     val stalenessNotice = if (dialog.isReopenedFromHistory) {
-        stringResource(R.string.script_dialog_history_staleness_notice)
+        stringResource(UiComponentsR.string.script_dialog_history_staleness_notice)
     } else {
         null
     }
@@ -429,7 +432,7 @@ internal fun ScriptDialogSheetContent(
                         if (objectMuted) {
                             stringResource(R.string.system_dialog_unblock_object)
                         } else {
-                            stringResource(R.string.system_dialog_block_object)
+                            stringResource(UiComponentsR.string.system_dialog_block_object)
                         },
                     )
                 }
@@ -468,7 +471,7 @@ internal fun ScriptDialogSheetContent(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("script_dialog_ignore"),
                 ) {
-                    Text(stringResource(R.string.shell_root_ignore))
+                    Text(stringResource(UiComponentsR.string.shell_root_ignore))
                 }
             }
         }

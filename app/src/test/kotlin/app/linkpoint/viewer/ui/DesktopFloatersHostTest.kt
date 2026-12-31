@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -353,10 +356,10 @@ class DesktopFloatersHostTest {
     @Test
     fun floaterWindowFrameAndOverlayModalExposePaneTraversalHeadingAndDistinctShadeSemantics() {
         val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
         val loginPaneTitle = app.getString(R.string.desktop_overlay_login_pane_title)
-        val peopleTitle = app.getString(R.string.tab_people)
+        val peopleTitle = app.getString(UiStateR.string.tab_people)
         host.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
         var showModal by mutableStateOf(false)
 
@@ -4223,7 +4226,7 @@ class DesktopFloatersHostTest {
             }
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_error_recovery_safe_home)).performClick()
+        val _ = composeRule.onNodeWithText(app.getString(WorldToolsR.string.shell_error_recovery_safe_home)).performClick()
         composeRule.waitForIdle()
         assertEquals("WORLD", host.activeAppTab.value)
         assertTrue(host.layoutState.value.panels["chat"]?.open == true)

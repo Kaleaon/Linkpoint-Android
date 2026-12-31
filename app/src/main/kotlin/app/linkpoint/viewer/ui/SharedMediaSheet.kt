@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Intent
 import android.webkit.WebView
 import androidx.annotation.OptIn
@@ -355,7 +359,7 @@ fun SharedMediaSheet(
                 }
                 ctx.startActivity(intent)
             }.onFailure {
-                activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_no_browser)
+                activeStatus = SharedMediaRecovery.policyNotice(SettingsR.string.world_shared_media_error_no_browser)
             }
         }
     }
@@ -954,7 +958,7 @@ fun SharedMediaSheet(
             if (canNavigate) {
                 TransportCircleButton(
                     icon = LinkpointIcons.Nav.Back,
-                    contentDescription = stringResource(R.string.world_map_back),
+                    contentDescription = stringResource(UiComponentsR.string.world_map_back),
                     enabled = resolvedPlugin == MediaPlugin.WEB && webCanGoBack,
                     onClick = { webViewRef?.goBack() },
                     testTag = "shared_media_back",
@@ -968,7 +972,7 @@ fun SharedMediaSheet(
                 )
                 TransportCircleButton(
                     icon = LinkpointIcons.Nav.Home,
-                    contentDescription = stringResource(R.string.automation_landmark_home_chip),
+                    contentDescription = stringResource(UiComponentsR.string.automation_landmark_home_chip),
                     enabled = activeEntry.homeUrl.isNotBlank(),
                     onClick = { navigateFromControls(activeEntry.homeUrl) },
                     testTag = "shared_media_home",
@@ -1043,14 +1047,14 @@ fun SharedMediaSheet(
                 ) {
                     Icon(
                         imageVector = if (isPlaying) LinkpointIcons.Media.Pause else LinkpointIcons.Media.Play,
-                        contentDescription = stringResource(if (isPlaying) R.string.media_action_pause else R.string.media_action_play),
+                        contentDescription = stringResource(if (isPlaying) ViewerHostR.string.media_action_pause else ViewerHostR.string.media_action_play),
                     )
                 }
             }
 
             TransportCircleButton(
                 icon = LinkpointIcons.Media.Stop,
-                contentDescription = stringResource(R.string.world_sound_explorer_stop),
+                contentDescription = stringResource(WorldToolsR.string.world_sound_explorer_stop),
                 enabled = canControl && activeUrl.isNotBlank(),
                 onClick = { stopAllPlayback() },
                 testTag = "shared_media_stop",
@@ -1058,7 +1062,7 @@ fun SharedMediaSheet(
 
             TransportCircleButton(
                 icon = if (isMuted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
-                contentDescription = stringResource(if (isMuted) R.string.voice_action_unmute else R.string.voice_action_mute),
+                contentDescription = stringResource(if (isMuted) ViewerHostR.string.voice_action_unmute else ViewerHostR.string.voice_action_mute),
                 stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(
                     isMuted,
                     stringResource(R.string.shell_master_audio_mute_state_muted),
@@ -1090,7 +1094,7 @@ fun SharedMediaSheet(
                 )
             }
             val touchBlockedByRlva = touchReach.blockedByRlva
-            val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+            val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
 
             ThemedChip(
                 selected = null,
@@ -1106,7 +1110,7 @@ fun SharedMediaSheet(
                             disconnectedMessage = disconnectedMsg,
                             onDisconnected = {
                                 activeStatus = SharedMediaRecovery.policyNotice(
-                                    R.string.shell_reconnecting_action_unavailable,
+                                    UiComponentsR.string.shell_reconnecting_action_unavailable,
                                 )
                             },
                         ) {

@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -159,7 +163,7 @@ internal fun InventoryScreenModalsHost(
                 if (!mutationGate.canMutate) return@InventoryCreateMenuHost
                 createMenuStateHolder.value = null
                 if (!rlvaAllowsViewNote) {
-                    outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                    outfitNotice = ctx.getString(UiComponentsR.string.core_notice_rlva_viewnote_restricted)
                 } else {
                     notecardEditorMode = NotecardEditMode.Create(folderId)
                 }
@@ -170,7 +174,7 @@ internal fun InventoryScreenModalsHost(
                 runMutation("create script") {
                     val created = host.session.createScriptAsync(folderId = folderId)
                     if (host.rlvaEnabled.value && !host.session.rlva.canViewScript()) {
-                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewscript_restricted)
+                        outfitNotice = ctx.getString(UiComponentsR.string.core_notice_rlva_viewscript_restricted)
                     } else {
                         editingScriptIsNewState.value = true
                         editingScript = created
@@ -423,7 +427,7 @@ private fun InventoryOrganizeDialogsHost(
         confirmApplySettingsParcel?.let { settingsItem ->
             val parcel by host.session.parcel.collectAsStateWithLifecycle()
             val parcelName = parcel?.name?.takeIf { it.isNotBlank() }
-                ?: stringResource(R.string.world_current_parcel_fallback)
+                ?: stringResource(WorldToolsR.string.world_current_parcel_fallback)
             ThemedDialog(
                 title = stringResource(R.string.inventory_settings_confirm_parcel_title),
                 onDismissRequest = { confirmApplySettingsParcel = null },
@@ -435,7 +439,7 @@ private fun InventoryOrganizeDialogsHost(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("inventory_settings_parcel_cancel"),
                     ) {
-                        Text(stringResource(R.string.world_eep_editor_confirm_cancel))
+                        Text(stringResource(WorldToolsR.string.world_eep_editor_confirm_cancel))
                     }
                 },
                 confirmButton = {
@@ -474,7 +478,7 @@ private fun InventoryOrganizeDialogsHost(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("inventory_settings_parcel_confirm"),
                     ) {
-                        Text(stringResource(R.string.world_eep_editor_confirm_apply))
+                        Text(stringResource(WorldToolsR.string.world_eep_editor_confirm_apply))
                     }
                 },
             ) {
@@ -509,7 +513,7 @@ private fun InventoryOrganizeDialogsHost(
             val canSelectRecipient = remember(rlvaEnabled, rlvaRestrictions) {
                 { recipientId: UUID -> !rlvaEnabled || host.session.rlva.canShare(recipientId) }
             }
-            val rlvaShareBlockedLabel = stringResource(R.string.core_notice_rlva_share_restricted)
+            val rlvaShareBlockedLabel = stringResource(ViewerHostR.string.core_notice_rlva_share_restricted)
             val shareCaps = remember(inv, target, rlvaAllowsShare, activeWornItemIds) {
                 InventoryActionLogic.capabilitiesFor(
                     state = inv,
@@ -518,9 +522,9 @@ private fun InventoryOrganizeDialogsHost(
                     activeWornItemIds = activeWornItemIds,
                 )
             }
-            val shareFailedMsg = stringResource(R.string.inventory_share_failed)
-            val subtreeLoadFailedMsg = stringResource(R.string.inventory_share_subtree_load_failed)
-            val shareSuccessTemplate = stringResource(R.string.inventory_share_success, LocaleFormatters.isolateBidi(target.name), "%s")
+            val shareFailedMsg = stringResource(UiComponentsR.string.inventory_share_failed)
+            val subtreeLoadFailedMsg = stringResource(UiComponentsR.string.inventory_share_subtree_load_failed)
+            val shareSuccessTemplate = stringResource(UiComponentsR.string.inventory_share_success, LocaleFormatters.isolateBidi(target.name), "%s")
             var subtreeLoadInProgress by remember(target.id) { mutableStateOf(false) }
             var subtreeLoadError by remember(target.id) { mutableStateOf<String?>(null) }
 
@@ -651,7 +655,7 @@ private fun InventoryOrganizeDialogsHost(
         createFolderParentId?.let { parentId ->
             val parentName = inv.folders[parentId]?.name ?: stringResource(R.string.social_info_inventory_fallback)
             ThemedDialog(
-                title = stringResource(R.string.social_info_new_folder),
+                title = stringResource(InventoryR.string.social_info_new_folder),
                 onDismissRequest = { createFolderParentId = null },
                 confirmButton = {
                     ThemedButton(
@@ -667,7 +671,7 @@ private fun InventoryOrganizeDialogsHost(
                     ) { Text(stringResource(R.string.social_info_create)) }
                 },
                 dismissButton = {
-                    ThemedButton(onClick = { createFolderParentId = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
+                    ThemedButton(onClick = { createFolderParentId = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(UiComponentsR.string.action_cancel)) }
                 },
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
@@ -742,10 +746,10 @@ private fun InventoryOrganizeDialogsHost(
                             }
                         },
                         enabled = mutationGate.canMutate && renameText.isNotBlank(),
-                    ) { Text(stringResource(R.string.social_info_save)) }
+                    ) { Text(stringResource(WorldToolsR.string.social_info_save)) }
                 },
                 dismissButton = {
-                    ThemedButton(onClick = { renamingTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
+                    ThemedButton(onClick = { renamingTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(UiComponentsR.string.action_cancel)) }
                 },
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
@@ -848,10 +852,10 @@ private fun InventoryOrganizeDialogsHost(
                 onSelectFolder = { dest ->
                     if (!mutationGate.canMutate) return@InventoryDestinationFolderPickerDialog
                     copyingTarget = null
-                    val destLabel = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
+                    val destLabel = dest.name.ifBlank { ctx.getString(UiComponentsR.string.inventory_picker_root_my_inventory) }
                     runMutation("copy") {
                         host.session.copyInventoryItemAsync(item.id, dest.id)
-                        outfitNotice = ctx.getString(R.string.social_info_notice_copied_item, item.name, destLabel)
+                        outfitNotice = ctx.getString(ViewerHostR.string.social_info_notice_copied_item, item.name, destLabel)
                     }
                 },
                 onDismiss = { copyingTarget = null },
@@ -875,10 +879,10 @@ private fun InventoryOrganizeDialogsHost(
                 onSelectFolder = { dest ->
                     if (!mutationGate.canMutate) return@InventoryDestinationFolderPickerDialog
                     linkingTarget = null
-                    val destLabel = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
+                    val destLabel = dest.name.ifBlank { ctx.getString(UiComponentsR.string.inventory_picker_root_my_inventory) }
                     runMutation("create link") {
                         host.session.createInventoryLinkAsync(item.id, dest.id)
-                        outfitNotice = ctx.getString(R.string.social_info_notice_created_link, item.name, destLabel)
+                        outfitNotice = ctx.getString(ViewerHostR.string.social_info_notice_created_link, item.name, destLabel)
                     }
                 },
                 onDismiss = { linkingTarget = null },
@@ -955,7 +959,7 @@ private fun InventoryOrganizeDialogsHost(
                     ) { Text(stringResource(R.string.social_info_delete_permanently_2)) }
                 },
                 dismissButton = {
-                    ThemedButton(onClick = { confirmPermanentDelete = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
+                    ThemedButton(onClick = { confirmPermanentDelete = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(UiComponentsR.string.action_cancel)) }
                 },
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
@@ -1029,10 +1033,10 @@ private fun InventoryOrganizeDialogsHost(
                                 )
                             }
                         },
-                    ) { Text(stringResource(R.string.social_info_empty_trash_2)) }
+                    ) { Text(stringResource(InventoryR.string.social_info_empty_trash_2)) }
                 },
                 dismissButton = {
-                    ThemedButton(onClick = { confirmEmptyTrash = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
+                    ThemedButton(onClick = { confirmEmptyTrash = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(UiComponentsR.string.action_cancel)) }
                 },
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
@@ -1120,10 +1124,10 @@ private fun InventoryOrganizeDialogsHost(
                                 )
                             }
                         },
-                    ) { Text(stringResource(R.string.social_info_empty_lost_and_found_2)) }
+                    ) { Text(stringResource(InventoryR.string.social_info_empty_lost_and_found_2)) }
                 },
                 dismissButton = {
-                    ThemedButton(onClick = { confirmEmptyLostAndFound = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
+                    ThemedButton(onClick = { confirmEmptyLostAndFound = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(UiComponentsR.string.action_cancel)) }
                 },
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
@@ -1233,7 +1237,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                 onRetryLoad = { notecardReloadNonce++ },
                 onEdit = {
                     if (!rlvaAllowsViewNote) {
-                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                        outfitNotice = ctx.getString(UiComponentsR.string.core_notice_rlva_viewnote_restricted)
                         return@NotecardReaderBottomSheet
                     }
                     val currentBody = notecardBody ?: return@NotecardReaderBottomSheet
@@ -1273,7 +1277,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                 },
                 onOpenNotecard = { embeddedItem ->
                     if (!rlvaAllowsViewNote) {
-                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                        outfitNotice = ctx.getString(UiComponentsR.string.core_notice_rlva_viewnote_restricted)
                     } else {
                         readingNotecard = embeddedAsInventoryItem(embeddedItem)
                     }
@@ -1385,7 +1389,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("inventory_notecard_edit_retry"),
                         ) {
-                            Text(stringResource(R.string.action_retry))
+                            Text(stringResource(UiComponentsR.string.action_retry))
                         }
                     }
                 },
@@ -1398,7 +1402,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         variant = ThemedButtonVariant.TEXT,
                     ) {
-                        Text(stringResource(R.string.social_info_close))
+                        Text(stringResource(UiComponentsR.string.social_info_close))
                     }
                 },
             ) {
@@ -1526,7 +1530,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                     }
                     val isLibraryItem = inv.isLibraryItem(inv.resolveItem(pendingAttach))
                     val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
-                    val noticeRes = if (add) R.string.social_info_notice_added_to_point else R.string.social_info_notice_attached_to_point
+                    val noticeRes = if (add) UiComponentsR.string.social_info_notice_added_to_point else UiComponentsR.string.social_info_notice_attached_to_point
                     val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
                         ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: ctx.getString(noticeRes, pendingAttach.name, ptName)
                     }
@@ -1608,7 +1612,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                     )
                     val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
                         ok.detail?.takeIf { isLibraryItem && it.isNotBlank() }
-                            ?: ctx.getString(R.string.social_info_notice_added_item, conflict.item.name)
+                            ?: ctx.getString(InventoryR.string.social_info_notice_added_item, conflict.item.name)
                     }
                     InventoryActionLogic.dispatchOutfitActionOutcome(
                         outcome = outcome,
@@ -1631,7 +1635,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                     )
                     val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
                         ok.detail?.takeIf { isLibraryItem && it.isNotBlank() }
-                            ?: ctx.getString(R.string.social_info_notice_attached_item, conflict.item.name)
+                            ?: ctx.getString(InventoryR.string.social_info_notice_attached_item, conflict.item.name)
                     }
                     InventoryActionLogic.dispatchOutfitActionOutcome(
                         outcome = outcome,
@@ -1646,7 +1650,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                         host.session.detachInventoryItemResult(entry.itemId, pointName)
                     }
                     val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, res) {
-                        ctx.getString(R.string.outfits_item_detached, entry.name)
+                        ctx.getString(UiComponentsR.string.outfits_item_detached, entry.name)
                     }
                     InventoryActionLogic.dispatchOutfitActionOutcome(
                         outcome = outcome,
@@ -1662,7 +1666,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                         attachmentPt = conflict.targetPointId,
                         add = conflict.add,
                     )
-                    val noticeRes = if (conflict.add) R.string.social_info_notice_added_item else R.string.social_info_notice_attached_item
+                    val noticeRes = if (conflict.add) InventoryR.string.social_info_notice_added_item else InventoryR.string.social_info_notice_attached_item
                     val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
                         ok.detail?.takeIf { isLibraryItem && it.isNotBlank() }
                             ?: ctx.getString(noticeRes, conflict.item.name)
@@ -1700,12 +1704,12 @@ private fun InventoryBulkActionDialogsHost(
     ) -> Unit,
 ) {
     val bulkVerbMoving = stringResource(R.string.inventory_bulk_verb_moving)
-    val bulkVerbDeleting = stringResource(R.string.inventory_bulk_verb_deleting)
+    val bulkVerbDeleting = stringResource(UiComponentsR.string.inventory_bulk_verb_deleting)
     val bulkVerbPurging = stringResource(R.string.inventory_bulk_verb_purging)
     val bulkVerbSharing = stringResource(R.string.inventory_bulk_verb_sharing)
     val bulkVerbRestoring = stringResource(R.string.inventory_bulk_verb_restoring)
     val bulkPastMoved = stringResource(R.string.inventory_bulk_past_moved)
-    val bulkPastTrashed = stringResource(R.string.inventory_bulk_past_trashed)
+    val bulkPastTrashed = stringResource(UiComponentsR.string.inventory_bulk_past_trashed)
     val bulkPastDeleted = stringResource(R.string.inventory_bulk_past_deleted)
     val bulkPastShared = stringResource(R.string.inventory_bulk_past_shared)
     val bulkPastRestored = stringResource(R.string.inventory_bulk_past_restored)
@@ -1848,7 +1852,7 @@ internal fun InventoryCreateFolderFromSelectionDialog(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("inventory_bulk_new_folder_cancel"),
-            ) { Text(stringResource(R.string.action_cancel)) }
+            ) { Text(stringResource(UiComponentsR.string.action_cancel)) }
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
@@ -1887,7 +1891,7 @@ internal fun InventoryUngroupFolderDialog(
     mutationGate: InventoryMutationGateState = InventoryMutationGateState(),
 ) {
     ThemedDialog(
-        title = stringResource(R.string.inventory_ungroup_folder),
+        title = stringResource(InventoryR.string.inventory_ungroup_folder),
         onDismissRequest = onDismiss,
         modifier = modifier.testTag("inventory_ungroup_folder_dialog"),
         confirmButton = {
@@ -1910,7 +1914,7 @@ internal fun InventoryUngroupFolderDialog(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("inventory_ungroup_folder_cancel"),
-            ) { Text(stringResource(R.string.action_cancel)) }
+            ) { Text(stringResource(UiComponentsR.string.action_cancel)) }
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {

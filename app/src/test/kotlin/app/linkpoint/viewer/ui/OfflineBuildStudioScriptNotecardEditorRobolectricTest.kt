@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,7 +23,6 @@ import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryLoadState
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -112,7 +112,7 @@ class OfflineBuildStudioScriptNotecardEditorRobolectricTest {
         composeRule.onNodeWithTag("contents_script_reset").assertIsNotEnabled()
         composeRule.onNodeWithTag("contents_edit_script")
             .assertIsEnabled()
-            .assertTextContains(app.getString(R.string.world_build_studio_edit))
+            .assertTextContains(app.getString(BuildStudioR.string.world_build_studio_edit))
             .performClick()
         composeRule.waitForIdle()
 
@@ -223,7 +223,7 @@ class OfflineBuildStudioScriptNotecardEditorRobolectricTest {
         // Locked prim switches script button label to "Inspect" and opens read-only modal.
         composeRule.onNodeWithTag("contents_edit_script")
             .assertIsEnabled()
-            .assertTextContains(app.getString(R.string.world_build_studio_inspect))
+            .assertTextContains(app.getString(BuildStudioR.string.world_build_studio_inspect))
             .performClick()
         composeRule.waitForIdle()
 

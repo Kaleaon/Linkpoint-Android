@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
@@ -15,8 +16,6 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.SavedAccountProfile
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.security.BiometricCapability
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.time.ZoneId
@@ -97,26 +96,26 @@ object LoginMfaUiLogic {
         requiresTos: Boolean = true,
         passwordOptional: Boolean = false,
     ): LoginSubmitBlocker? = when {
-        ui is LoginUi.Working -> LoginSubmitBlocker(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_SIGNING_IN))
+        ui is LoginUi.Working -> LoginSubmitBlocker(UiStateR.string.shell_login_blocker_signing_in)
 
         name.isBlank() && !passwordOptional && password.isEmpty() ->
-            LoginSubmitBlocker(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ENTER_NAME_AND_PASSWORD))
+            LoginSubmitBlocker(UiStateR.string.shell_login_blocker_enter_name_and_password)
 
-        name.isBlank() -> LoginSubmitBlocker(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ENTER_NAME))
+        name.isBlank() -> LoginSubmitBlocker(UiStateR.string.shell_login_blocker_enter_name)
 
-        !passwordOptional && password.isEmpty() -> LoginSubmitBlocker(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ENTER_PASSWORD))
+        !passwordOptional && password.isEmpty() -> LoginSubmitBlocker(UiStateR.string.shell_login_blocker_enter_password)
 
         customStartMode && !hasSelectedDestination ->
-            LoginSubmitBlocker(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_INVALID_START_LOCATION))
+            LoginSubmitBlocker(UiStateR.string.shell_login_blocker_invalid_start_location)
 
         ui is LoginUi.NeedsMfa && LoginClient.sanitizeMfaToken(mfaInput).isEmpty() ->
-            LoginSubmitBlocker(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ENTER_MFA_CODE))
+            LoginSubmitBlocker(UiStateR.string.shell_login_blocker_enter_mfa_code)
 
         requiresTos && !tosAccepted ->
             if (gridLabel.isNotBlank()) {
-                LoginSubmitBlocker(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ACCEPT_GRID_TOS), gridLabel)
+                LoginSubmitBlocker(UiStateR.string.shell_login_blocker_accept_grid_tos, gridLabel)
             } else {
-                LoginSubmitBlocker(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ACCEPT_TOS))
+                LoginSubmitBlocker(UiStateR.string.shell_login_blocker_accept_tos)
             }
 
         else -> null
@@ -276,10 +275,10 @@ object LoginStartSelectorLogic {
     ): String {
         if (customStartMode) {
             return selectedDest?.toDisplayLabel()
-                ?: context?.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_START_CUSTOM_PLACEHOLDER))
+                ?: context?.getString(UiStateR.string.shell_login_start_custom_placeholder)
                 ?: "Custom region or SLurl"
         }
-        if (start == "home") return context?.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_HOME)) ?: "Home"
+        if (start == "home") return context?.getString(UiStateR.string.shell_login_home) ?: "Home"
         if (start.startsWith("uri:", ignoreCase = true)) {
             if (!selectedFavoriteName.isNullOrBlank()) return selectedFavoriteName
             matchFavorite(start, favorites)?.let { return it.title }
@@ -288,7 +287,7 @@ object LoginStartSelectorLogic {
             return "Region: " + start.removePrefix("uri:").replace("&", " ")
         }
         return selectedDest?.toDisplayLabel()
-            ?: context?.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_LAST_LOCATION))
+            ?: context?.getString(UiStateR.string.shell_login_last_location)
             ?: "Last location"
     }
 }
@@ -398,11 +397,11 @@ fun resolveRestoredDestination(
 enum class LoginBiometricReadiness(
     @param:StringRes val labelRes: Int,
 ) {
-    READY(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_READY)),
-    DISABLED(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_OFF)),
-    NOT_ENROLLED(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_NOT_ENROLLED)),
-    SECURITY_UPDATE_REQUIRED(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_SECURITY_UPDATE)),
-    UNAVAILABLE(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_UNAVAILABLE)),
+    READY(UiStateR.string.shell_login_biometric_readiness_ready),
+    DISABLED(UiStateR.string.shell_login_biometric_readiness_off),
+    NOT_ENROLLED(UiStateR.string.shell_login_biometric_readiness_not_enrolled),
+    SECURITY_UPDATE_REQUIRED(UiStateR.string.shell_login_biometric_readiness_security_update),
+    UNAVAILABLE(UiStateR.string.shell_login_biometric_readiness_unavailable),
 }
 
 /**

@@ -1,11 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.RlvaTouchBlockReason
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 
 /**
@@ -23,28 +22,28 @@ fun rlvaTouchBlockedNotice(reach: ViewerSession.RlvaTouchReach): RlvaReachBlocke
     RlvaTouchBlockReason.DISTANCE_EXCEEDED -> rlvaTouchBlockedNotice(reach.maxDistanceMeters)
 
     RlvaTouchBlockReason.MISSING_POSITION -> RlvaReachBlockedNotice(
-        ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_SHARED_MEDIA_ERROR_TOUCH_RLVA_UNKNOWN_DISTANCE),
+        UiStateR.string.world_shared_media_error_touch_rlva_unknown_distance,
         null,
     )
 
     RlvaTouchBlockReason.TOUCH_RESTRICTED,
     RlvaTouchBlockReason.NONE,
     -> RlvaReachBlockedNotice(
-        ViewerResourceBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_TOUCH_RESTRICTED),
+        UiStateR.string.core_notice_rlva_touch_restricted,
         null,
     )
 }
 
 fun rlvaTouchBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice = if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
-    RlvaReachBlockedNotice(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_ACTION_SHEET_TOUCH_BLOCKED_RLVA_MAX), maxDistanceMeters)
+    RlvaReachBlockedNotice(UiStateR.string.world_action_sheet_touch_blocked_rlva_max, maxDistanceMeters)
 } else {
-    RlvaReachBlockedNotice(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_SHARED_MEDIA_ERROR_TOUCH_RLVA_UNKNOWN_DISTANCE), null)
+    RlvaReachBlockedNotice(UiStateR.string.world_shared_media_error_touch_rlva_unknown_distance, null)
 }
 
 fun rlvaSitBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice = if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
-    RlvaReachBlockedNotice(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_ACTION_SHEET_SIT_BLOCKED_RLVA_MAX), maxDistanceMeters)
+    RlvaReachBlockedNotice(UiStateR.string.world_action_sheet_sit_blocked_rlva_max, maxDistanceMeters)
 } else {
-    RlvaReachBlockedNotice(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_ACTION_SIT_BLOCKED_RLVA), null)
+    RlvaReachBlockedNotice(UiStateR.string.world_action_sit_blocked_rlva, null)
 }
 
 fun Context.rlvaReachBlockedMessage(notice: RlvaReachBlockedNotice): String = notice.maxDistanceMeters?.let { limit ->

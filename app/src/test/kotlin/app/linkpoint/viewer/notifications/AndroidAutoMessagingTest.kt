@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.notifications
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -23,7 +24,6 @@ import app.linkpoint.viewer.BackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationStrings
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.UnreadConversationSnapshot
 import app.linkpoint.viewer.UnreadLine
@@ -333,8 +333,8 @@ class AndroidAutoMessagingTest {
         assertTrue(shieldActions.any { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ })
         val shieldStyle = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(shieldPosted)
         assertNotNull(shieldStyle)
-        val redactedSender = context.getString(R.string.privacy_shield_redacted_chat_sender)
-        val redactedBody = context.getString(R.string.privacy_shield_redacted_chat_body)
+        val redactedSender = context.getString(ViewerHostR.string.privacy_shield_redacted_chat_sender)
+        val redactedBody = context.getString(ViewerHostR.string.privacy_shield_redacted_chat_body)
         assertEquals(redactedSender, shieldStyle!!.conversationTitle?.toString())
         assertEquals(redactedBody, shieldStyle.messages.single().text.toString())
         assertFalse(shieldStyle.messages.single().text.toString().contains("dock"))
@@ -456,7 +456,7 @@ class AndroidAutoMessagingTest {
             groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
         )
 
-        val expectedBlockedText = context.getString(R.string.notif_direct_reply_blocked_text)
+        val expectedBlockedText = context.getString(ViewerHostR.string.notif_direct_reply_blocked_text)
 
         // When Privacy Shield is off (e.g. RLVa @sendim=n), show conversation title and no RemoteInput action.
         poster.postDirectReplyBlocked(request)
@@ -477,7 +477,7 @@ class AndroidAutoMessagingTest {
         assertEquals(NotificationCompat.CATEGORY_ERROR, shieldPosted.category)
         assertEquals(NotificationCompat.VISIBILITY_PRIVATE, shieldPosted.visibility)
         assertEquals(
-            context.getString(R.string.privacy_shield_redacted_chat_sender),
+            context.getString(ViewerHostR.string.privacy_shield_redacted_chat_sender),
             shieldPosted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString(),
         )
         assertEquals(expectedBlockedText, shieldPosted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString())
@@ -518,9 +518,9 @@ class AndroidAutoMessagingTest {
 
         val shieldPosted = shadowOf(notificationManager).getNotification(7112)
         assertNotNull(shieldPosted)
-        val redactedSender = context.getString(R.string.privacy_shield_redacted_chat_sender)
-        val redactedBody = context.getString(R.string.privacy_shield_redacted_chat_body)
-        val selfLabel = context.getString(R.string.notif_direct_reply_you)
+        val redactedSender = context.getString(ViewerHostR.string.privacy_shield_redacted_chat_sender)
+        val redactedBody = context.getString(ViewerHostR.string.privacy_shield_redacted_chat_body)
+        val selfLabel = context.getString(ViewerHostR.string.notif_direct_reply_you)
 
         assertEquals(NotificationCompat.CATEGORY_MESSAGE, shieldPosted.category)
         assertEquals(NotificationCompat.VISIBILITY_PRIVATE, shieldPosted.visibility)
@@ -649,7 +649,7 @@ class AndroidAutoMessagingTest {
             val reposted = shadowOf(notificationManager).getNotification(trackedId)
             assertNotNull(reposted)
             val repostedTitle = reposted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString().orEmpty()
-            assertTrue(repostedTitle.startsWith(context.getString(R.string.privacy_shield_redacted_chat_sender)))
+            assertTrue(repostedTitle.startsWith(context.getString(ViewerHostR.string.privacy_shield_redacted_chat_sender)))
             assertFalse(repostedTitle.contains("Fixture"))
             assertFalse(reposted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString().orEmpty().contains("Fixture"))
             assertNotNull(shadowOf(notificationManager).getNotification(unrelatedId))
@@ -683,10 +683,10 @@ class AndroidAutoMessagingTest {
             groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
         )
         val staleRequest = disconnectedRequest.copy(notificationId = 7115)
-        val redactedSender = context.getString(R.string.privacy_shield_redacted_chat_sender)
-        val expectedDisconnectedText = context.getString(R.string.notif_direct_reply_disconnected_text)
-        val expectedReconnectLabel = context.getString(R.string.notif_direct_reply_disconnected_action)
-        val expectedStaleText = context.getString(R.string.notif_direct_reply_session_changed_text)
+        val redactedSender = context.getString(ViewerHostR.string.privacy_shield_redacted_chat_sender)
+        val expectedDisconnectedText = context.getString(ViewerHostR.string.notif_direct_reply_disconnected_text)
+        val expectedReconnectLabel = context.getString(ViewerHostR.string.notif_direct_reply_disconnected_action)
+        val expectedStaleText = context.getString(ViewerHostR.string.notif_direct_reply_session_changed_text)
 
         // Non-shield parity: plaintext group title preserved.
         privacyChecks = 0

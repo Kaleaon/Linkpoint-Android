@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.R
 import org.junit.Assert.assertEquals
@@ -20,7 +21,7 @@ class ParcelObjectsAndLandingUiTest {
         val src = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" +
             loadPackage("app", "app.linkpoint.viewer.ui")
         val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
-        assertTrue("Must define ParcelAdminTab.OBJECTS", src.contains("OBJECTS(\"Objects\", labelRes = R.string.enum_parcel_admin_tab_objects)"))
+        assertTrue("Must define ParcelAdminTab.OBJECTS", src.contains("OBJECTS(\"Objects\", labelRes = ViewerHostR.string.enum_parcel_admin_tab_objects)"))
         assertTrue("Must wire objects sub-view to ParcelAdminTab.OBJECTS", src.contains("\"objects\" -> ParcelAdminTab.OBJECTS"))
         assertTrue(
             "Must expose objects entry in CSUB[SCREEN_PARCEL] with parcel_tab_ test tag",

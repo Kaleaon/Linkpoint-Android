@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -38,7 +40,6 @@ import app.linkpoint.core.model.BulkScriptRecompileProgress
 import app.linkpoint.core.model.BulkScriptRecompileSkipReason
 import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.model.TaskInventoryItem
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -125,14 +126,14 @@ fun BuildStudioBulkScriptRecompileSheet(
                 progress = result
                 val summary = if (result.cancelled) {
                     context.resources.getQuantityString(
-                        ViewerResourceBridge.pluralResByName("world_build_studio_scripts_recompile_cancelled_summary", "Cancelled · %1\$d of %2\$d script compiled", "Cancelled · %1\$d of %2\$d scripts compiled"),
+                        BuildStudioR.plurals.world_build_studio_scripts_recompile_cancelled_summary,
                         result.totalCount,
                         result.compiledCount,
                         result.totalCount,
                     )
                 } else {
                     context.getString(
-                        ViewerResourceBridge.stringResByName("world_build_studio_scripts_recompile_summary", "Compiled %1\$d · Skipped %2\$d · Failed %3\$d"),
+                        BuildStudioR.string.world_build_studio_scripts_recompile_summary,
                         result.compiledCount,
                         result.skippedCount,
                         result.failedCount,
@@ -146,7 +147,7 @@ fun BuildStudioBulkScriptRecompileSheet(
                     progress = cancelledSnapshot
                     onStatus(
                         context.resources.getQuantityString(
-                            ViewerResourceBridge.pluralResByName("world_build_studio_scripts_recompile_cancelled_summary", "Cancelled · %1\$d of %2\$d script compiled", "Cancelled · %1\$d of %2\$d scripts compiled"),
+                            BuildStudioR.plurals.world_build_studio_scripts_recompile_cancelled_summary,
                             cancelledSnapshot.totalCount,
                             cancelledSnapshot.compiledCount,
                             cancelledSnapshot.totalCount,
@@ -158,14 +159,14 @@ fun BuildStudioBulkScriptRecompileSheet(
             } catch (err: Exception) {
                 val msg = when {
                     err is IllegalStateException && !session.rlva.canViewScript() ->
-                        context.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_viewscript_restricted", "Viewing or editing scripts is blocked by RLVa restrictions."))
+                        context.getString(UiComponentsR.string.core_notice_rlva_viewscript_restricted)
 
                     err is IllegalStateException ->
                         disconnectedMsg
 
                     else ->
                         err.message?.takeIf(String::isNotBlank)
-                            ?: context.getString(ViewerResourceBridge.stringResByName("world_build_studio_scripts_recompile_status_failed_fallback", "Compilation failed"))
+                            ?: context.getString(BuildStudioR.string.world_build_studio_scripts_recompile_status_failed_fallback)
                 }
                 onStatus(msg, true)
             } finally {

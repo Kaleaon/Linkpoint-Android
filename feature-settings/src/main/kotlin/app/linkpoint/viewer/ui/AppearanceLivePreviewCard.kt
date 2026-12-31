@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.theme.R as ViewerThemeR
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -20,7 +22,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
@@ -602,12 +603,12 @@ fun LiveDesignPreviewCard(
                                                             text = stringResource(
                                                                 when {
                                                                     crtPaused ->
-                                                                        ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
+                                                                        SettingsR.string.settings_appearance_badge_crt_paused
 
                                                                     effectiveCrtEnabled ->
-                                                                        ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_on", "CRT ON")
+                                                                        SettingsR.string.settings_appearance_badge_crt_on
 
-                                                                    else -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
+                                                                    else -> SettingsR.string.settings_appearance_badge_crt_off
                                                                 },
                                                             ),
                                                             accent = when {
@@ -624,12 +625,12 @@ fun LiveDesignPreviewCard(
                                                             text = stringResource(
                                                                 when {
                                                                     glassPaused ->
-                                                                        ViewerResourceBridge.stringResByName("settings_appearance_badge_glass_paused", "GLASS PAUSED")
+                                                                        SettingsR.string.settings_appearance_badge_glass_paused
 
                                                                     effectiveGlassEnabled ->
-                                                                        ViewerResourceBridge.stringResByName("settings_appearance_badge_glass_on", "GLASS ON")
+                                                                        SettingsR.string.settings_appearance_badge_glass_on
 
-                                                                    else -> ViewerResourceBridge.stringResByName("settings_appearance_badge_glass_off", "GLASS OFF")
+                                                                    else -> SettingsR.string.settings_appearance_badge_glass_off
                                                                 },
                                                             ),
                                                             accent = when {
@@ -643,9 +644,9 @@ fun LiveDesignPreviewCard(
                                                     else -> SettingsAccentBadge(
                                                         text = stringResource(
                                                             if (if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light) {
-                                                                ViewerResourceBridge.stringResByName("enum_palette_family_daylight", "Daylight")
+                                                                ViewerThemeR.string.enum_palette_family_daylight
                                                             } else {
-                                                                ViewerResourceBridge.stringResByName("settings_appearance_mode_dark", "Dark")
+                                                                SettingsR.string.settings_appearance_mode_dark
                                                             },
                                                         ),
                                                         accent = lp.info,

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -43,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.EditableThemeToken
@@ -90,14 +90,14 @@ private data class QuickPickerSwatch(
 )
 
 private val QUICK_PICKER_SWATCHES = listOf(
-    QuickPickerSwatch("#22FF88", ViewerResourceBridge.stringResByName("theme_studio_swatch_neon_green", "Neon green")),
-    QuickPickerSwatch("#00E477", ViewerResourceBridge.stringResByName("theme_studio_swatch_emerald", "Emerald")),
-    QuickPickerSwatch("#FFBD58", ViewerResourceBridge.stringResByName("theme_studio_swatch_amber", "Amber")),
-    QuickPickerSwatch("#6EC1FF", ViewerResourceBridge.stringResByName("theme_studio_swatch_sky_blue", "Sky blue")),
-    QuickPickerSwatch("#D278FF", ViewerResourceBridge.stringResByName("theme_studio_swatch_violet", "Violet")),
-    QuickPickerSwatch("#FF6B7A", ViewerResourceBridge.stringResByName("theme_studio_swatch_coral_red", "Coral red")),
-    QuickPickerSwatch("#DFE3E1", ViewerResourceBridge.stringResByName("theme_studio_swatch_soft_white", "Soft white")),
-    QuickPickerSwatch("#0A0F0E", ViewerResourceBridge.stringResByName("theme_studio_swatch_obsidian", "Obsidian")),
+    QuickPickerSwatch("#22FF88", SettingsR.string.theme_studio_swatch_neon_green),
+    QuickPickerSwatch("#00E477", SettingsR.string.theme_studio_swatch_emerald),
+    QuickPickerSwatch("#FFBD58", SettingsR.string.theme_studio_swatch_amber),
+    QuickPickerSwatch("#6EC1FF", SettingsR.string.theme_studio_swatch_sky_blue),
+    QuickPickerSwatch("#D278FF", SettingsR.string.theme_studio_swatch_violet),
+    QuickPickerSwatch("#FF6B7A", SettingsR.string.theme_studio_swatch_coral_red),
+    QuickPickerSwatch("#DFE3E1", SettingsR.string.theme_studio_swatch_soft_white),
+    QuickPickerSwatch("#0A0F0E", SettingsR.string.theme_studio_swatch_obsidian),
 )
 
 @Composable

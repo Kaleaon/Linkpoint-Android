@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,7 +50,6 @@ import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.tools.ContactSetState
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
@@ -1443,7 +1443,7 @@ class PressChromeAlignmentRobolectricTest {
             "Expected migrated InventoryFilterSheet section titles to render DOUBLE_EDITORIAL dividers under Press, got ${sectionDividers.size}",
             sectionDividers.size >= 4,
         )
-        val sheetTitle = app.getString(R.string.commerce_grid_search_filters)
+        val sheetTitle = app.getString(UiComponentsR.string.commerce_grid_search_filters)
         val titleNode = composeRule.onNodeWithText(sheetTitle).assertIsDisplayed().fetchSemanticsNode()
         val families = extractFontFamilies(titleNode)
         assertTrue(
@@ -1470,7 +1470,7 @@ class PressChromeAlignmentRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("world_map_legend_sheet").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("panel_double_editorial_divider", useUnmergedTree = true).assertExists()
-        val sheetTitle = app.getString(R.string.world_map_legend_title)
+        val sheetTitle = app.getString(UiComponentsR.string.world_map_legend_title)
         val titleNode = composeRule.onNodeWithText(sheetTitle).assertIsDisplayed().fetchSemanticsNode()
         val families = extractFontFamilies(titleNode)
         assertTrue(

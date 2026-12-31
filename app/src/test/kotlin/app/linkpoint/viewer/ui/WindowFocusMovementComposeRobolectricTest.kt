@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.os.Build
 import android.view.KeyEvent
 import androidx.compose.foundation.layout.Column
@@ -33,7 +34,6 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.viewer.PictureInPicturePolicy
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.handleWindowFocusChanged
@@ -168,8 +168,8 @@ class WindowFocusMovementComposeRobolectricTest {
     @Test
     fun virtualTouchJoystickResetsHeldKeysAndRunDetentOnWindowFocusLossAndDoesNotReplayOnRegain() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val neutralDesc = app.getString(R.string.world_touch_joystick_state_neutral)
-        val runningDesc = app.getString(R.string.world_touch_joystick_state_running)
+        val neutralDesc = app.getString(WorldToolsR.string.world_touch_joystick_state_neutral)
+        val runningDesc = app.getString(WorldToolsR.string.world_touch_joystick_state_running)
         val fakeWindowInfo = FakeWindowInfo(initialFocused = true)
         val emittedStates = mutableListOf<TouchJoystickState>()
 
@@ -249,8 +249,8 @@ class WindowFocusMovementComposeRobolectricTest {
     @Test
     fun virtualTouchJoystickCancelsHeldTouchDragOnWindowFocusLossIgnoresUnfocusedMovesAndDoesNotReplayOnRegain() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val neutralDesc = app.getString(R.string.world_touch_joystick_state_neutral)
-        val runningDesc = app.getString(R.string.world_touch_joystick_state_running)
+        val neutralDesc = app.getString(WorldToolsR.string.world_touch_joystick_state_neutral)
+        val runningDesc = app.getString(WorldToolsR.string.world_touch_joystick_state_running)
         val fakeWindowInfo = FakeWindowInfo(initialFocused = true)
         val emittedStates = mutableListOf<TouchJoystickState>()
 
@@ -343,8 +343,8 @@ class WindowFocusMovementComposeRobolectricTest {
     @Test
     fun virtualTouchJoystickCancelsHeldTouchDragOnTransientInputEnabledToggleAndPreventsUnpressedEmissions() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val neutralDesc = app.getString(R.string.world_touch_joystick_state_neutral)
-        val runningDesc = app.getString(R.string.world_touch_joystick_state_running)
+        val neutralDesc = app.getString(WorldToolsR.string.world_touch_joystick_state_neutral)
+        val runningDesc = app.getString(WorldToolsR.string.world_touch_joystick_state_running)
         val fakeWindowInfo = FakeWindowInfo(initialFocused = true)
         var inputEnabled by mutableStateOf(true)
         val emittedStates = mutableListOf<TouchJoystickState>()
@@ -419,8 +419,8 @@ class WindowFocusMovementComposeRobolectricTest {
     @Test
     fun virtualTouchJoystickReEmitsUpdatedHorizontalModeDuringFocusedEnabledDragWithoutCancellingTouch() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val activeDesc = app.getString(R.string.world_touch_joystick_state_active)
-        val runningDesc = app.getString(R.string.world_touch_joystick_state_running)
+        val activeDesc = app.getString(WorldToolsR.string.world_touch_joystick_state_active)
+        val runningDesc = app.getString(WorldToolsR.string.world_touch_joystick_state_running)
         val fakeWindowInfo = FakeWindowInfo(initialFocused = true)
         var horizontalMode by mutableStateOf(JoystickHorizontalMode.TURN)
         val emittedStates = mutableListOf<TouchJoystickState>()

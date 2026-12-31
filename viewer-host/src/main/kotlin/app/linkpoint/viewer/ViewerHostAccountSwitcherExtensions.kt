@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.audio.MediaFilterRules
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -37,8 +38,6 @@ import app.linkpoint.viewer.data.savedPasswordCount
 import app.linkpoint.viewer.data.tosAccepted
 import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -397,26 +396,26 @@ internal fun ViewerHost.syncApprovedOutboxItemsImpl(
                 outboxSyncNotice.value = when {
                     report.failedCount > 0 && report.succeededCount > 0 -> {
                         val syncedPart = localizedApp.resources.getQuantityString(
-                            ViewerHostBridge.pluralRes(ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL_SYNCED),
+                            ViewerHostR.plurals.offline_outbox_sync_notice_partial_synced,
                             report.succeededCount,
                             report.succeededCount,
                         )
                         val failedPart = localizedApp.resources.getQuantityString(
-                            ViewerHostBridge.pluralRes(ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL_FAILED),
+                            ViewerHostR.plurals.offline_outbox_sync_notice_partial_failed,
                             report.failedCount,
                             report.failedCount,
                         )
-                        localizedApp.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL), syncedPart, failedPart)
+                        localizedApp.getString(ViewerHostR.string.offline_outbox_sync_notice_partial, syncedPart, failedPart)
                     }
 
                     report.failedCount > 0 -> localizedApp.resources.getQuantityString(
-                        ViewerHostBridge.pluralRes(ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_FAILED),
+                        ViewerHostR.plurals.offline_outbox_sync_notice_failed,
                         report.failedCount,
                         report.failedCount,
                     )
 
                     report.succeededCount > 0 -> localizedApp.resources.getQuantityString(
-                        ViewerHostBridge.pluralRes(ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_SUCCEEDED),
+                        ViewerHostR.plurals.offline_outbox_sync_notice_succeeded,
                         report.succeededCount,
                         report.succeededCount,
                     )

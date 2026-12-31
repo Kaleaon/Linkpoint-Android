@@ -1,11 +1,11 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 
 /**
@@ -63,47 +63,47 @@ data class BackgroundNotificationStrings(
         fun fromContext(context: Context): BackgroundNotificationStrings {
             val localized = LocalizedContextProvider.wrap(context)
             return BackgroundNotificationStrings(
-                fallbackResident = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT)),
-                fallbackScriptedObject = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_SCRIPTED_OBJECT)),
-                fallbackNearby = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_NEARBY)),
-                localChatTitle = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_CHANNEL_LOCAL_CHAT_NAME)),
-                fallbackGroup = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_GROUP)),
-                fallbackMember = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_MEMBER)),
-                fallbackConference = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE)),
-                inventoryOffersTitle = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_CHANNEL_INVENTORY_OFFERS_NAME)),
-                lindenSalesTitle = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_CHANNEL_LINDEN_SALES_NAME)),
-                worldAlertsTitle = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_CHANNEL_WORLD_ALERTS_NAME)),
-                radarAlertsTitle = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_CHANNEL_RADAR_ALERTS_NAME)),
+                fallbackResident = localized.getString(ViewerHostR.string.notif_fallback_resident),
+                fallbackScriptedObject = localized.getString(ViewerHostR.string.notif_fallback_scripted_object),
+                fallbackNearby = localized.getString(ViewerHostR.string.notif_fallback_nearby),
+                localChatTitle = localized.getString(ViewerHostR.string.notif_channel_local_chat_name),
+                fallbackGroup = localized.getString(ViewerHostR.string.notif_fallback_group),
+                fallbackMember = localized.getString(ViewerHostR.string.notif_fallback_member),
+                fallbackConference = localized.getString(ViewerHostR.string.notif_fallback_conference),
+                inventoryOffersTitle = localized.getString(ViewerHostR.string.notif_channel_inventory_offers_name),
+                lindenSalesTitle = localized.getString(ViewerHostR.string.notif_channel_linden_sales_name),
+                worldAlertsTitle = localized.getString(ViewerHostR.string.notif_channel_world_alerts_name),
+                radarAlertsTitle = localized.getString(ViewerHostR.string.notif_channel_radar_alerts_name),
                 groupNoticeSubject = { subject ->
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_GROUP_NOTICE_SUBJECT), LocaleFormatters.isolateBidi(subject))
+                    localized.getString(ViewerHostR.string.notif_group_notice_subject, LocaleFormatters.isolateBidi(subject))
                 },
-                groupNoticeEmpty = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_GROUP_NOTICE_EMPTY)),
-                offerLureFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_OFFER_LURE_FALLBACK)),
+                groupNoticeEmpty = localized.getString(ViewerHostR.string.notif_group_notice_empty),
+                offerLureFallback = localized.getString(ViewerHostR.string.notif_offer_lure_fallback),
                 offerLure = { from, text ->
                     localized.getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_OFFER_LURE),
+                        ViewerHostR.string.notif_offer_lure,
                         LocaleFormatters.isolateBidi(from),
                         LocaleFormatters.isolateBidi(text),
                     )
                 },
-                offerTeleportRequestFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_OFFER_TELEPORT_REQUEST_FALLBACK)),
+                offerTeleportRequestFallback = localized.getString(ViewerHostR.string.notif_offer_teleport_request_fallback),
                 offerTeleportRequest = { from, text ->
                     localized.getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_OFFER_TELEPORT_REQUEST),
+                        ViewerHostR.string.notif_offer_teleport_request,
                         LocaleFormatters.isolateBidi(from),
                         LocaleFormatters.isolateBidi(text),
                     )
                 },
                 offerFriend = { from ->
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_OFFER_FRIEND), LocaleFormatters.isolateBidi(from))
+                    localized.getString(ViewerHostR.string.notif_offer_friend, LocaleFormatters.isolateBidi(from))
                 },
-                offerInventoryItemFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_OFFER_INVENTORY_ITEM_FALLBACK)),
+                offerInventoryItemFallback = localized.getString(ViewerHostR.string.notif_offer_inventory_item_fallback),
                 offerInventoryAssetType = { assetType ->
                     ViewerHostBridge.notecardAssetTypeLabel(localized, assetType)
                 },
                 offerInventory = { type, from, text ->
                     localized.getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_OFFER_INVENTORY),
+                        ViewerHostR.string.notif_offer_inventory,
                         type,
                         LocaleFormatters.isolateBidi(from),
                         LocaleFormatters.isolateBidi(text),
@@ -111,28 +111,28 @@ data class BackgroundNotificationStrings(
                 },
                 offerGroupInvite = { group, from ->
                     localized.getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_OFFER_GROUP_INVITE),
+                        ViewerHostR.string.notif_offer_group_invite,
                         LocaleFormatters.isolateBidi(group),
                         LocaleFormatters.isolateBidi(from),
                     )
                 },
                 offerConferenceInvite = { session, from ->
                     localized.getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_OFFER_CONFERENCE_INVITE),
+                        ViewerHostR.string.notif_offer_conference_invite,
                         LocaleFormatters.isolateBidi(session),
                         LocaleFormatters.isolateBidi(from),
                     )
                 },
                 paymentReceived = { amount, counterparty ->
                     localized.getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PAYMENT_RECEIVED),
+                        ViewerHostR.string.notif_payment_received,
                         amount,
                         LocaleFormatters.isolateBidi(counterparty),
                     )
                 },
                 paymentReceivedWithDetail = { amount, counterparty, detail ->
                     localized.getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PAYMENT_RECEIVED_DETAIL),
+                        ViewerHostR.string.notif_payment_received_detail,
                         amount,
                         LocaleFormatters.isolateBidi(counterparty),
                         LocaleFormatters.isolateBidi(detail),
@@ -140,14 +140,14 @@ data class BackgroundNotificationStrings(
                 },
                 paymentPaid = { amount, counterparty ->
                     localized.getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PAYMENT_PAID),
+                        ViewerHostR.string.notif_payment_paid,
                         amount,
                         LocaleFormatters.isolateBidi(counterparty),
                     )
                 },
                 paymentPaidWithDetail = { amount, counterparty, detail ->
                     localized.getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PAYMENT_PAID_DETAIL),
+                        ViewerHostR.string.notif_payment_paid_detail,
                         amount,
                         LocaleFormatters.isolateBidi(counterparty),
                         LocaleFormatters.isolateBidi(detail),
@@ -155,35 +155,35 @@ data class BackgroundNotificationStrings(
                 },
                 paymentSystem = { amount ->
                     localized.getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PAYMENT_SYSTEM),
+                        ViewerHostR.string.notif_payment_system,
                         amount,
                     )
                 },
                 paymentSystemWithDetail = { amount, detail ->
                     localized.getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PAYMENT_SYSTEM_DETAIL),
+                        ViewerHostR.string.notif_payment_system_detail,
                         amount,
                         LocaleFormatters.isolateBidi(detail),
                     )
                 },
-                paymentSystemFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PAYMENT_SYSTEM_FALLBACK)),
-                dialogMessageFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIALOG_MESSAGE_FALLBACK)),
-                permissionFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PERMISSION_FALLBACK)),
+                paymentSystemFallback = localized.getString(ViewerHostR.string.notif_payment_system_fallback),
+                dialogMessageFallback = localized.getString(ViewerHostR.string.notif_dialog_message_fallback),
+                permissionFallback = localized.getString(ViewerHostR.string.notif_permission_fallback),
                 permissionDebit = { obj, perms ->
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PERMISSION_DEBIT), LocaleFormatters.isolateBidi(obj), perms)
+                    localized.getString(ViewerHostR.string.notif_permission_debit, LocaleFormatters.isolateBidi(obj), perms)
                 },
                 permissionRequest = { obj, perms ->
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PERMISSION_REQUEST), LocaleFormatters.isolateBidi(obj), perms)
+                    localized.getString(ViewerHostR.string.notif_permission_request, LocaleFormatters.isolateBidi(obj), perms)
                 },
-                worldAlertFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_WORLD_ALERT_FALLBACK)),
-                companionReconnectExhausted = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_COMPANION_RECONNECT_EXHAUSTED)),
-                companionReconnectMfaRequired = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_COMPANION_RECONNECT_MFA_REQUIRED)),
-                companionReconnectAuthRefused = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_COMPANION_RECONNECT_AUTH_REFUSED)),
-                companionDisconnectedKicked = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_COMPANION_DISCONNECTED_KICKED)),
-                redactedNotificationTitle = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_NOTIFICATION_TITLE)),
-                redactedNotificationBody = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_NOTIFICATION_BODY)),
-                redactedChatSender = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_CHAT_SENDER)),
-                redactedChatBody = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_CHAT_BODY)),
+                worldAlertFallback = localized.getString(ViewerHostR.string.notif_world_alert_fallback),
+                companionReconnectExhausted = localized.getString(ViewerHostR.string.notif_companion_reconnect_exhausted),
+                companionReconnectMfaRequired = localized.getString(ViewerHostR.string.notif_companion_reconnect_mfa_required),
+                companionReconnectAuthRefused = localized.getString(ViewerHostR.string.notif_companion_reconnect_auth_refused),
+                companionDisconnectedKicked = localized.getString(ViewerHostR.string.notif_companion_disconnected_kicked),
+                redactedNotificationTitle = localized.getString(ViewerHostR.string.privacy_shield_redacted_notification_title),
+                redactedNotificationBody = localized.getString(ViewerHostR.string.privacy_shield_redacted_notification_body),
+                redactedChatSender = localized.getString(ViewerHostR.string.privacy_shield_redacted_chat_sender),
+                redactedChatBody = localized.getString(ViewerHostR.string.privacy_shield_redacted_chat_body),
             )
         }
     }

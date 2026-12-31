@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -25,7 +26,6 @@ import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -209,12 +209,12 @@ open class McpBridgeService : Service() {
                 bridge?.onKillSwitchTriggered()
             }
             killSwitchEngaged = true
-            updateNotification(localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_STATUS_KILL_SWITCH_ENGAGED)))
+            updateNotification(localizedString(ViewerHostR.string.mcp_bridge_status_kill_switch_engaged))
             return START_NOT_STICKY
         }
 
         if (!request.enabled) {
-            tryPromoteForegroundForStop(localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_STATUS_STOPPING)))
+            tryPromoteForegroundForStop(localizedString(ViewerHostR.string.mcp_bridge_status_stopping))
             shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true, startId = startId)
             return START_NOT_STICKY
         }
@@ -222,9 +222,9 @@ open class McpBridgeService : Service() {
         val policy = McpRuntime.policyController
         val bridge = McpRuntime.sessionBridge
         if (policy == null || bridge == null) {
-            tryPromoteForegroundForStop(localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_STATUS_UNAVAILABLE)))
+            tryPromoteForegroundForStop(localizedString(ViewerHostR.string.mcp_bridge_status_unavailable))
             McpRuntime.updateStatus(
-                McpRuntimeStatus.Failed(localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_ERROR_SESSION_NOT_INITIALIZED))),
+                McpRuntimeStatus.Failed(localizedString(ViewerHostR.string.mcp_bridge_error_session_not_initialized)),
             )
             shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
             return START_NOT_STICKY
@@ -239,10 +239,10 @@ open class McpBridgeService : Service() {
 
         try {
             val scopeLabel = localizedScopeLabelSafe(request.accessScope)
-            startForegroundNow(localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_STATUS_STARTING), scopeLabel))
+            startForegroundNow(localizedString(ViewerHostR.string.mcp_bridge_status_starting, scopeLabel))
         } catch (e: Exception) {
             McpRuntime.updateStatus(
-                McpRuntimeStatus.Failed(e.message ?: localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_ERROR_START_FAILED))),
+                McpRuntimeStatus.Failed(e.message ?: localizedString(ViewerHostR.string.mcp_bridge_error_start_failed)),
             )
             shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
             return START_NOT_STICKY
@@ -273,7 +273,7 @@ open class McpBridgeService : Service() {
 
                 val (advertisedHost, bindAddress) = resolveBindAndAdvertisedHost(
                     scope = accessScope,
-                    noWifiErrorMessage = localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_ERROR_NO_WIFI_IPV4)),
+                    noWifiErrorMessage = localizedString(ViewerHostR.string.mcp_bridge_error_no_wifi_ipv4),
                 ) {
                     resolveWifiIpv4Address()
                 }
@@ -319,7 +319,7 @@ open class McpBridgeService : Service() {
                             McpRuntime.updateRelayState(st)
                             if (server != null) {
                                 updateNotification(
-                                    localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_STATUS_INTERNET_RELAY), localizedRelayStatusText(st)),
+                                    localizedString(ViewerHostR.string.mcp_bridge_status_internet_relay, localizedRelayStatusText(st)),
                                 )
                             }
                         },
@@ -374,7 +374,7 @@ open class McpBridgeService : Service() {
                 }
                 val relayOffStatusText = if (accessScope != McpAccessScope.INTERNET_RELAY) {
                     localizedString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_OFF),
+                        ViewerHostR.string.mcp_bridge_relay_off,
                         localizedScopeLabelSafe(accessScope),
                     )
                 } else {
@@ -431,7 +431,7 @@ open class McpBridgeService : Service() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val errorMessage = e.message ?: localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_ERROR_START_FAILED))
+                val errorMessage = e.message ?: localizedString(ViewerHostR.string.mcp_bridge_error_start_failed)
                 val shouldFail = synchronized(serverLock) {
                     if (!isActive || isDestroyed || startupGeneration.get() != generation) {
                         false
@@ -906,13 +906,13 @@ open class McpBridgeService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return NotificationCompat.Builder(localized, CHANNEL_ID)
-            .setContentTitle(localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_NOTIFICATION_TITLE)))
+            .setContentTitle(localized.getString(ViewerHostR.string.mcp_bridge_notification_title))
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentIntent(openApp)
             .addAction(
                 android.R.drawable.ic_delete,
-                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_ACTION_KILL_SWITCH)),
+                localized.getString(ViewerHostR.string.mcp_bridge_action_kill_switch),
                 killIntent,
             )
             .setOngoing(true)
@@ -959,7 +959,7 @@ open class McpBridgeService : Service() {
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ID,
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_NOTIFICATION_CHANNEL)),
+                    localized.getString(ViewerHostR.string.mcp_bridge_notification_channel),
                     NotificationManager.IMPORTANCE_LOW,
                 ),
             )
@@ -969,7 +969,7 @@ open class McpBridgeService : Service() {
             val instance = activeInstance ?: return
             val localized = LocalizedContextProvider.wrap(context)
             val text = if (instance.killSwitchEngaged) {
-                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_STATUS_KILL_SWITCH_ENGAGED))
+                localized.getString(ViewerHostR.string.mcp_bridge_status_kill_switch_engaged)
             } else {
                 when (val status = McpRuntime.status.value) {
                     is McpRuntimeStatus.Running -> formatModeLabel(
@@ -980,7 +980,7 @@ open class McpBridgeService : Service() {
                     )
 
                     McpRuntimeStatus.Starting -> localized.getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_STATUS_STARTING),
+                        ViewerHostR.string.mcp_bridge_status_starting,
                         localizedScopeLabel(localized, McpAccessScope.LOOPBACK),
                     )
 
@@ -996,37 +996,37 @@ open class McpBridgeService : Service() {
             // A custom statusText with no typed status (test seams) wins over the Off label.
             McpRelayStatus.Off ->
                 if (state.statusText == McpRelayStatus.Off.englishText()) {
-                    context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_STATUS_OFF))
+                    context.getString(ViewerHostR.string.mcp_bridge_relay_status_off)
                 } else {
                     state.statusText
                 }
 
-            McpRelayStatus.Connecting -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_STATUS_CONNECTING))
+            McpRelayStatus.Connecting -> context.getString(ViewerHostR.string.mcp_bridge_relay_status_connecting)
 
-            McpRelayStatus.Connected -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_STATUS_CONNECTED))
+            McpRelayStatus.Connected -> context.getString(ViewerHostR.string.mcp_bridge_relay_status_connected)
 
-            McpRelayStatus.Disconnected -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_STATUS_DISCONNECTED))
+            McpRelayStatus.Disconnected -> context.getString(ViewerHostR.string.mcp_bridge_relay_status_disconnected)
 
             McpRelayStatus.WaitingForNetwork ->
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_STATUS_WAITING_FOR_NETWORK))
+                context.getString(ViewerHostR.string.mcp_bridge_relay_status_waiting_for_network)
 
             is McpRelayStatus.ClosedRetry -> context.getString(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_STATUS_CLOSED_RETRY),
+                ViewerHostR.string.mcp_bridge_relay_status_closed_retry,
                 status.code,
                 status.delaySec,
             )
 
             is McpRelayStatus.ReconnectingRetry -> context.getString(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_STATUS_RECONNECTING_RETRY),
+                ViewerHostR.string.mcp_bridge_relay_status_reconnecting_retry,
                 status.detail,
                 status.delaySec,
             )
 
             McpRelayStatus.TokenTooShort ->
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_TOKEN_TOO_SHORT))
+                context.getString(ViewerHostR.string.mcp_bridge_relay_token_too_short)
 
             McpRelayStatus.TokenMatchesBearer ->
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_TOKEN_MATCHES_BEARER))
+                context.getString(ViewerHostR.string.mcp_bridge_relay_token_matches_bearer)
 
             is McpRelayStatus.Validation -> localizedUrlValidationReason(context, status.invalid)
 
@@ -1039,60 +1039,60 @@ open class McpBridgeService : Service() {
             invalid: McpUrlValidation.Invalid,
         ): String = when (invalid.kind) {
             McpUrlValidationReason.RELAY_EMPTY ->
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_VALIDATION_RELAY_EMPTY))
+                context.getString(ViewerHostR.string.mcp_bridge_relay_validation_relay_empty)
 
             McpUrlValidationReason.RELAY_MALFORMED ->
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_VALIDATION_RELAY_MALFORMED))
+                context.getString(ViewerHostR.string.mcp_bridge_relay_validation_relay_malformed)
 
             McpUrlValidationReason.RELAY_SCHEME ->
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_VALIDATION_RELAY_SCHEME))
+                context.getString(ViewerHostR.string.mcp_bridge_relay_validation_relay_scheme)
 
             McpUrlValidationReason.RELAY_CREDENTIALS ->
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_VALIDATION_RELAY_CREDENTIALS))
+                context.getString(ViewerHostR.string.mcp_bridge_relay_validation_relay_credentials)
 
             McpUrlValidationReason.RELAY_HOST_MISSING ->
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_VALIDATION_RELAY_HOST_MISSING))
+                context.getString(ViewerHostR.string.mcp_bridge_relay_validation_relay_host_missing)
 
             McpUrlValidationReason.RELAY_PLAIN_WS ->
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_VALIDATION_RELAY_PLAIN_WS))
+                context.getString(ViewerHostR.string.mcp_bridge_relay_validation_relay_plain_ws)
 
             McpUrlValidationReason.PUBLIC_EMPTY ->
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_VALIDATION_PUBLIC_EMPTY))
+                context.getString(ViewerHostR.string.mcp_bridge_relay_validation_public_empty)
 
             McpUrlValidationReason.PUBLIC_MALFORMED ->
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_VALIDATION_PUBLIC_MALFORMED))
+                context.getString(ViewerHostR.string.mcp_bridge_relay_validation_public_malformed)
 
             McpUrlValidationReason.PUBLIC_SCHEME ->
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_VALIDATION_PUBLIC_SCHEME))
+                context.getString(ViewerHostR.string.mcp_bridge_relay_validation_public_scheme)
 
             McpUrlValidationReason.PUBLIC_CREDENTIALS ->
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_VALIDATION_PUBLIC_CREDENTIALS))
+                context.getString(ViewerHostR.string.mcp_bridge_relay_validation_public_credentials)
 
             McpUrlValidationReason.PUBLIC_HOST_MISSING ->
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_VALIDATION_PUBLIC_HOST_MISSING))
+                context.getString(ViewerHostR.string.mcp_bridge_relay_validation_public_host_missing)
 
             McpUrlValidationReason.PUBLIC_PLAIN_HTTP ->
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_VALIDATION_PUBLIC_PLAIN_HTTP))
+                context.getString(ViewerHostR.string.mcp_bridge_relay_validation_public_plain_http)
 
             McpUrlValidationReason.BLOCKED_METADATA_HOST ->
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_VALIDATION_BLOCKED_METADATA_HOST))
+                context.getString(ViewerHostR.string.mcp_bridge_relay_validation_blocked_metadata_host)
 
             McpUrlValidationReason.BLOCKED_NON_PUBLIC_HOST ->
                 invalid.detail?.let { detail ->
                     context.getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_VALIDATION_BLOCKED_NON_PUBLIC_HOST_DETAIL),
+                        ViewerHostR.string.mcp_bridge_relay_validation_blocked_non_public_host_detail,
                         detail,
                     )
-                } ?: context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_VALIDATION_BLOCKED_NON_PUBLIC_HOST))
+                } ?: context.getString(ViewerHostR.string.mcp_bridge_relay_validation_blocked_non_public_host)
 
             null -> invalid.reason
         }
 
         fun localizedScopeLabel(context: Context, scope: McpAccessScope): String = when (scope) {
-            McpAccessScope.LOOPBACK -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_SCOPE_LOOPBACK))
-            McpAccessScope.LAN -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_SCOPE_LAN))
-            McpAccessScope.REMOTE_PUBLIC -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_SCOPE_REMOTE_PUBLIC))
-            McpAccessScope.INTERNET_RELAY -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_SCOPE_INTERNET_RELAY))
+            McpAccessScope.LOOPBACK -> context.getString(ViewerHostR.string.mcp_bridge_scope_loopback)
+            McpAccessScope.LAN -> context.getString(ViewerHostR.string.mcp_bridge_scope_lan)
+            McpAccessScope.REMOTE_PUBLIC -> context.getString(ViewerHostR.string.mcp_bridge_scope_remote_public)
+            McpAccessScope.INTERNET_RELAY -> context.getString(ViewerHostR.string.mcp_bridge_scope_internet_relay)
         }
 
         fun formatModeLabel(
@@ -1101,15 +1101,15 @@ open class McpBridgeService : Service() {
             endpointUrl: String,
             activeRelayUrl: String?,
         ): String = when (accessScope) {
-            McpAccessScope.LOOPBACK -> localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_MODE_LOOPBACK), endpointUrl)
+            McpAccessScope.LOOPBACK -> localized.getString(ViewerHostR.string.mcp_bridge_mode_loopback, endpointUrl)
 
-            McpAccessScope.LAN -> localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_MODE_LAN), endpointUrl)
+            McpAccessScope.LAN -> localized.getString(ViewerHostR.string.mcp_bridge_mode_lan, endpointUrl)
 
-            McpAccessScope.REMOTE_PUBLIC -> localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_MODE_REMOTE_PUBLIC), endpointUrl)
+            McpAccessScope.REMOTE_PUBLIC -> localized.getString(ViewerHostR.string.mcp_bridge_mode_remote_public, endpointUrl)
 
             McpAccessScope.INTERNET_RELAY -> localized.getString(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_MODE_INTERNET_RELAY),
-                activeRelayUrl ?: localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_STATUS_CONNECTING)),
+                ViewerHostR.string.mcp_bridge_mode_internet_relay,
+                activeRelayUrl ?: localized.getString(ViewerHostR.string.mcp_bridge_status_connecting),
             )
         }
 

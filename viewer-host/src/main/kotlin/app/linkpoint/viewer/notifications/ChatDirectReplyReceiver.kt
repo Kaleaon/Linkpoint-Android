@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.notifications
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -24,7 +25,6 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.notifyChatBubbles
 import app.linkpoint.viewer.data.setNotificationChannelRevision
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -48,9 +48,9 @@ sealed interface DirectReplyTarget {
     fun resolveConversationTitle(context: Context): String {
         val localized = LocalizedContextProvider.wrap(context)
         return resolveConversationTitle(
-            residentFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT)),
-            groupFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_GROUP)),
-            conferenceFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE)),
+            residentFallback = localized.getString(ViewerHostR.string.notif_fallback_resident),
+            groupFallback = localized.getString(ViewerHostR.string.notif_fallback_group),
+            conferenceFallback = localized.getString(ViewerHostR.string.notif_fallback_conference),
         )
     }
 
@@ -546,7 +546,7 @@ object ChatDirectReply {
             accountId = accountId,
         ) ?: return null
         val localized = LocalizedContextProvider.wrap(context)
-        val markReadLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_ACTION_MARK_AS_READ))
+        val markReadLabel = localized.getString(ViewerHostR.string.notif_action_mark_as_read)
         return NotificationCompat.Action.Builder(
             android.R.drawable.ic_menu_view,
             markReadLabel,
@@ -601,7 +601,7 @@ object ChatDirectReply {
             accountId = accountId,
         ) ?: return null
         val localized = LocalizedContextProvider.wrap(context)
-        val replyLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_ACTION_REPLY))
+        val replyLabel = localized.getString(ViewerHostR.string.notif_action_reply)
         val sanitizedChoices = smartReplyChoices
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -919,7 +919,7 @@ class ChatDirectReplyReceiver constructor(
                 canSendIm = canSendImProvider,
             )
             val nowMs = System.currentTimeMillis()
-            val selfName = localizedContext.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_YOU))
+            val selfName = localizedContext.getString(ViewerHostR.string.notif_direct_reply_you)
 
             val dispatcher = ChatDirectReplyDispatcher(
                 isConnected = { host?.session?.state?.value == ConnectionState.CONNECTED },

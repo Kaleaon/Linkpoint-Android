@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -523,22 +524,22 @@ class LiveUpdateNotificationTest {
     @Test
     fun `BackgroundTaskLiveUpdateState maps Working unpacks and Uploading quotes to ProgressStyle and collapses terminal states`() {
         val rez = BackgroundTaskLiveUpdateState.fromUnpackState(
-            UnpackProgressState.Working("Demo Box", UiText.StringResource(R.string.unpack_rezzing_box)),
+            UnpackProgressState.Working("Demo Box", UiText.StringResource(ViewerHostR.string.unpack_rezzing_box)),
         )
         assertEquals(UnpackLiveUpdateStage.REZ, rez!!.stage)
 
         val inspect = BackgroundTaskLiveUpdateState.fromUnpackState(
-            UnpackProgressState.Working("Demo Box", UiText.StringResource(R.string.unpack_reading_box_contents)),
+            UnpackProgressState.Working("Demo Box", UiText.StringResource(ViewerHostR.string.unpack_reading_box_contents)),
         )
         assertEquals(UnpackLiveUpdateStage.INSPECT, inspect!!.stage)
 
         val copy = BackgroundTaskLiveUpdateState.fromUnpackState(
-            UnpackProgressState.Working("Demo Box", UiText.PluralResource(R.plurals.unpack_copying_to_inventory, 3, 3)),
+            UnpackProgressState.Working("Demo Box", UiText.PluralResource(ViewerHostR.plurals.unpack_copying_to_inventory, 3, 3)),
         )
         assertEquals(UnpackLiveUpdateStage.COPY, copy!!.stage)
 
         val verify = BackgroundTaskLiveUpdateState.fromUnpackState(
-            UnpackProgressState.Working("Demo Box", UiText.StringResource(R.string.unpack_verifying_progress, 2, 4)),
+            UnpackProgressState.Working("Demo Box", UiText.StringResource(ViewerHostR.string.unpack_verifying_progress, 2, 4)),
         )
         assertEquals(UnpackLiveUpdateStage.VERIFY, verify!!.stage)
         assertTrue(verify.progressPercent in 75..99)
@@ -865,7 +866,7 @@ class LiveUpdateNotificationRobolectricTest {
         assertNull("Expected LIVE_UPDATES_CHANNEL sound to be null", liveUpdatesChannel.sound)
         assertFalse("Expected LIVE_UPDATES_CHANNEL vibration to be disabled", liveUpdatesChannel.shouldVibrate())
         assertEquals(Notification.VISIBILITY_PUBLIC, liveUpdatesChannel.lockscreenVisibility)
-        assertEquals(context.getString(R.string.service_live_updates_channel), liveUpdatesChannel.name.toString())
+        assertEquals(context.getString(ViewerHostR.string.service_live_updates_channel), liveUpdatesChannel.name.toString())
 
         val connectionChannel = nm.getNotificationChannel("connection")
         assertNotNull(connectionChannel)
@@ -1275,7 +1276,7 @@ class LiveUpdateNotificationRobolectricTest {
 
         // 1. Box unpack promotes 4-segment ProgressStyle
         val unpackTask = BackgroundTaskLiveUpdateState.fromUnpackState(
-            UnpackProgressState.Working("Starter Box", UiText.StringResource(R.string.unpack_verifying_inventory)),
+            UnpackProgressState.Working("Starter Box", UiText.StringResource(ViewerHostR.string.unpack_verifying_inventory)),
         )
         assertTrue(ViewerService.syncBackgroundTaskProgress(app, unpackTask))
         val unpackNotif = service.postedNotifications.last()

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -37,7 +38,6 @@ import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.sim.LocalGridAccountInfo
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridStatus
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CardStyle
@@ -140,7 +140,7 @@ class OfflineGridControlCardsComposeRobolectricTest {
 
             val _ = composeRule.onNodeWithTag("offline_grid_hero_card").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("offline_grid_hero_status_pill").assertIsDisplayed()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.offline_grid_status_offline_pill)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(WorldToolsR.string.offline_grid_status_offline_pill)).assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("offline_grid_hero_active_resident").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("offline_grid_hero_toggle_button")
                 .assertIsDisplayed()
@@ -158,7 +158,7 @@ class OfflineGridControlCardsComposeRobolectricTest {
                 )
             }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.offline_grid_status_online_pill)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(WorldToolsR.string.offline_grid_status_online_pill)).assertIsDisplayed()
             composeRule.onNodeWithTag("offline_grid_recovery_card").assertDoesNotExist()
 
             // Tapping ACCOUNT SETUP switches active sub-view to "account".
@@ -301,7 +301,7 @@ class OfflineGridControlCardsComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.offline_grid_asset_upload_offline_prompt),
+            app.getString(WorldToolsR.string.offline_grid_asset_upload_offline_prompt),
         ).assertIsDisplayed()
     }
 
@@ -372,7 +372,7 @@ class OfflineGridControlCardsComposeRobolectricTest {
 
         assertEquals(1, confirmedUploads)
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.offline_grid_asset_upload_succeeded, "Brick Wall", uploadedAssetId.toString()),
+            app.getString(WorldToolsR.string.offline_grid_asset_upload_succeeded, "Brick Wall", uploadedAssetId.toString()),
         ).assertIsDisplayed()
     }
 
@@ -582,7 +582,7 @@ class OfflineGridControlCardsComposeRobolectricTest {
             accountBounds.top >= toggleBounds.bottom - 1.dp,
         )
 
-        val accountLabel = app.getString(R.string.offline_grid_account_setup_btn)
+        val accountLabel = app.getString(WorldToolsR.string.offline_grid_account_setup_btn)
         val labelNode = composeRule.onNodeWithText(accountLabel, useUnmergedTree = true)
         val results = mutableListOf<TextLayoutResult>()
         val action = labelNode.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action

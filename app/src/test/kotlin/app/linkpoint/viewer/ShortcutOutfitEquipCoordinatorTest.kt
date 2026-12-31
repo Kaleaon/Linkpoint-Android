@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.OutfitActionResult
@@ -37,7 +38,7 @@ class ShortcutOutfitEquipCoordinatorTest {
         return InventoryActionLogic.formatOutfitActionOutcome(
             context = localized,
             result = result,
-            fallbackErrorMessage = localized.getString(R.string.outfits_action_failed),
+            fallbackErrorMessage = localized.getString(ViewerHostR.string.outfits_action_failed),
         ) { ok -> ok.toUserMessage() }
     }
 
@@ -134,7 +135,7 @@ class ShortcutOutfitEquipCoordinatorTest {
         nextResult = OutfitActionResult.Failed("")
         coordinator.launchEquip(UUID.randomUUID(), awaitWearablesSync = false).join()
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        assertEquals(app.getString(R.string.outfits_action_failed), postedNotices.last())
+        assertEquals(app.getString(ViewerHostR.string.outfits_action_failed), postedNotices.last())
 
         // 4. NotConnected already emits a ViewerNotice.Error in ViewerSession -> no duplicate notice.
         val beforeCount = postedNotices.size

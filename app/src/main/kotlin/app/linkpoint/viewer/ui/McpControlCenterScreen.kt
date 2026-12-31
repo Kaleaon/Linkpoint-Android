@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -654,7 +655,7 @@ fun McpControlCenterScreen(
                         ) {
                             Icon(LinkpointIcons.Action.QrCode, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                            Text(stringResource(R.string.qr_action_show))
+                            Text(stringResource(UiComponentsR.string.qr_action_show))
                         }
                         ThemedButton(
                             onClick = { copyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_mcp_url), primaryDisplayUrl) },
@@ -1118,7 +1119,7 @@ private fun QuickRoutinesMcpCard(host: ViewerHost) {
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
-                text = stringResource(R.string.quick_routines_section_title),
+                text = stringResource(UiComponentsR.string.quick_routines_section_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )

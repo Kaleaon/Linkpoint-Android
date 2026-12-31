@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +48,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.NavigationLayoutPreset
 import app.linkpoint.viewer.data.NavigationLayoutSettings
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -258,7 +259,7 @@ fun NavigationLayoutEditorContent(
                             lastEditedFeedback = ""
                             onSelectCompactSlots(slots)
                             liveAnnouncement = ctx.resources.getQuantityString(
-                                ViewerResourceBridge.pluralResByName("settings_nav_layout_announce_compact_slots", "Compact bar set to %1\$d slot", "Compact bar set to %1\$d slots"),
+                                SettingsR.plurals.settings_nav_layout_announce_compact_slots,
                                 slots,
                                 slots,
                             )
@@ -273,15 +274,15 @@ fun NavigationLayoutEditorContent(
         }
 
         val previewTitleRes = when (chromeMode) {
-            RenderedNavChromeMode.START_RAIL -> ViewerResourceBridge.stringResByName("settings_nav_layout_wide_rail_preview_title", "Wide Rail Preview")
+            RenderedNavChromeMode.START_RAIL -> SettingsR.string.settings_nav_layout_wide_rail_preview_title
 
             RenderedNavChromeMode.PIVOT_ONLY,
             RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
-            -> ViewerResourceBridge.stringResByName("settings_nav_layout_pivot_preview_title", "Pivot Preview")
+            -> SettingsR.string.settings_nav_layout_pivot_preview_title
 
-            RenderedNavChromeMode.COMPACT_BAR -> ViewerResourceBridge.stringResByName("settings_nav_layout_compact_preview_title", "Compact Bar Preview")
+            RenderedNavChromeMode.COMPACT_BAR -> SettingsR.string.settings_nav_layout_compact_preview_title
 
-            RenderedNavChromeMode.DESKTOP_WORKSPACE -> ViewerResourceBridge.stringResByName("settings_nav_layout_saved_preview_title", "Saved Non-Desktop Layout Preview")
+            RenderedNavChromeMode.DESKTOP_WORKSPACE -> SettingsR.string.settings_nav_layout_saved_preview_title
         }
         ThemedSectionTitle(stringResource(previewTitleRes))
 
@@ -434,7 +435,7 @@ fun NavigationLayoutEditorContent(
                         lastEditedFeedback = ""
                         onSelectPreset(preset)
                         liveAnnouncement = ctx.getString(
-                            ViewerResourceBridge.stringResByName("settings_nav_layout_announce_preset", "Applied %1\$s navigation layout preset"),
+                            SettingsR.string.settings_nav_layout_announce_preset,
                             label,
                         )
                     },
@@ -509,7 +510,7 @@ fun NavigationLayoutEditorContent(
                             pendingSwapKey = null
                             onMoveUp(key)
                             val feedback = ctx.getString(
-                                ViewerResourceBridge.stringResByName("settings_nav_layout_announce_moved", "Moved %1\$s to position %2\$d"),
+                                SettingsR.string.settings_nav_layout_announce_moved,
                                 destinationLabel,
                                 index,
                             )
@@ -523,7 +524,7 @@ fun NavigationLayoutEditorContent(
                             pendingSwapKey = null
                             onMoveDown(key)
                             val feedback = ctx.getString(
-                                ViewerResourceBridge.stringResByName("settings_nav_layout_announce_moved", "Moved %1\$s to position %2\$d"),
+                                SettingsR.string.settings_nav_layout_announce_moved,
                                 destinationLabel,
                                 index + 2,
                             )
@@ -538,7 +539,7 @@ fun NavigationLayoutEditorContent(
                             activeSource == null -> {
                                 pendingSwapKey = key
                                 val feedback = ctx.getString(
-                                    ViewerResourceBridge.stringResByName("settings_nav_layout_announce_swap_started", "Select another destination to swap with %1\$s"),
+                                    SettingsR.string.settings_nav_layout_announce_swap_started,
                                     destinationLabel,
                                 )
                                 lastEditedKey = key
@@ -549,7 +550,7 @@ fun NavigationLayoutEditorContent(
                             activeSource == key -> {
                                 pendingSwapKey = null
                                 val feedback = ctx.getString(
-                                    ViewerResourceBridge.stringResByName("settings_nav_layout_announce_swap_cancelled", "Cancelled swap for %1\$s"),
+                                    SettingsR.string.settings_nav_layout_announce_swap_cancelled,
                                     destinationLabel,
                                 )
                                 lastEditedKey = key
@@ -564,7 +565,7 @@ fun NavigationLayoutEditorContent(
                                 pendingSwapKey = null
                                 onSwap(activeSource, key)
                                 val feedback = ctx.getString(
-                                    ViewerResourceBridge.stringResByName("settings_nav_layout_announce_swapped", "Swapped %1\$s and %2\$s"),
+                                    SettingsR.string.settings_nav_layout_announce_swapped,
                                     sourceLabel,
                                     destinationLabel,
                                 )
@@ -579,9 +580,9 @@ fun NavigationLayoutEditorContent(
                             pendingSwapKey = null
                             onToggleHidden(key)
                             val feedback = if (isHidden) {
-                                ctx.getString(ViewerResourceBridge.stringResByName("settings_nav_layout_announce_shown", "Showed %1\$s in navigation"), destinationLabel)
+                                ctx.getString(SettingsR.string.settings_nav_layout_announce_shown, destinationLabel)
                             } else {
-                                ctx.getString(ViewerResourceBridge.stringResByName("settings_nav_layout_announce_hidden", "Hid %1\$s from navigation"), destinationLabel)
+                                ctx.getString(SettingsR.string.settings_nav_layout_announce_hidden, destinationLabel)
                             }
                             lastEditedKey = key
                             lastEditedFeedback = feedback
@@ -605,9 +606,9 @@ fun NavigationLayoutEditorContent(
                     pendingSwapKey = null
                     lastEditedKey = null
                     lastEditedFeedback = ""
-                    liveAnnouncement = ctx.getString(ViewerResourceBridge.stringResByName("settings_nav_layout_announce_reset_restored", "Restored previous navigation layout"))
+                    liveAnnouncement = ctx.getString(SettingsR.string.settings_nav_layout_announce_reset_restored)
                 }
-                liveAnnouncement = ctx.getString(ViewerResourceBridge.stringResByName("settings_nav_layout_reset_undo", "Navigation layout reset to defaults"))
+                liveAnnouncement = ctx.getString(SettingsR.string.settings_nav_layout_reset_undo)
             },
             enabled = resetEnabled,
             variant = ThemedButtonVariant.OUTLINED,
@@ -964,11 +965,11 @@ fun NavigationLayoutDestinationRow(
 
 @StringRes
 fun presetLabelRes(preset: NavigationLayoutPreset?): Int = when (preset) {
-    NavigationLayoutPreset.DEFAULT -> ViewerResourceBridge.stringResByName("settings_nav_layout_preset_default", "Default")
-    NavigationLayoutPreset.SOCIAL -> ViewerResourceBridge.stringResByName("settings_nav_layout_preset_social", "Social")
-    NavigationLayoutPreset.BUILDER -> ViewerResourceBridge.stringResByName("settings_nav_layout_preset_builder", "Builder")
-    NavigationLayoutPreset.EXPLORER -> ViewerResourceBridge.stringResByName("settings_nav_layout_preset_explorer", "Explorer")
-    null -> ViewerResourceBridge.stringResByName("settings_nav_layout_preset_custom", "Custom")
+    NavigationLayoutPreset.DEFAULT -> SettingsR.string.settings_nav_layout_preset_default
+    NavigationLayoutPreset.SOCIAL -> SettingsR.string.settings_nav_layout_preset_social
+    NavigationLayoutPreset.BUILDER -> SettingsR.string.settings_nav_layout_preset_builder
+    NavigationLayoutPreset.EXPLORER -> SettingsR.string.settings_nav_layout_preset_explorer
+    null -> SettingsR.string.settings_nav_layout_preset_custom
 }
 
 fun resolveNavDestination(key: String): NavDestination? = NavDestination.fromRouteName(key)
@@ -989,8 +990,8 @@ fun resetNavigationLayoutSettingsWithUndo(
     if (previousLayout.isDefault && previousCompactGroupsSlot.isBlank()) return
     host.resetNavigationLayoutSettings()
     if (snackbarHost == null) return
-    val msg = ctx.getString(ViewerResourceBridge.stringResByName("settings_nav_layout_reset_undo", "Navigation layout reset to defaults"))
-    val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
+    val msg = ctx.getString(SettingsR.string.settings_nav_layout_reset_undo)
+    val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
     scope.launch {
         val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
             host.updateNavigationLayoutSettings { previousLayout }

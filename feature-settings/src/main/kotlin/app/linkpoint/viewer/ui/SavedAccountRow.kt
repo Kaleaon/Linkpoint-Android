@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -20,7 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.SavedAccountProfile
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -132,9 +132,9 @@ fun SavedAccountRow(
                     ThemedEntityActionButton(
                         actionLabel = stringResource(
                             if (isMonitored) {
-                                ViewerResourceBridge.stringResByName("social_presence_and_logs_monitoring", "Monitoring")
+                                SettingsR.string.social_presence_and_logs_monitoring
                             } else {
-                                ViewerResourceBridge.stringResByName("social_presence_and_logs_monitor", "Monitor")
+                                SettingsR.string.social_presence_and_logs_monitor
                             },
                         ),
                         entityName = profile.residentName,

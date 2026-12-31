@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.assert
@@ -157,9 +158,9 @@ class InventoryPickersFetchErrorRetryRobolectricTest {
 
         awaitNodeWithTag("profile_texture_picker_error_banner")
         assertEquals(listOf(listOf(texturesId)), fetchedBatches)
-        val expectedFallback = app.getString(R.string.inventory_share_picker_folder_load_failed)
-        val emptyCopy = app.getString(R.string.social_texture_picker_empty)
-        val retryLabel = app.getString(R.string.action_retry)
+        val expectedFallback = app.getString(UiComponentsR.string.inventory_share_picker_folder_load_failed)
+        val emptyCopy = app.getString(UiComponentsR.string.social_texture_picker_empty)
+        val retryLabel = app.getString(UiComponentsR.string.action_retry)
 
         val _ = composeRule.onNodeWithTag("profile_texture_picker_error_banner")
             .assertIsDisplayed()
@@ -226,7 +227,7 @@ class InventoryPickersFetchErrorRetryRobolectricTest {
         awaitNodeWithTag("profile_texture_picker_error_banner")
         awaitNodeWithTag("profile_texture_picker_item_${cachedTexture.id}")
 
-        val serverError = app.getString(R.string.core_error_server_request_failed)
+        val serverError = app.getString(UiComponentsR.string.core_error_server_request_failed)
         val _ = composeRule.onNodeWithTag("profile_texture_picker_error_banner")
             .assertIsDisplayed()
             .assert(hasAnyDescendant(hasText(serverError)))
@@ -297,8 +298,8 @@ class InventoryPickersFetchErrorRetryRobolectricTest {
 
         awaitNodeWithTag("inventory_picker_error_banner")
         assertEquals(listOf(texturesId to false), fetchCalls)
-        val emptyCopy = app.getString(R.string.world_build_studio_picker_empty)
-        val retryLabel = app.getString(R.string.action_retry)
+        val emptyCopy = app.getString(UiComponentsR.string.world_build_studio_picker_empty)
+        val retryLabel = app.getString(UiComponentsR.string.action_retry)
 
         composeRule.onNodeWithText(emptyCopy).assertDoesNotExist()
         val _ = composeRule.onNodeWithText(retryLabel)
@@ -681,13 +682,13 @@ class InventoryPickersFetchErrorRetryRobolectricTest {
         awaitNodeWithTag("terrain_material_picker_error_banner")
         composeRule.onNodeWithText(emptyCopy).assertDoesNotExist()
 
-        val serverError = app.getString(R.string.core_error_server_request_failed)
+        val serverError = app.getString(UiComponentsR.string.core_error_server_request_failed)
         val _ = composeRule.onNodeWithTag("terrain_material_picker_error_banner")
             .assertIsDisplayed()
             .assert(hasAnyDescendant(hasText(serverError)))
 
         // Tapping Retry clears error, calls onFetchFolder with force = true, and renders material.
-        val retryLabel = app.getString(R.string.action_retry)
+        val retryLabel = app.getString(UiComponentsR.string.action_retry)
         val _ = composeRule.onNodeWithText(retryLabel)
             .assertHeightIsAtLeast(48.dp)
             .performClick()

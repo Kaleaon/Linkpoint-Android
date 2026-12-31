@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
@@ -194,15 +195,15 @@ class PlacesAndMapSearchTest {
         assertEquals(MapTiles.regionHandle(1000, 1001), target.regionHandle)
 
         assertEquals(
-            UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_map_resident_count, 0, 0),
+            UiText.PluralResource(UiComponentsR.plurals.world_map_resident_count, 0, 0),
             MapScreenAccessibility.formatResidentCount(0),
         )
         assertEquals(
-            UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_map_resident_count, 1, 1),
+            UiText.PluralResource(UiComponentsR.plurals.world_map_resident_count, 1, 1),
             MapScreenAccessibility.formatResidentCount(1),
         )
         assertEquals(
-            UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_map_resident_count, 18, 18),
+            UiText.PluralResource(UiComponentsR.plurals.world_map_resident_count, 18, 18),
             MapScreenAccessibility.formatResidentCount(18),
         )
     }

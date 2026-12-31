@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -20,7 +23,6 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.calendar.EventCalendarIntents
@@ -263,7 +265,7 @@ class CalendarScreenRobolectricTest {
         val _ = composeRule.onNodeWithTag("calendar_status_feedback")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextEquals(app.getString(R.string.event_reminder_scheduled_approximate_feedback))
+            .assertTextEquals(app.getString(SocialR.string.event_reminder_scheduled_approximate_feedback))
         val _ = composeRule.onNodeWithTag("calendar_exact_alarm_settings_button")
             .performScrollTo()
             .assertIsDisplayed()
@@ -370,7 +372,7 @@ class CalendarScreenRobolectricTest {
         val _ = composeRule.onNodeWithTag("calendar_status_feedback")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextEquals(app.getString(R.string.event_reminder_scheduled_feedback))
+            .assertTextEquals(app.getString(SocialR.string.event_reminder_scheduled_feedback))
     }
 
     @Test
@@ -451,7 +453,7 @@ class CalendarScreenRobolectricTest {
             .assertIsDisplayed()
             .assertTextEquals("Main Stage Courtyard")
         val _ = composeRule.onNodeWithTag("calendar_reminder_countdown_raw_556")
-            .assertTextEquals(app.getString(R.string.event_reminder_countdown_minutes, 5))
+            .assertTextEquals(app.getString(UiComponentsR.string.event_reminder_countdown_minutes, 5))
         val _ = composeRule.onNodeWithTag("calendar_reminder_card_expiring_557").assertIsDisplayed()
 
         // Advance the fake clock and Compose ticker by 1 minute.
@@ -461,7 +463,7 @@ class CalendarScreenRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("calendar_reminder_countdown_raw_556")
-            .assertTextEquals(app.getString(R.string.event_reminder_countdown_minutes, 4))
+            .assertTextEquals(app.getString(UiComponentsR.string.event_reminder_countdown_minutes, 4))
         assertEquals(listOf("raw_556"), EventReminderStore.loadAll(app).map { it.id })
         composeRule.onNodeWithTag("calendar_reminder_card_expiring_557").assertDoesNotExist()
     }
@@ -469,8 +471,8 @@ class CalendarScreenRobolectricTest {
     @Test
     fun metroPivotCalendarTabsRenderLowercaseLabelsAndSwitchTabs() {
         val locale = app.resources.configuration.locales.get(0) ?: Locale.getDefault()
-        val expectedEventsLabel = app.getString(R.string.calendar_tab_events).lowercase(locale)
-        val expectedWatchdogLabel = app.getString(R.string.calendar_tab_land_watchdog).lowercase(locale)
+        val expectedEventsLabel = app.getString(ViewerHostR.string.calendar_tab_events).lowercase(locale)
+        val expectedWatchdogLabel = app.getString(ViewerHostR.string.calendar_tab_land_watchdog).lowercase(locale)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.METRO) {
@@ -537,7 +539,7 @@ class CalendarScreenRobolectricTest {
         val _ = composeRule.onNodeWithTag("calendar_reminder_teleport_kit_card_1")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.event_reminder_action_launch_ready_kit))
+            .assertTextContains(app.getString(ViewerHostR.string.event_reminder_action_launch_ready_kit))
         val _ = composeRule.onNodeWithTag("calendar_reminder_edit_kit_kit_card_1")
             .performScrollTo()
             .assertIsDisplayed()

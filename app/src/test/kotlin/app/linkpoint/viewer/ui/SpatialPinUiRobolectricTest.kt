@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -39,7 +40,6 @@ import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.SpatialPinCategory
 import app.linkpoint.core.scene.SpatialPinColor
 import app.linkpoint.viewer.PendingSpatialPinImport
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -562,11 +562,11 @@ class SpatialPinUiRobolectricTest {
     fun pinCountsAndUntitledImportPackUseQuantityResources() {
         RuntimeEnvironment.setQualifiers("+en")
         val resources = ApplicationProvider.getApplicationContext<Context>().resources
-        assertEquals("1 pin", resources.getQuantityString(R.plurals.offline_hub_field_notes_pin_count_format, 1, 1))
-        assertEquals("2 pins", resources.getQuantityString(R.plurals.offline_hub_field_notes_pin_count_format, 2, 2))
+        assertEquals("1 pin", resources.getQuantityString(WorldToolsR.plurals.offline_hub_field_notes_pin_count_format, 1, 1))
+        assertEquals("2 pins", resources.getQuantityString(WorldToolsR.plurals.offline_hub_field_notes_pin_count_format, 2, 2))
         assertEquals(
             "Import 21 Spatial Pins",
-            resources.getQuantityString(R.plurals.spatial_pin_import_title_pack, 21, 21),
+            resources.getQuantityString(WorldToolsR.plurals.spatial_pin_import_title_pack, 21, 21),
         )
 
         val firstPin = SharedSpatialPinEntry(

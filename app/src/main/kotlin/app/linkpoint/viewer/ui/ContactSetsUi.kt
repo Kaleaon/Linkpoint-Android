@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -174,7 +176,7 @@ internal fun ContactSetsManagerContent(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     variant = ThemedButtonVariant.TEXT,
                 ) {
-                    Text(stringResource(R.string.social_info_cancel))
+                    Text(stringResource(UiComponentsR.string.social_info_cancel))
                 }
             },
         ) {
@@ -282,7 +284,7 @@ internal fun ContactSetsManagerContent(
                                         val alertText = if (set.notifyPresence) {
                                             stringResource(R.string.social_contact_sets_notify_presence)
                                         } else {
-                                            stringResource(R.string.social_contact_sets_alerts_muted)
+                                            stringResource(SocialR.string.social_contact_sets_alerts_muted)
                                         }
                                         Text(
                                             text = "$memberText · $alertText",
@@ -478,7 +480,7 @@ internal fun ContactSetsManagerContent(
                             variant = ThemedButtonVariant.TEXT,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
-                            Text(stringResource(R.string.social_info_cancel))
+                            Text(stringResource(UiComponentsR.string.social_info_cancel))
                         }
                         ThemedButton(
                             enabled = ContactSets.sanitizeSetName(name).isNotEmpty(),
@@ -494,7 +496,7 @@ internal fun ContactSetsManagerContent(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("contact_set_save_button"),
                         ) {
-                            Text(stringResource(R.string.social_contact_sets_save))
+                            Text(stringResource(UiComponentsR.string.social_contact_sets_save))
                         }
                     }
                 }
@@ -593,7 +595,7 @@ internal fun ContactSetsManagerContent(
                         variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
-                        Text(stringResource(R.string.social_info_cancel))
+                        Text(stringResource(UiComponentsR.string.social_info_cancel))
                     }
                     ThemedButton(
                         onClick = {
@@ -604,7 +606,7 @@ internal fun ContactSetsManagerContent(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("contact_set_members_save_button"),
                     ) {
-                        Text(stringResource(R.string.social_contact_sets_save))
+                        Text(stringResource(UiComponentsR.string.social_contact_sets_save))
                     }
                 }
             }

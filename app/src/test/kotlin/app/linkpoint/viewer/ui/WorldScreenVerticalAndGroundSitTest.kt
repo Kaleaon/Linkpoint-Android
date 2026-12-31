@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.view.KeyEvent
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
@@ -84,11 +86,11 @@ class WorldScreenVerticalAndGroundSitTest {
         )
         assertTrue(
             "Up/Jump context label must switch on useFlightLabels",
-            src.contains("if (useFlightLabels) R.string.world_world_up else R.string.world_world_jump"),
+            src.contains("if (useFlightLabels) UiComponentsR.string.world_world_up else WorldToolsR.string.world_world_jump"),
         )
         assertTrue(
             "Down/Crouch context label must switch on useFlightLabels",
-            src.contains("if (useFlightLabels) R.string.world_world_down else R.string.world_world_crouch"),
+            src.contains("if (useFlightLabels) WorldToolsR.string.world_world_down else WorldToolsR.string.world_world_crouch"),
         )
         assertTrue("world_fly_up test tag must remain stable", src.contains("testTag = \"world_fly_up\""))
         assertTrue("world_fly_down test tag must remain stable", src.contains("testTag = \"world_fly_down\""))

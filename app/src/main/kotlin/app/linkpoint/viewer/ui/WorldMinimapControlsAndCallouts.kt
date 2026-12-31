@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -169,7 +172,7 @@ internal fun MinimapCoordinateHeader(
     compactVerticalPadding: Boolean = false,
 ) {
     LocalMinimapPerfProbe.current?.let { it.headerCompositions++ }
-    val miniMapLabel = stringResource(R.string.world_tools_minimap)
+    val miniMapLabel = stringResource(WorldToolsR.string.world_tools_minimap)
     val headerText by remember(selfPosState, rlvaCanShowLocation, miniMapLabel) {
         derivedStateOf {
             if (rlvaCanShowLocation) {
@@ -397,7 +400,7 @@ internal fun MinimapOverflowMenuButton(
             )
             ThemedHorizontalDivider()
             ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.world_map_pan_north_cd)) },
+                text = { Text(stringResource(UiComponentsR.string.world_map_pan_north_cd)) },
                 leadingIcon = {
                     Icon(LinkpointIcons.Nav.ChevronUp, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
@@ -405,7 +408,7 @@ internal fun MinimapOverflowMenuButton(
                 modifier = Modifier.testTag("minimap_menu_pan_north"),
             )
             ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.world_map_pan_south_cd)) },
+                text = { Text(stringResource(UiComponentsR.string.world_map_pan_south_cd)) },
                 leadingIcon = {
                     Icon(LinkpointIcons.Nav.ChevronDown, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
@@ -413,7 +416,7 @@ internal fun MinimapOverflowMenuButton(
                 modifier = Modifier.testTag("minimap_menu_pan_south"),
             )
             ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.world_map_pan_east_cd)) },
+                text = { Text(stringResource(UiComponentsR.string.world_map_pan_east_cd)) },
                 leadingIcon = {
                     Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
@@ -421,7 +424,7 @@ internal fun MinimapOverflowMenuButton(
                 modifier = Modifier.testTag("minimap_menu_pan_east"),
             )
             ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.world_map_pan_west_cd)) },
+                text = { Text(stringResource(UiComponentsR.string.world_map_pan_west_cd)) },
                 leadingIcon = {
                     Icon(LinkpointIcons.Nav.ChevronLeft, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
@@ -591,14 +594,14 @@ internal fun MinimapResidentCalloutPill(
     val displayName = MinimapAccessibility.displayNameForPip(
         pip,
         rlvaCanShowNames,
-        maskedName = stringResource(R.string.world_minimap_masked_resident_name),
-        residentFallback = stringResource(R.string.world_minimap_resident_fallback),
+        maskedName = stringResource(SocialR.string.world_minimap_masked_resident_name),
+        residentFallback = stringResource(UiComponentsR.string.world_minimap_resident_fallback),
     )
     val badgeLabel = MinimapAccessibility.relationshipLabel(
         pip.relationship,
         friendLabel = stringResource(R.string.world_minimap_relationship_friend),
         blockedLabel = stringResource(R.string.world_minimap_relationship_blocked),
-        residentLabel = stringResource(R.string.world_minimap_resident_fallback),
+        residentLabel = stringResource(UiComponentsR.string.world_minimap_resident_fallback),
     )
     val badgeColor = when (pip.relationship) {
         MiniMapRelationshipKind.FRIEND -> lp.ok
@@ -621,7 +624,7 @@ internal fun MinimapResidentCalloutPill(
     val walkLabel = stringResource(R.string.world_minimap_callout_walk)
     val tpLabel = stringResource(R.string.world_minimap_callout_tp)
     val lookAtLabel = stringResource(R.string.social_people_look_at)
-    val profileLabel = stringResource(R.string.social_people_profile)
+    val profileLabel = stringResource(UiComponentsR.string.social_people_profile)
     val imLabel = stringResource(R.string.world_minimap_callout_im)
     val trackLabel = stringResource(
         if (isTracked) R.string.world_minimap_stop_tracking else R.string.world_minimap_track,

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -80,7 +81,7 @@ internal fun FirebaseAccountSettingsPanel(
     }
 
     ThemedToolPanel(
-        title = stringResource(R.string.firebase_account_title),
+        title = stringResource(SettingsR.string.firebase_account_title),
         subtitle = stringResource(R.string.firebase_account_subtitle),
         accentColor = accentColor,
         collapsible = collapsible,

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -144,7 +145,7 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
 
             assertEquals("リンク", app.getString(R.string.shell_design_pack_link))
             val expectedBusyShort = PresenceStatus.BUSY.localizedShortLabel(app).uppercase(Locale.JAPANESE)
-            val verboseBusy = app.getString(R.string.social_presence_status_busy_dnd).uppercase(Locale.JAPANESE)
+            val verboseBusy = app.getString(ViewerHostR.string.social_presence_status_busy_dnd).uppercase(Locale.JAPANESE)
             assertNotEquals("Short BUSY label must stay more concise than full DND label", verboseBusy, expectedBusyShort)
 
             composeRule.setContent {
@@ -290,7 +291,7 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
             setSessionFlow<Vec3?>(app.host.session, "_agentPosition", null)
 
             val expectedBusyShort = PresenceStatus.BUSY.localizedShortLabel(app).uppercase(Locale.getDefault())
-            val verboseBusy = app.getString(R.string.social_presence_status_busy_dnd).uppercase(Locale.getDefault())
+            val verboseBusy = app.getString(ViewerHostR.string.social_presence_status_busy_dnd).uppercase(Locale.getDefault())
             assertNotEquals("Short BUSY label must stay more concise than full DND label", verboseBusy, expectedBusyShort)
 
             composeRule.setContent {

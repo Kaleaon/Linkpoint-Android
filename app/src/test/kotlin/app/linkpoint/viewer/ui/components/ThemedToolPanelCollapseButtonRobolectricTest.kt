@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.width
@@ -69,8 +71,8 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val collapseLabel = app.getString(R.string.world_tool_dock_collapse)
         val expandLabel = app.getString(R.string.world_tool_dock_expand)
-        val expandedState = app.getString(R.string.a11y_state_expanded)
-        val collapsedState = app.getString(R.string.a11y_state_collapsed)
+        val expandedState = app.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedState = app.getString(UiComponentsR.string.a11y_state_collapsed)
         var collapsed by mutableStateOf(false)
         var toggleCount = 0
         val captured = mutableListOf<UiInteractionSound>()
@@ -233,8 +235,8 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
     fun bodyShapeStudioSheetPreservesCollapseButtonTagStateAndToggle() {
         assertPanelCollapseContract(
             tag = "shape_sheet_toggle",
-            expandLabelRes = R.string.settings_outfits_appearance_expand_sheet,
-            collapseLabelRes = R.string.settings_outfits_appearance_collapse_sheet,
+            expandLabelRes = UiComponentsR.string.settings_outfits_appearance_expand_sheet,
+            collapseLabelRes = UiComponentsR.string.settings_outfits_appearance_collapse_sheet,
         ) { app, collapsed, onToggle ->
             BodyShapeStudioSheet(
                 host = app.host,
@@ -250,8 +252,8 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
     fun eepEditorDialogPreservesCollapseButtonTagStateAndToggle() {
         assertPanelCollapseContract(
             tag = "eep_peek_toggle",
-            expandLabelRes = R.string.world_eep_editor_peek_expand,
-            collapseLabelRes = R.string.world_eep_editor_peek_collapse,
+            expandLabelRes = WorldToolsR.string.world_eep_editor_peek_expand,
+            collapseLabelRes = WorldToolsR.string.world_eep_editor_peek_collapse,
         ) { app, collapsed, onToggle ->
             EepEditorDialog(
                 host = app.host,
@@ -289,8 +291,8 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val collapseLabel = app.getString(collapseLabelRes)
         val expandLabel = app.getString(expandLabelRes)
-        val expandedState = app.getString(R.string.a11y_state_expanded)
-        val collapsedState = app.getString(R.string.a11y_state_collapsed)
+        val expandedState = app.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedState = app.getString(UiComponentsR.string.a11y_state_collapsed)
         var collapsed by mutableStateOf(false)
         var toggleCount = 0
         val captured = mutableListOf<UiInteractionSound>()

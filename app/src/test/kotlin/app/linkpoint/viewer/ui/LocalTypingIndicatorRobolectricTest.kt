@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -14,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -210,14 +210,14 @@ class LocalTypingIndicatorRobolectricTest {
     @Test
     fun nameplateSubtitleUsesLocalizedTypingStringResourceAndOverlayRendersTypingNameplate() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val englishFormat = app.getString(R.string.world_nameplate_distance_typing)
+        val englishFormat = app.getString(WorldToolsR.string.world_nameplate_distance_typing)
         assertEquals("8.2 m · typing…", formatAvatarNameplateSubtitle("8.2 m", isTyping = true, distanceTypingFormat = englishFormat))
         assertEquals("8.2 m", formatAvatarNameplateSubtitle("8.2 m", isTyping = false, distanceTypingFormat = englishFormat))
         assertNull(formatAvatarNameplateSubtitle(null, isTyping = true, distanceTypingFormat = englishFormat))
         assertNull(formatAvatarNameplateSubtitle("", isTyping = true, distanceTypingFormat = englishFormat))
 
         val germanConfig = Configuration(app.resources.configuration).apply { setLocale(Locale.GERMAN) }
-        val germanFormat = app.createConfigurationContext(germanConfig).getString(R.string.world_nameplate_distance_typing)
+        val germanFormat = app.createConfigurationContext(germanConfig).getString(WorldToolsR.string.world_nameplate_distance_typing)
         assertEquals("8.2 m · tippt…", formatAvatarNameplateSubtitle("8.2 m", isTyping = true, distanceTypingFormat = germanFormat))
 
         val avatarId = UUID.randomUUID()

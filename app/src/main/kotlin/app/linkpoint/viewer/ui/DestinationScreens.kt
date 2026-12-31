@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipData
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -733,7 +734,7 @@ fun TransactionsScreen(
                         onExportCsv = {
                             val _ = exportCsvLauncher.safeLaunch(TransactionsLogic.defaultCsvFilename()) {
                                 statusBanner = TransactionsStatusBanner(
-                                    ctx.getString(R.string.picker_file_unavailable),
+                                    ctx.getString(UiComponentsR.string.picker_file_unavailable),
                                     isError = true,
                                 )
                             }
@@ -776,7 +777,7 @@ fun TransactionsScreen(
                         onExportCsv = {
                             val _ = exportCsvLauncher.safeLaunch(TransactionsLogic.defaultCsvFilename()) {
                                 statusBanner = TransactionsStatusBanner(
-                                    ctx.getString(R.string.picker_file_unavailable),
+                                    ctx.getString(UiComponentsR.string.picker_file_unavailable),
                                     isError = true,
                                 )
                             }
@@ -973,7 +974,7 @@ fun TransactionsScreen(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     variant = ThemedButtonVariant.TEXT,
                 ) {
-                    Text(stringResource(R.string.commerce_grid_search_cancel))
+                    Text(stringResource(UiComponentsR.string.commerce_grid_search_cancel))
                 }
             },
         )
@@ -1028,7 +1029,7 @@ fun TransactionsScreen(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     variant = ThemedButtonVariant.TEXT,
                 ) {
-                    Text(stringResource(R.string.uri_dialog_close))
+                    Text(stringResource(UiComponentsR.string.uri_dialog_close))
                 }
                 if (residentTargetId != null) {
                     ThemedButton(

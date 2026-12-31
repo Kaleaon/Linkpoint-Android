@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.feature.social.R as SocialR
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -159,8 +160,8 @@ class OutboundChatQueueIntegrationTest {
         assertTrue(
             "ChatScreen must render QueuedChatBubble with localized status strings and cancel button",
             chatSrc.contains("internal fun QueuedChatBubble(") &&
-                chatSrc.contains("R.string.chat_queued_will_send_on_reconnect") &&
-                chatSrc.contains("R.string.chat_queued_cancel") &&
+                chatSrc.contains("SocialR.string.chat_queued_will_send_on_reconnect") &&
+                chatSrc.contains("SocialR.string.chat_queued_cancel") &&
                 chatSrc.contains("chat_queued_cancel_\${queued.clientId}") &&
                 chatSrc.contains("host.cancelQueuedChatMessage("),
         )

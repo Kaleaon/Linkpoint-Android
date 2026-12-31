@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -311,7 +312,7 @@ fun PeopleHubScreen(host: ViewerHost) {
     ) {
         if (selectedTab != PeopleHubTab.NEARBY) {
             val autoPilotStoppedMessage =
-                stringResource(R.string.world_chat_status_autopilot_stopped)
+                stringResource(UiComponentsR.string.world_chat_status_autopilot_stopped)
             ResponsiveReadingChromeContainer {
                 AutoPilotStatusBanner(
                     autoPilot = autoPilot,

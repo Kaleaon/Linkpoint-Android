@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.calendar
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -17,7 +18,6 @@ import app.linkpoint.core.tools.ViewerUriAction
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.shareCalendarIcs
 import java.time.Instant
@@ -82,7 +82,7 @@ data class CalendarEventDraft(
         val safeStart = Instant.ofEpochMilli(startTimeUtcMs)
         val safeEndMs = endTimeUtcMs.coerceAtLeast(startTimeUtcMs + 60_000L)
         val fallbackSummary = context?.let {
-            LocalizedContextProvider.wrap(it).getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_CALENDAR_DEFAULT_EVENT_SUMMARY))
+            LocalizedContextProvider.wrap(it).getString(ViewerHostR.string.event_calendar_default_event_summary)
         } ?: "Second Life Event"
         return IcsEvent(
             uid = "${id.ifBlank { UUID.randomUUID().toString() }}@linkpoint",
@@ -117,11 +117,11 @@ object EventCalendarIntents {
         if (context == null) return IcsLabels()
         val localized = LocalizedContextProvider.wrap(context)
         return IcsLabels(
-            defaultSummary = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_ICS_DEFAULT_SUMMARY)),
-            defaultGroupNoticeSummary = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_ICS_GROUP_NOTICE_DEFAULT_SUMMARY)),
-            reminderDescription = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_ICS_VALARM_DESCRIPTION)),
-            groupHeaderFormat = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_ICS_GROUP_HEADER), "%1\$s"),
-            fromHeaderFormat = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_ICS_FROM_HEADER), "%1\$s"),
+            defaultSummary = localized.getString(ViewerHostR.string.event_ics_default_summary),
+            defaultGroupNoticeSummary = localized.getString(ViewerHostR.string.event_ics_group_notice_default_summary),
+            reminderDescription = localized.getString(ViewerHostR.string.event_ics_valarm_description),
+            groupHeaderFormat = localized.getString(ViewerHostR.string.event_ics_group_header, "%1\$s"),
+            fromHeaderFormat = localized.getString(ViewerHostR.string.event_ics_from_header, "%1\$s"),
         )
     }
 
@@ -240,14 +240,14 @@ object EventCalendarIntents {
                 if (info.category.isNotBlank()) {
                     val category = info.category.trim()
                     add(
-                        localized?.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_CALENDAR_META_CATEGORY), category)
+                        localized?.getString(ViewerHostR.string.event_calendar_meta_category, category)
                             ?: "Category: $category",
                     )
                 }
                 if (info.creator.isNotBlank()) {
                     val host = info.creator.trim()
                     add(
-                        localized?.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_CALENDAR_META_HOST), host)
+                        localized?.getString(ViewerHostR.string.event_calendar_meta_host, host)
                             ?: "Host: $host",
                     )
                 }
@@ -258,7 +258,7 @@ object EventCalendarIntents {
                         locale = locale,
                     )
                     add(
-                        localized?.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_CALENDAR_META_COVER), formattedCover)
+                        localized?.getString(ViewerHostR.string.event_calendar_meta_cover, formattedCover)
                             ?: "Cover: $formattedCover",
                     )
                 }
@@ -270,7 +270,7 @@ object EventCalendarIntents {
         }
         val normalizedScope = normalizeGridScope(gridScope)
         val fallbackTitle = localized?.getString(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_CALENDAR_FALLBACK_EVENT_TITLE),
+            ViewerHostR.string.event_calendar_fallback_event_title,
             LocaleFormatters.formatInteger(info.eventId, locale),
         ) ?: "Event #${info.eventId}"
         return CalendarEventDraft(
@@ -403,7 +403,7 @@ object EventCalendarIntents {
                 if (lease.parcelName.isNotBlank()) {
                     val parcel = lease.parcelName.trim()
                     add(
-                        localized?.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_CALENDAR_RENT_META_PARCEL), parcel)
+                        localized?.getString(ViewerHostR.string.event_calendar_rent_meta_parcel, parcel)
                             ?: "Parcel: $parcel",
                     )
                 }
@@ -411,7 +411,7 @@ object EventCalendarIntents {
                 if (!ownerName.isNullOrBlank()) {
                     val landlord = ownerName.trim()
                     add(
-                        localized?.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_CALENDAR_RENT_META_LANDLORD), landlord)
+                        localized?.getString(ViewerHostR.string.event_calendar_rent_meta_landlord, landlord)
                             ?: "Landlord: $landlord",
                     )
                 }
@@ -423,13 +423,13 @@ object EventCalendarIntents {
                         locale = locale,
                     )
                     add(
-                        localized?.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_CALENDAR_RENT_META_RENT), formattedRent)
+                        localized?.getString(ViewerHostR.string.event_calendar_rent_meta_rent, formattedRent)
                             ?: "Rent: $formattedRent",
                     )
                 }
                 val cycleDays = lease.cycleDurationDays.coerceAtLeast(1)
                 add(
-                    localized?.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_CALENDAR_RENT_META_CYCLE), cycleDays)
+                    localized?.getString(ViewerHostR.string.event_calendar_rent_meta_cycle, cycleDays)
                         ?: "Cycle: ${cycleDays}d",
                 )
             }
@@ -445,9 +445,9 @@ object EventCalendarIntents {
             .ifBlank { lease.parcelName.trim() }
             .ifBlank { lease.regionName.trim() }
             .ifBlank {
-                localized?.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_CALENDAR_RENT_LEASE_FALLBACK)) ?: "Rent Lease"
+                localized?.getString(ViewerHostR.string.event_calendar_rent_lease_fallback) ?: "Rent Lease"
             }
-        val rentDueTitle = localized?.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_CALENDAR_RENT_DUE_TITLE), leaseLabel)
+        val rentDueTitle = localized?.getString(ViewerHostR.string.event_calendar_rent_due_title, leaseLabel)
             ?: "Rent Due: $leaseLabel"
         val startMs = lease.expiryTimeUtcMs
         val endMs = startMs + 30L * MS_PER_MINUTE

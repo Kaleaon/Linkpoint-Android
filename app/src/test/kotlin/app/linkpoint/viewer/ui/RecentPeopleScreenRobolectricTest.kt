@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredSize
@@ -40,7 +41,6 @@ import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.CacheOperationState
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
@@ -289,9 +289,9 @@ class RecentPeopleScreenRobolectricTest {
             }
         }
 
-        val expectedSearchLabel = app.getString(R.string.social_recent_search_placeholder)
-        val expectedCollapsed = app.getString(R.string.a11y_state_collapsed)
-        val expectedExpanded = app.getString(R.string.a11y_state_expanded)
+        val expectedSearchLabel = app.getString(UiComponentsR.string.social_recent_search_placeholder)
+        val expectedCollapsed = app.getString(UiComponentsR.string.a11y_state_collapsed)
+        val expectedExpanded = app.getString(UiComponentsR.string.a11y_state_expanded)
 
         // 1. Search input exposes persistent ContentDescription before and after text entry
         val searchNode = composeRule.onNodeWithTag("recent_people_search_input")

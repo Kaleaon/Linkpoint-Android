@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -59,7 +60,6 @@ import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -133,17 +133,17 @@ private data class PickerMaterialEntry(
 )
 
 private val TERRAIN_SLOT_LABEL_RES = intArrayOf(
-    ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_slot_1", "1 Low"),
-    ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_slot_2", "2 Mid-Low"),
-    ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_slot_3", "3 Mid-High"),
-    ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_slot_4", "4 High"),
+    BuildStudioR.string.settings_estate_admin_terrain_slot_1,
+    BuildStudioR.string.settings_estate_admin_terrain_slot_2,
+    BuildStudioR.string.settings_estate_admin_terrain_slot_3,
+    BuildStudioR.string.settings_estate_admin_terrain_slot_4,
 )
 
 private val TERRAIN_CORNER_LABEL_RES = intArrayOf(
-    ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_corner_sw", "SW"),
-    ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_corner_nw", "NW"),
-    ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_corner_se", "SE"),
-    ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_corner_ne", "NE"),
+    BuildStudioR.string.settings_estate_admin_terrain_corner_sw,
+    BuildStudioR.string.settings_estate_admin_terrain_corner_nw,
+    BuildStudioR.string.settings_estate_admin_terrain_corner_se,
+    BuildStudioR.string.settings_estate_admin_terrain_corner_ne,
 )
 
 private fun buildTerrainDraftKey(region: RegionInfo?): TerrainDraftKey {
@@ -305,14 +305,14 @@ fun EstateTerrainTabContent(
         }
         val _ = scope.launch {
             rawTransferProgress = 0f
-            rawTransferLabel = context.getString(ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_downloading", "Downloading RAW terrain (%1\$d%%)…"), 0)
+            rawTransferLabel = context.getString(BuildStudioR.string.settings_estate_admin_terrain_status_downloading, 0)
             try {
                 val result = host.session.downloadRawTerrain(
                     filename = defaultRawName,
                     onProgress = { p ->
                         rawTransferProgress = p
                         rawTransferLabel = context.getString(
-                            ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_downloading", "Downloading RAW terrain (%1\$d%%)…"),
+                            BuildStudioR.string.settings_estate_admin_terrain_status_downloading,
                             (p * 100f).toInt().coerceIn(0, 100),
                         )
                     },
@@ -325,23 +325,23 @@ fun EstateTerrainTabContent(
                         if (writeErr != null) {
                             onStatus(
                                 context.getString(
-                                    ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_download_failed", "RAW terrain download failed: %1\$s"),
+                                    BuildStudioR.string.settings_estate_admin_terrain_status_download_failed,
                                     writeErr.toUserFacingError(
                                         context = context,
-                                        fallbackResId = ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_error_write_selected_file", "Unable to write to the selected file."),
+                                        fallbackResId = BuildStudioR.string.settings_estate_admin_terrain_error_write_selected_file,
                                         logTag = "EstateTerrainTab",
                                     ),
                                 ),
                             )
                         } else {
                             val savedName = queryDisplayName(context, uri) ?: defaultRawName
-                            onStatus(context.getString(ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_downloaded", "Saved RAW terrain (%1\$s)"), savedName))
+                            onStatus(context.getString(BuildStudioR.string.settings_estate_admin_terrain_status_downloaded, savedName))
                         }
                     },
                     onFailure = { err ->
                         onStatus(
                             context.getString(
-                                ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_download_failed", "RAW terrain download failed: %1\$s"),
+                                BuildStudioR.string.settings_estate_admin_terrain_status_download_failed,
                                 formatTerrainTransferError(context, err),
                             ),
                         )
@@ -373,7 +373,7 @@ fun EstateTerrainTabContent(
                     if (!TerrainRawXferManager.isValidRawTerrainSize(bytes.size)) {
                         onStatus(
                             context.resources.getQuantityString(
-                                ViewerResourceBridge.pluralResByName("settings_estate_admin_terrain_status_invalid_raw_size", "Invalid RAW file size (%1\$d byte). Expected %2\$d bytes for a 256×256 region.", "Invalid RAW file size (%1\$d bytes). Expected %2\$d bytes for a 256×256 region."),
+                                BuildStudioR.plurals.settings_estate_admin_terrain_status_invalid_raw_size,
                                 bytes.size,
                                 bytes.size,
                                 TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES,
@@ -390,7 +390,7 @@ fun EstateTerrainTabContent(
                         val reportedCount = reportedBytes.toInt()
                         onStatus(
                             context.resources.getQuantityString(
-                                ViewerResourceBridge.pluralResByName("settings_estate_admin_terrain_status_invalid_raw_size", "Invalid RAW file size (%1\$d byte). Expected %2\$d bytes for a 256×256 region.", "Invalid RAW file size (%1\$d bytes). Expected %2\$d bytes for a 256×256 region."),
+                                BuildStudioR.plurals.settings_estate_admin_terrain_status_invalid_raw_size,
                                 reportedCount,
                                 reportedCount,
                                 TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES,
@@ -399,7 +399,7 @@ fun EstateTerrainTabContent(
                     } else {
                         onStatus(
                             context.resources.getQuantityString(
-                                ViewerResourceBridge.pluralResByName("settings_estate_admin_terrain_status_raw_too_large", "RAW terrain file is too large. Expected %1\$d byte for a 256×256 region.", "RAW terrain file is too large. Expected %1\$d bytes for a 256×256 region."),
+                                BuildStudioR.plurals.settings_estate_admin_terrain_status_raw_too_large,
                                 TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES,
                                 TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES,
                             ),
@@ -409,11 +409,11 @@ fun EstateTerrainTabContent(
 
                 is SafDocumentReadResult.Unreadable -> {
                     val detail = readResult.message.ifBlank {
-                        context.getString(ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_error_read_selected_file", "Unable to read the selected file."))
+                        context.getString(BuildStudioR.string.settings_estate_admin_terrain_error_read_selected_file)
                     }
                     onStatus(
                         context.getString(
-                            ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_upload_failed", "RAW terrain upload failed: %1\$s"),
+                            BuildStudioR.string.settings_estate_admin_terrain_status_upload_failed,
                             detail,
                         ),
                     )
@@ -518,7 +518,7 @@ fun EstateTerrainTabContent(
                             }
                             val pbrOk = host.session.setRegionTerrainMaterials(pbrMaterialIds, transforms)
                             if (!pbrOk) {
-                                onStatus(context.getString(ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_pbr_failed", "Failed to update PBR terrain materials via ModifyRegion.")))
+                                onStatus(context.getString(BuildStudioR.string.settings_estate_admin_terrain_status_pbr_failed))
                                 return@launch
                             }
                             host.session.setRegionTerrainHeights(parsedStarts, parsedRanges)
@@ -535,7 +535,7 @@ fun EstateTerrainTabContent(
                             terrainRaiseLimit = parsedRaise,
                             terrainLowerLimit = parsedLower,
                         )
-                        onStatus(context.getString(ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_applied", "Applied terrain changes")))
+                        onStatus(context.getString(BuildStudioR.string.settings_estate_admin_terrain_status_applied))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: IllegalStateException) {
@@ -556,7 +556,7 @@ fun EstateTerrainTabContent(
                 val _ = downloadRawLauncher.safeLaunch(defaultRawName) { err ->
                     onStatus(
                         context.getString(
-                            ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_download_failed", "RAW terrain download failed: %1\$s"),
+                            BuildStudioR.string.settings_estate_admin_terrain_status_download_failed,
                             err.toUserFacingError(context = context, logTag = "EstateTerrainTab"),
                         ),
                     )
@@ -566,7 +566,7 @@ fun EstateTerrainTabContent(
                 val _ = uploadRawLauncher.safeLaunch(arrayOf("application/octet-stream", "*/*")) { err ->
                     onStatus(
                         context.getString(
-                            ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_upload_failed", "RAW terrain upload failed: %1\$s"),
+                            BuildStudioR.string.settings_estate_admin_terrain_status_upload_failed,
                             err.toUserFacingError(context = context, logTag = "EstateTerrainTab"),
                         ),
                     )
@@ -622,7 +622,7 @@ fun EstateTerrainTabContent(
                         host.session.bakeRegionTerrain()
                     }
                 ) {
-                    onStatus(context.getString(ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_baked", "Baked region terrain")))
+                    onStatus(context.getString(BuildStudioR.string.settings_estate_admin_terrain_status_baked))
                 }
             },
         )
@@ -645,7 +645,7 @@ fun EstateTerrainTabContent(
                 }
                 val _ = scope.launch {
                     rawTransferProgress = 0f
-                    rawTransferLabel = context.getString(ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_uploading", "Uploading RAW terrain (%1\$d%%)…"), 0)
+                    rawTransferLabel = context.getString(BuildStudioR.string.settings_estate_admin_terrain_status_uploading, 0)
                     try {
                         val result = host.session.uploadRawTerrain(
                             filename = upload.displayName,
@@ -653,7 +653,7 @@ fun EstateTerrainTabContent(
                             onProgress = { p ->
                                 rawTransferProgress = p
                                 rawTransferLabel = context.getString(
-                                    ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_uploading", "Uploading RAW terrain (%1\$d%%)…"),
+                                    BuildStudioR.string.settings_estate_admin_terrain_status_uploading,
                                     (p * 100f).toInt().coerceIn(0, 100),
                                 )
                             },
@@ -662,7 +662,7 @@ fun EstateTerrainTabContent(
                             onSuccess = {
                                 onStatus(
                                     context.getString(
-                                        ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_uploaded", "Uploaded RAW terrain (%1\$s)"),
+                                        BuildStudioR.string.settings_estate_admin_terrain_status_uploaded,
                                         upload.displayName,
                                     ),
                                 )
@@ -670,7 +670,7 @@ fun EstateTerrainTabContent(
                             onFailure = { err ->
                                 onStatus(
                                     context.getString(
-                                        ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_upload_failed", "RAW terrain upload failed: %1\$s"),
+                                        BuildStudioR.string.settings_estate_admin_terrain_status_upload_failed,
                                         formatTerrainTransferError(context, err),
                                     ),
                                 )

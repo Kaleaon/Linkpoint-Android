@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CacheLocationChangeResult
 import app.linkpoint.core.cache.GridCacheKey
@@ -13,7 +14,6 @@ import app.linkpoint.viewer.data.savePasswordEnabled
 import app.linkpoint.viewer.data.tosAccepted
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.OfflineColladaExportHelper
 import app.linkpoint.viewer.update.UpdateController
@@ -186,25 +186,25 @@ internal fun ViewerHost.setCacheLocationExternalImpl(external: Boolean) {
     val effectiveExternal = external && hasExternalCacheDir
     val runningLabel =
         if (effectiveExternal) {
-            cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_MOVE_RUNNING_EXTERNAL))
+            cacheOperationMessage(ViewerHostR.string.settings_cache_operation_move_running_external)
         } else {
-            cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_MOVE_RUNNING_INTERNAL))
+            cacheOperationMessage(ViewerHostR.string.settings_cache_operation_move_running_internal)
         }
     val successMessage =
         if (effectiveExternal) {
-            cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_MOVED_EXTERNAL))
+            cacheOperationMessage(ViewerHostR.string.settings_cache_operation_moved_external)
         } else {
-            cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_MOVED_INTERNAL))
+            cacheOperationMessage(ViewerHostR.string.settings_cache_operation_moved_internal)
         }
     val alreadyActiveMessage =
         if (effectiveExternal) {
-            cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_ALREADY_EXTERNAL))
+            cacheOperationMessage(ViewerHostR.string.settings_cache_operation_already_external)
         } else {
-            cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_ALREADY_INTERNAL))
+            cacheOperationMessage(ViewerHostR.string.settings_cache_operation_already_internal)
         }
     val _ = cacheOperationCoordinator.launchGuarded(
         runningLabel = runningLabel,
-        failureFallback = cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_MOVE_FAILED)),
+        failureFallback = cacheOperationMessage(ViewerHostR.string.settings_cache_operation_move_failed),
     ) {
         withGridCacheLock {
             val result = applyCacheLocationLocked(effectiveExternal)
@@ -306,19 +306,19 @@ internal fun ViewerHost.clearCacheBucketImpl(bucket: CacheBucket) {
     val _ = cacheOperationCoordinator.launchGuarded(
         runningLabel =
         cacheOperationMessage(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RUNNING),
+            ViewerHostR.string.settings_cache_operation_clear_running,
             cacheBucketLabel(bucket),
         ),
         failureFallback =
         cacheOperationMessage(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_FAILED),
+            ViewerHostR.string.settings_cache_operation_clear_failed,
             cacheBucketLabel(bucket),
         ),
     ) {
         withGridCacheLock {
             if (targetKey != caches.activeGridKey()) {
                 return@withGridCacheLock cacheOperationMessage(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_SKIPPED),
+                    ViewerHostR.string.settings_cache_operation_clear_skipped,
                     cacheBucketLabel(bucket),
                 )
             }
@@ -331,7 +331,7 @@ internal fun ViewerHost.clearCacheBucketImpl(bucket: CacheBucket) {
                     }
                     caches.clearBucket(bucket)
                     cacheOperationMessage(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_SUCCESS),
+                        ViewerHostR.string.settings_cache_operation_clear_success,
                         cacheBucketLabel(bucket),
                     )
                 } finally {
@@ -390,13 +390,13 @@ internal fun ViewerHost.clearAllCachesImpl() {
     val targetKey = activeGridCacheKey.value
     val gridLabel = activeGridDisplayLabel.value
     val _ = cacheOperationCoordinator.launchGuarded(
-        runningLabel = cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RUNNING), gridLabel),
-        failureFallback = cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_FAILED), gridLabel),
+        runningLabel = cacheOperationMessage(ViewerHostR.string.settings_cache_operation_clear_running, gridLabel),
+        failureFallback = cacheOperationMessage(ViewerHostR.string.settings_cache_operation_clear_failed, gridLabel),
     ) {
         withGridCacheLock {
             clearGridCacheLocked(targetKey)
         }
-        cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_SUCCESS), gridLabel)
+        cacheOperationMessage(ViewerHostR.string.settings_cache_operation_clear_success, gridLabel)
     }
 }
 
@@ -444,13 +444,13 @@ internal suspend fun ViewerHost.clearActiveGridCachesLocked() {
 
 internal fun ViewerHost.clearAllGridCachesImpl() {
     val _ = cacheOperationCoordinator.launchGuarded(
-        runningLabel = cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RUNNING)),
-        failureFallback = cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_FAILED)),
+        runningLabel = cacheOperationMessage(ViewerHostR.string.settings_cache_operation_clear_all_running),
+        failureFallback = cacheOperationMessage(ViewerHostR.string.settings_cache_operation_clear_all_failed),
     ) {
         withGridCacheLock {
             clearAllGridCachesLocked()
         }
-        cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_SUCCESS))
+        cacheOperationMessage(ViewerHostR.string.settings_cache_operation_clear_all_success)
     }
 }
 
@@ -531,16 +531,16 @@ internal suspend fun ViewerHost.clearAllGridCachesLocked() {
 internal fun ViewerHost.clearGridCacheImpl(gridKey: String) {
     val targetKey = GridCacheKey.sanitize(gridKey)
     val gridLabel = resolveGridDisplayLabel(targetKey)
-    val clearingLabel = cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RUNNING), gridLabel)
+    val clearingLabel = cacheOperationMessage(ViewerHostR.string.settings_cache_operation_clear_running, gridLabel)
     if (!cacheOperationCoordinator.tryBegin(clearingLabel)) return
     val job = scope.launch(Dispatchers.IO) {
         cacheOperationCoordinator.runAcquired(
-            failureFallback = cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_FAILED), gridLabel),
+            failureFallback = cacheOperationMessage(ViewerHostR.string.settings_cache_operation_clear_failed, gridLabel),
         ) {
             withGridCacheLock {
                 clearGridCacheLocked(targetKey)
             }
-            cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_SUCCESS), gridLabel)
+            cacheOperationMessage(ViewerHostR.string.settings_cache_operation_clear_success, gridLabel)
         }
     }
     cacheOperationCoordinator.bindCompletion(job)
@@ -623,14 +623,14 @@ internal fun ViewerHost.clearCachesAndRelogImpl(
     val resolvedTargetKey = targetGridKey?.let(GridCacheKey::sanitize) ?: activeGridCacheKey.value
     val gridLabel = resolveGridDisplayLabel(resolvedTargetKey)
     val runningLabel = if (clearAllGrids) {
-        cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RELOG_RUNNING))
+        cacheOperationMessage(ViewerHostR.string.settings_cache_operation_clear_all_relog_running)
     } else {
-        cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_RUNNING), gridLabel)
+        cacheOperationMessage(ViewerHostR.string.settings_cache_operation_clear_relog_running, gridLabel)
     }
     val failureFallback = if (clearAllGrids) {
-        cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_FAILED))
+        cacheOperationMessage(ViewerHostR.string.settings_cache_operation_clear_all_failed)
     } else {
-        cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_FAILED), gridLabel)
+        cacheOperationMessage(ViewerHostR.string.settings_cache_operation_clear_failed, gridLabel)
     }
     val snapGrid = retainedGrid
     val snapName = retainedName.ifBlank { prefs.rememberedName }
@@ -670,7 +670,7 @@ internal fun ViewerHost.clearCachesAndRelogImpl(
         }
         if (logoutTimedOut) {
             val timeoutNotice = cacheOperationMessage(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_TIMEOUT),
+                ViewerHostR.string.settings_cache_operation_clear_relog_timeout,
             )
             if (snapGrid != null) {
                 prefs.gridKey = snapGrid.key
@@ -691,13 +691,13 @@ internal fun ViewerHost.clearCachesAndRelogImpl(
                 tosAccepted = tosAccepted,
             )
             if (clearAllGrids) {
-                cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RELOG_SUCCESS))
+                cacheOperationMessage(ViewerHostR.string.settings_cache_operation_clear_all_relog_success)
             } else {
-                cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_SUCCESS), gridLabel)
+                cacheOperationMessage(ViewerHostR.string.settings_cache_operation_clear_relog_success, gridLabel)
             }
         } else {
             val signInNotice = cacheOperationMessage(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_SIGN_IN_REQUIRED),
+                ViewerHostR.string.settings_cache_operation_clear_relog_sign_in_required,
             )
             if (snapGrid != null) {
                 prefs.gridKey = snapGrid.key

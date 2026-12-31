@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.Manifest
 import android.content.ComponentCallbacks2
 import android.content.pm.PackageManager
@@ -571,7 +572,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
             } else {
                 performHaptic(HapticEffect.REJECT)
                 if (rlvaEnabled && (!host.session.rlva.canShowHud() || !host.session.rlva.canTouchHud(null))) {
-                    val msg = ctx.getString(R.string.world_hud_rlva_touch_locked_notice)
+                    val msg = ctx.getString(WorldToolsR.string.world_hud_rlva_touch_locked_notice)
                     val snackbarHost = worldSnackbarHost
                     if (snackbarHost != null) {
                         scope.launch {

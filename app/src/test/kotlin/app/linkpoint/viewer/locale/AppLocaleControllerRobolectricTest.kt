@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.locale
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.LocaleManager
 import android.app.Notification
@@ -14,7 +15,6 @@ import app.linkpoint.viewer.BubbleChatActivity
 import app.linkpoint.viewer.LocaleRefreshCoordinator
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SettingsBackupCodec
@@ -206,18 +206,18 @@ class AppLocaleControllerRobolectricTest {
         val jaContext = app.createConfigurationContext(jaConfig)
         val serviceChannel = nm.getNotificationChannel("connection")
         assertNotNull(serviceChannel)
-        val expectedJaChannelName = jaContext.getString(R.string.service_channel)
+        val expectedJaChannelName = jaContext.getString(ViewerHostR.string.service_channel)
         assertEquals(expectedJaChannelName, serviceChannel.name.toString())
 
         val expectedUpdatesChannelId = UpdateNotifications.channelId(prefs.appUpdatesChannelRevision)
         val updatesChannel = nm.getNotificationChannel(expectedUpdatesChannelId)
         assertNotNull(updatesChannel)
         assertEquals(
-            jaContext.getString(R.string.notif_channel_app_updates_name),
+            jaContext.getString(ViewerHostR.string.notif_channel_app_updates_name),
             updatesChannel.name.toString(),
         )
         assertEquals(
-            jaContext.getString(R.string.notif_channel_app_updates_desc),
+            jaContext.getString(ViewerHostR.string.notif_channel_app_updates_desc),
             updatesChannel.description,
         )
 
@@ -226,11 +226,11 @@ class AppLocaleControllerRobolectricTest {
         assertNotNull(refreshedUpdateNotification)
         assertEquals(expectedUpdatesChannelId, refreshedUpdateNotification.channelId)
         assertEquals(
-            jaContext.getString(R.string.shell_update_ready_title),
+            jaContext.getString(ViewerHostR.string.shell_update_ready_title),
             refreshedUpdateNotification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
         )
         assertEquals(
-            jaContext.getString(R.string.shell_update_notification_body, release.tag),
+            jaContext.getString(ViewerHostR.string.shell_update_notification_body, release.tag),
             refreshedUpdateNotification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
         )
         assertTrue(
@@ -433,20 +433,20 @@ class AppLocaleControllerRobolectricTest {
             assertEquals("ja", wrapped.resources.configuration.locales[0].language)
 
             val keysToVerify = listOf(
-                ViewerHostStringKey.FRIEND_PRESENCE_ONLINE to R.string.friend_presence_online,
-                ViewerHostStringKey.FRIEND_PRESENCE_OFFLINE to R.string.friend_presence_offline,
-                ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT to R.string.notif_fallback_resident,
-                ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE to R.string.notif_fallback_conference,
-                ViewerHostStringKey.NOTIF_FALLBACK_GROUP to R.string.notif_fallback_group,
-                ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE to R.string.world_rlva_inventory_locked_message,
-                ViewerHostStringKey.CORE_NOTICE_RLVA_SHARE_RESTRICTED to R.string.core_notice_rlva_share_restricted,
-                ViewerHostStringKey.UNPACK_FALLBACK_ITEM to R.string.unpack_fallback_item,
-                ViewerHostStringKey.UNPACK_FALLBACK_OBJECT to R.string.unpack_fallback_object,
-                ViewerHostStringKey.NOTECARD_ASSET_TYPE_ITEM to R.string.notecard_asset_type_item,
-                ViewerHostStringKey.SHELL_WEAR_SNAPSHOT_VIEWPORT_INACTIVE to R.string.shell_wear_snapshot_viewport_inactive,
-                ViewerHostStringKey.SHELL_WEAR_SNAPSHOT_SAVE_FAILED to R.string.shell_wear_snapshot_save_failed,
-                ViewerHostStringKey.APP_FUNCTIONS_ERROR_EXTERNAL_ROUTINE_TIMEOUT to R.string.app_functions_error_external_routine_timeout,
-                ViewerHostStringKey.APP_FUNCTIONS_ERROR_EXTERNAL_ROUTINE_UNEXPECTED to R.string.app_functions_error_external_routine_unexpected,
+                ViewerHostStringKey.FRIEND_PRESENCE_ONLINE to ViewerHostR.string.friend_presence_online,
+                ViewerHostStringKey.FRIEND_PRESENCE_OFFLINE to ViewerHostR.string.friend_presence_offline,
+                ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT to ViewerHostR.string.notif_fallback_resident,
+                ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE to ViewerHostR.string.notif_fallback_conference,
+                ViewerHostStringKey.NOTIF_FALLBACK_GROUP to ViewerHostR.string.notif_fallback_group,
+                ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE to ViewerHostR.string.world_rlva_inventory_locked_message,
+                ViewerHostStringKey.CORE_NOTICE_RLVA_SHARE_RESTRICTED to ViewerHostR.string.core_notice_rlva_share_restricted,
+                ViewerHostStringKey.UNPACK_FALLBACK_ITEM to ViewerHostR.string.unpack_fallback_item,
+                ViewerHostStringKey.UNPACK_FALLBACK_OBJECT to ViewerHostR.string.unpack_fallback_object,
+                ViewerHostStringKey.NOTECARD_ASSET_TYPE_ITEM to ViewerHostR.string.notecard_asset_type_item,
+                ViewerHostStringKey.SHELL_WEAR_SNAPSHOT_VIEWPORT_INACTIVE to ViewerHostR.string.shell_wear_snapshot_viewport_inactive,
+                ViewerHostStringKey.SHELL_WEAR_SNAPSHOT_SAVE_FAILED to ViewerHostR.string.shell_wear_snapshot_save_failed,
+                ViewerHostStringKey.APP_FUNCTIONS_ERROR_EXTERNAL_ROUTINE_TIMEOUT to ViewerHostR.string.app_functions_error_external_routine_timeout,
+                ViewerHostStringKey.APP_FUNCTIONS_ERROR_EXTERNAL_ROUTINE_UNEXPECTED to ViewerHostR.string.app_functions_error_external_routine_unexpected,
             )
             for ((key, resId) in keysToVerify) {
                 val expectedJa = jaContext.getString(resId)
@@ -460,7 +460,7 @@ class AppLocaleControllerRobolectricTest {
             }
 
             assertEquals(
-                jaContext.resources.getQuantityString(R.plurals.offline_outbox_sync_notice_succeeded, 2, 2),
+                jaContext.resources.getQuantityString(ViewerHostR.plurals.offline_outbox_sync_notice_succeeded, 2, 2),
                 wrapped.resources.getQuantityString(
                     ViewerHostBridge.pluralRes(ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_SUCCEEDED),
                     2,

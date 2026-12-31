@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -60,12 +63,12 @@ internal fun FriendDetailSheetContent(
     val saved = contacts.any { it.id == friend.id.toString() }
     val blocked = friend.id in mutedIds
     val resolvedSetInfo = ContactSets.resolve(contactSetState, friend.id, isBlocked = blocked)
-    val residentFallback = stringResource(R.string.social_people_resident_fallback)
-    val blockedLabel = stringResource(R.string.social_people_badge_blocked)
+    val residentFallback = stringResource(UiComponentsR.string.social_people_resident_fallback)
+    val blockedLabel = stringResource(ViewerHostR.string.social_people_badge_blocked)
     val statusLabel = when (friend.online) {
-        true -> stringResource(R.string.presence_status_online)
-        false -> stringResource(R.string.presence_status_offline)
-        null -> stringResource(R.string.social_people_status_unknown)
+        true -> stringResource(ViewerHostR.string.presence_status_online)
+        false -> stringResource(ViewerHostR.string.presence_status_offline)
+        null -> stringResource(SocialR.string.social_people_status_unknown)
     } + if (blocked) " · $blockedLabel" else ""
     val detailSubtitle = if (resolvedSetInfo.hasAlias && !friend.name.isNullOrBlank()) {
         "${friend.name} · $statusLabel"
@@ -75,13 +78,13 @@ internal fun FriendDetailSheetContent(
     var pendingFriendTp by remember(friend.id) { mutableStateOf<PendingTeleportPrompt?>(null) }
     var showSharePassSheet by remember(friend.id) { mutableStateOf(false) }
     var friendShareFeedback by remember(friend.id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     LaunchedEffect(isConnected) {
         if (isConnected && (friendShareFeedback as? AsyncActionFeedback.Error)?.message == disconnectedMsg) {
             friendShareFeedback = AsyncActionFeedback.Idle
         }
     }
-    val copiedLinkMsg = stringResource(R.string.qr_copied_notice)
+    val copiedLinkMsg = stringResource(UiComponentsR.string.qr_copied_notice)
     val sharePassLabel = stringResource(R.string.qr_action_share_pass)
     val launchFriendQrScanner = rememberQrScannerLauncher(
         onPayloadScanned = { payload ->
@@ -158,7 +161,7 @@ internal fun FriendDetailSheetContent(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    val messageLabel = stringResource(R.string.social_people_message)
+                    val messageLabel = stringResource(UiComponentsR.string.social_people_message)
                     ThemedChip(
                         label = messageLabel,
                         icon = LinkpointIcons.Comms.ChatThread,
@@ -175,7 +178,7 @@ internal fun FriendDetailSheetContent(
                         },
                         modifier = Modifier.testTagForPersonId("friend_im", friend.id),
                     )
-                    val offerTpLabel = stringResource(R.string.social_people_offer_teleport)
+                    val offerTpLabel = stringResource(UiComponentsR.string.social_people_offer_teleport)
                     ThemedChip(
                         label = offerTpLabel,
                         icon = LinkpointIcons.World.LocationPlace,
@@ -272,7 +275,7 @@ internal fun FriendDetailSheetContent(
                         onClick = { host.openInventorySharePicker(friend.id, friend.name ?: "—") },
                         modifier = Modifier.testTagForPersonId("friend_share", friend.id),
                     )
-                    val profileLabel = stringResource(R.string.social_people_profile)
+                    val profileLabel = stringResource(UiComponentsR.string.social_people_profile)
                     ThemedChip(
                         label = profileLabel,
                         icon = LinkpointIcons.Status.Info,
@@ -306,7 +309,7 @@ internal fun FriendDetailSheetContent(
                         modifier = Modifier.testTagForPersonId("friend_scan_pass", friend.id),
                     )
                     val saveContactLabel = stringResource(
-                        if (saved) R.string.social_people_saved_contact else R.string.social_people_save_contact,
+                        if (saved) UiComponentsR.string.social_people_saved_contact else UiComponentsR.string.social_people_save_contact,
                     )
                     ThemedChip(
                         label = saveContactLabel,
@@ -383,7 +386,7 @@ internal fun FriendDetailSheetContent(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    val blockLabel = stringResource(if (blocked) R.string.chat_action_unblock else R.string.chat_action_block)
+                    val blockLabel = stringResource(if (blocked) UiComponentsR.string.chat_action_unblock else UiComponentsR.string.chat_action_block)
                     ThemedChip(
                         label = blockLabel,
                         icon = LinkpointIcons.Action.BlockBan,
@@ -407,7 +410,7 @@ internal fun FriendDetailSheetContent(
                         },
                         modifier = Modifier.testTagForPersonId("friend_block", friend.id),
                     )
-                    val reportFriendLabel = stringResource(R.string.report_abuse_title)
+                    val reportFriendLabel = stringResource(UiComponentsR.string.report_abuse_title)
                     ThemedChip(
                         label = reportFriendLabel,
                         icon = LinkpointIcons.Status.ReportAbuse,
@@ -428,7 +431,7 @@ internal fun FriendDetailSheetContent(
                         },
                         modifier = Modifier.testTagForPersonId("friend_report_abuse", friend.id),
                     )
-                    val removeFriendLabel = stringResource(R.string.social_people_remove_friend)
+                    val removeFriendLabel = stringResource(SocialR.string.social_people_remove_friend)
                     ThemedChip(
                         label = removeFriendLabel,
                         icon = LinkpointIcons.Avatar.RemoveBlock,

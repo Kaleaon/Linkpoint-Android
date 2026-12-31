@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.login.GridInfoClient
@@ -20,7 +21,6 @@ import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.saveCachedFavoriteLandmarks
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -95,9 +95,9 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
 
             val now = System.currentTimeMillis()
             val localizedApp = LocalizedContextProvider.wrap(app)
-            val onlineBody = localizedApp.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.FRIEND_PRESENCE_ONLINE))
-            val offlineBody = localizedApp.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.FRIEND_PRESENCE_OFFLINE))
-            val fallbackName = localizedApp.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT))
+            val onlineBody = localizedApp.getString(ViewerHostR.string.friend_presence_online)
+            val offlineBody = localizedApp.getString(ViewerHostR.string.friend_presence_offline)
+            val fallbackName = localizedApp.getString(ViewerHostR.string.notif_fallback_resident)
             fun resolveDisplayName(friend: app.linkpoint.core.model.Friend): String {
                 val alias = ContactSets.aliasFor(activeContactSets, friend.id)
                 return alias

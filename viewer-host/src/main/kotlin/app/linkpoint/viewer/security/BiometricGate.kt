@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.security
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
@@ -7,7 +8,6 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 
 /** Pure decision returned by [BiometricGatePolicy] before invoking [BiometricPrompt]. */
 sealed interface GateDecision {
@@ -212,7 +212,7 @@ object BiometricGate {
                 BiometricAuthResult.Failed(
                     errorCode = BiometricPrompt.ERROR_VENDOR,
                     message = err.message
-                        ?: context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BIOMETRIC_LAUNCH_FAILED)),
+                        ?: context.getString(ViewerHostR.string.shell_biometric_launch_failed),
                 ),
             )
         }

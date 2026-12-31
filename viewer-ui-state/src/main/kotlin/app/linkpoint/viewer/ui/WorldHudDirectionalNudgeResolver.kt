@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.Context
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
@@ -210,7 +211,7 @@ fun dispatchHud2dDirectionalNudge(
         val (nextCol, nextRow) = result.position.cellIndices()
         onAnnouncement(
             context.getString(
-                ViewerResourceBridge.stringRes(ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_MOVED),
+                UiStateR.string.hud_layout_edit_2d_nudge_moved,
                 clusterLabel,
                 nextCol,
                 nextRow,

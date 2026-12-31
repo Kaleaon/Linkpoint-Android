@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -103,7 +104,7 @@ internal fun ensureMediaNotificationChannelImpl(
     nm.createNotificationChannel(
         NotificationChannel(
             ViewerService.MEDIA_CHANNEL,
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_NOTIFICATION_CHANNEL)),
+            localized.getString(ViewerHostR.string.media_notification_channel),
             NotificationManager.IMPORTANCE_LOW,
         ),
     )
@@ -159,14 +160,14 @@ internal fun ensureNotificationChannelImpl(
     nm.createNotificationChannel(
         NotificationChannel(
             ViewerService.CHANNEL,
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_CHANNEL)),
+            localized.getString(ViewerHostR.string.service_channel),
             NotificationManager.IMPORTANCE_LOW,
         ),
     )
     nm.createNotificationChannel(
         NotificationChannel(
             ViewerService.LIVE_UPDATES_CHANNEL,
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_LIVE_UPDATES_CHANNEL)),
+            localized.getString(ViewerHostR.string.service_live_updates_channel),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
             setSound(null, null)
@@ -236,7 +237,7 @@ internal fun createMediaNotificationImpl(
         android.R.drawable.ic_media_play
     }
     val playPauseLabel = localized.getString(
-        if (isPlaying) ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_ACTION_PAUSE) else ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_ACTION_PLAY),
+        if (isPlaying) ViewerHostR.string.media_action_pause else ViewerHostR.string.media_action_play,
     )
     val activeSleepText = sleepTimerRemainingText?.trim()?.takeIf { it.isNotEmpty() }
     val builder = NotificationCompat.Builder(localized, ViewerService.MEDIA_CHANNEL)
@@ -250,7 +251,7 @@ internal fun createMediaNotificationImpl(
         .addAction(playPauseIcon, playPauseLabel, playPausePending)
         .addAction(
             android.R.drawable.ic_menu_close_clear_cancel,
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_ACTION_STOP)),
+            localized.getString(ViewerHostR.string.media_action_stop),
             stopPending,
         )
     if (activeSleepText != null) {
@@ -264,7 +265,7 @@ internal fun createMediaNotificationImpl(
         )
         val _ = builder.addAction(
             android.R.drawable.ic_menu_recent_history,
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_ACTION_SLEEP_TIMER_EXTEND_15M)),
+            localized.getString(ViewerHostR.string.media_action_sleep_timer_extend_15m),
             extendPending,
         )
         val _ = builder.setStyle(
@@ -281,13 +282,13 @@ internal fun createMediaNotificationImpl(
     val existingSubtitle = metadata.subtitle?.trim()?.takeIf { it.isNotEmpty() }
     val resolvedSubText = when {
         activeSleepText != null && existingSubtitle != null -> localized.getString(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_SLEEP_TIMER_SUBTEXT_WITH_DETAIL),
+            ViewerHostR.string.media_sleep_timer_subtext_with_detail,
             existingSubtitle,
             activeSleepText,
         )
 
         activeSleepText != null -> localized.getString(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_SLEEP_TIMER_SUBTEXT),
+            ViewerHostR.string.media_sleep_timer_subtext,
             activeSleepText,
         )
 
@@ -418,18 +419,18 @@ internal fun createSessionNotificationImpl(
             nowPlaying = nowPlaying,
             statusText = statusText,
             hasRecordAudioPermission = hasRecordAudioPermission,
-            defaultServiceTitle = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_TITLE)),
-            defaultVoiceTitle = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ACTIVE_CALL_DEFAULT_TITLE)),
-            connectingText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_STATUS_CONNECTING)),
-            connectedText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_STATUS_CONNECTED)),
-            mutedText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_STATUS_MUTED)),
-            listenOnlyText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_STATUS_LISTEN_ONLY)),
-            muteActionLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ACTION_MUTE)),
-            unmuteActionLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ACTION_UNMUTE)),
-            musicPlayingText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_STATUS_MUSIC_PLAYING)),
+            defaultServiceTitle = localized.getString(ViewerHostR.string.service_title),
+            defaultVoiceTitle = localized.getString(ViewerHostR.string.voice_active_call_default_title),
+            connectingText = localized.getString(ViewerHostR.string.voice_status_connecting),
+            connectedText = localized.getString(ViewerHostR.string.voice_status_connected),
+            mutedText = localized.getString(ViewerHostR.string.voice_status_muted),
+            listenOnlyText = localized.getString(ViewerHostR.string.voice_status_listen_only),
+            muteActionLabel = localized.getString(ViewerHostR.string.voice_action_mute),
+            unmuteActionLabel = localized.getString(ViewerHostR.string.voice_action_unmute),
+            musicPlayingText = localized.getString(ViewerHostR.string.service_status_music_playing),
             voiceSpeakerOn = voiceSpeakerOn,
-            speakerActionLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ACTION_SPEAKER)),
-            earpieceActionLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ACTION_EARPIECE)),
+            speakerActionLabel = localized.getString(ViewerHostR.string.voice_action_speaker),
+            earpieceActionLabel = localized.getString(ViewerHostR.string.voice_action_earpiece),
             companionStatusText = companionStatusText,
             performanceDeckStatusText = liveSetStatusText,
         )
@@ -451,17 +452,17 @@ internal fun createSessionNotificationImpl(
                 VoiceCallNotifications.buildOngoingCallStyle(
                     callerName = state.contentTitle,
                     hangUpPending = hangUpPending,
-                    defaultCallerName = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_CALL_DEFAULT_LABEL)),
+                    defaultCallerName = localized.getString(ViewerHostR.string.voice_call_default_label),
                 ),
             )
             .addAction(
                 if (voiceMuted) android.R.drawable.ic_lock_silent_mode_off else android.R.drawable.ic_lock_silent_mode,
-                state.muteActionLabel ?: localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ACTION_MUTE)),
+                state.muteActionLabel ?: localized.getString(ViewerHostR.string.voice_action_mute),
                 VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_TOGGLE_MUTE),
             )
             .addAction(
                 if (voiceSpeakerOn) android.R.drawable.stat_sys_headset else android.R.drawable.stat_sys_speakerphone,
-                state.speakerActionLabel ?: localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ACTION_SPEAKER)),
+                state.speakerActionLabel ?: localized.getString(ViewerHostR.string.voice_action_speaker),
                 VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_TOGGLE_SPEAKER),
             )
         PrivacyShieldPolicy.resolveNotificationVisibility(
@@ -486,7 +487,7 @@ internal fun createSessionNotificationImpl(
         android.R.drawable.ic_lock_silent_mode
     }
     val muteActionLabel = localized.getString(
-        if (masterMuted) ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_ACTION_UNMUTE_AUDIO) else ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_ACTION_MUTE_AUDIO),
+        if (masterMuted) ViewerHostR.string.service_action_unmute_audio else ViewerHostR.string.service_action_mute_audio,
     )
     val openPending = PendingIntent.getActivity(
         context,
@@ -597,12 +598,12 @@ internal fun createSessionNotificationImpl(
             val _ = builder
                 .addAction(
                     android.R.drawable.ic_menu_directions,
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_ACTION_EVACUATE)),
+                    localized.getString(ViewerHostR.string.service_action_evacuate),
                     evacuatePending,
                 )
                 .addAction(
                     android.R.drawable.ic_menu_view,
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_ACTION_RETURN)),
+                    localized.getString(ViewerHostR.string.service_action_return),
                     openPending,
                 )
                 .addAction(
@@ -620,12 +621,12 @@ internal fun createSessionNotificationImpl(
             val _ = builder
                 .addAction(
                     android.R.drawable.ic_menu_directions,
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_ACTION_TELEPORT_NOW)),
+                    localized.getString(ViewerHostR.string.event_reminder_action_teleport_now),
                     teleportNowPending,
                 )
                 .addAction(
                     android.R.drawable.ic_menu_view,
-                    localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_ACTION_RETURN)),
+                    localized.getString(ViewerHostR.string.service_action_return),
                     openPending,
                 )
                 .addAction(
@@ -657,12 +658,12 @@ internal fun createSessionNotificationImpl(
                     android.R.drawable.ic_lock_silent_mode
                 }
                 val readoutMuteLabel = localized.getString(
-                    if (spokenReadoutMuted) ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_ACTION_UNMUTE_READOUT) else ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_ACTION_MUTE_READOUT),
+                    if (spokenReadoutMuted) ViewerHostR.string.service_action_unmute_readout else ViewerHostR.string.service_action_mute_readout,
                 )
                 val _ = builder
                     .addAction(
                         android.R.drawable.ic_media_next,
-                        localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_ACTION_SKIP_READOUT)),
+                        localized.getString(ViewerHostR.string.service_action_skip_readout),
                         skipReadoutPi,
                     )
                     .addAction(readoutMuteIcon, readoutMuteLabel, toggleReadoutMutePi)
@@ -676,7 +677,7 @@ internal fun createSessionNotificationImpl(
                     .addAction(muteActionIcon, muteActionLabel, toggleMutePi)
                     .addAction(
                         android.R.drawable.ic_menu_view,
-                        localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_ACTION_RETURN)),
+                        localized.getString(ViewerHostR.string.service_action_return),
                         openPending,
                     )
                     .addAction(

@@ -323,6 +323,15 @@ def discover_string_xml_files(repo_root: Path) -> list[Path]:
     """Find all `values*/*.xml` files under `app/src/main/res` and `wear/src/main/res`."""
     res_dirs = [
         repo_root / "app/src/main/res",
+        repo_root / "viewer-theme/src/main/res",
+        repo_root / "viewer-ui-state/src/main/res",
+        repo_root / "viewer-host/src/main/res",
+        repo_root / "viewer-ui-components/src/main/res",
+        repo_root / "feature-build-studio/src/main/res",
+        repo_root / "feature-settings/src/main/res",
+        repo_root / "feature-inventory/src/main/res",
+        repo_root / "feature-social/src/main/res",
+        repo_root / "feature-world-tools/src/main/res",
         repo_root / "wear/src/main/res",
     ]
     files: list[Path] = []

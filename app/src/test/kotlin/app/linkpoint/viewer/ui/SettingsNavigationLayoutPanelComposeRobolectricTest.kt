@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
@@ -234,7 +236,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
 
         assertEquals(NavigationLayoutSettings.DEFAULT, host.navigationLayoutSettings.value)
 
-        val undoLabel = app.getString(R.string.shell_undo_action)
+        val undoLabel = app.getString(UiComponentsR.string.shell_undo_action)
         val undoButton = composeRule.onNodeWithText(undoLabel)
         val _ = undoButton.assertIsDisplayed()
         val _ = undoButton.performClick()
@@ -266,7 +268,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             assertEquals(slots, host.navigationLayoutSettings.value.compactPrimarySlots)
             assertEquals(slots, host.prefs.navigationLayoutSettings.compactPrimarySlots)
             val expectedAnnouncement = app.resources.getQuantityString(
-                R.plurals.settings_nav_layout_announce_compact_slots,
+                SettingsR.plurals.settings_nav_layout_announce_compact_slots,
                 slots,
                 slots,
             )
@@ -400,10 +402,10 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("settings_nav_layout_live_announcement")
-            .assertTextEquals(app.getString(R.string.settings_nav_layout_reset_undo))
+            .assertTextEquals(app.getString(SettingsR.string.settings_nav_layout_reset_undo))
 
         // Click Undo -> restores 5 slots AND updates liveAnnouncement to restored message
-        val undoLabel = app.getString(R.string.shell_undo_action)
+        val undoLabel = app.getString(UiComponentsR.string.shell_undo_action)
         val undoButton = composeRule.onNodeWithText(undoLabel)
         val _ = undoButton.assertIsDisplayed()
         val _ = undoButton.performClick()
@@ -411,7 +413,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
 
         assertEquals(5, host.navigationLayoutSettings.value.compactPrimarySlots)
         val _ = composeRule.onNodeWithTag("settings_nav_layout_live_announcement")
-            .assertTextEquals(app.getString(R.string.settings_nav_layout_announce_reset_restored))
+            .assertTextEquals(app.getString(SettingsR.string.settings_nav_layout_announce_reset_restored))
     }
 
     @Test
@@ -425,7 +427,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             chromeMode = RenderedNavChromeMode.START_RAIL,
         )
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_nav_layout_wide_rail_preview_title))
+        val _ = composeRule.onNodeWithText(app.getString(SettingsR.string.settings_nav_layout_wide_rail_preview_title))
             .assertIsDisplayed()
         assertEquals(
             "Compact slot chips must not render when wide rail is active",
@@ -509,7 +511,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             chromeMode = RenderedNavChromeMode.PIVOT_ONLY,
         )
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_nav_layout_pivot_preview_title))
+        val _ = composeRule.onNodeWithText(app.getString(SettingsR.string.settings_nav_layout_pivot_preview_title))
             .assertIsDisplayed()
         assertEquals(
             "Slot chips must render when pivot chrome is active",
@@ -587,7 +589,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             chromeMode = RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
         )
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_nav_layout_pivot_preview_title))
+        val _ = composeRule.onNodeWithText(app.getString(SettingsR.string.settings_nav_layout_pivot_preview_title))
             .assertIsDisplayed()
         for (slots in listOf(4, 5, 6)) {
             assertEquals(
@@ -706,7 +708,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         )
 
         // Undo must restore the legacy compactGroupsSlot override after restoring previousLayout
-        val undoLabel = app.getString(R.string.shell_undo_action)
+        val undoLabel = app.getString(UiComponentsR.string.shell_undo_action)
         val undoButton = composeRule.onNodeWithText(undoLabel)
         val _ = undoButton.assertIsDisplayed()
         val _ = undoButton.performClick()
@@ -715,7 +717,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         assertEquals("INVENTORY", host.compactGroupsSlot.value)
         assertEquals("INVENTORY", host.prefs.compactGroupsSlot)
         val _ = composeRule.onNodeWithTag("settings_nav_layout_live_announcement")
-            .assertTextEquals(app.getString(R.string.settings_nav_layout_announce_reset_restored))
+            .assertTextEquals(app.getString(SettingsR.string.settings_nav_layout_announce_reset_restored))
         assertEquals(
             "Undo must restore Groups in compact preview",
             1,
@@ -735,7 +737,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             chromeMode = RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
         )
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_nav_layout_pivot_preview_title))
+        val _ = composeRule.onNodeWithText(app.getString(SettingsR.string.settings_nav_layout_pivot_preview_title))
             .assertIsDisplayed()
         assertEquals(
             "Compact slot chips must render when dual pivot + compact chrome is active",
@@ -783,7 +785,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             chromeMode = RenderedNavChromeMode.COMPACT_BAR,
         )
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_nav_layout_compact_preview_title))
+        val _ = composeRule.onNodeWithText(app.getString(SettingsR.string.settings_nav_layout_compact_preview_title))
             .assertIsDisplayed()
         assertEquals(
             "Compact slot chips must render when RenderedNavChromeMode.COMPACT_BAR is active",
@@ -834,13 +836,13 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val _ = composeRule.onNodeWithText(app.getString(R.string.settings_nav_layout_desktop_notice_body))
             .assertIsDisplayed()
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_nav_layout_saved_preview_title))
+        val _ = composeRule.onNodeWithText(app.getString(SettingsR.string.settings_nav_layout_saved_preview_title))
             .assertIsDisplayed()
         assertEquals(
             "Desktop Workspace must not display active Wide Rail Preview title",
             0,
             composeRule.onAllNodes(
-                hasText(app.getString(R.string.settings_nav_layout_wide_rail_preview_title)),
+                hasText(app.getString(SettingsR.string.settings_nav_layout_wide_rail_preview_title)),
             ).fetchSemanticsNodes().size,
         )
 

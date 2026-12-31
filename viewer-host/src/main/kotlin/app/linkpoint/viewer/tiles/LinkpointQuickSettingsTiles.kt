@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.tiles
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.ComponentName
@@ -47,7 +48,7 @@ fun mapVoiceMuteTileState(snapshot: SessionPresenceSnapshot): QuickSettingsTileM
         return QuickSettingsTileModel(
             state = Tile.STATE_UNAVAILABLE,
             labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.QS_TILE_VOICE_MUTE_LABEL),
-            subtitleRes = ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_OFFLINE),
+            subtitleRes = ViewerHostR.string.presence_status_offline,
             iconRes = ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_QS_VOICE_MIC_OFF),
         )
     }
@@ -55,7 +56,7 @@ fun mapVoiceMuteTileState(snapshot: SessionPresenceSnapshot): QuickSettingsTileM
         return QuickSettingsTileModel(
             state = Tile.STATE_UNAVAILABLE,
             labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.QS_TILE_VOICE_MUTE_LABEL),
-            subtitleRes = ViewerHostBridge.stringRes(ViewerHostStringKey.QS_TILE_VOICE_OFF),
+            subtitleRes = ViewerHostR.string.qs_tile_voice_off,
             iconRes = ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_QS_VOICE_MIC_OFF),
         )
     }
@@ -63,14 +64,14 @@ fun mapVoiceMuteTileState(snapshot: SessionPresenceSnapshot): QuickSettingsTileM
         QuickSettingsTileModel(
             state = Tile.STATE_INACTIVE,
             labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.QS_TILE_VOICE_MUTE_LABEL),
-            subtitleRes = ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_STATUS_MUTED),
+            subtitleRes = ViewerHostR.string.voice_status_muted,
             iconRes = ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_QS_VOICE_MIC_OFF),
         )
     } else {
         QuickSettingsTileModel(
             state = Tile.STATE_ACTIVE,
             labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.QS_TILE_VOICE_MUTE_LABEL),
-            subtitleRes = ViewerHostBridge.stringRes(ViewerHostStringKey.QS_TILE_VOICE_MIC_LIVE),
+            subtitleRes = ViewerHostR.string.qs_tile_voice_mic_live,
             iconRes = ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_QS_VOICE_MIC),
         )
     }
@@ -90,7 +91,7 @@ fun mapAwayTileState(snapshot: SessionPresenceSnapshot): QuickSettingsTileModel 
         return QuickSettingsTileModel(
             state = Tile.STATE_UNAVAILABLE,
             labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.QS_TILE_AWAY_LABEL),
-            subtitleRes = ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_OFFLINE),
+            subtitleRes = ViewerHostR.string.presence_status_offline,
             iconRes = ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_QS_PRESENCE_AWAY),
         )
     }
@@ -98,21 +99,21 @@ fun mapAwayTileState(snapshot: SessionPresenceSnapshot): QuickSettingsTileModel 
         PresenceStatus.ONLINE -> QuickSettingsTileModel(
             state = Tile.STATE_INACTIVE,
             labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.QS_TILE_AWAY_LABEL),
-            subtitleRes = ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_ONLINE),
+            subtitleRes = ViewerHostR.string.presence_status_online,
             iconRes = ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_QS_PRESENCE_ONLINE),
         )
 
         PresenceStatus.AWAY -> QuickSettingsTileModel(
             state = Tile.STATE_ACTIVE,
             labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.QS_TILE_AWAY_LABEL),
-            subtitleRes = ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_AWAY),
+            subtitleRes = ViewerHostR.string.presence_status_away,
             iconRes = ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_QS_PRESENCE_AWAY),
         )
 
         PresenceStatus.BUSY -> QuickSettingsTileModel(
             state = Tile.STATE_ACTIVE,
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.QS_TILE_BUSY_LABEL),
-            subtitleRes = ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_BUSY),
+            labelRes = ViewerHostR.string.qs_tile_busy_label,
+            subtitleRes = ViewerHostR.string.presence_status_busy,
             iconRes = ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_QS_PRESENCE_AWAY),
         )
     }
@@ -153,9 +154,9 @@ fun handleAwayTileClick(
 /** Maps [PrivacyShieldState] into the Quick Settings tile state for **Privacy Shield**. */
 fun mapPrivacyShieldTileState(state: PrivacyShieldState): QuickSettingsTileModel {
     val subtitleRes = when {
-        state.screenRecordingActive -> ViewerHostBridge.stringRes(ViewerHostStringKey.QS_TILE_PRIVACY_SHIELD_RECORDING)
-        state.manualEnabled -> ViewerHostBridge.stringRes(ViewerHostStringKey.QS_TILE_PRIVACY_SHIELD_ON)
-        else -> ViewerHostBridge.stringRes(ViewerHostStringKey.QS_TILE_PRIVACY_SHIELD_OFF)
+        state.screenRecordingActive -> ViewerHostR.string.qs_tile_privacy_shield_recording
+        state.manualEnabled -> ViewerHostR.string.qs_tile_privacy_shield_on
+        else -> ViewerHostR.string.qs_tile_privacy_shield_off
     }
     return QuickSettingsTileModel(
         state = if (state.isActive) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE,
@@ -184,9 +185,9 @@ fun mapPocketModeTileState(enabled: Boolean): QuickSettingsTileModel = QuickSett
     state = if (enabled) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE,
     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.QS_TILE_POCKET_MODE_LABEL),
     subtitleRes = if (enabled) {
-        ViewerHostBridge.stringRes(ViewerHostStringKey.QS_TILE_POCKET_MODE_ON)
+        ViewerHostR.string.qs_tile_pocket_mode_on
     } else {
-        ViewerHostBridge.stringRes(ViewerHostStringKey.QS_TILE_POCKET_MODE_OFF)
+        ViewerHostR.string.qs_tile_pocket_mode_off
     },
     iconRes = ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_QS_POCKET_MODE),
 )
@@ -242,7 +243,7 @@ private fun Tile.applyModel(context: Context, model: QuickSettingsTileModel) {
     state = model.state
     label = resolvedLabel
     contentDescription = localized.getString(
-        ViewerHostBridge.stringRes(ViewerHostStringKey.QS_TILE_CONTENT_DESCRIPTION),
+        ViewerHostR.string.qs_tile_content_description,
         resolvedLabel,
         resolvedSubtitle,
     )

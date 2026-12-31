@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.clickable
@@ -87,7 +90,6 @@ import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
 import app.linkpoint.core.scene.parseOverridePayload
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
@@ -3612,7 +3614,7 @@ class BodyShapeStudioTest {
                 composeRule.onAllNodesWithText("—").fetchSemanticsNodes().size >= 2,
             )
 
-            val cancelLabel = app.getString(R.string.settings_cache_settings_cancel)
+            val cancelLabel = app.getString(UiComponentsR.string.settings_cache_settings_cancel)
 
             // Opening Pick for IMG_DEFAULT_AVATAR slot must leave the UUID field empty.
             val _ = composeRule.onNodeWithTag(headPickTag).performClick()
@@ -3706,7 +3708,7 @@ class BodyShapeStudioTest {
             assertEquals(customTexId.toString(), prefilledText)
 
             // Tapping Clear Texture writes IMG_DEFAULT_AVATAR into the wearable draft and displays "—".
-            val clearLabel = app.getString(R.string.settings_outfits_appearance_clear_texture)
+            val clearLabel = app.getString(UiComponentsR.string.settings_outfits_appearance_clear_texture)
             val _ = composeRule.onNodeWithText(clearLabel).performClick()
             composeRule.waitForIdle()
 
@@ -3728,7 +3730,7 @@ class BodyShapeStudioTest {
                 .config[SemanticsProperties.EditableText]
                 .text
             assertEquals("", clearedFieldText)
-            val cancelLabel = app.getString(R.string.settings_cache_settings_cancel)
+            val cancelLabel = app.getString(UiComponentsR.string.settings_cache_settings_cancel)
             val _ = composeRule.onNodeWithText(cancelLabel).performClick()
             composeRule.waitForIdle()
         } finally {
@@ -3830,10 +3832,10 @@ class BodyShapeStudioTest {
             val _ = composeRule.onAllNodesWithTag("shape_undo").assertCountEquals(1)
             val _ = composeRule.onAllNodesWithTag("shape_redo").assertCountEquals(1)
             val _ = composeRule
-                .onAllNodesWithText(app.getString(R.string.settings_outfits_appearance_undo))
+                .onAllNodesWithText(app.getString(UiComponentsR.string.settings_outfits_appearance_undo))
                 .assertCountEquals(1)
             val _ = composeRule
-                .onAllNodesWithText(app.getString(R.string.settings_outfits_appearance_redo))
+                .onAllNodesWithText(app.getString(UiComponentsR.string.settings_outfits_appearance_redo))
                 .assertCountEquals(1)
         } finally {
             host.appearanceDraft.reset(selfId = selfId, appearance = null)
@@ -3883,10 +3885,10 @@ class BodyShapeStudioTest {
             val _ = composeRule.onAllNodesWithTag("shape_undo").assertCountEquals(1)
             val _ = composeRule.onAllNodesWithTag("shape_redo").assertCountEquals(1)
             val _ = composeRule
-                .onAllNodesWithText(app.getString(R.string.settings_outfits_appearance_undo))
+                .onAllNodesWithText(app.getString(UiComponentsR.string.settings_outfits_appearance_undo))
                 .assertCountEquals(1)
             val _ = composeRule
-                .onAllNodesWithText(app.getString(R.string.settings_outfits_appearance_redo))
+                .onAllNodesWithText(app.getString(UiComponentsR.string.settings_outfits_appearance_redo))
                 .assertCountEquals(1)
 
             // Tapping Undo in BodyShapeHistoryBar runs handleUndo() and updates localStatus.
@@ -3894,7 +3896,7 @@ class BodyShapeStudioTest {
             composeRule.waitForIdle()
             assertEquals(100.toByte(), host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT])
             val _ = composeRule
-                .onNodeWithText(app.getString(R.string.settings_outfits_appearance_undid_edit))
+                .onNodeWithText(app.getString(UiComponentsR.string.settings_outfits_appearance_undid_edit))
                 .assertExists()
 
             // Tapping Redo in BodyShapeHistoryBar runs handleRedo() and updates localStatus.
@@ -3902,7 +3904,7 @@ class BodyShapeStudioTest {
             composeRule.waitForIdle()
             assertEquals(editedByte, host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT])
             val _ = composeRule
-                .onNodeWithText(app.getString(R.string.settings_outfits_appearance_redid_edit))
+                .onNodeWithText(app.getString(UiComponentsR.string.settings_outfits_appearance_redid_edit))
                 .assertExists()
         } finally {
             host.appearanceDraft.reset(selfId = selfId, appearance = null)
@@ -4519,7 +4521,7 @@ class BodyShapeStudioTest {
             val _ = composeRule.onNodeWithTag("shape_sync_grid").assertIsEnabled().performClick()
             composeRule.waitForIdle()
 
-            val expectedFallback = app.getString(R.string.core_appearance_failed_shape_sync)
+            val expectedFallback = app.getString(UiComponentsR.string.core_appearance_failed_shape_sync)
             val _ = composeRule.onNodeWithTag("shape_sync_error_banner").assertIsDisplayed()
             val _ = composeRule.onNodeWithText(expectedFallback).assertIsDisplayed()
         } finally {
@@ -4860,7 +4862,7 @@ class BodyShapeStudioTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val selfId = host.session.selfId
-        val noPreviewNote = app.getString(R.string.settings_outfits_appearance_classic_morph_no_preview)
+        val noPreviewNote = app.getString(UiStateR.string.settings_outfits_appearance_classic_morph_no_preview)
 
         try {
             host.appearanceDraft.reset(
@@ -4904,8 +4906,8 @@ class BodyShapeStudioTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val selfId = host.session.selfId
-        val noPreviewNote = app.getString(R.string.settings_outfits_appearance_classic_morph_no_preview)
-        val hoverSummary = app.getString(R.string.appearance_wearable_shape_hover_summary)
+        val noPreviewNote = app.getString(UiStateR.string.settings_outfits_appearance_classic_morph_no_preview)
+        val hoverSummary = app.getString(InventoryR.string.appearance_wearable_shape_hover_summary)
 
         try {
             host.appearanceDraft.reset(

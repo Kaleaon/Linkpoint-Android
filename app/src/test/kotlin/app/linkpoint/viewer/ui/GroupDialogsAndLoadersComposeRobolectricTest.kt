@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
@@ -196,7 +198,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Assertive))
-            .assertTextContains(app.getString(R.string.shell_reconnecting_action_unavailable))
+            .assertTextContains(app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable))
         val _ = composeRule.onNodeWithTag("group_role_name_input").performScrollTo().assertTextContains("Builders")
         val _ = composeRule.onNodeWithTag("group_role_title_input").performScrollTo().assertTextContains("Master Builder")
         val _ = composeRule.onNodeWithTag("group_role_description_input").performScrollTo().assertTextContains("Can build on parcel")
@@ -242,7 +244,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Assertive))
-            .assertTextContains(app.getString(R.string.shell_reconnecting_action_unavailable))
+            .assertTextContains(app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable))
         val _ = composeRule.onNodeWithTag("group_edit_charter_input").performScrollTo().assertTextContains("Weekly build jam charter")
         val _ = composeRule.onNodeWithTag("group_edit_fee_input").performScrollTo().assertTextContains("50")
 
@@ -300,7 +302,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("group_role_delete_error")
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Assertive))
-            .assertTextContains(app.getString(R.string.shell_reconnecting_action_unavailable))
+            .assertTextContains(app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable))
 
         // Connected, but role matches ownerRole -> deleteGroupRole returns false -> stays open with rejection copy.
         setSessionConnected(app.host.session)
@@ -435,7 +437,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Assertive))
-            .assertTextContains(app.getString(R.string.shell_reconnecting_action_unavailable))
+            .assertTextContains(app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable))
 
         // Connected with no net changes -> updateMemberRoles returns false -> stays open with rejection message.
         setSessionConnected(app.host.session)
@@ -511,7 +513,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Polite))
-            .assertTextContains(app.getString(R.string.shell_reconnecting_action_unavailable))
+            .assertTextContains(app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable))
         val _ = composeRule.onNodeWithTag("group_post_notice_subject").performScrollTo().assertTextContains("Friday Party")
         val _ = composeRule.onNodeWithTag("group_post_notice_body").performScrollTo().assertTextContains("Meet at the stage")
 
@@ -535,7 +537,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Assertive))
-            .assertTextContains(app.getString(R.string.shell_reconnecting_action_unavailable))
+            .assertTextContains(app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable))
 
         setSessionConnected(app.host.session)
         composeRule.waitForIdle()
@@ -549,7 +551,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val groupId = UUID.fromString("50000000-0000-0000-0000-000000000006")
         val roleId = UUID.fromString("50000000-0000-0000-0000-000000000061")
-        val disconnectedText = app.getString(R.string.shell_reconnecting_action_unavailable)
+        val disconnectedText = app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
 
         setSessionDisconnected(app.host.session)
         setSessionFlow(
@@ -693,7 +695,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
 
         composeRule.onNodeWithTag("group_notice_loading_$noticeId").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("group_notice_error_$noticeId").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.group_notice_load_timeout)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SocialR.string.group_notice_load_timeout)).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("group_notice_retry_$noticeId")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
@@ -947,7 +949,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         composeRule.waitForIdle()
 
         // Initially unset, manual UUID collapsed, Choose and toggle meet >= 48dp touch target.
-        val _ = composeRule.onNodeWithText(app.getString(R.string.group_insignia_not_set)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SocialR.string.group_insignia_not_set)).assertIsDisplayed()
         composeRule.onNodeWithTag("group_edit_insignia_clear").assertDoesNotExist()
         composeRule.onNodeWithTag("group_edit_insignia_input").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("group_edit_insignia_choose")
@@ -960,7 +962,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         // Tap Choose -> InventoryTexturePickerDialog opens -> pick Guild Crest Texture.
         val _ = composeRule.onNodeWithTag("group_edit_insignia_choose").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.group_insignia_picker_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SocialR.string.group_insignia_picker_title)).assertIsDisplayed()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             ShadowLooper.idleMainLooper()
             composeRule.onAllNodesWithTag("profile_texture_picker_item_$crestItemId", useUnmergedTree = true)
@@ -980,7 +982,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         val _ = composeRule.onNodeWithText("Guild Crest Texture").assertIsDisplayed()
 
         // Selecting an insignia marks the dialog dirty (hasUnsavedChanges) and triggers discard guard on Cancel.
-        val _ = composeRule.onNodeWithText(app.getString(R.string.action_cancel)).performClick()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.action_cancel)).performClick()
         composeRule.waitForIdle()
         assertEquals(0, dismissed)
         val _ = composeRule.onNodeWithTag("group_edit_info_discard_keep_editing").performClick()
@@ -989,7 +991,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         // Tap Clear -> resets insignia to empty/unset and hides Clear.
         val _ = composeRule.onNodeWithTag("group_edit_insignia_clear").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.group_insignia_not_set)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SocialR.string.group_insignia_not_set)).assertIsDisplayed()
         composeRule.onNodeWithTag("group_edit_insignia_clear").assertDoesNotExist()
 
         // Expand manual UUID field, enter invalid UUID, collapse it, then tap Save -> auto-expands with error.
@@ -1062,7 +1064,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
             .assertIsDisplayed()
             .performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.group_insignia_picker_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SocialR.string.group_insignia_picker_title)).assertIsDisplayed()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             ShadowLooper.idleMainLooper()
             composeRule.onAllNodesWithTag("profile_texture_picker_item_$emblemItemId", useUnmergedTree = true)
@@ -1077,7 +1079,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText("Founders Banner").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.action_cancel)).performClick()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.action_cancel)).performClick()
         composeRule.waitForIdle()
         assertEquals(0, dismissed)
         val _ = composeRule.onNodeWithTag("group_create_discard_keep_editing").performClick()
@@ -1089,7 +1091,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.group_insignia_not_set)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SocialR.string.group_insignia_not_set)).assertIsDisplayed()
         composeRule.onNodeWithTag("group_create_insignia_clear").assertDoesNotExist()
 
         // Invalid manual UUID blocks fee confirmation and keeps manual input expanded; clearing allows confirmation.

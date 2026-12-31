@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -65,7 +66,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
@@ -1820,7 +1820,7 @@ fun AudioMuteHudChip(
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
     ThemedHudChip(
-        label = stringResource(if (muted) ViewerResourceBridge.stringResByName("shell_chrome_audio_off", "Audio Off") else ViewerResourceBridge.stringResByName("shell_chrome_audio_on", "Audio On")),
+        label = stringResource(if (muted) UiComponentsR.string.shell_chrome_audio_off else UiComponentsR.string.shell_chrome_audio_on),
         icon = if (muted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
         active = !muted,
         accent = if (muted) cs.error else cs.primary,

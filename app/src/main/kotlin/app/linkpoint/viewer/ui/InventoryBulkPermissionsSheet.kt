@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -216,7 +218,7 @@ internal fun InventoryBulkPermissionsSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("inventory_bulk_permissions_retry"),
                                 ) {
-                                    Text(stringResource(R.string.action_retry))
+                                    Text(stringResource(UiComponentsR.string.action_retry))
                                 }
                             }
                         } else {
@@ -299,7 +301,7 @@ internal fun InventoryBulkPermissionsSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     ThemedSwitchRow(
-                        title = stringResource(R.string.inventory_properties_perm_copy),
+                        title = stringResource(InventoryR.string.inventory_properties_perm_copy),
                         checked = (nextOwnerMask and InventoryPermissions.PERM_COPY) != 0L,
                         enabled = controlsInteractive,
                         onCheckedChange = { checked ->
@@ -313,7 +315,7 @@ internal fun InventoryBulkPermissionsSheet(
                         modifier = Modifier.testTag("inventory_bulk_perms_next_copy"),
                     )
                     ThemedSwitchRow(
-                        title = stringResource(R.string.inventory_properties_perm_modify),
+                        title = stringResource(InventoryR.string.inventory_properties_perm_modify),
                         checked = (nextOwnerMask and InventoryPermissions.PERM_MODIFY) != 0L,
                         enabled = controlsInteractive,
                         onCheckedChange = { checked ->
@@ -327,7 +329,7 @@ internal fun InventoryBulkPermissionsSheet(
                         modifier = Modifier.testTag("inventory_bulk_perms_next_modify"),
                     )
                     ThemedSwitchRow(
-                        title = stringResource(R.string.inventory_properties_perm_transfer),
+                        title = stringResource(InventoryR.string.inventory_properties_perm_transfer),
                         checked = (nextOwnerMask and InventoryPermissions.PERM_TRANSFER) != 0L,
                         enabled = controlsInteractive,
                         onCheckedChange = { checked ->
@@ -439,7 +441,7 @@ internal fun InventoryBulkPermissionsSheet(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("inventory_bulk_permissions_cancel"),
                 ) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(UiComponentsR.string.action_cancel))
                 }
                 val applyLabel = if (matchedItems.isEmpty()) {
                     stringResource(R.string.inventory_bulk_permissions_apply_none)

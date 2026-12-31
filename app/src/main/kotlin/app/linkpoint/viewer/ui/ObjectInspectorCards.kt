@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -299,9 +302,9 @@ internal fun ObjectInspectorLinksetPartsCard(
 
     val toggleCd = stringResource(
         if (expanded) {
-            R.string.world_inspector_linkset_toggle_collapse_cd
+            BuildStudioR.string.world_inspector_linkset_toggle_collapse_cd
         } else {
-            R.string.world_inspector_linkset_toggle_expand_cd
+            BuildStudioR.string.world_inspector_linkset_toggle_expand_cd
         },
     )
 
@@ -538,7 +541,7 @@ private fun ObjectInspectorOwnershipCard(
             DetailRow(stringResource(R.string.world_object_detail_owner), ownerName)
             DetailRow(stringResource(R.string.world_object_detail_creator), creatorName)
             if (!groupName.isNullOrBlank()) {
-                DetailRow(stringResource(R.string.world_build_studio_perms_group), groupName)
+                DetailRow(stringResource(WorldToolsR.string.world_build_studio_perms_group), groupName)
             }
             if (props != null) {
                 DetailRow(
@@ -608,7 +611,7 @@ internal fun ObjectInspectorGeometryCard(
             DetailRow(
                 stringResource(R.string.world_object_detail_distance),
                 stringResource(
-                    R.string.world_unit_meters_format,
+                    WorldToolsR.string.world_unit_meters_format,
                     LocaleFormatters.formatDecimal(hit.distance, decimals = 2),
                 ),
             )
@@ -648,9 +651,9 @@ internal fun ObjectInspectorGeometryCard(
                     Text(
                         stringResource(
                             if (showWeightsBreakdown) {
-                                R.string.world_object_weights_less_info
+                                BuildStudioR.string.world_object_weights_less_info
                             } else {
-                                R.string.world_object_weights_more_info
+                                BuildStudioR.string.world_object_weights_more_info
                             },
                         ),
                     )
@@ -1078,7 +1081,7 @@ internal fun ObjectInspectorHeroCard(
                         onDismissRequest = { derenderMenuExpanded = false },
                     ) {
                         ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_action_derender_temp)) },
+                            text = { Text(stringResource(UiComponentsR.string.world_action_derender_temp)) },
                             onClick = {
                                 derenderMenuExpanded = false
                                 onDerenderTemporary()

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,7 +25,6 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.NearbyAvatar
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -436,7 +436,7 @@ class ConferenceInviteComposeRobolectricTest {
             assertEquals(Role.Button, chipNode.config.getOrNull(SemanticsProperties.Role))
             assertFalse(SemanticsProperties.Selected in chipNode.config)
             val expectedRemoveCd = app.getString(
-                R.string.chat_conference_picker_remove_chip_cd,
+                SocialR.string.chat_conference_picker_remove_chip_cd,
                 LocaleFormatters.isolateBidi("Elena Vance"),
             )
             assertEquals(

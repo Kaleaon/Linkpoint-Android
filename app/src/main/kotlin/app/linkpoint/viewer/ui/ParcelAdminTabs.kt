@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -123,7 +126,7 @@ internal fun ParcelAdminScreenState.ParcelExperiencesTabContent(
             if (ok) {
                 Result.success(Unit)
             } else {
-                Result.failure(IllegalStateException(ctx.getString(R.string.settings_land_experiences_read_only_notice)))
+                Result.failure(IllegalStateException(ctx.getString(WorldToolsR.string.settings_land_experiences_read_only_notice)))
             }
         },
         onRemoveExperience = { category, expId ->
@@ -138,7 +141,7 @@ internal fun ParcelAdminScreenState.ParcelExperiencesTabContent(
             if (ok) {
                 Result.success(Unit)
             } else {
-                Result.failure(IllegalStateException(ctx.getString(R.string.settings_land_experiences_read_only_notice)))
+                Result.failure(IllegalStateException(ctx.getString(WorldToolsR.string.settings_land_experiences_read_only_notice)))
             }
         },
         onRefresh = {
@@ -189,7 +192,7 @@ internal fun ParcelAdminScreenState.GeneralTabContent(
                 Text(
                     text =
                     stringResource(
-                        R.string.parcel_prim_usage_label,
+                        WorldToolsR.string.parcel_prim_usage_label,
                         p.totalPrims?.toString() ?: "—",
                         p.maxPrims?.toString() ?: "—",
                     ),
@@ -198,7 +201,7 @@ internal fun ParcelAdminScreenState.GeneralTabContent(
                     color = contentCs.onSurface,
                 )
                 Text(
-                    text = stringResource(R.string.parcel_area_sqm_label, p.areaSqm.toString()),
+                    text = stringResource(WorldToolsR.string.parcel_area_sqm_label, p.areaSqm.toString()),
                     style = MaterialTheme.typography.labelMedium,
                     color = contentCs.onSurfaceVariant,
                 )
@@ -206,7 +209,7 @@ internal fun ParcelAdminScreenState.GeneralTabContent(
             ThemedLinearTrack(
                 progress = primFraction,
                 fillColor = if (primFraction >= 0.90f) contentCs.error else contentCs.primary,
-                contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
+                contentDescription = stringResource(WorldToolsR.string.parcel_prim_usage_meter_cd),
                 modifier =
                 Modifier
                     .fillMaxWidth()
@@ -332,9 +335,9 @@ internal fun ParcelAdminScreenState.GeneralTabContent(
         Text(
             stringResource(
                 if (landResourcesController.showScriptInfo) {
-                    R.string.settings_parcel_script_info_toggle_hide
+                    WorldToolsR.string.settings_parcel_script_info_toggle_hide
                 } else {
-                    R.string.settings_parcel_script_info_toggle_show
+                    WorldToolsR.string.settings_parcel_script_info_toggle_show
                 },
             ),
         )
@@ -529,9 +532,9 @@ internal fun ParcelAdminScreenState.MediaTabContent(
                     Text(
                         stringResource(
                             if (isMusicActive) {
-                                R.string.parcel_audio_stop
+                                UiComponentsR.string.parcel_audio_stop
                             } else {
-                                R.string.parcel_audio_play
+                                UiComponentsR.string.parcel_audio_play
                             },
                         ),
                     )
@@ -1267,7 +1270,7 @@ internal fun ParcelAdminScreenState.AccessTabContent(
         },
     )
     val privacyPolicy = LocalDisplayPrivacyPolicy.current
-    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
+    val anonymousResidentLabel = stringResource(UiComponentsR.string.system_dialog_anonymous_resident)
     if (selectedResident != null) {
         val selectedLabel = resolveParcelAccessResidentLabel(
             rawLabel = selectedResident!!.name,
@@ -1299,9 +1302,9 @@ internal fun ParcelAdminScreenState.AccessTabContent(
         Text(
             stringResource(
                 if (showUuidFallback) {
-                    R.string.settings_parcel_admin_hide_advanced_uuid
+                    WorldToolsR.string.settings_parcel_admin_hide_advanced_uuid
                 } else {
-                    R.string.settings_parcel_admin_advanced_enter_uuid
+                    WorldToolsR.string.settings_parcel_admin_advanced_enter_uuid
                 },
             ),
         )
@@ -1317,7 +1320,7 @@ internal fun ParcelAdminScreenState.AccessTabContent(
                 }
             },
             readOnly = !canManage,
-            label = { Text(stringResource(R.string.settings_parcel_admin_resident_uuid_advanced)) },
+            label = { Text(stringResource(WorldToolsR.string.settings_parcel_admin_resident_uuid_advanced)) },
             isError = addUuidError != null,
             supportingText = addUuidError?.let { err -> { Text(err) } },
             singleLine = true,
@@ -1372,7 +1375,7 @@ internal fun ParcelAdminScreenState.AccessTabContent(
                         retryAction = null
                         actionFeedback =
                             AsyncActionFeedback.Error(
-                                ctx.getString(R.string.settings_parcel_admin_not_authorized),
+                                ctx.getString(WorldToolsR.string.settings_parcel_admin_not_authorized),
                             )
                     }
                 }
@@ -1558,7 +1561,7 @@ internal fun ParcelAdminScreenState.TerraformTabContent(
                 R.string.settings_parcel_admin_brush_size,
                 when (brushSize) {
                     0 -> stringResource(R.string.settings_parcel_admin_brush_small)
-                    1 -> stringResource(R.string.world_build_studio_shininess_medium)
+                    1 -> stringResource(ViewerHostR.string.world_build_studio_shininess_medium)
                     else -> stringResource(R.string.settings_parcel_admin_brush_large)
                 },
             ),
@@ -1632,7 +1635,7 @@ internal fun ParcelAdminScreenState.TerraformTabContent(
                     },
                     onFailure = {
                         AsyncActionFeedback.Error(
-                            ctx.getString(R.string.shell_reconnecting_action_unavailable),
+                            ctx.getString(UiComponentsR.string.shell_reconnecting_action_unavailable),
                         )
                     },
                 )

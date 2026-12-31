@@ -1,0 +1,416 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_build_collada_export_failed">COLLADA 导出失败：%1$s</string>
+    <plurals name="offline_build_collada_exported_dae">
+        <item quantity="other">已将 %1$d 个图元导出为 COLLADA (.dae) · 三角面：%2$d</item>
+    </plurals>
+    <plurals name="offline_build_collada_exported_lod_zip">
+        <item quantity="other">已将 %1$d 个图元导出为 LOD + 物理 .zip · 文件数：%2$d</item>
+    </plurals>
+    <string name="offline_build_collada_exporting_status">正在导出 COLLADA…</string>
+    <string name="offline_build_collada_face_limit_error">%1$s 超过 %3$d 面限制（面数：%2$d）。请选择拆分网格或重映射多余面后再导出。</string>
+    <string name="offline_build_collada_insufficient_storage_error">可用存储空间不足，无法导出 COLLADA（至少需要 %1$s，当前可用 %2$s）。请释放设备空间或清理应用缓存后重试。</string>
+    <plurals name="offline_build_collada_warnings_suffix">
+        <item quantity="other"> · %1$d 条警告</item>
+    </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="other">无法删除 %1$d 个已锁定的图元。请先在权限标签页中解锁。</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="other">已删除 %1$d 个图元 · 已保护 %2$d 个锁定项</item>
+    </plurals>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="other">已删除 %1$d 个图元</item>
+    </plurals>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="other">已重做%1$s（%2$d 个图元）</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="other">已撤销%1$s（%2$d 个图元）</item>
+    </plurals>
+    <string name="offline_build_li_breakdown_hide">隐藏权重</string>
+    <string name="offline_build_li_breakdown_show">权重</string>
+    <string name="offline_build_outbox_conflict_overwrite">覆盖远程更改</string>
+    <string name="offline_build_outbox_conflict_pause">冲突时暂停</string>
+    <string name="offline_build_outbox_conflict_skip">跳过冲突</string>
+    <string name="offline_build_outbox_error_empty_scene">请至少添加一个图元后再加入离线发件箱。</string>
+    <string name="offline_build_outbox_no_account_notice">将建造加入发件箱前，请先在离线中心选择一个已保存的账号。</string>
+    <string name="offline_build_studio_title">离线建造工作室</string>
+    <string name="offline_build_studio_viewport_mode_2d">2D</string>
+    <string name="offline_build_studio_viewport_mode_2d_cd">将视口切换至 2D 检查器模式</string>
+    <string name="offline_build_studio_viewport_mode_3d">3D</string>
+    <string name="offline_build_studio_viewport_mode_3d_cd">将视口切换至 3D 预览模式</string>
+    <string name="offline_build_sub_object_banner_converted">已转换为可编辑网格。此图元的参数化形状滑块现已禁用。</string>
+    <string name="offline_build_sub_object_banner_locked">在转换或编辑子对象网格几何体之前，请先解锁此图元。</string>
+    <string name="offline_build_sub_object_banner_rigged">包含蒙皮权重或骨骼关节的绑定网格无法在子对象模式下编辑。</string>
+    <string name="offline_build_sub_object_edit_enter">编辑子对象</string>
+    <string name="offline_build_sub_object_edit_exit">退出子对象模式</string>
+    <string name="offline_build_sub_object_mode_edge">边</string>
+    <string name="offline_build_sub_object_mode_triangle">三角形</string>
+    <string name="offline_build_sub_object_mode_vertex">顶点</string>
+    <string name="offline_dressing_room_light_neutral_daylight">日光</string>
+    <string name="offline_dressing_room_light_rim_drama">轮廓光</string>
+    <string name="offline_dressing_room_light_soft_studio">柔光棚拍</string>
+    <string name="offline_dressing_room_light_warm_portrait">暖色人像</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">打开并替换</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">恢复并替换</string>
+    <string name="offline_grid_pfs_overwrite_open_message">打开 .pfs 项目将替换当前场景、清空撤销历史，并覆盖自动保存。</string>
+    <string name="offline_grid_pfs_overwrite_open_title">替换当前场景？</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">从自动保存恢复将替换当前场景、清空撤销历史，并覆盖未提交的编辑。</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">恢复已保存的项目？</string>
+    <string name="offline_grid_pfs_working_status">正在处理 .pfs 项目…</string>
+    <string name="offline_outbox_action_cancel">取消</string>
+    <string name="settings_estate_admin_terrain_corner_ne">东北</string>
+    <string name="settings_estate_admin_terrain_corner_nw">西北</string>
+    <string name="settings_estate_admin_terrain_corner_se">东南</string>
+    <string name="settings_estate_admin_terrain_corner_sw">西南</string>
+    <string name="settings_estate_admin_terrain_error_read_selected_file">无法读取所选文件。</string>
+    <string name="settings_estate_admin_terrain_error_write_selected_file">无法写入所选文件。</string>
+    <string name="settings_estate_admin_terrain_slot_1">1 低</string>
+    <string name="settings_estate_admin_terrain_slot_2">2 中低</string>
+    <string name="settings_estate_admin_terrain_slot_3">3 中高</string>
+    <string name="settings_estate_admin_terrain_slot_4">4 高</string>
+    <string name="settings_estate_admin_terrain_status_applied">已应用地形更改</string>
+    <string name="settings_estate_admin_terrain_status_baked">已烘焙区域地形</string>
+    <string name="settings_estate_admin_terrain_status_download_failed">下载 RAW 地形失败：%1$s</string>
+    <string name="settings_estate_admin_terrain_status_downloaded">已保存 RAW 地形 (%1$s)</string>
+    <string name="settings_estate_admin_terrain_status_downloading">正在下载 RAW 地形 (%1$d%%)…</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="other">无效的 RAW 文件大小（%1$d 字节）。256×256 区域应为 %2$d 字节。</item>
+    </plurals>
+    <string name="settings_estate_admin_terrain_status_pbr_failed">无法通过 ModifyRegion 更新 PBR 地形材质。</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="other">RAW 地形文件过大。256×256 区域应为 %1$d 字节。</item>
+    </plurals>
+    <string name="settings_estate_admin_terrain_status_upload_failed">上传 RAW 地形失败：%1$s</string>
+    <string name="settings_estate_admin_terrain_status_uploaded">已上传 RAW 地形 (%1$s)</string>
+    <string name="settings_estate_admin_terrain_status_uploading">正在上传 RAW 地形 (%1$d%%)…</string>
+    <string name="shell_dest_oar_import_open_failed">无法打开所选的 OAR 存档</string>
+    <string name="shell_dest_oar_open_failed">无法打开目标 OAR 文件</string>
+    <string name="shell_dest_pfs_failed">项目操作失败：%1$s</string>
+    <string name="shell_dest_pfs_opened">已打开 %1$s（基本体：%2$d，资产：%3$d）</string>
+    <string name="shell_dest_pfs_recovered">已恢复项目（基本体：%1$d，日志：%2$d）</string>
+    <string name="shell_dest_pfs_saved">已保存 .pfs 包（基本体：%1$d，大小：%2$s）</string>
+    <string name="shell_dest_unknown_error">未知错误</string>
+    <string name="shell_saf_open_destination_failed">无法打开目标文件</string>
+    <string name="sketchpad_color_bronze_brown">古铜棕</string>
+    <string name="sketchpad_color_cobalt_blue">钴蓝</string>
+    <string name="sketchpad_color_crimson_red">绯红</string>
+    <string name="sketchpad_color_gold">金色</string>
+    <string name="sketchpad_color_jet_black">墨黑</string>
+    <string name="sketchpad_color_pure_white">纯白</string>
+    <string name="sketchpad_color_rose_pink">玫瑰粉</string>
+    <string name="sketchpad_color_teal">青绿</string>
+    <string name="sketchpad_color_violet">紫罗兰</string>
+    <string name="sketchpad_color_warm_terracotta">暖陶土色</string>
+    <string name="sketchpad_tool_brush">画笔</string>
+    <string name="sketchpad_tool_eraser">橡皮擦</string>
+    <string name="sketchpad_uv_head">头部 UV</string>
+    <string name="sketchpad_uv_lower">下身 UV</string>
+    <string name="sketchpad_uv_none">无 UV</string>
+    <string name="sketchpad_uv_upper">上身 UV</string>
+    <string name="upload_camera_decode_failed">无法解码拍摄的画面</string>
+    <string name="upload_camera_dialog_title">拍摄纹理照片</string>
+    <string name="upload_camera_encoding">正在准备…</string>
+    <string name="upload_camera_permission_denied">拍摄纹理照片需要相机权限。没有相机权限时仍可使用照片选择器或文件。</string>
+    <string name="upload_camera_unavailable">此设备上相机预览不可用。</string>
+    <string name="upload_camera_use_photo">使用照片</string>
+    <string name="upload_pbr_dialog_title">扫描 PBR 材质</string>
+    <string name="upload_pbr_synthesizing">正在合成 PBR 贴图…</string>
+    <string name="upload_pbr_use_material">使用 PBR 材质</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="other">已跳过全部 %1$d 个锁定或不可修改的链接组</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">所选链接组已对齐</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="other">已对齐 · 跳过 %1$d 个锁定对象</item>
+    </plurals>
+    <string name="world_build_align_distribute_section">间距</string>
+    <string name="world_build_align_edge_center">居中</string>
+    <string name="world_build_align_edge_max">最大</string>
+    <string name="world_build_align_edge_min">最小</string>
+    <string name="world_build_align_edge_section">对齐边缘</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="other">已重做对齐（更新 %1$d 个链接组）</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="other">已沿 %2$s 分布 %1$d 个链接组 · 点击撤销可还原</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="other">已沿 %2$s 分布 %1$d 个链接组 · 跳过 %3$d 个锁定对象</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="other">已将 %1$d 个链接组对齐至 %2$s · 点击撤销可还原</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="other">已将 %1$d 个链接组对齐至 %2$s · 跳过 %3$d 个锁定对象</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="other">已沿 %2$s 堆叠 %1$d 个链接组 · 点击撤销可还原</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="other">已沿 %2$s 堆叠 %1$d 个链接组 · 跳过 %3$d 个锁定对象</item>
+    </plurals>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="other">已撤销对齐（恢复 %1$d 个链接组）</item>
+    </plurals>
+    <string name="world_build_array_mode_arch">拱形</string>
+    <string name="world_build_array_mode_grid">网格</string>
+    <string name="world_build_array_mode_linear">线性</string>
+    <string name="world_build_array_mode_radial">径向</string>
+    <string name="world_build_array_mode_spiral">螺旋</string>
+    <string name="world_build_array_status_cancelled">已取消阵列生成。</string>
+    <plurals name="world_build_array_status_cleaned_partial">
+        <item quantity="other">已删除 %1$d 个部分图元。</item>
+    </plurals>
+    <string name="world_build_array_status_failed">阵列生成失败。</string>
+    <plurals name="world_build_array_status_generated">
+        <item quantity="other">已生成 %1$d 个图元。</item>
+    </plurals>
+    <plurals name="world_build_array_status_generated_linked">
+        <item quantity="other">已生成并链接 %1$d 个图元。</item>
+    </plurals>
+    <plurals name="world_build_array_status_undone">
+        <item quantity="other">已撤销阵列生成（已删除 %1$d 个图元）。</item>
+    </plurals>
+    <string name="world_build_copy_to_inventory_cd">复制物品至库存</string>
+    <string name="world_build_default_perms_category_gestures">手势</string>
+    <string name="world_build_default_perms_category_notecards">记事卡</string>
+    <string name="world_build_default_perms_category_objects">物体</string>
+    <string name="world_build_default_perms_category_scripts">脚本</string>
+    <string name="world_build_default_perms_category_uploads">上传</string>
+    <string name="world_build_default_perms_category_wearables">服饰</string>
+    <string name="world_build_foliage_grass_catalog_hint">6 种草丛或随机</string>
+    <string name="world_build_foliage_rez_grass">创建草丛 (%1$s)</string>
+    <string name="world_build_foliage_rez_tree">创建树木 (%1$s)</string>
+    <string name="world_build_foliage_tree_catalog_hint">21 种树木或随机</string>
+    <string name="world_build_move_to_inventory_cd">移动物品至库存</string>
+    <string name="world_build_redo_kind_cd">重做%1$s</string>
+    <string name="world_build_rez_studio_plan_change_file">更换方案</string>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="other">已在世界中删除 %1$d 个已移除的图元。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_linked">
+        <item quantity="other">已生成并链接 %1$d 个图元。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_unlinked">
+        <item quantity="other">已生成 %1$d 个图元。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="other">已从同步清单中取消跟踪 %1$d 个已移除的图元。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_error_open_file">无法打开所选文件。</string>
+    <string name="world_build_rez_studio_plan_error_too_large">工作室方案文件超过了 %1$d MB 限制。</string>
+    <string name="world_build_rez_studio_plan_load_error">无法读取 .pfs 方案：%1$s</string>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">已清除已加载的工作室方案以释放内存。请重新选择 .pfs 文件以继续。</string>
+    <string name="world_build_rez_studio_plan_permission_allowed">创建对象：允许</string>
+    <string name="world_build_rez_studio_plan_permission_denied">创建对象：禁止</string>
+    <string name="world_build_rez_studio_plan_pick_file">选择 .pfs 方案</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">设备可用存储空间不足，无法将此工作室建筑加入离线队列。</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">已达到排队工作室建筑的存储上限。请同步或丢弃排队中的建筑以释放空间。</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">无法为此工作室建筑准备离线同步暂存文件。</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">已将“%1$s”加入离线发件箱，重连后同步。</string>
+    <string name="world_build_rez_studio_plan_quote_error">无法估算上传费用：%1$s</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="other">已同步 %1$d 个图元（更新 %2$d，跳过 %3$d）。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="other">%1$d 个图元的材质更新失败。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="other">%1$d 个图元的媒体更新失败。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">请再次运行同步以重试未完成的更新。</string>
+    <string name="world_build_studio_add_item_empty">无法匹配已装入的库存项目。 在库存中打开文件夹来装入项目 。</string>
+    <string name="world_build_studio_add_item_empty_transferable">没有匹配的已加载可转让库存项目。请在库存中打开文件夹以加载项目。</string>
+    <plurals name="world_build_studio_align_planar_applied_status">
+        <item quantity="other">已对齐 %1$d 个对象的平面贴图</item>
+    </plurals>
+    <string name="world_build_studio_align_planar_need_selection">请至少选择两个使用平面映射的图元</string>
+    <string name="world_build_studio_align_planar_no_changes">没有需要对齐的平面</string>
+    <string name="world_build_studio_align_planar_requires_planar">对齐前请先将贴图映射切换为平面</string>
+    <string name="world_build_studio_blank_texture_name">空白纹理</string>
+    <string name="world_build_studio_bulk_content_perms_summary">已更新 %1$d · 已跳过 %2$d · 失败 %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled">已取消 · 已更新 %1$d · 已跳过 %2$d · 失败 %3$d</string>
+    <string name="world_build_studio_camera_eyedropper_freeze">锁定画面</string>
+    <string name="world_build_studio_camera_eyedropper_unfreeze">恢复实时</string>
+    <string name="world_build_studio_copy_to_inventory_failed">无法将 %1$s 复制到物品栏。</string>
+    <string name="world_build_studio_copying_and_moving_items">正在复制 %1$s 并移动 %2$s 到库存…</string>
+    <plurals name="world_build_studio_copying_items">
+        <item quantity="other">正在将 %1$d 个项目复制到库存…</item>
+    </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">正在复制 %1$s、移动 %2$s 并穿戴…</string>
+    <plurals name="world_build_studio_copying_wearing_items">
+        <item quantity="other">正在复制并穿戴 %1$d 个项目…</item>
+    </plurals>
+    <string name="world_build_studio_edit">编辑</string>
+    <string name="world_build_studio_features_animesh_child_disabled">仅可在根物体上切换动画网格。</string>
+    <string name="world_build_studio_features_animesh_root_hint">骨骼网格动画在根物体上运行。</string>
+    <string name="world_build_studio_grid_frame_local">局部</string>
+    <string name="world_build_studio_grid_frame_reference">参考</string>
+    <string name="world_build_studio_grid_frame_world">世界</string>
+    <string name="world_build_studio_hide_uuid">隐藏 UUID</string>
+    <string name="world_build_studio_hollow_shape_circle">圆形</string>
+    <string name="world_build_studio_hollow_shape_default">默认</string>
+    <string name="world_build_studio_hollow_shape_square">正方形</string>
+    <string name="world_build_studio_hollow_shape_triangle">三角形</string>
+    <string name="world_build_studio_inspect">检查</string>
+    <plurals name="world_build_studio_linked_prims">
+        <item quantity="other">已链接 %1$d 个图元（根 #%2$d）</item>
+    </plurals>
+    <string name="world_build_studio_local_offset_section">局部偏移 (m)</string>
+    <string name="world_build_studio_local_texture_applied_status">已在客户端应用本地纹理“%1$s”(L$0)。不会影响其他用户的查看器。</string>
+    <string name="world_build_studio_local_texture_apply_failed">无法将本地纹理应用到此图元面。</string>
+    <string name="world_build_studio_local_texture_load_failed">无法将所选图片加载为本地纹理。</string>
+    <string name="world_build_studio_local_texture_removed_status">已移除本地纹理“%1$s”。</string>
+    <string name="world_build_studio_local_texture_reverted_status">已将本地纹理预览还原为服务器纹理。</string>
+    <string name="world_build_studio_manual_uuid">手动 UUID</string>
+    <string name="world_build_studio_marquee_none_found">选框内没有符合条件的对象</string>
+    <string name="world_build_studio_media_perm_anyone">所有人</string>
+    <string name="world_build_studio_media_perm_group">群组</string>
+    <string name="world_build_studio_media_perm_owner">所有者</string>
+    <string name="world_build_studio_media_status_aligned">已对齐 %1$s 上的媒体 UV。</string>
+    <string name="world_build_studio_media_status_applied">已更新 %1$s 上的共享媒体。</string>
+    <string name="world_build_studio_media_status_apply_failed">更新共享媒体失败：%1$s</string>
+    <string name="world_build_studio_media_status_remove_failed">移除共享媒体失败：%1$s</string>
+    <string name="world_build_studio_media_status_removed">已从 %1$s 移除共享媒体。</string>
+    <string name="world_build_studio_mode_legacy">遗产</string>
+    <string name="world_build_studio_mode_pbr">PBR 材料</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="other">正在将 %1$d 个项目移动到库存…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="other">正在移动并穿戴 %1$d 个项目…</item>
+    </plurals>
+    <string name="world_build_studio_notecard_object_id_unavailable">物体 ID 不可用。</string>
+    <string name="world_build_studio_outliner_group_collapse_cd">折叠链接组 %1$s</string>
+    <string name="world_build_studio_outliner_group_expand_cd">展开链接组 %1$s</string>
+    <string name="world_build_studio_pbr_alpha_blend">组合</string>
+    <string name="world_build_studio_pbr_alpha_mask">遮罩</string>
+    <string name="world_build_studio_pbr_alpha_opaque">不透明</string>
+    <string name="world_build_studio_perms_deed_hint_already_owned">此对象已归该群组所有。</string>
+    <string name="world_build_studio_perms_deed_hint_no_group">请先指定群组再进行转让。</string>
+    <string name="world_build_studio_perms_deed_hint_no_power">您没有将对象转让给此群组的权限。</string>
+    <string name="world_build_studio_perms_deed_hint_no_transfer">只有可转移的对象才能转让给群组。</string>
+    <string name="world_build_studio_perms_deed_hint_not_shared">请先启用与群组共享后再转让此对象。</string>
+    <string name="world_build_studio_preflight_collapse_cd">收起权限预检</string>
+    <string name="world_build_studio_preflight_expand_cd">展开权限预检</string>
+    <string name="world_build_studio_prim_number">图元 #%1$d</string>
+    <string name="world_build_studio_region_pos_section">区域坐标 (m)</string>
+    <plurals name="world_build_studio_scripts_recompile_cancelled_summary">
+        <item quantity="other">已取消 · 已编译 %1$d/%2$d 个脚本</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_status_failed_fallback">编译失败</string>
+    <string name="world_build_studio_scripts_recompile_summary">已编译 %1$d · 已跳过 %2$d · 失败 %3$d</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">圆柱</string>
+    <string name="world_build_studio_sculpt_stitching_plane">平面</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">球体</string>
+    <string name="world_build_studio_sculpt_stitching_torus">圆环体</string>
+    <string name="world_build_studio_shape_foliage_canopy_aquatic">水生植物</string>
+    <string name="world_build_studio_shape_foliage_canopy_bush">灌木</string>
+    <string name="world_build_studio_shape_foliage_canopy_conifer">针叶林</string>
+    <string name="world_build_studio_shape_foliage_canopy_deciduous">阔叶林</string>
+    <string name="world_build_studio_shape_foliage_canopy_palm">棕榈</string>
+    <string name="world_build_studio_shape_foliage_kind_grass">林登草丛</string>
+    <string name="world_build_studio_shape_foliage_kind_tree">林登树木</string>
+    <string name="world_build_studio_status_added_item">已添加 %1$s</string>
+    <string name="world_build_studio_status_applied_base_material">已将基础材质应用于 %1$s</string>
+    <string name="world_build_studio_status_applied_transform">已应用变换和旋转</string>
+    <string name="world_build_studio_status_box_select_off">框选已关闭</string>
+    <string name="world_build_studio_status_box_select_on">框选已开启 — 在视口中拖动以选择对象</string>
+    <string name="world_build_studio_status_changed_shape">已将形状更改为 %1$s</string>
+    <string name="world_build_studio_status_cleared_multi_select">已清除多选</string>
+    <string name="world_build_studio_status_cleared_pbr_override">已清除 %1$s 上的 PBR 覆盖</string>
+    <string name="world_build_studio_status_commit_pbr_failed">%1$s 提交失败。已恢复为上次保存的值。</string>
+    <string name="world_build_studio_status_committed_pbr_override">已提交 %1$s 的 PBR 覆盖</string>
+    <string name="world_build_studio_status_copied_selection">已将所选内容复制到表面</string>
+    <string name="world_build_studio_status_copied_to_inventory">已将 %1$s 复制到库存</string>
+    <string name="world_build_studio_status_copy_selection_off">复制所选已关闭</string>
+    <string name="world_build_studio_status_copy_selection_on">复制所选已开启 — 点击表面以放置副本</string>
+    <string name="world_build_studio_status_created_new_script">已在图元中创建新脚本</string>
+    <string name="world_build_studio_status_delink_requested">已请求取消链接</string>
+    <string name="world_build_studio_status_duplicated_object">已复制物体</string>
+    <string name="world_build_studio_status_enter_valid_base_material_uuid">请输入有效的基础材质 UUID</string>
+    <string name="world_build_studio_status_failed_base_material">无法将基础材质应用于 %1$s</string>
+    <string name="world_build_studio_status_failed_clear_pbr_override">无法清除 %1$s 上的 PBR 覆盖</string>
+    <string name="world_build_studio_status_invalid_base_color_uuid">基础颜色纹理 UUID 无效</string>
+    <string name="world_build_studio_status_invalid_emissive_uuid">自发光纹理 UUID 无效</string>
+    <string name="world_build_studio_status_invalid_mr_uuid">金属度-粗糙度纹理 UUID 无效</string>
+    <string name="world_build_studio_status_invalid_normal_uuid">法线纹理 UUID 无效</string>
+    <string name="world_build_studio_status_invalid_texture_uuid">纹理 UUID 无效。%1$s</string>
+    <string name="world_build_studio_status_moved_item">已移动 %1$s</string>
+    <string name="world_build_studio_status_moved_to_inventory">已将 %1$s 移动到库存</string>
+    <string name="world_build_studio_status_multi_select_off">多选已关闭</string>
+    <string name="world_build_studio_status_multi_select_on">多选已开启：在视口中点按 prim（最后点按的为根）</string>
+    <string name="world_build_studio_status_removed_item">已移除 %1$s</string>
+    <string name="world_build_studio_status_rezzed_foliage">已创建 %1$s</string>
+    <string name="world_build_studio_status_rezzed_preset">已在前方 2 米处生成 %1$s</string>
+    <string name="world_build_studio_status_rezzed_random_grass">已创建随机草丛</string>
+    <string name="world_build_studio_status_rezzed_random_tree">已创建随机树木</string>
+    <string name="world_build_studio_status_saved_object_info">已保存物体信息</string>
+    <string name="world_build_studio_status_sent_shape_update">已发送形状更新</string>
+    <string name="world_build_studio_status_updated_everyone_perms">已更新所有人权限</string>
+    <string name="world_build_studio_status_updated_group_perms">已更新群组权限</string>
+    <string name="world_build_studio_status_updated_next_owner_perms">已更新下一位所有者权限</string>
+    <string name="world_build_studio_status_updated_sale_settings">已更新出售设置</string>
+    <string name="world_build_studio_status_updated_texture">已更新纹理和外观</string>
+    <string name="world_build_studio_swatch_applied_status">已应用材质色板 %1$s</string>
+    <string name="world_build_studio_swatch_apply_failed">应用材质色板失败</string>
+    <string name="world_build_studio_swatch_missing_caps_status">区域不支持所需功能：%1$s</string>
+    <string name="world_build_studio_swatch_no_channels_selected">请至少选择一个要应用的材质通道</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">对象 UUID 不可用</string>
+    <string name="world_build_studio_swatch_pin_cd">置顶色板</string>
+    <string name="world_build_studio_swatch_removed_notice">已移除色板“%1$s”</string>
+    <string name="world_build_studio_swatch_saved_status">已保存色板 %1$s</string>
+    <string name="world_build_studio_swatch_unpin_cd">取消置顶色板</string>
+    <string name="world_build_studio_tab_array">阵列</string>
+    <string name="world_build_studio_uv_canvas_gesture_hint">拖动 · 捏合 · 旋转</string>
+    <string name="world_build_studio_uv_canvas_readonly_hint">只读</string>
+    <string name="world_build_studio_uv_numeric_collapsed">已折叠</string>
+    <string name="world_build_studio_uv_numeric_expanded">已展开</string>
+    <string name="world_build_undo_kind_cd">撤销%1$s</string>
+    <string name="world_confirm_delete_locked_object_message">“%1$s”已锁定以防误操作。确定要将其从区域中删除吗？</string>
+    <string name="world_confirm_delete_locked_object_title">删除已锁定的对象？</string>
+    <string name="world_inspector_linkset_toggle_collapse_cd">收起链接组部件</string>
+    <string name="world_inspector_linkset_toggle_expand_cd">展开链接组部件</string>
+    <string name="world_local_mesh_added_status">已添加本地网格：%1$s</string>
+    <string name="world_local_mesh_applied_status">已应用本地网格：%1$s</string>
+    <string name="world_local_mesh_apply_failed">无法将本地网格应用到所选目标。</string>
+    <string name="world_local_mesh_auto_reloaded_status">已自动重载本地网格：%1$s</string>
+    <string name="world_local_mesh_cleared_status">已清除本地网格覆盖。</string>
+    <string name="world_local_mesh_file_too_large">网格文件超出此设备的 %1$d MB 本地预览上限。</string>
+    <string name="world_local_mesh_load_failed">无法读取所选网格文件。</string>
+    <string name="world_local_mesh_lod_assigned_status">已指定 %1$s LOD：%2$s</string>
+    <string name="world_local_mesh_lod_high">高</string>
+    <string name="world_local_mesh_lod_low">低</string>
+    <string name="world_local_mesh_lod_lowest">最低</string>
+    <string name="world_local_mesh_lod_med">中</string>
+    <string name="world_local_mesh_parse_failed">无法解析所选的 .dae、.gltf 或 .glb 网格。</string>
+    <string name="world_local_mesh_reloaded_status">已重载本地网格：%1$s</string>
+    <string name="world_local_mesh_restored_status">已恢复 %1$s</string>
+    <string name="world_local_mesh_rez_failed">当前无法生成本地占位体。</string>
+    <string name="world_local_mesh_rezzed_status">已生成本地占位体：%1$s</string>
+    <string name="world_local_mesh_unnamed_attachment">附着物 #%1$s</string>
+    <string name="world_local_mesh_unnamed_prim">图元 #%1$s</string>
+    <string name="world_object_weights_less_info">隐藏信息</string>
+    <string name="world_object_weights_more_info">更多信息</string>
+    <string name="world_oxp_backup_completed_summary">已将 %1$d 个图元、%2$d 项资产和 %3$d 项内容保存到 .oxp 压缩包。</string>
+    <string name="world_oxp_backup_open_output_error">无法打开目标文件进行写入。</string>
+    <string name="world_oxp_import_change_file">更换文件</string>
+    <string name="world_oxp_import_completed_linked">已导入 %1$d 个已链接图元（上传 %2$d 项资产，恢复 %3$d 项内容）。</string>
+    <string name="world_oxp_import_completed_unlinked">已导入 %1$d 个图元（上传 %2$d 项资产，恢复 %3$d 项内容）。</string>
+    <string name="world_oxp_import_error_empty">归档为空。</string>
+    <string name="world_oxp_import_error_invalid_manifest">归档清单不是有效的 LLSD XML。</string>
+    <string name="world_oxp_import_error_invalid_zip">文件不是有效的压缩 .oxp ZIP 归档。</string>
+    <string name="world_oxp_import_error_missing_manifest">归档缺少 LLSD 清单。</string>
+    <string name="world_oxp_import_error_open_file">无法打开所选归档。</string>
+    <string name="world_oxp_import_error_safety_limit">归档超出解压安全限制。</string>
+    <string name="world_oxp_import_error_too_large">归档超出此设备的 %1$d MB 限制。</string>
+    <string name="world_oxp_import_error_unsupported_version">不支持的 .oxp 格式版本 %1$d（最高 %2$d）。</string>
+    <string name="world_oxp_import_load_error">无法加载 .oxp 归档：%1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">已清除已加载的归档以释放内存。请重新选择 .oxp 文件以继续。</string>
+    <string name="world_oxp_import_permission_allowed">对象创建：允许</string>
+    <string name="world_oxp_import_permission_denied">对象创建：拒绝</string>
+    <string name="world_oxp_import_pick_file">选择 .oxp 文件</string>
+    <string name="world_oxp_import_quote_error">获取上传费用报价失败：%1$s</string>
+</resources>

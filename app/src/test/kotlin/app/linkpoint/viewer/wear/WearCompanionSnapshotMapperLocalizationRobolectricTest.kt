@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.wear
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.mcp.BuiltInRoutines
@@ -11,7 +12,6 @@ import app.linkpoint.core.mcp.QuickRoutineStep
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearSyncBounds
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.locale.AppLocaleController
 import org.junit.Assert.assertEquals
@@ -56,8 +56,8 @@ class WearCompanionSnapshotMapperLocalizationRobolectricTest {
         )
         assertEquals(WearRoutineRunState.IDLE, idle.runState)
         val photoItem = idle.routines.first { it.id == BuiltInRoutines.PHOTO_STUDIO.id }
-        assertEquals(jaContext.getString(R.string.quick_routine_photo_studio_name), photoItem.name)
-        assertEquals(jaContext.getString(R.string.quick_routine_photo_studio_summary), photoItem.summary)
+        assertEquals(jaContext.getString(ViewerHostR.string.quick_routine_photo_studio_name), photoItem.name)
+        assertEquals(jaContext.getString(ViewerHostR.string.quick_routine_photo_studio_summary), photoItem.summary)
         val customItem = idle.routines.first { it.id == customRoutine.id }
         assertEquals("My Custom Stage Prep", customItem.name)
         assertEquals("Dim lights and wave", customItem.summary)
@@ -78,11 +78,11 @@ class WearCompanionSnapshotMapperLocalizationRobolectricTest {
         )
         assertEquals(WearRoutineRunState.RUNNING, runningBuiltIn.runState)
         assertEquals(
-            jaContext.getString(R.string.quick_routine_photo_studio_name),
+            jaContext.getString(ViewerHostR.string.quick_routine_photo_studio_name),
             runningBuiltIn.activeRoutineName,
         )
         assertEquals(
-            jaContext.getString(R.string.quick_routine_photo_studio_step_1),
+            jaContext.getString(ViewerHostR.string.quick_routine_photo_studio_step_1),
             runningBuiltIn.statusMessage,
         )
 
@@ -115,12 +115,12 @@ class WearCompanionSnapshotMapperLocalizationRobolectricTest {
             ),
             context = jaContext,
         )
-        val jaPhotoName = jaContext.getString(R.string.quick_routine_photo_studio_name)
+        val jaPhotoName = jaContext.getString(ViewerHostR.string.quick_routine_photo_studio_name)
         assertEquals(WearRoutineRunState.COMPLETED, completedDefault.runState)
         assertEquals(jaPhotoName, completedDefault.activeRoutineName)
         assertEquals(
             jaContext.resources.getQuantityString(
-                R.plurals.quick_routine_status_completed,
+                ViewerHostR.plurals.quick_routine_status_completed,
                 4,
                 jaPhotoName,
                 4,
@@ -157,7 +157,7 @@ class WearCompanionSnapshotMapperLocalizationRobolectricTest {
         )
         assertEquals(WearRoutineRunState.CANCELLED, cancelledStop.runState)
         assertEquals(
-            jaContext.getString(R.string.quick_routine_status_stopped_by_user),
+            jaContext.getString(ViewerHostR.string.quick_routine_status_stopped_by_user),
             cancelledStop.statusMessage,
         )
 
@@ -174,7 +174,7 @@ class WearCompanionSnapshotMapperLocalizationRobolectricTest {
             context = jaContext,
         )
         assertEquals(
-            jaContext.getString(R.string.quick_routine_status_halted_by_kill_switch),
+            jaContext.getString(ViewerHostR.string.quick_routine_status_halted_by_kill_switch),
             cancelledKillSwitch.statusMessage,
         )
 
@@ -209,7 +209,7 @@ class WearCompanionSnapshotMapperLocalizationRobolectricTest {
         )
         assertEquals(WearRoutineRunState.FAILED, failedBlocked.runState)
         assertEquals(
-            jaContext.getString(R.string.quick_routine_status_blocked_tool, "rez_prim"),
+            jaContext.getString(ViewerHostR.string.quick_routine_status_blocked_tool, "rez_prim"),
             failedBlocked.statusMessage,
         )
         assertTrue((failedBlocked.statusMessage?.length ?: 0) <= WearSyncBounds.MAX_STATUS_MESSAGE_CHARS)

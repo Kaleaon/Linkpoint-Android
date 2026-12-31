@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.input
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -7,7 +8,6 @@ import androidx.annotation.StringRes
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -23,8 +23,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** How the physical game controller's Left Analog Stick horizontal axis behaves. */
 enum class LeftStickMode(val label: String, val summary: String, @param:StringRes val labelRes: Int, @param:StringRes val summaryRes: Int) {
-    SL_STRAFE("Twin-Stick (Move & Strafe)", "Left stick moves & strafes; Right stick rotates camera", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_LEFT_STICK_MODE_SL_STRAFE), summaryRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_LEFT_STICK_MODE_SL_STRAFE_SUMMARY)),
-    SL_TURN("SL Classic (Move & Turn)", "Left stick moves & turns like W/A/S/D; Right stick orbits camera", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_LEFT_STICK_MODE_SL_TURN), summaryRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_LEFT_STICK_MODE_SL_TURN_SUMMARY)),
+    SL_STRAFE("Twin-Stick (Move & Strafe)", "Left stick moves & strafes; Right stick rotates camera", labelRes = ViewerHostR.string.enum_left_stick_mode_sl_strafe, summaryRes = ViewerHostR.string.enum_left_stick_mode_sl_strafe_summary),
+    SL_TURN("SL Classic (Move & Turn)", "Left stick moves & turns like W/A/S/D; Right stick orbits camera", labelRes = ViewerHostR.string.enum_left_stick_mode_sl_turn, summaryRes = ViewerHostR.string.enum_left_stick_mode_sl_turn_summary),
 }
 
 /** Visual layout zone on the interactive physical controller diagram. */
@@ -80,8 +80,8 @@ enum class GamepadPreset(
             WorldAction.TOGGLE_ZEN_HUD to KeyEvent.KEYCODE_BUTTON_SELECT,
         ),
         leftStickMode = LeftStickMode.SL_STRAFE,
-        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GAMEPAD_PRESET_SL_STANDARD),
-        summaryRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GAMEPAD_PRESET_SL_STANDARD_SUMMARY),
+        labelRes = ViewerHostR.string.enum_gamepad_preset_sl_standard,
+        summaryRes = ViewerHostR.string.enum_gamepad_preset_sl_standard_summary,
     ),
     SL_CAMERA_ORBIT(
         label = "SL Camera & Flycam",
@@ -105,8 +105,8 @@ enum class GamepadPreset(
             WorldAction.TOGGLE_ZEN_HUD to KeyEvent.KEYCODE_BUTTON_SELECT,
         ),
         leftStickMode = LeftStickMode.SL_TURN,
-        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GAMEPAD_PRESET_SL_CAMERA_ORBIT),
-        summaryRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GAMEPAD_PRESET_SL_CAMERA_ORBIT_SUMMARY),
+        labelRes = ViewerHostR.string.enum_gamepad_preset_sl_camera_orbit,
+        summaryRes = ViewerHostR.string.enum_gamepad_preset_sl_camera_orbit_summary,
     ),
 }
 
@@ -119,8 +119,8 @@ object GamepadButtonCatalog {
             "Left Trigger (L2 / LT)",
             GamepadZone.SHOULDERS,
             "SL Zoom Out",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_L2),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_L2_SL_HINT),
+            ViewerHostR.string.settings_controller_button_l2,
+            ViewerHostR.string.settings_controller_button_l2_sl_hint,
         ),
         GamepadButtonSpec(
             KeyEvent.KEYCODE_BUTTON_L1,
@@ -128,8 +128,8 @@ object GamepadButtonCatalog {
             "Left Bumper (L1 / LB)",
             GamepadZone.SHOULDERS,
             "SL Sit / Stand",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_L1),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_L1_SL_HINT),
+            ViewerHostR.string.settings_controller_button_l1,
+            ViewerHostR.string.settings_controller_button_l1_sl_hint,
         ),
         GamepadButtonSpec(
             KeyEvent.KEYCODE_BUTTON_R1,
@@ -137,8 +137,8 @@ object GamepadButtonCatalog {
             "Right Bumper (R1 / RB)",
             GamepadZone.SHOULDERS,
             "SL Mouselook",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_R1),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_R1_SL_HINT),
+            ViewerHostR.string.settings_controller_button_r1,
+            ViewerHostR.string.settings_controller_button_r1_sl_hint,
         ),
         GamepadButtonSpec(
             KeyEvent.KEYCODE_BUTTON_R2,
@@ -146,8 +146,8 @@ object GamepadButtonCatalog {
             "Right Trigger (R2 / RT)",
             GamepadZone.SHOULDERS,
             "SL Zoom In",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_R2),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_R2_SL_HINT),
+            ViewerHostR.string.settings_controller_button_r2,
+            ViewerHostR.string.settings_controller_button_r2_sl_hint,
         ),
         GamepadButtonSpec(
             KeyEvent.KEYCODE_DPAD_UP,
@@ -155,8 +155,8 @@ object GamepadButtonCatalog {
             "D-Pad Up",
             GamepadZone.DPAD,
             "SL Move Forward",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_DPAD_UP),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_DPAD_UP_SL_HINT),
+            ViewerHostR.string.settings_controller_button_dpad_up,
+            ViewerHostR.string.settings_controller_button_dpad_up_sl_hint,
         ),
         GamepadButtonSpec(
             KeyEvent.KEYCODE_DPAD_DOWN,
@@ -164,8 +164,8 @@ object GamepadButtonCatalog {
             "D-Pad Down",
             GamepadZone.DPAD,
             "SL Move Back",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_DPAD_DOWN),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_DPAD_DOWN_SL_HINT),
+            ViewerHostR.string.settings_controller_button_dpad_down,
+            ViewerHostR.string.settings_controller_button_dpad_down_sl_hint,
         ),
         GamepadButtonSpec(
             KeyEvent.KEYCODE_DPAD_LEFT,
@@ -173,8 +173,8 @@ object GamepadButtonCatalog {
             "D-Pad Left",
             GamepadZone.DPAD,
             "SL Turn Left",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_DPAD_LEFT),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_DPAD_LEFT_SL_HINT),
+            ViewerHostR.string.settings_controller_button_dpad_left,
+            ViewerHostR.string.settings_controller_button_dpad_left_sl_hint,
         ),
         GamepadButtonSpec(
             KeyEvent.KEYCODE_DPAD_RIGHT,
@@ -182,8 +182,8 @@ object GamepadButtonCatalog {
             "D-Pad Right",
             GamepadZone.DPAD,
             "SL Turn Right",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_DPAD_RIGHT),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_DPAD_RIGHT_SL_HINT),
+            ViewerHostR.string.settings_controller_button_dpad_right,
+            ViewerHostR.string.settings_controller_button_dpad_right_sl_hint,
         ),
         GamepadButtonSpec(
             KeyEvent.KEYCODE_BUTTON_Y,
@@ -191,8 +191,8 @@ object GamepadButtonCatalog {
             "Y / Triangle",
             GamepadZone.FACE,
             "SL Toggle Fly",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_Y),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_Y_SL_HINT),
+            ViewerHostR.string.settings_controller_button_y,
+            ViewerHostR.string.settings_controller_button_y_sl_hint,
         ),
         GamepadButtonSpec(
             KeyEvent.KEYCODE_BUTTON_X,
@@ -200,8 +200,8 @@ object GamepadButtonCatalog {
             "X / Square",
             GamepadZone.FACE,
             "SL Interact",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_X),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_X_SL_HINT),
+            ViewerHostR.string.settings_controller_button_x,
+            ViewerHostR.string.settings_controller_button_x_sl_hint,
         ),
         GamepadButtonSpec(
             KeyEvent.KEYCODE_BUTTON_B,
@@ -209,8 +209,8 @@ object GamepadButtonCatalog {
             "B / Circle",
             GamepadZone.FACE,
             "SL Crouch / Fly Down",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_B),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_B_SL_HINT),
+            ViewerHostR.string.settings_controller_button_b,
+            ViewerHostR.string.settings_controller_button_b_sl_hint,
         ),
         GamepadButtonSpec(
             KeyEvent.KEYCODE_BUTTON_A,
@@ -218,8 +218,8 @@ object GamepadButtonCatalog {
             "A / Cross",
             GamepadZone.FACE,
             "SL Jump / Fly Up",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_A),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_A_SL_HINT),
+            ViewerHostR.string.settings_controller_button_a,
+            ViewerHostR.string.settings_controller_button_a_sl_hint,
         ),
         GamepadButtonSpec(
             KeyEvent.KEYCODE_BUTTON_SELECT,
@@ -227,8 +227,8 @@ object GamepadButtonCatalog {
             "Select / View",
             GamepadZone.CENTER,
             "SL Hide HUD",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_SELECT),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_SELECT_SL_HINT),
+            ViewerHostR.string.settings_controller_button_select,
+            ViewerHostR.string.settings_controller_button_select_sl_hint,
         ),
         GamepadButtonSpec(
             KeyEvent.KEYCODE_BUTTON_START,
@@ -236,8 +236,8 @@ object GamepadButtonCatalog {
             "Start / Menu",
             GamepadZone.CENTER,
             "SL Quick Menu",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_START),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_START_SL_HINT),
+            ViewerHostR.string.settings_controller_button_start,
+            ViewerHostR.string.settings_controller_button_start_sl_hint,
         ),
         GamepadButtonSpec(
             KeyEvent.KEYCODE_BUTTON_THUMBL,
@@ -245,8 +245,8 @@ object GamepadButtonCatalog {
             "Left Stick Click (L3)",
             GamepadZone.STICKS,
             "SL Always Run",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_THUMBL),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_THUMBL_SL_HINT),
+            ViewerHostR.string.settings_controller_button_thumbl,
+            ViewerHostR.string.settings_controller_button_thumbl_sl_hint,
         ),
         GamepadButtonSpec(
             KeyEvent.KEYCODE_BUTTON_THUMBR,
@@ -254,8 +254,8 @@ object GamepadButtonCatalog {
             "Right Stick Click (R3)",
             GamepadZone.STICKS,
             "SL Reset Camera",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_THUMBR),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_THUMBR_SL_HINT),
+            ViewerHostR.string.settings_controller_button_thumbr,
+            ViewerHostR.string.settings_controller_button_thumbr_sl_hint,
         ),
     )
 

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
@@ -313,7 +314,7 @@ class HudToolbarCustomizerComposeRobolectricTest {
         invChip.assertIsDisplayed()
         invChip.assertHeightIsAtLeast(48.dp)
         invChip.assertWidthIsAtLeast(48.dp)
-        composeRule.onNodeWithText(context.getString(R.string.hud_toolbar_action_inventory)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(UiComponentsR.string.hud_toolbar_action_inventory)).assertIsDisplayed()
 
         // Tap dispatches the action.
         invChip.performClick()

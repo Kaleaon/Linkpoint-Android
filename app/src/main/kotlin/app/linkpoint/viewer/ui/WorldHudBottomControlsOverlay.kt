@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -450,10 +452,10 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 }
                 if (inspectedPin != null) {
                     val clipboard = LocalClipboard.current
-                    val slurlCopiedMsg = stringResource(R.string.spatial_pin_slurl_copied)
-                    val packCopiedMsg = stringResource(R.string.spatial_pin_pack_copied)
-                    val sharePinTitle = stringResource(R.string.spatial_pin_share_pin)
-                    val exportPackTitle = stringResource(R.string.spatial_pin_export_pack)
+                    val slurlCopiedMsg = stringResource(WorldToolsR.string.spatial_pin_slurl_copied)
+                    val packCopiedMsg = stringResource(WorldToolsR.string.spatial_pin_pack_copied)
+                    val sharePinTitle = stringResource(WorldToolsR.string.spatial_pin_share_pin)
+                    val exportPackTitle = stringResource(WorldToolsR.string.spatial_pin_export_pack)
                     SpatialPinDetailSheet(
                         pin = inspectedPin,
                         regionPinCount = activeRegionSpatialPins.size,
@@ -550,7 +552,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         ?: host.session.objectPropertiesFor(buyHit.obj.localId, buyTargetId)
                     val buyDisplayName = buyProps?.name?.takeIf { it.isNotBlank() }
                         ?: buyTargetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                        ?: stringResource(R.string.world_unnamed_object)
+                        ?: stringResource(InventoryR.string.world_unnamed_object)
                     val saleDetailsFailedBanner = stringResource(
                         R.string.world_quick_buy_sale_details_failed,
                         buyDisplayName,

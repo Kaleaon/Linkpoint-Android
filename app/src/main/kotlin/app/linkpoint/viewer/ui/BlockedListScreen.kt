@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.ClipData
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -229,7 +232,7 @@ private val MUTE_FLAG_SPECS = listOf(
     MuteFlagChipSpec(MuteFlags.TEXT_CHAT, R.string.shell_more_mute_flag_text, "text"),
     MuteFlagChipSpec(MuteFlags.VOICE_CHAT, R.string.shell_more_mute_flag_voice, "voice"),
     MuteFlagChipSpec(MuteFlags.PARTICLES, R.string.shell_more_mute_flag_particles, "particles"),
-    MuteFlagChipSpec(MuteFlags.OBJECT_SOUNDS, R.string.shell_more_mute_flag_sounds, "sounds"),
+    MuteFlagChipSpec(MuteFlags.OBJECT_SOUNDS, ViewerHostR.string.shell_more_mute_flag_sounds, "sounds"),
 )
 
 @Composable
@@ -279,8 +282,8 @@ internal fun BlockedListScreen(host: ViewerHost) {
     val clipboard = LocalClipboard.current
     val snackbarHostState = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
-    val clipLabel = stringResource(R.string.shell_more_block_uuid_clip_label)
-    val copiedTemplate = stringResource(R.string.commerce_upload_notice_copied_uuid)
+    val clipLabel = stringResource(WorldToolsR.string.shell_more_block_uuid_clip_label)
+    val copiedTemplate = stringResource(WorldToolsR.string.commerce_upload_notice_copied_uuid)
     val onCopyUuid: (UUID) -> Unit = remember(clipboard, snackbarHostState, scope, clipLabel, copiedTemplate) {
         { uuid ->
             scope.launch {
@@ -816,9 +819,9 @@ private fun BlockedSoundCard(
     val entry = row.entry
     val scopeLabel = stringResource(
         if (row.isPermanent) {
-            R.string.blacklist_scope_permanent
+            WorldToolsR.string.blacklist_scope_permanent
         } else {
-            R.string.blacklist_scope_temporary
+            WorldToolsR.string.blacklist_scope_temporary
         },
     )
     val regionLabel = entry.regionName.ifBlank { "—" }
@@ -898,9 +901,9 @@ private fun BlockedSoundCard(
                     Text(
                         stringResource(
                             if (isPreviewing) {
-                                R.string.blacklist_stop_sound
+                                WorldToolsR.string.blacklist_stop_sound
                             } else {
-                                R.string.blacklist_play_sound
+                                WorldToolsR.string.blacklist_play_sound
                             },
                         ),
                     )
@@ -912,7 +915,7 @@ private fun BlockedSoundCard(
                         .testTag("blocked_unmute_sound_${entry.id}"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Text(stringResource(R.string.voice_action_unmute))
+                    Text(stringResource(ViewerHostR.string.voice_action_unmute))
                 }
             }
         }
@@ -1045,11 +1048,11 @@ private fun AddBlockDialog(
                     }
                 },
                 modifier = Modifier.testTag("block_dialog_confirm"),
-            ) { Text(stringResource(R.string.shell_more_block)) }
+            ) { Text(stringResource(UiComponentsR.string.shell_more_block)) }
         },
         dismissButton = {
             ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) {
-                Text(stringResource(R.string.shell_login_cancel))
+                Text(stringResource(UiComponentsR.string.shell_login_cancel))
             }
         },
     ) {

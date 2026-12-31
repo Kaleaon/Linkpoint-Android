@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,7 +42,6 @@ import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.clampBounceLightLevel
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -95,10 +95,10 @@ import app.linkpoint.viewer.xr.XrRuntimeKind
 import kotlin.math.roundToInt
 
 private enum class GraphicsSettingsTab(val label: String, @param:StringRes val labelRes: Int) {
-    GENERAL("General", labelRes = ViewerResourceBridge.stringResByName("enum_graphics_settings_tab_general", "General")),
-    MESH_AVATARS("Mesh & Avatars", labelRes = ViewerResourceBridge.stringResByName("enum_graphics_settings_tab_mesh_avatars", "Mesh & Avatars")),
-    LIGHTING("Lighting & Shadows", labelRes = ViewerResourceBridge.stringResByName("enum_graphics_settings_tab_lighting", "Lighting & Shadows")),
-    HARDWARE("Hardware & XR", labelRes = ViewerResourceBridge.stringResByName("enum_graphics_settings_tab_hardware", "Hardware & XR")),
+    GENERAL("General", labelRes = SettingsR.string.enum_graphics_settings_tab_general),
+    MESH_AVATARS("Mesh & Avatars", labelRes = SettingsR.string.enum_graphics_settings_tab_mesh_avatars),
+    LIGHTING("Lighting & Shadows", labelRes = SettingsR.string.enum_graphics_settings_tab_lighting),
+    HARDWARE("Hardware & XR", labelRes = SettingsR.string.enum_graphics_settings_tab_hardware),
 }
 
 /**
@@ -329,10 +329,10 @@ fun GraphicsSettingsPanel(
                 thermalProtectionActive = thermalProtectionActive,
             )
             val gameModeLabelRes = when (displayTelemetry.powerState.gameMode) {
-                AndroidGameMode.STANDARD -> ViewerResourceBridge.stringResByName("settings_graphics_game_mode_standard", "Standard")
-                AndroidGameMode.PERFORMANCE -> ViewerResourceBridge.stringResByName("settings_graphics_game_mode_performance", "Performance")
-                AndroidGameMode.BATTERY -> ViewerResourceBridge.stringResByName("settings_graphics_game_mode_battery", "Battery")
-                AndroidGameMode.CUSTOM -> ViewerResourceBridge.stringResByName("settings_graphics_game_mode_custom", "Custom")
+                AndroidGameMode.STANDARD -> SettingsR.string.settings_graphics_game_mode_standard
+                AndroidGameMode.PERFORMANCE -> SettingsR.string.settings_graphics_game_mode_performance
+                AndroidGameMode.BATTERY -> SettingsR.string.settings_graphics_game_mode_battery
+                AndroidGameMode.CUSTOM -> SettingsR.string.settings_graphics_game_mode_custom
                 AndroidGameMode.UNSUPPORTED -> null
             }
             if (gameModeLabelRes != null) {
@@ -478,9 +478,9 @@ fun GraphicsSettingsPanel(
             title = viewerStringResource("settings_graphics_preserve_avatar_title", "Keep custom avatar settings"),
             summary = stringResource(
                 if (preserveAvatarSettings) {
-                    ViewerResourceBridge.stringResByName("settings_graphics_preserve_avatar_summary_on", "Preset slider and chips update world quality only, keeping avatar complexity, impostor limit, physics, and GPU skinning.")
+                    SettingsR.string.settings_graphics_preserve_avatar_summary_on
                 } else {
-                    ViewerResourceBridge.stringResByName("settings_graphics_preserve_avatar_summary_off", "Preset slider and chips apply all world and avatar settings together.")
+                    SettingsR.string.settings_graphics_preserve_avatar_summary_off
                 },
             ),
             checked = preserveAvatarSettings,

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.update
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -24,7 +25,6 @@ import app.linkpoint.viewer.data.appUpdatesChannelRevision
 import app.linkpoint.viewer.data.appUpdatesToneUri
 import app.linkpoint.viewer.data.pendingNotificationChannelRestoreReconcile
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -253,10 +253,10 @@ object UpdateNotifications {
         val importance = priorChannel?.importance ?: NotificationManager.IMPORTANCE_HIGH
         return NotificationChannel(
             channelId,
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_CHANNEL_APP_UPDATES_NAME)),
+            localized.getString(ViewerHostR.string.notif_channel_app_updates_name),
             importance,
         ).apply {
-            description = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_CHANNEL_APP_UPDATES_DESC))
+            description = localized.getString(ViewerHostR.string.notif_channel_app_updates_desc)
             if (priorChannel != null) {
                 val shouldVibrate = priorChannel.shouldVibrate()
                 enableVibration(shouldVibrate)
@@ -302,8 +302,8 @@ object UpdateNotifications {
         )
         return NotificationCompat.Builder(localized, activeChannelId)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle(localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_READY_TITLE)))
-            .setContentText(localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_NOTIFICATION_BODY), release.tag))
+            .setContentTitle(localized.getString(ViewerHostR.string.shell_update_ready_title))
+            .setContentText(localized.getString(ViewerHostR.string.shell_update_notification_body, release.tag))
             .setContentIntent(buildInstallPendingIntent(context))
             .setAutoCancel(true)
             .setOnlyAlertOnce(onlyAlertOnce)

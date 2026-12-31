@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Box
@@ -839,7 +840,7 @@ class VoiceLiveCaptionUiRobolectricTest {
     fun mixerSectionClearConfirmationWithUndoSnackbarRestoresTranscript() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val clearedNotice = context.getString(R.string.social_voice_captions_cleared)
-        val undoLabel = context.getString(R.string.shell_undo_action)
+        val undoLabel = context.getString(UiComponentsR.string.shell_undo_action)
         val initialSegments = listOf(
             VoiceCaptionSegment(
                 id = 1L,

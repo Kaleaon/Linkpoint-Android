@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -54,7 +55,6 @@ import app.linkpoint.core.tools.ViewerGroupVerb
 import app.linkpoint.core.tools.ViewerUriAction
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -139,7 +139,7 @@ fun LinkifiedMessageText(
     val clipboardLabelMessage = viewerStringResource("chat_link_clipboard_message_label", "Chat message")
     val clipboardLabelLink = viewerStringResource("chat_link_clipboard_link_label", "Link")
     val menuExpandedState = stringResource(
-        if (menuExpanded) ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded") else ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed"),
+        if (menuExpanded) UiComponentsR.string.a11y_state_expanded else UiComponentsR.string.a11y_state_collapsed,
     )
 
     val highContrast = LocalHighContrastEnabled.current
@@ -693,42 +693,42 @@ private fun formatInlineLinkLabel(
 
                 ViewerAgentVerb.PAY ->
                     if (preferredName != null) {
-                        context.getString(ViewerResourceBridge.stringResByName("uri_label_pay_resident_named", "Pay %1\$s"), preferredName)
+                        context.getString(UiComponentsR.string.uri_label_pay_resident_named, preferredName)
                     } else {
                         labels.payResidentFallback
                     }
 
                 ViewerAgentVerb.OFFER_TELEPORT ->
                     if (preferredName != null) {
-                        context.getString(ViewerResourceBridge.stringResByName("uri_label_offer_teleport_named", "Offer teleport to %1\$s"), preferredName)
+                        context.getString(UiComponentsR.string.uri_label_offer_teleport_named, preferredName)
                     } else {
                         labels.offerTeleportFallback
                     }
 
                 ViewerAgentVerb.REQUEST_FRIEND ->
                     if (preferredName != null) {
-                        context.getString(ViewerResourceBridge.stringResByName("uri_label_add_friend_named", "Add %1\$s as friend"), preferredName)
+                        context.getString(UiComponentsR.string.uri_label_add_friend_named, preferredName)
                     } else {
                         labels.addFriendFallback
                     }
 
                 ViewerAgentVerb.REMOVE_FRIEND ->
                     if (preferredName != null) {
-                        context.getString(ViewerResourceBridge.stringResByName("uri_label_remove_friend_named", "Remove %1\$s from friends"), preferredName)
+                        context.getString(UiComponentsR.string.uri_label_remove_friend_named, preferredName)
                     } else {
                         labels.removeFriendFallback
                     }
 
                 ViewerAgentVerb.MUTE ->
                     if (preferredName != null) {
-                        context.getString(ViewerResourceBridge.stringResByName("uri_label_block_resident_named", "Block %1\$s"), preferredName)
+                        context.getString(UiComponentsR.string.uri_label_block_resident_named, preferredName)
                     } else {
                         labels.blockResidentFallback
                     }
 
                 ViewerAgentVerb.UNMUTE ->
                     if (preferredName != null) {
-                        context.getString(ViewerResourceBridge.stringResByName("uri_label_unblock_resident_named", "Unblock %1\$s"), preferredName)
+                        context.getString(UiComponentsR.string.uri_label_unblock_resident_named, preferredName)
                     } else {
                         labels.unblockResidentFallback
                     }

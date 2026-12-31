@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
@@ -476,7 +478,7 @@ private fun TouchCockpitSeatedStandBanner(
 ) {
     val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
-    val standLockedState = stringResource(R.string.world_rlva_locked_state)
+    val standLockedState = stringResource(WorldToolsR.string.world_rlva_locked_state)
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
@@ -563,9 +565,9 @@ private fun TouchCockpitContextualActionsBanner(
     val exitMouselookCd = stringResource(R.string.world_touch_cockpit_exit_mouselook_cd)
     val exitMouselookState = stringResource(
         if (isMouselookForced) {
-            R.string.world_rlva_locked_state
+            WorldToolsR.string.world_rlva_locked_state
         } else {
-            R.string.camera_mode_mouselook
+            WorldToolsR.string.camera_mode_mouselook
         },
     )
     val releaseKeysLabel = stringResource(R.string.world_release_keys_chip)
@@ -1482,9 +1484,9 @@ private fun TouchCockpitDrivePadColumn(
     val isStrafe = effectiveHorizontalMode == JoystickHorizontalMode.STRAFE
     val modeStateText = stringResource(
         if (isStrafe) {
-            R.string.world_joystick_mode_strafe
+            WorldToolsR.string.world_joystick_mode_strafe
         } else {
-            R.string.world_joystick_mode_turn
+            WorldToolsR.string.world_joystick_mode_turn
         },
     )
 
@@ -1533,9 +1535,9 @@ private fun TouchCockpitDrivePadColumn(
                         LinkpointIcons.System.Gamepad
                     },
                     contentDescription = if (driveState.movementControlStyle == MovementControlStyle.JOYSTICK) {
-                        stringResource(R.string.world_touch_joystick_action_switch_dpad)
+                        stringResource(WorldToolsR.string.world_touch_joystick_action_switch_dpad)
                     } else {
-                        stringResource(R.string.world_touch_joystick_action_switch_joystick)
+                        stringResource(WorldToolsR.string.world_touch_joystick_action_switch_joystick)
                     },
                     modifier = Modifier.size(22.dp),
                 )
@@ -1574,9 +1576,9 @@ private fun TouchCockpitDrivePadColumn(
                     imageVector = if (isStrafe) Icons.Filled.SwapHoriz else LinkpointIcons.Action.Restart,
                     contentDescription = stringResource(
                         when {
-                            isMouselookStrafeLocked -> R.string.world_joystick_mode_strafe
-                            isStrafe -> R.string.world_joystick_mode_strafe_cd
-                            else -> R.string.world_joystick_mode_turn_cd
+                            isMouselookStrafeLocked -> WorldToolsR.string.world_joystick_mode_strafe
+                            isStrafe -> WorldToolsR.string.world_joystick_mode_strafe_cd
+                            else -> WorldToolsR.string.world_joystick_mode_turn_cd
                         },
                     ),
                     modifier = Modifier.size(22.dp),
@@ -1621,7 +1623,7 @@ private fun TouchCockpitDrivePadColumn(
             ) {
                 DirectionalPadButton(
                     icon = LinkpointIcons.Nav.ChevronUp,
-                    label = stringResource(R.string.world_touch_joystick_action_forward),
+                    label = stringResource(WorldToolsR.string.world_touch_joystick_action_forward),
                     interactionSource = driveInteractions.forward,
                     onStepClick = { driveCallbacks.onPulseForwardStep(1) },
                     testTag = "world_touch_cockpit_move_forward",
@@ -1641,9 +1643,9 @@ private fun TouchCockpitDrivePadColumn(
                             },
                             label = stringResource(
                                 if (isDpadStrafeMode) {
-                                    R.string.world_touch_joystick_action_strafe_left
+                                    WorldToolsR.string.world_touch_joystick_action_strafe_left
                                 } else {
-                                    R.string.world_touch_joystick_action_turn_left
+                                    WorldToolsR.string.world_touch_joystick_action_turn_left
                                 },
                             ),
                             interactionSource = driveInteractions.left,
@@ -1667,9 +1669,9 @@ private fun TouchCockpitDrivePadColumn(
                             },
                             label = stringResource(
                                 if (isDpadStrafeMode) {
-                                    R.string.world_touch_joystick_action_strafe_right
+                                    WorldToolsR.string.world_touch_joystick_action_strafe_right
                                 } else {
-                                    R.string.world_touch_joystick_action_turn_right
+                                    WorldToolsR.string.world_touch_joystick_action_turn_right
                                 },
                             ),
                             interactionSource = driveInteractions.right,
@@ -1688,7 +1690,7 @@ private fun TouchCockpitDrivePadColumn(
                 }
                 DirectionalPadButton(
                     icon = LinkpointIcons.Nav.ChevronDown,
-                    label = stringResource(R.string.world_touch_joystick_action_backward),
+                    label = stringResource(WorldToolsR.string.world_touch_joystick_action_backward),
                     interactionSource = driveInteractions.back,
                     onStepClick = { driveCallbacks.onPulseForwardStep(-1) },
                     testTag = "world_touch_cockpit_move_back",
@@ -1714,7 +1716,7 @@ private fun TouchCockpitPostureRow(
         glassEnabled = LocalGlassEffectsEnabled.current,
     )
     val performHaptic = rememberHapticPerformer()
-    val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
+    val rlvaLockedState = stringResource(WorldToolsR.string.world_rlva_locked_state)
 
     ThemedFlowActionRow(
         horizontalSpacing = 6.dp,
@@ -1734,8 +1736,8 @@ private fun TouchCockpitPostureRow(
                 driveState.isSeated,
                 driveState.scriptControls,
             )
-            val upLabel = stringResource(if (useFlightLabels) R.string.world_world_up else R.string.world_world_jump)
-            val downLabel = stringResource(if (useFlightLabels) R.string.world_world_down else R.string.world_world_crouch)
+            val upLabel = stringResource(if (useFlightLabels) UiComponentsR.string.world_world_up else WorldToolsR.string.world_world_jump)
+            val downLabel = stringResource(if (useFlightLabels) WorldToolsR.string.world_world_down else WorldToolsR.string.world_world_crouch)
             VerticalMovementButton(
                 label = upLabel,
                 interactionSource = driveInteractions.up,
@@ -1769,9 +1771,9 @@ private fun TouchCockpitPostureRow(
                 rlvaCanFly = driveState.rlvaCanFly,
             )
             val flyContentDescription = if (!driveState.parcelAllowsFly) {
-                stringResource(R.string.world_fly_parcel_restricted_cd)
+                stringResource(WorldToolsR.string.world_fly_parcel_restricted_cd)
             } else {
-                stringResource(R.string.world_world_fly)
+                stringResource(WorldToolsR.string.world_world_fly)
             }
             ThemedChip(
                 selected = driveState.isFlying,
@@ -1781,7 +1783,7 @@ private fun TouchCockpitPostureRow(
                     driveCallbacks.onToggleFly()
                 },
                 shape = look.chipShape,
-                label = { Text(stringResource(R.string.world_world_fly), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = { Text(stringResource(WorldToolsR.string.world_world_fly), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics {
@@ -1797,9 +1799,9 @@ private fun TouchCockpitPostureRow(
         val runEnabled = driveState.inputEnabled && driveState.isConnected && driveState.rlvaCanAlwaysRun
         val runStateText = stringResource(
             when {
-                !driveState.rlvaCanAlwaysRun -> R.string.world_always_run_state_locked
-                driveState.alwaysRun -> R.string.world_always_run_state_on
-                else -> R.string.world_always_run_state_off
+                !driveState.rlvaCanAlwaysRun -> WorldToolsR.string.world_always_run_state_locked
+                driveState.alwaysRun -> WorldToolsR.string.world_always_run_state_on
+                else -> WorldToolsR.string.world_always_run_state_off
             },
         )
         val alwaysRunBorderModifier = if (drawExplicitBorder) {
@@ -1841,9 +1843,9 @@ private fun TouchCockpitPostureRow(
                     imageVector = LinkpointIcons.Avatar.Walk,
                     contentDescription = stringResource(
                         when {
-                            !driveState.rlvaCanAlwaysRun -> R.string.world_always_run_locked_cd
-                            driveState.alwaysRun -> R.string.world_always_run_on_cd
-                            else -> R.string.world_always_run_off_cd
+                            !driveState.rlvaCanAlwaysRun -> WorldToolsR.string.world_always_run_locked_cd
+                            driveState.alwaysRun -> WorldToolsR.string.world_always_run_on_cd
+                            else -> WorldToolsR.string.world_always_run_off_cd
                         },
                     ),
                     modifier = Modifier.size(22.dp),
@@ -1893,7 +1895,7 @@ private fun TouchCockpitPostureRow(
                     driveCallbacks.onSitOnGround()
                 },
                 shape = look.chipShape,
-                label = { Text(stringResource(R.string.world_world_sit), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = { Text(stringResource(WorldToolsR.string.world_world_sit), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics {

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
@@ -35,7 +36,6 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.BuiltInHostCuePreset
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -206,10 +206,10 @@ class PerformanceDeckScreenComposeRobolectricTest {
         val enContext = app.createConfigurationContext(enConfig)
         val deContext = app.createConfigurationContext(deConfig)
 
-        val enFallback = enContext.getString(R.string.performance_deck_resident_fallback)
-        val deFallback = deContext.getString(R.string.performance_deck_resident_fallback)
-        val enWelcome = enContext.getString(R.string.performance_deck_cue_welcome_label)
-        val deWelcome = deContext.getString(R.string.performance_deck_cue_welcome_label)
+        val enFallback = enContext.getString(ViewerHostR.string.performance_deck_resident_fallback)
+        val deFallback = deContext.getString(ViewerHostR.string.performance_deck_resident_fallback)
+        val enWelcome = enContext.getString(ViewerHostR.string.performance_deck_cue_welcome_label)
+        val deWelcome = deContext.getString(ViewerHostR.string.performance_deck_cue_welcome_label)
         assertTrue("Expected distinct resident fallback for EN vs DE", enFallback != deFallback)
         assertTrue("Expected distinct welcome cue label for EN vs DE", enWelcome != deWelcome)
 

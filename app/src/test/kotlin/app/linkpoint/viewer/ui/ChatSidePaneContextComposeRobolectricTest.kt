@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
@@ -36,7 +37,6 @@ import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -316,7 +316,7 @@ class ChatSidePaneContextComposeRobolectricTest {
             }
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("detail_chat_thread_title").assertTextContains("Nyx Vaher")
-            val _ = composeRule.onNodeWithText(app.getString(R.string.presence_status_online)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(ViewerHostR.string.presence_status_online)).assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("detail_chat_action_profile").assertHeightIsAtLeast(48.dp)
             val _ = composeRule.onNodeWithTag("detail_chat_action_mute").assertHeightIsAtLeast(48.dp)
             composeRule.onNodeWithTag("detail_chat_reply_input").assertDoesNotExist()

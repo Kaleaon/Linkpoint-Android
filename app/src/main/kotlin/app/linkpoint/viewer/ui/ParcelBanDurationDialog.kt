@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -236,7 +238,7 @@ fun ParcelBanDurationDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("parcel_ban_duration_cancel"),
             ) {
-                Text(stringResource(R.string.settings_cache_settings_cancel))
+                Text(stringResource(UiComponentsR.string.settings_cache_settings_cancel))
             }
         },
         confirmButton = {
@@ -267,7 +269,7 @@ fun ParcelBanDurationDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("parcel_ban_duration_confirm"),
             ) {
-                Text(stringResource(R.string.group_action_ban))
+                Text(stringResource(SocialR.string.group_action_ban))
             }
         },
     ) {
@@ -368,9 +370,9 @@ internal fun ParcelEditDetailsCard(
                 variant = ThemedButtonVariant.TEXT,
                 stateDescription = stringResource(
                     if (showEditDetails) {
-                        R.string.a11y_state_expanded
+                        UiComponentsR.string.a11y_state_expanded
                     } else {
-                        R.string.a11y_state_collapsed
+                        UiComponentsR.string.a11y_state_collapsed
                     },
                 ),
                 modifier = Modifier
@@ -673,7 +675,7 @@ internal fun ParcelOwnershipAccessCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val privacyPolicy = LocalDisplayPrivacyPolicy.current
-    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
+    val anonymousResidentLabel = stringResource(UiComponentsR.string.system_dialog_anonymous_resident)
     val validGroupId = parcel.groupId?.takeIf { it != Messages.NULL_UUID }
     val groupName = validGroupId?.let { gid ->
         groups.firstOrNull { it.id == gid }?.name?.takeIf { it.isNotBlank() }

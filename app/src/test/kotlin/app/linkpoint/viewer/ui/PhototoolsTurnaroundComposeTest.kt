@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.foundation.layout.Box
@@ -382,7 +383,7 @@ class PhototoolsTurnaroundComposeTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val rig = CameraRig()
-        val swapStateText = app.getString(R.string.contact_sheet_swap_source_state)
+        val swapStateText = app.getString(SocialR.string.contact_sheet_swap_source_state)
         val sheetTitle = app.getString(R.string.contact_sheet_title)
 
         fun buildTiles(preset: TurnaroundPreset): List<ContactSheetTile> {

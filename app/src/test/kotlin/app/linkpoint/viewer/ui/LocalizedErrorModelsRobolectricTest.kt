@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.content.Context
 import android.content.res.Configuration
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -31,7 +35,6 @@ import app.linkpoint.core.script.ScriptLintDiagnostic
 import app.linkpoint.core.script.ScriptLintReason
 import app.linkpoint.core.script.ScriptLintSeverity
 import app.linkpoint.viewer.ChatDraftKey
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -68,7 +71,7 @@ class LocalizedErrorModelsRobolectricTest {
         val rawDetail = "private-file-identifier-6a0995"
         val message = formatOfflineColladaExportError(context.resources, IllegalStateException(rawDetail))
         assertFalse(message.contains(rawDetail))
-        assertTrue(message.contains(context.getString(R.string.shell_dest_unknown_error)))
+        assertTrue(message.contains(context.getString(BuildStudioR.string.shell_dest_unknown_error)))
     }
 
     @Test
@@ -77,7 +80,7 @@ class LocalizedErrorModelsRobolectricTest {
         val message = formatOfflineColladaExportError(context.resources, InsufficientColladaStorageException(0L, 1024L))
         assertEquals(
             context.getString(
-                R.string.offline_build_collada_insufficient_storage_error,
+                BuildStudioR.string.offline_build_collada_insufficient_storage_error,
                 AssetCacheManager.formatBytes(1024L),
                 AssetCacheManager.formatBytes(0L),
             ),
@@ -164,7 +167,7 @@ class LocalizedErrorModelsRobolectricTest {
     @Test
     fun myLandScreenRendersLocalizedTimeoutAndCustomErrorInGerman() {
         val deContext = germanContext()
-        val expectedTimeout = deContext.getString(R.string.my_land_parcels_timeout_error)
+        val expectedTimeout = deContext.getString(WorldToolsR.string.my_land_parcels_timeout_error)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalContext provides deContext) {
@@ -193,7 +196,7 @@ class LocalizedErrorModelsRobolectricTest {
     @Test
     fun groupLandAndMoneyTabRendersLocalizedTimeoutAcrossAllFourErrorBlocks() {
         val deContext = germanContext()
-        val expectedTimeout = deContext.getString(R.string.group_land_request_timeout_error)
+        val expectedTimeout = deContext.getString(SocialR.string.group_land_request_timeout_error)
         val groupId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
 
         val subViews = listOf(
@@ -254,8 +257,8 @@ class LocalizedErrorModelsRobolectricTest {
     fun chatScreenLocalComposerLocalizesCalcErrorUsingContext() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val deContext = germanContext()
-        val expectedDivByZero = deContext.getString(R.string.world_chat_error_calc_division_by_zero)
-        val expectedError = deContext.getString(R.string.world_chat_error_invalid_expression, expectedDivByZero)
+        val expectedDivByZero = deContext.getString(UiComponentsR.string.world_chat_error_calc_division_by_zero)
+        val expectedError = deContext.getString(UiComponentsR.string.world_chat_error_invalid_expression, expectedDivByZero)
 
         app.host.chatDrafts.clear(ChatDraftKey.Local)
 

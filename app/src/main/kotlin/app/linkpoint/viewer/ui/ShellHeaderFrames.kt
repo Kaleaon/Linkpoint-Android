@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -94,7 +96,7 @@ internal fun ShellCompactHeaderOverflowMenu(
     val notificationsLabel = if (unreadCount > 0) {
         stringResource(R.string.shell_topbar_notifications_count, unreadCount)
     } else {
-        stringResource(R.string.shell_notification_center_notifications)
+        stringResource(UiComponentsR.string.shell_notification_center_notifications)
     }
     val headerActions = listOf(
         OverflowMenuAction(
@@ -112,21 +114,21 @@ internal fun ShellCompactHeaderOverflowMenu(
             playInteractionSound = false,
         ),
         OverflowMenuAction(
-            label = stringResource(R.string.shell_root_theme_and_layout),
+            label = stringResource(WorldToolsR.string.shell_root_theme_and_layout),
             icon = LinkpointIcons.System.ThemeStudio,
             onClick = state.onOpenAppearance,
             testTag = "topbar_appearance_button",
             playInteractionSound = false,
         ),
         OverflowMenuAction(
-            label = stringResource(R.string.shell_root_my_profile),
+            label = stringResource(WorldToolsR.string.shell_root_my_profile),
             icon = LinkpointIcons.Avatar.AccountCircle,
             onClick = state.onOpenMyProfile,
             testTag = "topbar_my_profile_button",
             playInteractionSound = false,
         ),
         OverflowMenuAction(
-            label = stringResource(R.string.shell_root_log_out),
+            label = stringResource(WorldToolsR.string.shell_root_log_out),
             icon = LinkpointIcons.System.Logout,
             onClick = { showLogoutConfirm = true },
             destructive = true,
@@ -138,7 +140,7 @@ internal fun ShellCompactHeaderOverflowMenu(
     ThemedOverflowActionMenu(
         actions = headerActions,
         modifier = modifier,
-        contentDescription = stringResource(R.string.inventory_preview_more_actions),
+        contentDescription = stringResource(UiComponentsR.string.inventory_preview_more_actions),
         iconTint = iconTint,
         triggerTestTag = triggerTestTag,
         menuTestTag = menuTestTag,
@@ -149,7 +151,7 @@ internal fun ShellCompactHeaderOverflowMenu(
         ConfirmDestructiveDialog(
             title = stringResource(R.string.shell_root_confirm_logout_title),
             message = stringResource(R.string.shell_root_confirm_logout_message),
-            confirmLabel = stringResource(R.string.shell_root_log_out),
+            confirmLabel = stringResource(WorldToolsR.string.shell_root_log_out),
             onConfirm = {
                 showLogoutConfirm = false
                 state.onLogout()

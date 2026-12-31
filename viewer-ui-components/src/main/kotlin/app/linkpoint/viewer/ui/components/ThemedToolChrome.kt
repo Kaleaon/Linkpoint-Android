@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -80,7 +81,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
@@ -1431,12 +1431,12 @@ fun PanelChromeHeader(
 ) {
     val isCollapsible = collapsible && onToggleExpanded != null
     val toggleLabel = if (isCollapsible) {
-        stringResource(if (expanded) ViewerResourceBridge.stringResByName("settings_panel_collapse_cd", "Collapse %1\$s") else ViewerResourceBridge.stringResByName("settings_panel_expand_cd", "Expand %1\$s"), title)
+        stringResource(if (expanded) UiComponentsR.string.settings_panel_collapse_cd else UiComponentsR.string.settings_panel_expand_cd, title)
     } else {
         null
     }
     val toggleStateDesc = if (isCollapsible) {
-        stringResource(if (expanded) ViewerResourceBridge.stringResByName("settings_panel_state_expanded", "Expanded") else ViewerResourceBridge.stringResByName("settings_panel_state_collapsed", "Collapsed"))
+        stringResource(if (expanded) UiComponentsR.string.settings_panel_state_expanded else UiComponentsR.string.settings_panel_state_collapsed)
     } else {
         null
     }
@@ -1715,9 +1715,9 @@ fun ThemedToolPanelCollapseButton(
     val performUiAudio = rememberUiAudioPerformer()
     val stateLabel = stringResource(
         if (collapsed) {
-            ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed")
+            UiComponentsR.string.a11y_state_collapsed
         } else {
-            ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded")
+            UiComponentsR.string.a11y_state_expanded
         },
     )
     ThemedIconButton(

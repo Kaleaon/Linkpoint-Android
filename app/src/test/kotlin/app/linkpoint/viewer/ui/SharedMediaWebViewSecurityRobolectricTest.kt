@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.net.Uri
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -182,8 +183,8 @@ class SharedMediaWebViewSecurityRobolectricTest {
         assertEquals(SharedMediaRecoveryTarget.WEBVIEW_REMOUNT, status.recoveryTarget)
         assertTrue(status.isFatalCanvas)
         assertTrue(status.isRetryable)
-        assertEquals(R.string.world_shared_media_recovery_webview_title, status.title?.resId)
-        assertEquals(R.string.world_shared_media_recovery_webview_body, status.message.resId)
+        assertEquals(WorldToolsR.string.world_shared_media_recovery_webview_title, status.title?.resId)
+        assertEquals(WorldToolsR.string.world_shared_media_recovery_webview_body, status.message.resId)
     }
 
     @Test
@@ -204,7 +205,7 @@ class SharedMediaWebViewSecurityRobolectricTest {
         assertEquals(SharedMediaRecoveryTarget.RELOAD_CURRENT, status.recoveryTarget)
         assertTrue(status.isRetryable)
         assertFalse(status.isFatalCanvas)
-        assertEquals(R.string.world_shared_media_error_page_load_failed, status.message.resId)
+        assertEquals(WorldToolsR.string.world_shared_media_error_page_load_failed, status.message.resId)
     }
 
     @Test

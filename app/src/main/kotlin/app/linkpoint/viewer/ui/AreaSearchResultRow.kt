@@ -1,5 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -120,7 +126,7 @@ internal fun AreaSearchBulkActionBar(
                 ) {
                     Icon(LinkpointIcons.Action.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.world_confirm_return_action))
+                    Text(stringResource(UiComponentsR.string.world_confirm_return_action))
                 }
             }
             item(key = "delete") {
@@ -134,7 +140,7 @@ internal fun AreaSearchBulkActionBar(
                 ) {
                     Icon(LinkpointIcons.Action.Trash, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.world_confirm_delete_action))
+                    Text(stringResource(UiComponentsR.string.world_confirm_delete_action))
                 }
             }
             item(key = "take") {
@@ -187,7 +193,7 @@ internal fun AreaSearchBulkActionBar(
                 ) {
                     Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.world_build_studio_edit))
+                    Text(stringResource(BuildStudioR.string.world_build_studio_edit))
                 }
             }
             item(key = "blacklist") {
@@ -298,7 +304,7 @@ internal fun AreaSearchBulkConfirmDialog(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("area_search_cancel_action"),
                 ) {
-                    Text(stringResource(R.string.settings_cache_settings_cancel))
+                    Text(stringResource(UiComponentsR.string.settings_cache_settings_cancel))
                 }
             },
             confirmButton = {
@@ -490,7 +496,7 @@ internal fun AreaSearchInlineInspectContent(
         if (groupId != null) session.requestGroupNames(listOf(groupId))
     }
 
-    val effectiveResidentFallback = residentFallback.ifBlank { stringResource(R.string.notif_fallback_resident) }
+    val effectiveResidentFallback = residentFallback.ifBlank { stringResource(ViewerHostR.string.notif_fallback_resident) }
     val isInspectSelfAvatar = inspectHit.isAvatar && targetId == session.selfId
     val isOwnerSelf = ownerId != null && ownerId == session.selfId
     val isCreatorSelf = creatorId != null && creatorId == session.selfId
@@ -678,7 +684,7 @@ internal fun AreaSearchInlineInspectContent(
             )
         }
 
-        val unnamedObjectLabel = stringResource(R.string.world_unnamed_object)
+        val unnamedObjectLabel = stringResource(InventoryR.string.world_unnamed_object)
         val inspectLinksetParts = rememberLinksetInspectorParts(
             session = session,
             liveObj = liveObj,
@@ -714,9 +720,9 @@ internal fun AreaSearchInlineInspectContent(
 
     if (showDerenderPermConfirm && targetId != null) {
         ConfirmDestructiveDialog(
-            title = stringResource(R.string.world_confirm_derender_perm_title),
-            message = stringResource(R.string.world_confirm_derender_perm_message, inspectDisplayName),
-            confirmLabel = stringResource(R.string.world_confirm_derender_perm_action),
+            title = stringResource(UiComponentsR.string.world_confirm_derender_perm_title),
+            message = stringResource(UiComponentsR.string.world_confirm_derender_perm_message, inspectDisplayName),
+            confirmLabel = stringResource(UiComponentsR.string.world_confirm_derender_perm_action),
             onConfirm = {
                 showDerenderPermConfirm = false
                 ObjectInspectorActions.derenderPermanent(
@@ -766,7 +772,7 @@ internal fun AreaSearchResultRow(
 ) {
     val cs = MaterialTheme.colorScheme
     var menuExpanded by remember { mutableStateOf(false) }
-    val effectiveResidentFallback = residentFallback.ifBlank { stringResource(R.string.notif_fallback_resident) }
+    val effectiveResidentFallback = residentFallback.ifBlank { stringResource(ViewerHostR.string.notif_fallback_resident) }
     val isSelfAvatar = item.isAvatar && selfId != null && item.fullId == selfId
     val isOwnerSelf = !item.isAvatar && selfId != null && item.ownerId == selfId
     val displayName = if (item.isAvatar && !isSelfAvatar && !canShowNames) {
@@ -806,19 +812,19 @@ internal fun AreaSearchResultRow(
     val touchLabel = stringResource(R.string.world_area_search_action_touch)
     val sitLabel = stringResource(R.string.world_area_search_action_sit)
     val standLabel = stringResource(R.string.world_area_search_action_stand)
-    val moreLabel = stringResource(R.string.world_area_search_action_more)
-    val inspectLabel = stringResource(R.string.world_area_search_action_inspect_short)
+    val moreLabel = stringResource(UiComponentsR.string.world_area_search_action_more)
+    val inspectLabel = stringResource(ViewerHostR.string.world_area_search_action_inspect_short)
     val takeLabel = stringResource(R.string.world_action_take_chip)
     val derezLabel = stringResource(R.string.world_area_search_action_derez)
     val profileLabel = stringResource(
         if (item.isAvatar) R.string.world_area_search_action_resident_profile else R.string.world_area_search_action_owner_profile,
     )
     val payLabel = stringResource(R.string.world_area_search_action_pay)
-    val buyUnavailableLabel = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val buyUnavailableLabel = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     val selectActionLabel = stringResource(
-        if (isSelected) R.string.world_area_search_action_deselect else R.string.settings_parcel_bounds_select_mode,
+        if (isSelected) R.string.world_area_search_action_deselect else UiComponentsR.string.settings_parcel_bounds_select_mode,
     )
-    val avatarTagLabel = stringResource(R.string.world_sound_explorer_category_avatar)
+    val avatarTagLabel = stringResource(WorldToolsR.string.world_sound_explorer_category_avatar)
     val attachmentTagLabel = stringResource(R.string.radar_object_attachment)
     val scriptedTagLabel = stringResource(R.string.world_area_search_scripted)
     val lightTagLabel = stringResource(R.string.radar_object_light)
@@ -834,7 +840,7 @@ internal fun AreaSearchResultRow(
         stringResource(R.string.world_area_search_land_impact_short, li)
     }
     val groupTagLabel = item.groupName?.let { stringResource(R.string.world_area_search_tag_group, it) }
-    val creatorTagLabel = displayCreatorName?.let { stringResource(R.string.social_info_by_sender, it) }
+    val creatorTagLabel = displayCreatorName?.let { stringResource(SocialR.string.social_info_by_sender, it) }
     val leadingIcon = when {
         item.isAvatar -> LinkpointIcons.Avatar.ResidentRound
         item.isLight -> LinkpointIcons.World.LightSource
@@ -1198,7 +1204,7 @@ internal fun AreaSearchResultRow(
                     )
                 }
                 if (onPinWishlist != null && !item.isAvatar && item.isForSale) {
-                    val pinLabel = stringResource(R.string.commerce_wishlist_pin_action)
+                    val pinLabel = stringResource(InventoryR.string.commerce_wishlist_pin_action)
                     ThemedChip(
                         label = pinLabel,
                         icon = LinkpointIcons.World.BookmarkAdd,

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,7 +35,6 @@ import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -248,7 +249,7 @@ class EepEditorDialogRobolectricTest {
             val _ = composeRule.onNodeWithTag("eep_confirm_apply").performClick()
             composeRule.waitForIdle()
 
-            val expectedCapUnavailable = app.getString(R.string.core_error_capability_unavailable)
+            val expectedCapUnavailable = app.getString(UiComponentsR.string.core_error_capability_unavailable)
             val _ = composeRule.onNodeWithTag("eep_editor_error")
                 .assertIsDisplayed()
                 .assertTextEquals(expectedCapUnavailable)
@@ -274,7 +275,7 @@ class EepEditorDialogRobolectricTest {
             val _ = composeRule.onNodeWithTag("eep_confirm_apply").performClick()
             composeRule.waitForIdle()
 
-            val expectedServerError = app.getString(R.string.core_error_server_request_failed)
+            val expectedServerError = app.getString(UiComponentsR.string.core_error_server_request_failed)
             val _ = composeRule.onNodeWithTag("eep_editor_error")
                 .assertIsDisplayed()
                 .assertTextEquals(expectedServerError)
@@ -368,7 +369,7 @@ class EepEditorDialogRobolectricTest {
             val _ = composeRule.onNodeWithTag("eep_save_inventory_button").performClick()
             composeRule.waitForIdle()
 
-            val expectedCustomStatus = app.getString(R.string.world_eep_status_saved, "Golden Hour")
+            val expectedCustomStatus = app.getString(WorldToolsR.string.world_eep_status_saved, "Golden Hour")
             val _ = composeRule.onNodeWithTag("eep_editor_status")
                 .assertIsDisplayed()
                 .assertTextEquals(expectedCustomStatus)
@@ -381,8 +382,8 @@ class EepEditorDialogRobolectricTest {
             val _ = composeRule.onNodeWithTag("eep_save_inventory_button").performClick()
             composeRule.waitForIdle()
 
-            val defaultName = app.getString(R.string.world_eep_editor_default_asset_name)
-            val expectedFallbackStatus = app.getString(R.string.world_eep_status_saved, defaultName)
+            val defaultName = app.getString(WorldToolsR.string.world_eep_editor_default_asset_name)
+            val expectedFallbackStatus = app.getString(WorldToolsR.string.world_eep_status_saved, defaultName)
             val _ = composeRule.onNodeWithTag("eep_editor_status")
                 .assertIsDisplayed()
                 .assertTextEquals(expectedFallbackStatus)

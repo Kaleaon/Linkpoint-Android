@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
@@ -27,7 +28,6 @@ import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.RlvaRestriction
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -98,7 +98,7 @@ class RlvaViewNoteAndViewScriptComposeRobolectricTest {
             folders = mapOf(rootId to InventoryFolder(rootId, UUID(0L, 0L), "My Inventory", 8, 1)),
             items = mapOf(rootId to listOf(notecard)),
         )
-        val expectedNotice = app.getString(R.string.core_notice_rlva_viewnote_restricted)
+        val expectedNotice = app.getString(UiComponentsR.string.core_notice_rlva_viewnote_restricted)
 
         app.host.setRlvaEnabled(true)
         val _ = app.host.session.rlva.processCommand(controllerId, "Collar", "@viewnote=n")
@@ -162,7 +162,7 @@ class RlvaViewNoteAndViewScriptComposeRobolectricTest {
             folders = mapOf(rootId to InventoryFolder(rootId, UUID(0L, 0L), "My Inventory", 8, 1)),
             items = mapOf(rootId to listOf(script)),
         )
-        val expectedNotice = app.getString(R.string.core_notice_rlva_viewscript_restricted)
+        val expectedNotice = app.getString(UiComponentsR.string.core_notice_rlva_viewscript_restricted)
 
         app.host.setRlvaEnabled(true)
         val _ = app.host.session.rlva.processCommand(controllerId, "Collar", "@viewscript=n")
@@ -291,7 +291,7 @@ class RlvaViewNoteAndViewScriptComposeRobolectricTest {
             description = "",
             assetId = UUID.fromString("88888888-8888-4888-8888-888888888882"),
         )
-        val expectedNotice = app.getString(R.string.core_notice_rlva_viewscript_restricted)
+        val expectedNotice = app.getString(UiComponentsR.string.core_notice_rlva_viewscript_restricted)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -316,8 +316,8 @@ class RlvaViewNoteAndViewScriptComposeRobolectricTest {
         val _ = app.host.session.rlva.processCommand(controllerId, "Collar", "@viewnote=n,viewscript=n")
         syncRlvaRestrictions(app.host.session)
 
-        val noteFlag = app.getString(R.string.social_rlva_flag_viewnote_locked)
-        val scriptFlag = app.getString(R.string.social_rlva_flag_viewscript_locked)
+        val noteFlag = app.getString(UiComponentsR.string.social_rlva_flag_viewnote_locked)
+        val scriptFlag = app.getString(UiComponentsR.string.social_rlva_flag_viewscript_locked)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

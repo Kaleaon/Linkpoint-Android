@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -45,7 +46,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.BuildTransformClipboard
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
@@ -208,9 +208,9 @@ fun BuildStudioObjectTab(
     val positionSectionTitle = when (gridSettings.frame) {
         BuildCoordinateFrame.WORLD -> stringResource(
             if (isChildPrim) {
-                ViewerResourceBridge.stringResByName("world_build_studio_local_offset_section", "Local Offset (m)")
+                BuildStudioR.string.world_build_studio_local_offset_section
             } else {
-                ViewerResourceBridge.stringResByName("world_build_studio_region_pos_section", "Region Pos (m)")
+                BuildStudioR.string.world_build_studio_region_pos_section
             },
         )
 
@@ -581,7 +581,7 @@ fun BuildStudioObjectTab(
                         texture = nextTexSnapshot ?: base.texture,
                     )
                 }
-                onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_applied_transform", "Applied transform & rotation")), false)
+                onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_applied_transform), false)
             }
         },
         modifier =
@@ -671,7 +671,7 @@ fun BuildStudioObjectTab(
                     onRecordEditTransition(BuildEditKind.OBJECT_SALE, { it }) { base ->
                         base.copy(sale = nextSale)
                     }
-                    onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_sale_settings", "Updated sale settings")), false)
+                    onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_sale_settings), false)
                 }
             },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_sale"),
@@ -958,9 +958,9 @@ fun BuildStudioAddItemDialog(
                 Text(
                     text = stringResource(
                         if (requireTransferable) {
-                            ViewerResourceBridge.stringResByName("world_build_studio_add_item_empty_transferable", "No loaded transferable inventory items match. Open folders in Inventory to load items.")
+                            BuildStudioR.string.world_build_studio_add_item_empty_transferable
                         } else {
-                            ViewerResourceBridge.stringResByName("world_build_studio_add_item_empty", "No loaded inventory items match. Open folders in Inventory to load items.")
+                            BuildStudioR.string.world_build_studio_add_item_empty
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -986,7 +986,7 @@ fun BuildStudioAddItemDialog(
                                             onStatus(it, true)
                                         }
                                     ) {
-                                        onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_added_item", "Added %1\$s"), invItem.name), false)
+                                        onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_added_item, invItem.name), false)
                                     }
                                     onDismiss()
                                 }

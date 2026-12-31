@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -217,7 +218,7 @@ internal fun InventoryLoadingEffects(
                 throw e
             } catch (e: Exception) {
                 notecardError = if (e is IllegalStateException && !host.session.rlva.canViewNote()) {
-                    ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                    ctx.getString(UiComponentsR.string.core_notice_rlva_viewnote_restricted)
                 } else {
                     e.toUserFacingError(ctx, fallbackResId = R.string.social_inventory_notecard_load_failed)
                 }
@@ -245,7 +246,7 @@ internal fun InventoryLoadingEffects(
                 throw e
             } catch (e: Exception) {
                 editingNotecardError = if (e is IllegalStateException && !host.session.rlva.canViewNote()) {
-                    ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                    ctx.getString(UiComponentsR.string.core_notice_rlva_viewnote_restricted)
                 } else {
                     e.toUserFacingError(ctx, fallbackResId = R.string.social_inventory_notecard_load_failed)
                 }

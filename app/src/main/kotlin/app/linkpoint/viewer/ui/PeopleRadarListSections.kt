@@ -1,5 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -296,7 +301,7 @@ internal fun ColumnScope.RadarObjectListSection(
                     val objOwnerId = sceneObj?.ownerId?.takeIf { it != UUID(0L, 0L) }
                     val objOwnerName = obj.ownerName
                         ?: objOwnerId?.let { host.session.knownName(it) }
-                        ?: stringResource(R.string.social_people_resident_fallback)
+                        ?: stringResource(UiComponentsR.string.social_people_resident_fallback)
 
                     val objectBorderStyle = resolveRadarCardBorderStyle(
                         look = LocalLinkpointLook.current,
@@ -411,7 +416,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                         horizontalSpacing = 6.dp,
                                         verticalSpacing = 6.dp,
                                     ) {
-                                        val inspectLabel = stringResource(R.string.world_world_diagnostics_inspect)
+                                        val inspectLabel = stringResource(WorldToolsR.string.world_world_diagnostics_inspect)
                                         ThemedChip(
                                             label = inspectLabel,
                                             icon = LinkpointIcons.Action.Search,
@@ -495,7 +500,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                             },
                                             modifier = Modifier.testTag("radar_object_focus_${obj.localId}"),
                                         )
-                                        val moreObjLabel = stringResource(R.string.tab_more)
+                                        val moreObjLabel = stringResource(UiStateR.string.tab_more)
                                         ThemedChip(
                                             label = moreObjLabel,
                                             icon = LinkpointIcons.Nav.MoreOverflow,
@@ -568,7 +573,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                                     },
                                                     modifier = Modifier.testTag("radar_object_moderation_bar_${obj.localId}"),
                                                 ) {
-                                                    val returnLabel = stringResource(R.string.world_confirm_return_action)
+                                                    val returnLabel = stringResource(UiComponentsR.string.world_confirm_return_action)
                                                     ThemedChip(
                                                         label = returnLabel,
                                                         icon = LinkpointIcons.Action.Undo,
@@ -608,7 +613,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                                         },
                                                         modifier = Modifier.testTag("radar_object_mute_owner_${obj.localId}"),
                                                     )
-                                                    val blockObjLabel = stringResource(R.string.chat_action_block)
+                                                    val blockObjLabel = stringResource(UiComponentsR.string.chat_action_block)
                                                     ThemedChip(
                                                         label = blockObjLabel,
                                                         icon = LinkpointIcons.Action.BlockBan,
@@ -629,7 +634,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                                         },
                                                         modifier = Modifier.testTag("radar_object_block_${obj.localId}"),
                                                     )
-                                                    val reportObjLabel = stringResource(R.string.report_abuse_title)
+                                                    val reportObjLabel = stringResource(UiComponentsR.string.report_abuse_title)
                                                     ThemedChip(
                                                         label = reportObjLabel,
                                                         icon = LinkpointIcons.Status.ReportAbuse,
@@ -891,9 +896,9 @@ private fun RadarAvatarCard(
             a.y - refPos.y,
         )?.let { stringResource(it) }
         val roleLabel = when {
-            blocked -> stringResource(R.string.social_people_radar_legend_blocked)
-            isFriend -> stringResource(R.string.social_people_radar_legend_friend)
-            else -> stringResource(R.string.social_people_radar_legend_resident)
+            blocked -> stringResource(WorldToolsR.string.social_people_radar_legend_blocked)
+            isFriend -> stringResource(WorldToolsR.string.social_people_radar_legend_friend)
+            else -> stringResource(UiComponentsR.string.social_people_radar_legend_resident)
         }
         val baseDetail = if (hideLocation || bearing == null) roleLabel else "$bearing · $roleLabel"
         val detail = if (!hideNames && resolvedSet.hasAlias && !a.name.isNullOrBlank()) {
@@ -901,7 +906,7 @@ private fun RadarAvatarCard(
         } else {
             baseDetail
         }
-        val residentFallback = stringResource(R.string.social_people_resident_fallback)
+        val residentFallback = stringResource(UiComponentsR.string.social_people_resident_fallback)
         val residentDisplayName = if (hideNames) {
             stringResource(R.string.social_people_a_resident_fallback)
         } else {
@@ -936,11 +941,11 @@ private fun RadarAvatarCard(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     if (isFriend) {
-                        val friendLabel = stringResource(R.string.social_people_badge_friend)
+                        val friendLabel = stringResource(UiComponentsR.string.social_people_badge_friend)
                         ThemedStatusBadge(label = friendLabel, icon = LinkpointIcons.Status.Confirm, tone = StatusBadgeTone.POSITIVE, stateDescriptionText = friendLabel)
                     }
                     if (blocked) {
-                        val blockedLabel = stringResource(R.string.social_people_badge_blocked)
+                        val blockedLabel = stringResource(ViewerHostR.string.social_people_badge_blocked)
                         ThemedStatusBadge(label = blockedLabel, icon = LinkpointIcons.Action.BlockBan, tone = StatusBadgeTone.ERROR, stateDescriptionText = blockedLabel)
                     } else {
                         for (set in resolvedSet.sets.take(2)) {
@@ -1127,7 +1132,7 @@ private fun RadarAvatarCard(
                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                     followLabel,
                                     residentDisplayName,
-                                    stringResource(R.string.social_people_resident_fallback),
+                                    stringResource(UiComponentsR.string.social_people_resident_fallback),
                                 ),
                                 onClick = {
                                     if (isFollowingThis) {
@@ -1154,14 +1159,14 @@ private fun RadarAvatarCard(
                                 horizontalSpacing = 6.dp,
                                 verticalSpacing = 6.dp,
                             ) {
-                                val profileRadarLabel = stringResource(R.string.social_people_profile)
+                                val profileRadarLabel = stringResource(UiComponentsR.string.social_people_profile)
                                 ThemedChip(
                                     label = profileRadarLabel,
                                     icon = LinkpointIcons.Status.Info,
                                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                         profileRadarLabel,
                                         residentDisplayName,
-                                        stringResource(R.string.social_people_resident_fallback),
+                                        stringResource(UiComponentsR.string.social_people_resident_fallback),
                                     ),
                                     onClick = { host.openProfile(a.id, a.name ?: "—") },
                                     modifier = Modifier.testTag("radar_action_profile"),
@@ -1173,7 +1178,7 @@ private fun RadarAvatarCard(
                                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                         imLabel,
                                         residentDisplayName,
-                                        stringResource(R.string.social_people_resident_fallback),
+                                        stringResource(UiComponentsR.string.social_people_resident_fallback),
                                     ),
                                     onClick = { host.imTarget.value = a.id to (a.name ?: "—") },
                                     modifier = Modifier.testTag("radar_action_im"),
@@ -1186,7 +1191,7 @@ private fun RadarAvatarCard(
                                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                         trackLabel,
                                         residentDisplayName,
-                                        stringResource(R.string.social_people_resident_fallback),
+                                        stringResource(UiComponentsR.string.social_people_resident_fallback),
                                     ),
                                     onClick = {
                                         if (isTrackingThis) {
@@ -1203,7 +1208,7 @@ private fun RadarAvatarCard(
                                     },
                                     modifier = Modifier.testTag("radar_action_track"),
                                 )
-                                val teleportLabel = stringResource(R.string.social_info_teleport)
+                                val teleportLabel = stringResource(UiComponentsR.string.social_info_teleport)
                                 ThemedChip(
                                     label = teleportLabel,
                                     icon = LinkpointIcons.World.LocationPlace,
@@ -1211,7 +1216,7 @@ private fun RadarAvatarCard(
                                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                         teleportLabel,
                                         residentDisplayName,
-                                        stringResource(R.string.social_people_resident_fallback),
+                                        stringResource(UiComponentsR.string.social_people_resident_fallback),
                                     ),
                                     onClick = {
                                         val _ = runConnectedSessionAction(host.session) {
@@ -1220,7 +1225,7 @@ private fun RadarAvatarCard(
                                     },
                                     modifier = Modifier.testTag("radar_action_teleport"),
                                 )
-                                val offerLabel = stringResource(R.string.social_people_offer_teleport)
+                                val offerLabel = stringResource(UiComponentsR.string.social_people_offer_teleport)
                                 ThemedChip(
                                     label = offerLabel,
                                     icon = LinkpointIcons.Comms.Send,
@@ -1228,7 +1233,7 @@ private fun RadarAvatarCard(
                                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                         offerLabel,
                                         residentDisplayName,
-                                        stringResource(R.string.social_people_resident_fallback),
+                                        stringResource(UiComponentsR.string.social_people_resident_fallback),
                                     ),
                                     onClick = {
                                         pendingTeleportPrompt = PendingTeleportPrompt(
@@ -1243,7 +1248,7 @@ private fun RadarAvatarCard(
                                 if (isFollowingThis) {
                                     followAction {}
                                 }
-                                val moreActionsLabel = stringResource(R.string.tab_more)
+                                val moreActionsLabel = stringResource(UiStateR.string.tab_more)
                                 ThemedChip(
                                     label = moreActionsLabel,
                                     icon = LinkpointIcons.Nav.MoreOverflow,
@@ -1251,7 +1256,7 @@ private fun RadarAvatarCard(
                                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                         moreActionsLabel,
                                         residentDisplayName,
-                                        stringResource(R.string.social_people_resident_fallback),
+                                        stringResource(UiComponentsR.string.social_people_resident_fallback),
                                     ),
                                     onClick = { moreActionsSheetOpen = true },
                                     modifier = Modifier.testTagForPersonId("radar_action_more", a.id),
@@ -1294,7 +1299,7 @@ private fun RadarAvatarCard(
                                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                                     requestLabel,
                                                     residentDisplayName,
-                                                    stringResource(R.string.social_people_resident_fallback),
+                                                    stringResource(UiComponentsR.string.social_people_resident_fallback),
                                                 ),
                                                 onClick = {
                                                     pendingTeleportPrompt = PendingTeleportPrompt(
@@ -1317,7 +1322,7 @@ private fun RadarAvatarCard(
                                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                                     lookAtLabel,
                                                     residentDisplayName,
-                                                    stringResource(R.string.social_people_resident_fallback),
+                                                    stringResource(UiComponentsR.string.social_people_resident_fallback),
                                                 ),
                                                 onClick = {
                                                     host.focusCameraTarget.value = buildResidentCameraFocusTarget(
@@ -1339,7 +1344,7 @@ private fun RadarAvatarCard(
                                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                                     walkToLabel,
                                                     residentDisplayName,
-                                                    stringResource(R.string.social_people_resident_fallback),
+                                                    stringResource(UiComponentsR.string.social_people_resident_fallback),
                                                 ),
                                                 onClick = {
                                                     host.session.startAutoPilotTo(
@@ -1355,7 +1360,7 @@ private fun RadarAvatarCard(
                                             val friendActionLabel = if (isFriend) {
                                                 stringResource(R.string.social_people_unfriend)
                                             } else {
-                                                stringResource(R.string.social_profile_extras_add_friend)
+                                                stringResource(UiComponentsR.string.social_profile_extras_add_friend)
                                             }
                                             ThemedChip(
                                                 label = friendActionLabel,
@@ -1364,7 +1369,7 @@ private fun RadarAvatarCard(
                                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                                     friendActionLabel,
                                                     residentDisplayName,
-                                                    stringResource(R.string.social_people_resident_fallback),
+                                                    stringResource(UiComponentsR.string.social_people_resident_fallback),
                                                 ),
                                                 onClick = {
                                                     if (isFriend) {
@@ -1385,7 +1390,7 @@ private fun RadarAvatarCard(
                                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                                     payRadarLabel,
                                                     residentDisplayName,
-                                                    stringResource(R.string.social_people_resident_fallback),
+                                                    stringResource(UiComponentsR.string.social_people_resident_fallback),
                                                 ),
                                                 onClick = {
                                                     host.openPaymentModal(PaymentTarget.Resident(a.id, a.name ?: "—"))
@@ -1403,7 +1408,7 @@ private fun RadarAvatarCard(
                                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                                     markLabel,
                                                     residentDisplayName,
-                                                    stringResource(R.string.social_people_resident_fallback),
+                                                    stringResource(UiComponentsR.string.social_people_resident_fallback),
                                                 ),
                                                 onClick = { markPickerExpanded = !markPickerExpanded },
                                                 modifier = Modifier.testTag("radar_action_mark"),
@@ -1467,7 +1472,7 @@ private fun RadarAvatarModerationPanel(
                 modifier = Modifier.testTagForPersonId("radar_moderation_bar", a.id),
             ) {
                 val muteLabel = stringResource(
-                    if (blocked) R.string.chat_action_unblock else R.string.voice_action_mute,
+                    if (blocked) UiComponentsR.string.chat_action_unblock else ViewerHostR.string.voice_action_mute,
                 )
                 ThemedChip(
                     label = muteLabel,
@@ -1478,7 +1483,7 @@ private fun RadarAvatarModerationPanel(
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         muteLabel,
                         residentDisplayName,
-                        stringResource(R.string.social_people_resident_fallback),
+                        stringResource(UiComponentsR.string.social_people_resident_fallback),
                     ),
                     onClick = {
                         val label = a.name.orEmpty()
@@ -1500,7 +1505,7 @@ private fun RadarAvatarModerationPanel(
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         derenderLabel,
                         residentDisplayName,
-                        stringResource(R.string.social_people_resident_fallback),
+                        stringResource(UiComponentsR.string.social_people_resident_fallback),
                     ),
                     onClick = {
                         val _ = host.derenderTemporary(
@@ -1511,7 +1516,7 @@ private fun RadarAvatarModerationPanel(
                     },
                     modifier = Modifier.testTag("radar_action_derender"),
                 )
-                val freezeLabel = stringResource(R.string.radar_action_freeze)
+                val freezeLabel = stringResource(UiComponentsR.string.radar_action_freeze)
                 ThemedChip(
                     label = freezeLabel,
                     icon = LinkpointIcons.Action.ScrollFreeze,
@@ -1520,14 +1525,14 @@ private fun RadarAvatarModerationPanel(
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         freezeLabel,
                         residentDisplayName,
-                        stringResource(R.string.social_people_resident_fallback),
+                        stringResource(UiComponentsR.string.social_people_resident_fallback),
                     ),
                     onClick = {
                         confirmFreezeTarget = a.id to residentDisplayName
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("radar_action_freeze"),
                 )
-                val ejectLabel = stringResource(R.string.group_action_eject)
+                val ejectLabel = stringResource(SocialR.string.group_action_eject)
                 ThemedChip(
                     label = ejectLabel,
                     icon = LinkpointIcons.System.Logout,
@@ -1536,14 +1541,14 @@ private fun RadarAvatarModerationPanel(
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         ejectLabel,
                         residentDisplayName,
-                        stringResource(R.string.social_people_resident_fallback),
+                        stringResource(UiComponentsR.string.social_people_resident_fallback),
                     ),
                     onClick = {
                         confirmEjectTarget = a.id to residentDisplayName
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("radar_action_eject"),
                 )
-                val banLabel = stringResource(R.string.group_action_ban)
+                val banLabel = stringResource(SocialR.string.group_action_ban)
                 ThemedChip(
                     label = banLabel,
                     icon = LinkpointIcons.Action.BlockBan,
@@ -1552,7 +1557,7 @@ private fun RadarAvatarModerationPanel(
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         banLabel,
                         residentDisplayName,
-                        stringResource(R.string.social_people_resident_fallback),
+                        stringResource(UiComponentsR.string.social_people_resident_fallback),
                     ),
                     onClick = {
                         pendingParcelBanTarget = PendingParcelBanTarget(
@@ -1573,7 +1578,7 @@ private fun RadarAvatarModerationPanel(
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             estateBanLabel,
                             residentDisplayName,
-                            stringResource(R.string.social_people_resident_fallback),
+                            stringResource(UiComponentsR.string.social_people_resident_fallback),
                         ),
                         onClick = {
                             confirmEstateBanTarget = a.id to residentDisplayName
@@ -1581,7 +1586,7 @@ private fun RadarAvatarModerationPanel(
                         modifier = Modifier.testTag("radar_action_estate_ban"),
                     )
                 }
-                val reportRadarLabel = stringResource(R.string.report_abuse_title)
+                val reportRadarLabel = stringResource(UiComponentsR.string.report_abuse_title)
                 ThemedChip(
                     label = reportRadarLabel,
                     icon = LinkpointIcons.Status.ReportAbuse,
@@ -1589,7 +1594,7 @@ private fun RadarAvatarModerationPanel(
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         reportRadarLabel,
                         residentDisplayName,
-                        stringResource(R.string.social_people_resident_fallback),
+                        stringResource(UiComponentsR.string.social_people_resident_fallback),
                     ),
                     onClick = {
                         host.openAbuseReport(

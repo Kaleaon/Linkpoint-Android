@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -445,7 +446,7 @@ class ChatDraftScopingRobolectricTest {
         assertEquals(draft, host.chatDrafts.draftFor(key))
         assertTrue(host.chatSentHistory.historyFor(key).isEmpty())
         assertTrue(host.outboundChatQueue.pendingMessages.value.isEmpty())
-        composeRule.onNodeWithText(app.getString(R.string.shell_reconnecting_action_unavailable)).assertExists()
+        composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)).assertExists()
 
         composeRule.runOnUiThread {
             setSessionSelfId(host.session, selfId)

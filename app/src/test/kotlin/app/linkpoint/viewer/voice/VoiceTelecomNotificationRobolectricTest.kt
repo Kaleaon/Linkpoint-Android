@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.voice
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -580,7 +581,7 @@ class VoiceTelecomNotificationRobolectricTest {
         assertEquals(NotificationCompat.VISIBILITY_PRIVATE, redactedSession.visibility)
         assertFalse(redactedSession.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Secret Skybox"))
         assertEquals(
-            context.getString(R.string.service_status_connected),
+            context.getString(ViewerHostR.string.service_status_connected),
             redactedSession.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
         )
     }

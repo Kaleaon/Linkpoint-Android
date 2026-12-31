@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -92,11 +94,11 @@ internal fun InventorySearchAndStatusSection(
             )
         }
         val sectionLabelRes = when (filterState.tab) {
-            InventoryTab.INBOX -> R.string.inventory_section_received_items
+            InventoryTab.INBOX -> InventoryR.string.inventory_section_received_items
             InventoryTab.RECENT -> R.string.inventory_section_recent
-            InventoryTab.WORN -> R.string.inventory_section_worn
-            InventoryTab.MARKETPLACE -> R.string.inventory_section_marketplace
-            InventoryTab.LIBRARY -> R.string.inventory_section_library
+            InventoryTab.WORN -> InventoryR.string.inventory_section_worn
+            InventoryTab.MARKETPLACE -> InventoryR.string.inventory_section_marketplace
+            InventoryTab.LIBRARY -> InventoryR.string.inventory_section_library
             InventoryTab.ALL -> null
         }
         if (sectionLabelRes != null && showSearchAndUtility) {
@@ -141,7 +143,7 @@ internal fun InventorySearchAndStatusSection(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("inventory_unloaded_refresh"),
                 ) {
-                    Text(stringResource(R.string.commerce_linden_payment_modal_refresh))
+                    Text(stringResource(InventoryR.string.commerce_linden_payment_modal_refresh))
                 }
             }
         }
@@ -162,8 +164,8 @@ internal fun InventorySearchAndStatusSection(
         }
         val outfitFolderId = tabContext.actionFolderId
         if (wearableCountInFolder > 0 && tabContext.canWearFolderOutfit && outfitFolderId != null) {
-            val folderFallbackName = stringResource(R.string.social_info_folder_fallback)
-            val removeFolderActionLabel = stringResource(R.string.social_info_remove_from_current_outfit)
+            val folderFallbackName = stringResource(UiComponentsR.string.social_info_folder_fallback)
+            val removeFolderActionLabel = stringResource(InventoryR.string.social_info_remove_from_current_outfit)
             val activeFolderName = tabContext.actionFolder?.name ?: folderFallbackName
             OutfitFolderActionBar(
                 entityName = activeFolderName,
@@ -361,7 +363,7 @@ internal fun InventorySearchAndStatusSection(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f).linkpointPoliteStatus(),
                 )
-                ThemedButton(onClick = { outfitNotice = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.social_info_dismiss)) }
+                ThemedButton(onClick = { outfitNotice = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(UiComponentsR.string.social_info_dismiss)) }
             }
         }
         if (visible.folders.isNotEmpty() || items.isNotEmpty() || loading) {
@@ -378,7 +380,7 @@ internal fun InventorySearchAndStatusSection(
                             onClick = onRetryInventoryLoad,
                             modifier = Modifier.align(Alignment.End).testTag("inventory_retry_load"),
                             variant = ThemedButtonVariant.TEXT,
-                        ) { Text(stringResource(R.string.action_retry)) }
+                        ) { Text(stringResource(UiComponentsR.string.action_retry)) }
                     }
                 }
             }
@@ -410,7 +412,7 @@ internal fun InventorySearchAndStatusSection(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("inventory_bulk_error_dismiss"),
                     ) {
-                        Text(stringResource(R.string.social_info_dismiss))
+                        Text(stringResource(UiComponentsR.string.social_info_dismiss))
                     }
                 }
                 bulkFailureDetails.take(5).forEach { reason ->
@@ -504,7 +506,7 @@ internal fun InventoryTrashStatusBanner(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = stringResource(R.string.social_info_empty_trash_2),
+                    text = stringResource(InventoryR.string.social_info_empty_trash_2),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

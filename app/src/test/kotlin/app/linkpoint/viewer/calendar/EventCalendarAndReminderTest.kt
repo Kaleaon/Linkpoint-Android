@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.calendar
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -34,7 +35,6 @@ import app.linkpoint.core.tools.Ics
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.MainActivity
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerUriRouteTarget
 import app.linkpoint.viewer.ViewerUriRouter
@@ -1845,13 +1845,13 @@ class EventCalendarAndReminderTest {
 
         val plainNotif = EventReminderNotification.buildNotification(app, baseReminder, nowMs = nowMs)
         assertEquals(
-            app.getString(R.string.event_reminder_action_teleport_now),
+            app.getString(ViewerHostR.string.event_reminder_action_teleport_now),
             plainNotif.actions?.firstOrNull()?.title?.toString(),
         )
 
         val kitNotif = EventReminderNotification.buildNotification(app, kitReminder, nowMs = nowMs)
         assertEquals(
-            app.getString(R.string.event_reminder_action_launch_ready_kit),
+            app.getString(ViewerHostR.string.event_reminder_action_launch_ready_kit),
             kitNotif.actions?.firstOrNull()?.title?.toString(),
         )
 

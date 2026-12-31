@@ -1,5 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -93,7 +98,7 @@ internal fun ChatDetailInspector(
                     modifier = Modifier.testTag("detail_chat_thread_title"),
                 )
                 DetailMetadataRow(
-                    label = stringResource(R.string.split_detail_label_region),
+                    label = stringResource(UiComponentsR.string.split_detail_label_region),
                     value = region?.name ?: "—",
                 )
                 DetailMetadataRow(
@@ -111,7 +116,7 @@ internal fun ChatDetailInspector(
                     chat.asSequence().filter { it.kind == ChatKind.IM }.mapNotNull { it.sessionId }.distinct().count() +
                         conferenceChat.size
                 },
-                secondaryLabelRes = R.string.tab_friends,
+                secondaryLabelRes = UiStateR.string.tab_friends,
                 secondaryCount = remember(friends) { friends.count { it.online == true } },
                 emptyMessageRes = R.string.chat_im_empty_message,
                 showEmpty = remember(chat, conferenceChat) {
@@ -121,7 +126,7 @@ internal fun ChatDetailInspector(
 
             ChatDetailSelection.GroupList -> ChatDetailListContextCard(
                 isConnected = isConnected,
-                countLabelRes = R.string.tab_groups,
+                countLabelRes = UiStateR.string.tab_groups,
                 count = groups.size,
                 secondaryLabelRes = R.string.chat_group_session_active,
                 secondaryCount = remember(groupChat) { groupChat.count { it.value.isNotEmpty() } },
@@ -150,7 +155,7 @@ internal fun ChatDetailInspector(
                         DetailMetadataRow(
                             label = stringResource(R.string.transactions_receipt_label_status),
                             value = stringResource(
-                                if (isConnected) R.string.presence_status_online else R.string.presence_status_offline,
+                                if (isConnected) ViewerHostR.string.presence_status_online else ViewerHostR.string.presence_status_offline,
                             ),
                         )
                         DetailMetadataRow(
@@ -189,7 +194,7 @@ internal fun ChatDetailInspector(
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .testTag("detail_chat_nearby_profile_${avatar.id}"),
                                     ) {
-                                        Text(stringResource(R.string.social_people_profile))
+                                        Text(stringResource(UiComponentsR.string.social_people_profile))
                                     }
                                 }
                             }
@@ -227,7 +232,7 @@ internal fun ChatDetailInspector(
                         DetailMetadataRow(
                             label = stringResource(R.string.transactions_receipt_label_status),
                             value = stringResource(
-                                if (peerOnline) R.string.presence_status_online else R.string.presence_status_offline,
+                                if (peerOnline) ViewerHostR.string.presence_status_online else ViewerHostR.string.presence_status_offline,
                             ),
                         )
                         DetailMetadataRow(
@@ -236,7 +241,7 @@ internal fun ChatDetailInspector(
                         )
                         if (peerMuted) {
                             ThemedStatusBadge(
-                                label = stringResource(R.string.social_chat_group_roster_status_blocked_personally),
+                                label = stringResource(SocialR.string.social_chat_group_roster_status_blocked_personally),
                                 tone = StatusBadgeTone.WARNING,
                             )
                         }
@@ -251,7 +256,7 @@ internal fun ChatDetailInspector(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("detail_chat_action_profile"),
                             ) {
-                                Text(stringResource(R.string.social_people_profile))
+                                Text(stringResource(UiComponentsR.string.social_people_profile))
                             }
                             ThemedButton(
                                 onClick = {
@@ -271,7 +276,7 @@ internal fun ChatDetailInspector(
                             ) {
                                 Text(
                                     stringResource(
-                                        if (peerMuted) R.string.group_mute_option_unmute else R.string.group_mute_chip_label,
+                                        if (peerMuted) SocialR.string.group_mute_option_unmute else R.string.group_mute_chip_label,
                                     ),
                                 )
                             }
@@ -318,7 +323,7 @@ internal fun ChatDetailInspector(
                             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         ) {
                             Text(
-                                text = stringResource(R.string.social_chat_group_roster),
+                                text = stringResource(SocialR.string.social_chat_group_roster),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.testTag("detail_chat_group_roster_section"),
@@ -328,17 +333,17 @@ internal fun ChatDetailInspector(
                                 value = LocaleFormatters.formatInteger(rosterParticipants.size),
                             )
                             DetailMetadataRow(
-                                label = stringResource(R.string.social_chat_group_roster_filter_moderators),
+                                label = stringResource(SocialR.string.social_chat_group_roster_filter_moderators),
                                 value = LocaleFormatters.formatInteger(moderatorCount),
                             )
                             DetailMetadataRow(
-                                label = stringResource(R.string.social_chat_group_roster_filter_muted),
+                                label = stringResource(SocialR.string.social_chat_group_roster_filter_muted),
                                 value = LocaleFormatters.formatInteger(mutedCount),
                             )
                             ThemedHorizontalDivider()
                             if (rosterParticipants.isEmpty()) {
                                 Text(
-                                    text = stringResource(R.string.social_chat_group_roster_empty),
+                                    text = stringResource(SocialR.string.social_chat_group_roster_empty),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = cs.onSurfaceVariant,
                                 )
@@ -363,7 +368,7 @@ internal fun ChatDetailInspector(
                                             )
                                             if (participant.isModerator) {
                                                 ThemedStatusBadge(
-                                                    label = stringResource(R.string.social_chat_group_roster_status_moderator),
+                                                    label = stringResource(SocialR.string.social_chat_group_roster_status_moderator),
                                                     tone = StatusBadgeTone.PRIMARY,
                                                 )
                                             }
@@ -371,9 +376,9 @@ internal fun ChatDetailInspector(
                                                 ThemedStatusBadge(
                                                     label = stringResource(
                                                         if (participant.isTextMuted) {
-                                                            R.string.social_chat_group_roster_status_text_muted
+                                                            SocialR.string.social_chat_group_roster_status_text_muted
                                                         } else {
-                                                            R.string.social_chat_group_roster_status_voice_muted
+                                                            SocialR.string.social_chat_group_roster_status_voice_muted
                                                         },
                                                     ),
                                                     tone = StatusBadgeTone.WARNING,
@@ -389,7 +394,7 @@ internal fun ChatDetailInspector(
                                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                         .testTag("detail_chat_group_profile_${participant.id}"),
                                                 ) {
-                                                    Text(stringResource(R.string.social_people_profile))
+                                                    Text(stringResource(UiComponentsR.string.social_people_profile))
                                                 }
                                                 if (canModerate) {
                                                     ThemedButton(
@@ -412,7 +417,7 @@ internal fun ChatDetailInspector(
                                                         Text(
                                                             stringResource(
                                                                 if (participant.isTextMuted) {
-                                                                    R.string.group_mute_option_unmute
+                                                                    SocialR.string.group_mute_option_unmute
                                                                 } else {
                                                                     R.string.group_mute_chip_label
                                                                 },
@@ -443,9 +448,9 @@ internal fun ChatDetailInspector(
                                                         Text(
                                                             stringResource(
                                                                 if (participant.isBlocked) {
-                                                                    R.string.chat_action_unblock
+                                                                    UiComponentsR.string.chat_action_unblock
                                                                 } else {
-                                                                    R.string.chat_action_block
+                                                                    UiComponentsR.string.chat_action_block
                                                                 },
                                                             ),
                                                         )
@@ -483,7 +488,7 @@ internal fun ChatDetailInspector(
                         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     ) {
                         DetailMetadataRow(
-                            label = stringResource(R.string.split_detail_label_type),
+                            label = stringResource(InventoryR.string.split_detail_label_type),
                             value = stringResource(R.string.quick_reply_channel_conference_im),
                         )
                         DetailMetadataRow(
@@ -515,7 +520,7 @@ internal fun ChatDetailInspector(
                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                     .testTag("detail_chat_conf_profile_$participantId"),
                                             ) {
-                                                Text(stringResource(R.string.social_people_profile))
+                                                Text(stringResource(UiComponentsR.string.social_people_profile))
                                             }
                                             ThemedButton(
                                                 onClick = {
@@ -540,7 +545,7 @@ internal fun ChatDetailInspector(
                                                 Text(
                                                     stringResource(
                                                         if (isMuted) {
-                                                            R.string.group_mute_option_unmute
+                                                            SocialR.string.group_mute_option_unmute
                                                         } else {
                                                             R.string.group_mute_chip_label
                                                         },

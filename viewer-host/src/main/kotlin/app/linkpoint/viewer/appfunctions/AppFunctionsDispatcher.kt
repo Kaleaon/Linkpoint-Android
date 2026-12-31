@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.appfunctions
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import app.linkpoint.core.mcp.McpAppFunctionsSchema
 import app.linkpoint.core.mcp.McpAuditDecision
@@ -16,8 +17,6 @@ import app.linkpoint.viewer.McpRuntime
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -76,38 +75,38 @@ sealed interface AppFunctionErrorReason {
     data class Unexpected(val detail: String?) : AppFunctionErrorReason
 
     fun formatLocalized(context: Context): String = when (this) {
-        Disabled -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.APP_FUNCTIONS_ERROR_DISABLED))
+        Disabled -> context.getString(ViewerHostR.string.app_functions_error_disabled)
 
-        ExternalIntentDisabled -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EXTERNAL_ROUTINE_INTENT_ERROR_DISABLED))
+        ExternalIntentDisabled -> context.getString(ViewerHostR.string.external_routine_intent_error_disabled)
 
-        InvalidTriggerToken -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EXTERNAL_ROUTINE_INTENT_ERROR_INVALID_TOKEN))
+        InvalidTriggerToken -> context.getString(ViewerHostR.string.external_routine_intent_error_invalid_token)
 
-        is UnknownFunction -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.APP_FUNCTIONS_ERROR_UNKNOWN_FUNCTION), functionIdentifier)
+        is UnknownFunction -> context.getString(ViewerHostR.string.app_functions_error_unknown_function, functionIdentifier)
 
-        KillSwitchEngaged -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.APP_FUNCTIONS_ERROR_KILL_SWITCH_ENGAGED))
+        KillSwitchEngaged -> context.getString(ViewerHostR.string.app_functions_error_kill_switch_engaged)
 
-        RunnerUninitialized -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.APP_FUNCTIONS_ERROR_RUNNER_UNINITIALIZED))
+        RunnerUninitialized -> context.getString(ViewerHostR.string.app_functions_error_runner_uninitialized)
 
         is MissingRoutineSelector -> context.getString(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.APP_FUNCTIONS_ERROR_MISSING_ROUTINE_SELECTOR),
+            ViewerHostR.string.app_functions_error_missing_routine_selector,
             availableRoutines,
         )
 
         is RoutineNotFound -> context.getString(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.APP_FUNCTIONS_ERROR_ROUTINE_NOT_FOUND),
+            ViewerHostR.string.app_functions_error_routine_not_found,
             routineId,
             routineName,
             availableRoutines,
         )
 
         is DisallowedRoutineTool -> context.getString(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.APP_FUNCTIONS_ERROR_DISALLOWED_ROUTINE_TOOL),
+            ViewerHostR.string.app_functions_error_disallowed_routine_tool,
             routineName,
             toolName,
         )
 
         is RoutineCancelled -> context.resources.getQuantityString(
-            ViewerHostBridge.pluralRes(ViewerHostPluralKey.APP_FUNCTIONS_ERROR_ROUTINE_CANCELLED),
+            ViewerHostR.plurals.app_functions_error_routine_cancelled,
             totalSteps,
             routineName,
             completedSteps,
@@ -116,7 +115,7 @@ sealed interface AppFunctionErrorReason {
         )
 
         is RoutineFailed -> context.getString(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.APP_FUNCTIONS_ERROR_ROUTINE_FAILED),
+            ViewerHostR.string.app_functions_error_routine_failed,
             routineName,
             failedStepIndex,
             totalSteps,
@@ -125,22 +124,22 @@ sealed interface AppFunctionErrorReason {
         )
 
         is RoutineAlreadyRunning -> context.getString(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.APP_FUNCTIONS_ERROR_ROUTINE_ALREADY_RUNNING),
+            ViewerHostR.string.app_functions_error_routine_already_running,
             routineName,
         )
 
         is ToolDisabled -> context.getString(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.APP_FUNCTIONS_ERROR_TOOL_DISABLED),
+            ViewerHostR.string.app_functions_error_tool_disabled,
             toolName,
         )
 
         is RawToolError -> message
 
-        RuntimeUnavailable -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.APP_FUNCTIONS_ERROR_RUNTIME_UNAVAILABLE))
+        RuntimeUnavailable -> context.getString(ViewerHostR.string.app_functions_error_runtime_unavailable)
 
-        Cancelled -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.APP_FUNCTIONS_ERROR_CANCELLED))
+        Cancelled -> context.getString(ViewerHostR.string.app_functions_error_cancelled)
 
-        is Unexpected -> detail?.takeIf { it.isNotBlank() } ?: context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.APP_FUNCTIONS_ERROR_UNEXPECTED))
+        is Unexpected -> detail?.takeIf { it.isNotBlank() } ?: context.getString(ViewerHostR.string.app_functions_error_unexpected)
     }
 }
 

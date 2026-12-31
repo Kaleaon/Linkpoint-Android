@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.content.Context
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -9,7 +10,6 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.UseCase
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.lifecycle.LifecycleOwner
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import kotlinx.coroutines.CancellationException
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
@@ -132,7 +132,7 @@ fun bindCameraXSession(
     externalDisposed: () -> Boolean = { false },
     providerLoader: CameraXProviderLoader = defaultCameraXProviderLoader,
     mainExecutor: Executor = context.mainExecutor,
-    unavailableMessage: () -> String = { context.getString(ViewerResourceBridge.stringResByName("upload_camera_unavailable", "Camera preview unavailable on this device.")) },
+    unavailableMessage: () -> String = { context.getString(BuildStudioR.string.upload_camera_unavailable) },
     onBeforeUnbind: (List<UseCase>) -> Unit = {},
     onDispose: () -> Unit = {},
 ): () -> Unit {

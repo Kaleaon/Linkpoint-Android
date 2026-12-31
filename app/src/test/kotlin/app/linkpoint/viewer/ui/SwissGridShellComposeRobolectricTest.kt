@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -557,12 +558,12 @@ class SwissGridShellComposeRobolectricTest {
 
         val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
         assertEquals(
-            listOf(app.getString(R.string.tab_inventory)),
+            listOf(app.getString(UiStateR.string.tab_inventory)),
             inventoryNode.config.getOrNull(SemanticsProperties.ContentDescription),
         )
         val muteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
         assertEquals(
-            listOf(app.getString(R.string.tab_mute_list)),
+            listOf(app.getString(UiStateR.string.tab_mute_list)),
             muteNode.config.getOrNull(SemanticsProperties.ContentDescription),
         )
         val chatNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").fetchSemanticsNode()
@@ -580,7 +581,7 @@ class SwissGridShellComposeRobolectricTest {
         val badgedInventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
         assertEquals(
             listOf(
-                app.getString(R.string.tab_inventory),
+                app.getString(UiStateR.string.tab_inventory),
                 app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 2, 2),
             ),
             badgedInventoryNode.config.getOrNull(SemanticsProperties.ContentDescription),
@@ -588,7 +589,7 @@ class SwissGridShellComposeRobolectricTest {
         val badgedMuteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
         assertEquals(
             listOf(
-                app.getString(R.string.tab_mute_list),
+                app.getString(UiStateR.string.tab_mute_list),
                 app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 1, 1),
             ),
             badgedMuteNode.config.getOrNull(SemanticsProperties.ContentDescription),

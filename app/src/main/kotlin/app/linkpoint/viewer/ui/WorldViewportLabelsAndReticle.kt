@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -172,7 +173,7 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                         ctx.getString(R.string.world_terrain_sculpt_undo_sent)
                     } else {
                         performHaptic(app.linkpoint.viewer.ui.components.HapticEffect.REJECT)
-                        ctx.getString(R.string.shell_reconnecting_action_unavailable)
+                        ctx.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
                     }
                 },
                 onClose = {

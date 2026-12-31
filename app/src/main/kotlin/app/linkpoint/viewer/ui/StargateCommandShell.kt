@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -295,7 +296,7 @@ internal fun StargateCommandShell(
                                     }
                                     Text(
                                         text = stringResource(
-                                            R.string.shell_design_pack_chv_0_locked,
+                                            WorldToolsR.string.shell_design_pack_chv_0_locked,
                                             activeSector.chevronNumber,
                                             sectorLabelUpper,
                                         ),
@@ -398,7 +399,7 @@ internal fun StargateCommandShell(
                                     val inlineReadoutMaxWidth =
                                         STARGATE_COMPACT_INLINE_READOUT_MAX_WIDTH * effectiveFontScale.coerceAtLeast(1f)
                                     val compactInlineReadout = stringResource(
-                                        R.string.shell_design_pack_chv_0_locked,
+                                        WorldToolsR.string.shell_design_pack_chv_0_locked,
                                         activeSector.chevronNumber,
                                         sectorLabelUpper,
                                     ).substringBefore(" · ").substringBefore("・")

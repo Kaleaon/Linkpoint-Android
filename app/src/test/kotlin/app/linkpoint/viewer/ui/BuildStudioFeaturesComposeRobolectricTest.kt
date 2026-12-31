@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -205,7 +206,7 @@ class BuildStudioFeaturesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("features_reflection_probe_mesh_note").assertExists()
         val _ = composeRule.onNodeWithTag("features_animesh_toggle").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_animesh_note").assertTextContains(
-            app.getString(R.string.world_build_studio_features_animesh_child_disabled),
+            app.getString(BuildStudioR.string.world_build_studio_features_animesh_child_disabled),
             substring = true,
         )
     }

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.compose.material3.Scaffold
@@ -22,7 +24,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SnapshotJournalEntry
@@ -407,8 +408,8 @@ class SnapshotJournalMapAndHubTest {
             thumbnailWebpBytes = null,
         )
         val pin = WorldMapPhotoMemoryLogic.groupByRegion(listOf(entry)).single()
-        val disconnectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable)
-        val rejectedMsg = app.getString(R.string.world_map_photo_memory_teleport_rejected)
+        val disconnectedMsg = app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
+        val rejectedMsg = app.getString(UiComponentsR.string.world_map_photo_memory_teleport_rejected)
 
         setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
         try {
@@ -482,8 +483,8 @@ class SnapshotJournalMapAndHubTest {
         )
         val pin = WorldMapPhotoMemoryLogic.groupByRegion(listOf(entry)).single()
         assertEquals(0L, pin.regionHandle)
-        val disconnectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable)
-        val rejectedMsg = app.getString(R.string.world_map_photo_memory_teleport_rejected)
+        val disconnectedMsg = app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
+        val rejectedMsg = app.getString(UiComponentsR.string.world_map_photo_memory_teleport_rejected)
 
         lateinit var snackRef: SnackbarHostState
         setSessionConnectionState(host.session, ConnectionState.CONNECTED)
@@ -560,7 +561,7 @@ class SnapshotJournalMapAndHubTest {
         )
         val pin = WorldMapPhotoMemoryLogic.groupByRegion(listOf(entry)).single()
         val expectedSlurl = requireNotNull(entry.slurl)
-        val expectedSnack = app.getString(R.string.world_map_copied_slurl, expectedSlurl)
+        val expectedSnack = app.getString(UiComponentsR.string.world_map_copied_slurl, expectedSlurl)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -576,8 +577,8 @@ class SnapshotJournalMapAndHubTest {
                         onCopySlurl = { slurl ->
                             copyPhotoMemorySlurl(
                                 slurl = slurl,
-                                clipLabel = app.getString(R.string.world_map_photo_memory_slurl_label),
-                                copiedMessage = app.getString(R.string.world_map_copied_slurl, slurl),
+                                clipLabel = app.getString(UiComponentsR.string.world_map_photo_memory_slurl_label),
+                                copiedMessage = app.getString(UiComponentsR.string.world_map_copied_slurl, slurl),
                                 clipboard = clipboard,
                                 scope = coroutineScope,
                                 snack = snack,
@@ -830,7 +831,7 @@ class SnapshotJournalMapAndHubTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("offline_hub_journal_status")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.offline_hub_journal_share_failed))
+            .assertTextContains(app.getString(WorldToolsR.string.offline_hub_journal_share_failed))
 
         // Tap Remove -> dialog opens, store is still unchanged.
         val _ = composeRule.onNodeWithTag("offline_hub_journal_remove_${aliceEntry.id}")
@@ -859,7 +860,7 @@ class SnapshotJournalMapAndHubTest {
         assertEquals(listOf(bobEntry.id), host.snapshotJournalStore.loadEntries(bobScope).map { it.id })
         val _ = composeRule.onNodeWithTag("offline_hub_journal_status")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.offline_hub_journal_entry_removed))
+            .assertTextContains(app.getString(WorldToolsR.string.offline_hub_journal_entry_removed))
 
         val _ = host.snapshotJournalStore.clearAllGrids()
     }

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.theme
 
+import app.linkpoint.viewer.theme.R as ViewerThemeR
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
@@ -162,8 +163,8 @@ class CustomThemeCodecTest {
         }
 
         val warnings = CustomThemeCodec.auditCustomThemeContrast(lowContrastColors, fallback)
-        assertTrue(warnings.any { it.labelRes == R.string.theme_studio_contrast_ink2_surf && it.ratio < 1.1 })
-        assertTrue(warnings.any { it.labelRes == R.string.theme_studio_contrast_onwarn_warn && it.ratio < 1.1 })
+        assertTrue(warnings.any { it.labelRes == ViewerThemeR.string.theme_studio_contrast_ink2_surf && it.ratio < 1.1 })
+        assertTrue(warnings.any { it.labelRes == ViewerThemeR.string.theme_studio_contrast_onwarn_warn && it.ratio < 1.1 })
     }
 
     @Test
@@ -557,15 +558,15 @@ class CustomThemeCodecTest {
         val warnings = CustomThemeCodec.auditCustomThemeContrast(lowContrastDarkStatus)
         val labels = warnings.map { it.labelRes }.toSet()
         val expectedStatusWarnings = setOf(
-            R.string.theme_studio_contrast_ok_bg,
-            R.string.theme_studio_contrast_ok_surf,
-            R.string.theme_studio_contrast_ok_surf2,
-            R.string.theme_studio_contrast_warn_bg,
-            R.string.theme_studio_contrast_warn_surf,
-            R.string.theme_studio_contrast_warn_surf2,
-            R.string.theme_studio_contrast_err_bg,
-            R.string.theme_studio_contrast_err_surf,
-            R.string.theme_studio_contrast_err_surf2,
+            ViewerThemeR.string.theme_studio_contrast_ok_bg,
+            ViewerThemeR.string.theme_studio_contrast_ok_surf,
+            ViewerThemeR.string.theme_studio_contrast_ok_surf2,
+            ViewerThemeR.string.theme_studio_contrast_warn_bg,
+            ViewerThemeR.string.theme_studio_contrast_warn_surf,
+            ViewerThemeR.string.theme_studio_contrast_warn_surf2,
+            ViewerThemeR.string.theme_studio_contrast_err_bg,
+            ViewerThemeR.string.theme_studio_contrast_err_surf,
+            ViewerThemeR.string.theme_studio_contrast_err_surf2,
         )
         assertEquals(expectedStatusWarnings, labels)
         assertTrue(warnings.all { it.ratio < CustomThemeCodec.CONTRAST_AA_MIN })
@@ -591,13 +592,13 @@ class CustomThemeCodecTest {
         }
         val warnings = CustomThemeCodec.auditCustomThemeContrast(failingColors, darkFallback)
         val labels = warnings.map { it.labelRes }.toSet()
-        assertTrue(R.string.theme_studio_contrast_ink_surface_container_low in labels)
-        assertTrue(R.string.theme_studio_contrast_ink_surface_container in labels)
-        assertTrue(R.string.theme_studio_contrast_ink_surface_container_high in labels)
-        assertTrue(R.string.theme_studio_contrast_ink_pric in labels)
-        assertTrue(R.string.theme_studio_contrast_ink2_surface_container_low in labels)
-        assertTrue(R.string.theme_studio_contrast_ink2_surface_container in labels)
-        assertTrue(R.string.theme_studio_contrast_ink2_surface_container_high in labels)
+        assertTrue(ViewerThemeR.string.theme_studio_contrast_ink_surface_container_low in labels)
+        assertTrue(ViewerThemeR.string.theme_studio_contrast_ink_surface_container in labels)
+        assertTrue(ViewerThemeR.string.theme_studio_contrast_ink_surface_container_high in labels)
+        assertTrue(ViewerThemeR.string.theme_studio_contrast_ink_pric in labels)
+        assertTrue(ViewerThemeR.string.theme_studio_contrast_ink2_surface_container_low in labels)
+        assertTrue(ViewerThemeR.string.theme_studio_contrast_ink2_surface_container in labels)
+        assertTrue(ViewerThemeR.string.theme_studio_contrast_ink2_surface_container_high in labels)
     }
 
     private companion object {
@@ -910,11 +911,11 @@ class CustomThemeCodecTest {
         )
         assertFalse(
             "ink2 on surf (~5.7:1) must not warn at 4.5:1",
-            stdWarnings.any { it.labelRes == R.string.theme_studio_contrast_ink2_surf },
+            stdWarnings.any { it.labelRes == ViewerThemeR.string.theme_studio_contrast_ink2_surf },
         )
         assertTrue(
             "ink2 on surf (~5.7:1) must warn at 7.0:1",
-            hcWarnings.any { it.labelRes == R.string.theme_studio_contrast_ink2_surf },
+            hcWarnings.any { it.labelRes == ViewerThemeR.string.theme_studio_contrast_ink2_surf },
         )
     }
 

@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -232,7 +236,7 @@ internal fun MuteListDetailInspector(
     }
 
     val selected = selectionState.selectedMuteEntry
-    val clipLabel = stringResource(R.string.shell_more_block_uuid_clip_label)
+    val clipLabel = stringResource(WorldToolsR.string.shell_more_block_uuid_clip_label)
 
     Column(
         modifier = modifier
@@ -294,7 +298,7 @@ internal fun MuteListDetailInspector(
                                 modifier = Modifier.testTag("detail_mute_name"),
                             )
                             DetailMetadataRow(
-                                label = stringResource(R.string.split_detail_label_type),
+                                label = stringResource(InventoryR.string.split_detail_label_type),
                                 value = stringResource(selected.type.labelRes()),
                             )
                             if (selected.id != MuteListCodec.NULL_UUID) {
@@ -331,7 +335,7 @@ internal fun MuteListDetailInspector(
                                             R.string.split_detail_mute_unblocked_notice,
                                             isolatedName,
                                         ),
-                                        undoLabel = ctx.getString(R.string.shell_undo_action),
+                                        undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action),
                                         clearOnNullSelection = false,
                                     ) {
                                         if (!isConnectedState) return@showUndo
@@ -403,7 +407,7 @@ internal fun MuteListDetailInspector(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("detail_mute_action_copy_uuid"),
                             ) {
-                                Text(stringResource(R.string.commerce_upload_copy_uuid))
+                                Text(stringResource(InventoryR.string.commerce_upload_copy_uuid))
                             }
                         }
                     }
@@ -429,7 +433,7 @@ internal fun MuteListDetailInspector(
                                 modifier = Modifier.testTag("detail_mute_name"),
                             )
                             DetailMetadataRow(
-                                label = stringResource(R.string.split_detail_label_type),
+                                label = stringResource(InventoryR.string.split_detail_label_type),
                                 value = stringResource(R.string.split_detail_label_blocked_sounds),
                             )
                             DetailMetadataRow(
@@ -437,7 +441,7 @@ internal fun MuteListDetailInspector(
                                 value = selected.id.toString(),
                             )
                             DetailMetadataRow(
-                                label = stringResource(R.string.split_detail_label_region),
+                                label = stringResource(UiComponentsR.string.split_detail_label_region),
                                 value = liveSound?.regionName?.ifBlank { "—" } ?: "—",
                             )
                         }
@@ -463,7 +467,7 @@ internal fun MuteListDetailInspector(
                                             R.string.split_detail_mute_unblocked_notice,
                                             isolatedName,
                                         ),
-                                        undoLabel = ctx.getString(R.string.shell_undo_action),
+                                        undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action),
                                         clearOnNullSelection = false,
                                     ) {
                                         val restored = if (isPermanent) {
@@ -509,7 +513,7 @@ internal fun MuteListDetailInspector(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("detail_mute_action_unblock"),
                         ) {
-                            Text(stringResource(R.string.group_mute_option_unmute))
+                            Text(stringResource(SocialR.string.group_mute_option_unmute))
                         }
                         ThemedButton(
                             onClick = {
@@ -524,7 +528,7 @@ internal fun MuteListDetailInspector(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("detail_mute_action_copy_uuid"),
                         ) {
-                            Text(stringResource(R.string.commerce_upload_copy_uuid))
+                            Text(stringResource(InventoryR.string.commerce_upload_copy_uuid))
                         }
                     }
                 }

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
@@ -245,7 +247,7 @@ internal fun ResidentPickerDialog(
     pendingNoCopyRecipient?.let { recipient ->
         val confirmNoCopyEnabled = isRecipientSelectable(recipient.id)
         ThemedDialog(
-            title = stringResource(R.string.inventory_share_nocopy_title),
+            title = stringResource(UiComponentsR.string.inventory_share_nocopy_title),
             onDismissRequest = { pendingNoCopyRecipient = null },
             confirmButton = {
                 ThemedButton(
@@ -260,7 +262,7 @@ internal fun ResidentPickerDialog(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("inventory_share_nocopy_confirm"),
                 ) {
-                    Text(stringResource(R.string.inventory_share_nocopy_confirm))
+                    Text(stringResource(UiComponentsR.string.inventory_share_nocopy_confirm))
                 }
             },
             dismissButton = {
@@ -269,14 +271,14 @@ internal fun ResidentPickerDialog(
                     variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(UiComponentsR.string.action_cancel))
                 }
             },
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 Text(
                     stringResource(
-                        R.string.inventory_share_nocopy_body,
+                        UiComponentsR.string.inventory_share_nocopy_body,
                         noCopyNameOverride ?: target?.name.orEmpty(),
                         recipient.displayName,
                     ),
@@ -328,7 +330,7 @@ internal fun ResidentPickerDialog(
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
-                Text(stringResource(R.string.action_cancel))
+                Text(stringResource(UiComponentsR.string.action_cancel))
             }
         },
     ) {
@@ -343,7 +345,7 @@ internal fun ResidentPickerDialog(
                 LinkpointLoadingState(
                     layout = LinkpointLoadingLayout.Inline,
                     size = 16.dp,
-                    label = stringResource(R.string.inventory_share_verifying_subfolders),
+                    label = stringResource(UiComponentsR.string.inventory_share_verifying_subfolders),
                     modifier =
                     Modifier
                         .fillMaxWidth()
@@ -420,7 +422,7 @@ internal fun ResidentPickerDialog(
                         ThemedIconButton(onClick = { searchQuery = "" }) {
                             Icon(
                                 LinkpointIcons.Action.ClearInput,
-                                contentDescription = stringResource(R.string.inventory_share_clear_search_cd),
+                                contentDescription = stringResource(UiComponentsR.string.inventory_share_clear_search_cd),
                             )
                         }
                     }
@@ -874,18 +876,18 @@ internal fun InventoryPropertiesSheet(
 
             ThemedHorizontalDivider()
 
-            PropertyMetaRow(label = stringResource(R.string.inventory_properties_creator), value = creatorName)
+            PropertyMetaRow(label = stringResource(InventoryR.string.inventory_properties_creator), value = creatorName)
             PropertyMetaRow(label = stringResource(R.string.inventory_properties_owner), value = ownerName)
-            PropertyMetaRow(label = stringResource(R.string.inventory_properties_acquired), value = acquiredLabel)
+            PropertyMetaRow(label = stringResource(InventoryR.string.inventory_properties_acquired), value = acquiredLabel)
             PropertyMetaRow(
-                label = stringResource(R.string.inventory_properties_owner_perms),
+                label = stringResource(InventoryR.string.inventory_properties_owner_perms),
                 value = item.permissionSummary(),
             )
 
             ThemedTextField(
                 value = description,
                 onValueChange = { if (!effectiveReadOnly) description = it.take(127) },
-                label = { Text(stringResource(R.string.inventory_properties_description)) },
+                label = { Text(stringResource(InventoryR.string.inventory_properties_description)) },
                 enabled = controls.descriptionEnabled,
                 readOnly = effectiveReadOnly,
                 singleLine = true,
@@ -903,7 +905,7 @@ internal fun InventoryPropertiesSheet(
                 style = MaterialTheme.typography.titleSmall,
             )
             PermissionSwitchRow(
-                label = stringResource(R.string.inventory_properties_perm_copy),
+                label = stringResource(InventoryR.string.inventory_properties_perm_copy),
                 checked = (nextOwnerMask and InventoryPermissions.PERM_COPY) != 0L,
                 enabled = controls.nextCopyEnabled,
                 onCheckedChange = { checked ->
@@ -917,7 +919,7 @@ internal fun InventoryPropertiesSheet(
                 modifier = Modifier.testTag("inventory_prop_next_copy"),
             )
             PermissionSwitchRow(
-                label = stringResource(R.string.inventory_properties_perm_modify),
+                label = stringResource(InventoryR.string.inventory_properties_perm_modify),
                 checked = (nextOwnerMask and InventoryPermissions.PERM_MODIFY) != 0L,
                 enabled = controls.nextModifyEnabled,
                 onCheckedChange = { checked ->
@@ -931,7 +933,7 @@ internal fun InventoryPropertiesSheet(
                 modifier = Modifier.testTag("inventory_prop_next_modify"),
             )
             PermissionSwitchRow(
-                label = stringResource(R.string.inventory_properties_perm_transfer),
+                label = stringResource(InventoryR.string.inventory_properties_perm_transfer),
                 checked = (nextOwnerMask and InventoryPermissions.PERM_TRANSFER) != 0L,
                 enabled = controls.nextTransferEnabled,
                 onCheckedChange = { checked ->
@@ -1091,7 +1093,7 @@ internal fun InventoryPropertiesSheet(
                 ) {
                     Text(
                         stringResource(
-                            if (effectiveReadOnly) R.string.social_info_close else R.string.action_cancel,
+                            if (effectiveReadOnly) UiComponentsR.string.social_info_close else UiComponentsR.string.action_cancel,
                         ),
                     )
                 }
@@ -1134,8 +1136,8 @@ internal fun InventoryPropertiesSheet(
         ConfirmDestructiveDialog(
             title = stringResource(R.string.commerce_inventory_properties_discard_title),
             message = stringResource(R.string.commerce_inventory_properties_discard_body, item.name),
-            confirmLabel = stringResource(R.string.world_lsl_script_editor_discard_confirm),
-            dismissLabel = stringResource(R.string.world_lsl_script_editor_discard_keep),
+            confirmLabel = stringResource(UiComponentsR.string.world_lsl_script_editor_discard_confirm),
+            dismissLabel = stringResource(UiComponentsR.string.world_lsl_script_editor_discard_keep),
             onConfirm = {
                 showDiscardConfirm = false
                 onDismiss()

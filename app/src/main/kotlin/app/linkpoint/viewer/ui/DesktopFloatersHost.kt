@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -485,7 +488,7 @@ internal fun DesktopFloatersHost(
                                                 FloaterCaptionButton(
                                                     chrome = extraChrome,
                                                     icon = LinkpointIcons.Action.Add,
-                                                    contentDescription = stringResource(R.string.inventory_menu_new_window),
+                                                    contentDescription = stringResource(InventoryR.string.inventory_menu_new_window),
                                                     enabled = canOpenMoreInventoryWindows,
                                                     onClick = {
                                                         host.focusLayoutPanel(panelId)
@@ -772,10 +775,10 @@ internal fun DesktopOverlayModalContainer(
 private fun desktopFloaterTitle(panelDef: LpPanelDef): String {
     val secondaryNumber = LpLayoutModel.inventoryInstanceNumber(panelDef.id)?.takeIf { it >= 2 }
     if (secondaryNumber != null) {
-        return stringResource(R.string.inventory_window_numbered_title, secondaryNumber)
+        return stringResource(WorldToolsR.string.inventory_window_numbered_title, secondaryNumber)
     }
     return when (panelDef.id) {
-        "friends" -> stringResource(R.string.tab_people)
+        "friends" -> stringResource(UiStateR.string.tab_people)
         else -> stringResource(panelDef.titleRes)
     }
 }

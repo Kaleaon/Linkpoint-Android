@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -13,7 +14,6 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginFailureReason
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.viewer.LoginUi
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.upsertSavedAccount
@@ -74,7 +74,7 @@ class LoginSaveProfileAndIdleFooterComposeTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains(
-                app.getString(R.string.shell_login_save_profile_saved, "Ruth Resident", Grid.AGNI.label),
+                app.getString(SettingsR.string.shell_login_save_profile_saved, "Ruth Resident", Grid.AGNI.label),
             )
     }
 
@@ -99,7 +99,7 @@ class LoginSaveProfileAndIdleFooterComposeTest {
         val _ = composeRule.onNodeWithTag("login_save_profile_feedback")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.shell_login_save_profile_name_required))
+            .assertTextContains(app.getString(SettingsR.string.shell_login_save_profile_name_required))
     }
 
     @Test

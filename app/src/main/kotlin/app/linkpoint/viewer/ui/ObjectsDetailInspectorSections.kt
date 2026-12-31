@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -223,7 +226,7 @@ internal fun ObjectsDetailActionRow(
                                             )
                                         } else {
                                             actionCoordinator.showError(
-                                                ctx.getString(R.string.core_notice_rlva_edit_restricted),
+                                                ctx.getString(ViewerHostR.string.core_notice_rlva_edit_restricted),
                                             )
                                         }
                                     } catch (e: CancellationException) {
@@ -385,7 +388,7 @@ internal fun ObjectsDetailActionRow(
                 ) {
                     val contentCs = MaterialTheme.colorScheme
                     ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.world_action_derender_temp)) },
+                        text = { Text(stringResource(UiComponentsR.string.world_action_derender_temp)) },
                         onClick = {
                             derenderMenuExpanded = false
                             ObjectInspectorActions.derenderTemporary(
@@ -411,12 +414,12 @@ internal fun ObjectsDetailActionRow(
                             derenderMenuExpanded = false
                             actionCoordinator.requestConfirmation(
                                 DetailInspectorConfirmation(
-                                    title = ctx.getString(R.string.world_confirm_derender_perm_title),
+                                    title = ctx.getString(UiComponentsR.string.world_confirm_derender_perm_title),
                                     message = ctx.getString(
-                                        R.string.world_confirm_derender_perm_message,
+                                        UiComponentsR.string.world_confirm_derender_perm_message,
                                         displayName,
                                     ),
-                                    confirmLabel = ctx.getString(R.string.world_confirm_derender_perm_action),
+                                    confirmLabel = ctx.getString(UiComponentsR.string.world_confirm_derender_perm_action),
                                     onConfirm = {
                                         ObjectInspectorActions.derenderPermanent(
                                             host = host,
@@ -488,7 +491,7 @@ internal fun ObjectsDetailActionRow(
                                     R.string.split_detail_object_muted_notice,
                                     isolatedObjectName,
                                 ),
-                                undoLabel = ctx.getString(R.string.shell_undo_action),
+                                undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action),
                             ) {
                                 if (!isConnectedState) return@showUndo
                                 try {
@@ -624,7 +627,7 @@ internal fun ObjectsDetailTaskInventoryCard(
                         )
                     } else {
                         DetailMetadataRow(
-                            label = stringResource(R.string.split_detail_label_items),
+                            label = stringResource(InventoryR.string.split_detail_label_items),
                             value = LocaleFormatters.formatInteger(taskItems.size),
                         )
                         DetailMetadataRow(

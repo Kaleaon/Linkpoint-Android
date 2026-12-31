@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -10,7 +12,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.viewer.PendingRoutineTrigger
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.TriggerSource
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -52,12 +53,12 @@ class UriRoutineTriggerConfirmDialogLocalizationRobolectricTest {
             }
         }
 
-        val expectedNfc = context.getString(R.string.quick_routine_trigger_source_nfc)
-        val expectedSubtitle = context.getString(R.string.uri_routine_confirm_subtitle, expectedNfc)
-        val expectedName = context.getString(R.string.quick_routine_photo_studio_name)
-        val expectedSummary = context.getString(R.string.quick_routine_photo_studio_summary)
-        val expectedStep0 = "1. ${context.getString(R.string.quick_routine_photo_studio_step_0)}"
-        val expectedStep1 = "2. ${context.getString(R.string.quick_routine_photo_studio_step_1)}"
+        val expectedNfc = context.getString(ViewerHostR.string.quick_routine_trigger_source_nfc)
+        val expectedSubtitle = context.getString(WorldToolsR.string.uri_routine_confirm_subtitle, expectedNfc)
+        val expectedName = context.getString(ViewerHostR.string.quick_routine_photo_studio_name)
+        val expectedSummary = context.getString(ViewerHostR.string.quick_routine_photo_studio_summary)
+        val expectedStep0 = "1. ${context.getString(ViewerHostR.string.quick_routine_photo_studio_step_0)}"
+        val expectedStep1 = "2. ${context.getString(ViewerHostR.string.quick_routine_photo_studio_step_1)}"
 
         val _ = composeRule.onNodeWithTag("uri_routine_trigger_confirm_dialog").assertIsDisplayed()
         val _ = composeRule.onNodeWithText(expectedSubtitle).assertIsDisplayed()
@@ -90,8 +91,8 @@ class UriRoutineTriggerConfirmDialogLocalizationRobolectricTest {
             }
         }
 
-        val expectedQr = context.getString(R.string.visual_lens_qr_source_with_title, "Stage Sign")
-        val expectedSubtitle = context.getString(R.string.uri_routine_confirm_subtitle, expectedQr)
+        val expectedQr = context.getString(ViewerHostR.string.visual_lens_qr_source_with_title, "Stage Sign")
+        val expectedSubtitle = context.getString(WorldToolsR.string.uri_routine_confirm_subtitle, expectedQr)
 
         val _ = composeRule.onNodeWithText(expectedSubtitle).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("My Stage Routine").assertIsDisplayed()
@@ -122,9 +123,9 @@ class UriRoutineTriggerConfirmDialogLocalizationRobolectricTest {
             }
         }
 
-        val expectedUri = context.getString(R.string.quick_routine_trigger_source_uri)
+        val expectedUri = context.getString(ViewerHostR.string.quick_routine_trigger_source_uri)
         val expectedUnknownBody = context.getString(
-            R.string.uri_routine_confirm_unknown_body,
+            WorldToolsR.string.uri_routine_confirm_unknown_body,
             "missing_routine_42",
             expectedUri,
         )

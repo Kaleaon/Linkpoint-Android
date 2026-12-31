@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,7 +48,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -1116,9 +1116,9 @@ private fun BlockKeypadHardwareInputToggle(
             Text(
                 text = stringResource(
                     if (expanded) {
-                        ViewerResourceBridge.stringResByName("block_keypad_hide_onscreen_pad", "Hide on-screen keypad")
+                        UiComponentsR.string.block_keypad_hide_onscreen_pad
                     } else {
-                        ViewerResourceBridge.stringResByName("block_keypad_show_onscreen_pad", "Show on-screen keypad")
+                        UiComponentsR.string.block_keypad_show_onscreen_pad
                     },
                 ),
                 fontWeight = FontWeight.SemiBold,

@@ -1,13 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.annotation.StringRes
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
 
 enum class ProfileTab(@param:StringRes val labelRes: Int) {
-    ABOUT(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_PROFILE_TAB_ABOUT)),
-    GROUPS(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_PROFILE_TAB_GROUPS)),
+    ABOUT(UiStateR.string.social_profile_tab_about),
+    GROUPS(UiStateR.string.social_profile_tab_groups),
     PICKS(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_PROFILE_TAB_PICKS)),
-    CLASSIFIEDS(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_PROFILE_TAB_CLASSIFIEDS)),
-    NOTES(ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_PROFILE_TAB_NOTES)),
+    CLASSIFIEDS(UiStateR.string.social_profile_tab_classifieds),
+    NOTES(UiStateR.string.social_profile_tab_notes),
 }

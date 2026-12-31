@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -153,7 +154,7 @@ class WorldActionSheetRlvaTouchEditRobolectricTest {
         }
 
         val blockedState = app.getString(R.string.world_action_sheet_blocked_by_rlva)
-        val editBlockedBannerText = app.getString(R.string.core_notice_rlva_edit_restricted)
+        val editBlockedBannerText = app.getString(ViewerHostR.string.core_notice_rlva_edit_restricted)
 
         // Open Build & Inventory and Danger & Moderation accordions and inline Edit panel while unrestricted.
         val _ = composeRule.onNodeWithTag("world_action_touch")

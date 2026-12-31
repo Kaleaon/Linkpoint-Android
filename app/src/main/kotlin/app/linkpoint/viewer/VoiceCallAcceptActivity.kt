@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -115,7 +116,7 @@ class VoiceCallAcceptActivity : Activity() {
                 callerIdRaw = intent.getStringExtra(VoiceCallNotifications.EXTRA_VOICE_CALLER_ID),
                 labelRaw = intent.getStringExtra(VoiceCallNotifications.EXTRA_VOICE_CALL_LABEL),
                 isGroupCall = intent.getBooleanExtra(VoiceCallNotifications.EXTRA_VOICE_IS_GROUP_CALL, false),
-                defaultLabel = localized.getString(R.string.voice_call_default_label),
+                defaultLabel = localized.getString(ViewerHostR.string.voice_call_default_label),
             )
             intent.action = null
             intent.removeExtra(VoiceCallNotifications.EXTRA_VOICE_SESSION_ID)

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,7 +27,6 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.sim.PrimforgeProjectCodec
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutboxPayload
@@ -262,7 +263,7 @@ class OfflineStudioOutboxQueueComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains(
-                app.getString(R.string.offline_build_outbox_error_empty_scene),
+                app.getString(BuildStudioR.string.offline_build_outbox_error_empty_scene),
                 substring = true,
             )
         assertTrue(host.offlineOutboxStore.loadItems(aliceScope).isEmpty())
@@ -303,7 +304,7 @@ class OfflineStudioOutboxQueueComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("offline_build_status_banner")
             .performScrollTo()
             .assertTextContains(
-                app.getString(R.string.offline_outbox_encryption_unavailable),
+                app.getString(InventoryR.string.offline_outbox_encryption_unavailable),
                 substring = true,
             )
 
@@ -341,7 +342,7 @@ class OfflineStudioOutboxQueueComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("offline_build_status_banner")
             .performScrollTo()
             .assertTextContains(
-                app.getString(R.string.world_build_rez_studio_plan_queue_insufficient_space),
+                app.getString(BuildStudioR.string.world_build_rez_studio_plan_queue_insufficient_space),
                 substring = true,
             )
         assertTrue(host.offlineOutboxStore.loadItems(aliceScope).isEmpty())
@@ -377,7 +378,7 @@ class OfflineStudioOutboxQueueComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("offline_build_status_banner")
             .performScrollTo()
             .assertTextContains(
-                app.getString(R.string.world_build_rez_studio_plan_queue_quota_exceeded),
+                app.getString(BuildStudioR.string.world_build_rez_studio_plan_queue_quota_exceeded),
                 substring = true,
             )
         assertTrue(host.offlineOutboxStore.loadItems(aliceScope).isEmpty())

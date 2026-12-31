@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
@@ -257,11 +258,11 @@ class AudioBusDecouplingTest {
         )
         val serviceSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         assertTrue(
-            serviceSrc.contains("R.string.service_action_unmute_audio") ||
+            serviceSrc.contains("ViewerHostR.string.service_action_unmute_audio") ||
                 serviceSrc.contains("ViewerHostStringKey.SERVICE_ACTION_UNMUTE_AUDIO"),
         )
         assertTrue(
-            serviceSrc.contains("R.string.service_action_mute_audio") ||
+            serviceSrc.contains("ViewerHostR.string.service_action_mute_audio") ||
                 serviceSrc.contains("ViewerHostStringKey.SERVICE_ACTION_MUTE_AUDIO"),
         )
 

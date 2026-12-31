@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -26,7 +27,6 @@ import app.linkpoint.core.group.GroupMemberSortMode
 import app.linkpoint.core.model.GroupBanEntry
 import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.GroupRoleData
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.GroupNoticeTemplate
 import app.linkpoint.viewer.data.ScheduledGroupNotice
@@ -511,7 +511,7 @@ class GroupOfficerTriageComposeRobolectricTest {
     @Test
     fun scheduledNoticesQueueCardExposesSectionHeadingSemantics() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val headingText = app.getString(R.string.group_scheduled_notices_section_title)
+        val headingText = app.getString(SocialR.string.group_scheduled_notices_section_title)
         val notice = ScheduledGroupNotice(
             id = "sched-heading-1",
             accountScope = "acc",

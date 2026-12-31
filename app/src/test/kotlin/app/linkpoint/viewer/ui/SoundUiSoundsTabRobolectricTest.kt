@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -547,8 +548,8 @@ class SoundUiSoundsTabRobolectricTest {
     fun uiSoundEventHeaderExposesButtonRoleExpandableStateAndKeepsSiblingControlsUnnested() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val originalSettings = app.host.audioSettings.value
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
 
         try {
             app.host.setAudio {

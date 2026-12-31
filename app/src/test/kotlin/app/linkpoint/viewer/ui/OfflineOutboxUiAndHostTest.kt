@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,7 +43,6 @@ import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.tools.Contact
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CachedOutfitMetadata
@@ -479,7 +479,7 @@ class OfflineOutboxUiAndHostTest {
         assertEquals(OfflineOutboxItemStatus.FAILED, failedRemaining.status)
         assertEquals(OfflineOutboxSyncFailureCode.NETWORK_ERROR, failedRemaining.lastErrorCode)
 
-        val expectedLocalizedError = app.getString(R.string.offline_outbox_sync_error_network)
+        val expectedLocalizedError = app.getString(InventoryR.string.offline_outbox_sync_error_network)
         val palette = Palettes.byKey(host.palette.value)
         composeRule.setContent {
             LinkpointTheme(palette = palette) {
@@ -562,22 +562,22 @@ class OfflineOutboxUiAndHostTest {
 
         val imCheckbox = composeRule.onNodeWithTag("offline_outbox_select_im-1").fetchSemanticsNode()
         assertEquals(Role.Checkbox, imCheckbox.config.getOrNull(SemanticsProperties.Role))
-        val imTitle = app.getString(R.string.offline_outbox_item_im_title, "Charlie Friend")
+        val imTitle = app.getString(InventoryR.string.offline_outbox_item_im_title, "Charlie Friend")
         assertEquals(
-            listOf(app.getString(R.string.offline_outbox_select_item_cd, imTitle)),
+            listOf(app.getString(InventoryR.string.offline_outbox_select_item_cd, imTitle)),
             imCheckbox.config.getOrNull(SemanticsProperties.ContentDescription),
         )
 
         val noteCheckbox = composeRule.onNodeWithTag("offline_outbox_select_note-1").fetchSemanticsNode()
-        val noteTitle = app.getString(R.string.offline_outbox_item_notecard_title, "Trip Notes")
+        val noteTitle = app.getString(InventoryR.string.offline_outbox_item_notecard_title, "Trip Notes")
         assertEquals(
-            listOf(app.getString(R.string.offline_outbox_select_item_cd, noteTitle)),
+            listOf(app.getString(InventoryR.string.offline_outbox_select_item_cd, noteTitle)),
             noteCheckbox.config.getOrNull(SemanticsProperties.ContentDescription),
         )
 
         val blankCheckbox = composeRule.onNodeWithTag("offline_outbox_select_outfit-blank").fetchSemanticsNode()
         assertEquals(
-            listOf(app.getString(R.string.offline_outbox_select_item_fallback_cd)),
+            listOf(app.getString(InventoryR.string.offline_outbox_select_item_fallback_cd)),
             blankCheckbox.config.getOrNull(SemanticsProperties.ContentDescription),
         )
     }
@@ -612,7 +612,7 @@ class OfflineOutboxUiAndHostTest {
     fun notecardDialogExposesLimitFieldErrorAndAssertiveLiveRegions() {
         val oversizedBody = "a".repeat(NotecardParser.MAX_NOTECARD_BODY_BYTES + 1)
         val expectedLimitError = app.getString(
-            R.string.offline_outbox_notecard_too_large,
+            InventoryR.string.offline_outbox_notecard_too_large,
             NotecardParser.MAX_NOTECARD_BODY_BYTES,
         )
         val palette = Palettes.byKey(host.palette.value)
@@ -914,7 +914,7 @@ class OfflineOutboxUiAndHostTest {
             .assertTextContains("80", substring = true)
         val _ = composeRule.onNodeWithTag("offline_outbox_error_build-parcel-1")
             .assertIsDisplayed()
-            .assertTextEquals(app.getString(R.string.offline_outbox_sync_error_build_parcel_mismatch))
+            .assertTextEquals(app.getString(InventoryR.string.offline_outbox_sync_error_build_parcel_mismatch))
     }
 
     @Test
@@ -951,7 +951,7 @@ class OfflineOutboxUiAndHostTest {
 
         val _ = composeRule.onNodeWithTag("offline_outbox_error_build-linkset-warn-1")
             .assertIsDisplayed()
-            .assertTextEquals(app.getString(R.string.offline_outbox_sync_error_build_linkset_warnings))
+            .assertTextEquals(app.getString(InventoryR.string.offline_outbox_sync_error_build_linkset_warnings))
     }
 
     @Test

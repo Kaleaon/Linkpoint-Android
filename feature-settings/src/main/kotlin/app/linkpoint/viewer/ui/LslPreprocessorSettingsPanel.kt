@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +32,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LslFolderPersistenceUncertainException
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -92,8 +93,8 @@ fun LslPreprocessorSettingsPanel(
             }
             folderNotice = when {
                 result.isSuccess -> null
-                result.exceptionOrNull() is LslFolderPersistenceUncertainException -> context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_status_save_failed", "Save failed"))
-                else -> context.getString(ViewerResourceBridge.stringResByName("settings_lsl_preproc_local_folder_persist_failed", "Could not keep access to the selected folder. Your previous folder setting was kept."))
+                result.exceptionOrNull() is LslFolderPersistenceUncertainException -> context.getString(SettingsR.string.world_lsl_script_editor_status_save_failed)
+                else -> context.getString(SettingsR.string.settings_lsl_preproc_local_folder_persist_failed)
             }
         }
     }
@@ -188,7 +189,7 @@ fun LslPreprocessorSettingsPanel(
                         val _ = folderPickerLauncher.safeLaunch(null) {
                             pendingSelectionVersion = null
                             pendingFolderUri = null
-                            folderNotice = context.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                            folderNotice = context.getString(UiComponentsR.string.picker_file_unavailable)
                         }
                     },
                     enabled = config.enabled,
@@ -213,8 +214,8 @@ fun LslPreprocessorSettingsPanel(
                             permissionRevision++
                             folderNotice = when {
                                 result.isSuccess -> null
-                                result.exceptionOrNull() is LslFolderPersistenceUncertainException -> context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_status_save_failed", "Save failed"))
-                                else -> context.getString(ViewerResourceBridge.stringResByName("settings_lsl_preproc_local_folder_persist_failed", "Could not keep access to the selected folder. Your previous folder setting was kept."))
+                                result.exceptionOrNull() is LslFolderPersistenceUncertainException -> context.getString(SettingsR.string.world_lsl_script_editor_status_save_failed)
+                                else -> context.getString(SettingsR.string.settings_lsl_preproc_local_folder_persist_failed)
                             }
                         },
                         variant = ThemedButtonVariant.TEXT,

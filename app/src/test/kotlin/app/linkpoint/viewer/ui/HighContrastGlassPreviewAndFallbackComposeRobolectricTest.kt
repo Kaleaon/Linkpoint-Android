@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -35,7 +36,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -132,8 +132,8 @@ class HighContrastGlassPreviewAndFallbackComposeRobolectricTest {
         assertFalse("LocalGlassEffectsEnabled must be false in high contrast", outerGlassEnabled)
         assertEquals(SurfaceTreatment.STANDARD, resolvedSurfaceTreatment)
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_appearance_badge_glass_paused)).assertIsDisplayed()
-        composeRule.onNodeWithText(app.getString(R.string.settings_appearance_badge_glass_on)).assertDoesNotExist()
+        val _ = composeRule.onNodeWithText(app.getString(SettingsR.string.settings_appearance_badge_glass_paused)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(SettingsR.string.settings_appearance_badge_glass_on)).assertDoesNotExist()
 
         val bitmap = renderNodeToBitmap(rootView!!, "appearance_live_preview_card")
         try {
@@ -185,8 +185,8 @@ class HighContrastGlassPreviewAndFallbackComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
         assertFalse("LocalGlassEffectsEnabled must be false in high contrast for Polished", outerGlassEnabled)
         assertEquals(SurfaceTreatment.STANDARD, resolvedSurfaceTreatment)
-        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_appearance_badge_glass_paused)).assertIsDisplayed()
-        composeRule.onNodeWithText(app.getString(R.string.settings_appearance_badge_glass_on)).assertDoesNotExist()
+        val _ = composeRule.onNodeWithText(app.getString(SettingsR.string.settings_appearance_badge_glass_paused)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(SettingsR.string.settings_appearance_badge_glass_on)).assertDoesNotExist()
 
         val bitmap = renderNodeToBitmap(rootView!!, "appearance_live_preview_card")
         try {
@@ -204,9 +204,9 @@ class HighContrastGlassPreviewAndFallbackComposeRobolectricTest {
     @Test
     fun liveDesignPreviewCard_showsGlassPausedOffAndOnBadgesAcrossHighContrastAndToggleStates() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val glassOn = app.getString(R.string.settings_appearance_badge_glass_on)
-        val glassOff = app.getString(R.string.settings_appearance_badge_glass_off)
-        val glassPaused = app.getString(R.string.settings_appearance_badge_glass_paused)
+        val glassOn = app.getString(SettingsR.string.settings_appearance_badge_glass_on)
+        val glassOff = app.getString(SettingsR.string.settings_appearance_badge_glass_off)
+        val glassPaused = app.getString(SettingsR.string.settings_appearance_badge_glass_paused)
         val palette = Palettes.ALL.first()
 
         var activeLayout by mutableStateOf(LayoutPacks.LIQUID_GLASS)
@@ -275,7 +275,7 @@ class HighContrastGlassPreviewAndFallbackComposeRobolectricTest {
     @Test
     fun appearanceLayoutPackSection_showsHighContrastGlassPausedNoteForLiquidGlassAndPolished() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val highContrastNote = app.getString(R.string.settings_appearance_glass_high_contrast_paused_note)
+        val highContrastNote = app.getString(SettingsR.string.settings_appearance_glass_high_contrast_paused_note)
         val palette = Palettes.ALL.first()
         var activeLayout by mutableStateOf(LayoutPacks.LIQUID_GLASS)
         var highContrastOverride by mutableStateOf(false)

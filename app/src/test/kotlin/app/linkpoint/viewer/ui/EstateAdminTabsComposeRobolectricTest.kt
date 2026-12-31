@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -51,7 +52,6 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.WireReader
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -1108,14 +1108,14 @@ class EstateAdminTabsComposeRobolectricTest {
             .onParent()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_estate_admin_quick_actions))
+        val _ = composeRule.onNodeWithText(app.getString(WorldToolsR.string.settings_estate_admin_quick_actions))
             .performScrollTo()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
 
         val _ = composeRule.onNodeWithTag("estate_admin_tab_debug").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_estate_admin_debug_return_title))
+        val _ = composeRule.onNodeWithText(app.getString(WorldToolsR.string.settings_estate_admin_debug_return_title))
             .performScrollTo()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
     }

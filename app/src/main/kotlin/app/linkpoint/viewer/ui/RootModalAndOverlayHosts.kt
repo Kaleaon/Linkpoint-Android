@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -176,7 +179,7 @@ internal fun RootAutoPilotChipOverlay(
     val context = LocalContext.current
     AutoPilotFloatingChip(
         autoPilot = autoPilot,
-        onStop = { session.stopAutoPilot(context.getString(R.string.world_chat_status_autopilot_stopped)) },
+        onStop = { session.stopAutoPilot(context.getString(UiComponentsR.string.world_chat_status_autopilot_stopped)) },
         modifier = modifier,
     )
 }
@@ -228,14 +231,14 @@ internal fun RootModalDialogs(
     val pendingMove = (unpackProgress as? UnpackProgressState.Working)?.moveConfirmation
     if (pendingMove != null) {
         ThemedDialog(
-            title = stringResource(R.string.unpack_move_confirm_title),
+            title = stringResource(ViewerHostR.string.unpack_move_confirm_title),
             onDismissRequest = { pendingMove.respond(false) },
             modifier = Modifier.testTag("bulk_unpack_move_confirmation"),
             dismissButton = {
                 ThemedButton(
                     onClick = { pendingMove.respond(false) },
                     variant = ThemedButtonVariant.OUTLINED,
-                ) { Text(stringResource(R.string.action_cancel)) }
+                ) { Text(stringResource(UiComponentsR.string.action_cancel)) }
             },
             confirmButton = {
                 ThemedButton(
@@ -337,7 +340,7 @@ internal fun UriChatCommandConfirmDialog(host: ViewerHost) {
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_cancel"),
             ) {
-                Text(stringResource(R.string.shell_login_cancel))
+                Text(stringResource(UiComponentsR.string.shell_login_cancel))
             }
         },
         confirmButton = {
@@ -387,7 +390,7 @@ internal fun ExternalLocalRegionPairingDialog(host: ViewerHost) {
     val pending by host.pendingLocalRegionPairing.collectAsStateWithLifecycle()
     val payload = pending ?: return
     val scope = rememberCoroutineScope()
-    val defaultLocalRegionName = stringResource(R.string.shell_local_region_default_name)
+    val defaultLocalRegionName = stringResource(SettingsR.string.shell_local_region_default_name)
     app.linkpoint.viewer.ui.qr.ScannedLocalRegionConfirmDialog(
         payload = payload,
         onConfirm = {
@@ -430,7 +433,7 @@ internal fun CrossGridReminderTeleportConfirmDialog(host: ViewerHost) {
                     .testTag("cross_grid_reminder_teleport_cancel"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Text(stringResource(R.string.shell_login_cancel))
+                Text(stringResource(UiComponentsR.string.shell_login_cancel))
             }
         },
         confirmButton = {

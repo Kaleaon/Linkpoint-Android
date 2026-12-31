@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
@@ -211,8 +212,8 @@ class ParcelAdminTrafficComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val primCardBounds = composeRule.onNodeWithTag("parcel_prim_usage_card").performScrollTo().getUnclippedBoundsInRoot()
-        val primUsageLabel = app.getString(R.string.parcel_prim_usage_label, "412", "1500")
-        val areaLabel = app.getString(R.string.parcel_area_sqm_label, "4096")
+        val primUsageLabel = app.getString(WorldToolsR.string.parcel_prim_usage_label, "412", "1500")
+        val areaLabel = app.getString(WorldToolsR.string.parcel_area_sqm_label, "4096")
         val primUsageBounds = composeRule.onNodeWithText(primUsageLabel).performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
         val areaBounds = composeRule.onNodeWithText(areaLabel).performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
         val remainingBounds = composeRule.onNodeWithTag("parcel_prim_remaining").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()

@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -222,7 +225,7 @@ class NarrowPhoneRows320dpInvariantComposeRobolectricTest {
     @Test
     fun voiceMicrophoneInputCardStacksLabelAboveMicCheckAt320dp1xAnd2x() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val inputLevelText = app.getString(R.string.social_voice_mic_input_level_label)
+        val inputLevelText = app.getString(SocialR.string.social_voice_mic_input_level_label)
         var activeFontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
@@ -469,7 +472,7 @@ class NarrowPhoneRows320dpInvariantComposeRobolectricTest {
             ),
         )
         val bannerTitle = app.resources.getQuantityString(
-            R.plurals.world_lsl_script_editor_local_lint_banner_title,
+            WorldToolsR.plurals.world_lsl_script_editor_local_lint_banner_title,
             diagnostics.size,
             diagnostics.size,
         )
@@ -1137,7 +1140,7 @@ class NarrowPhoneRows320dpInvariantComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val folderId = UUID.fromString("00000000-0000-4000-8000-000000009731")
         val assetId = UUID.fromString("00000000-0000-4000-8000-000000009732")
-        val badgeText = app.getString(R.string.commerce_inv_texture_full_perms_badge)
+        val badgeText = app.getString(InventoryR.string.commerce_inv_texture_full_perms_badge)
         val item = InventoryItem(
             id = UUID.fromString("00000000-0000-4000-8000-000000009733"),
             parentId = folderId,

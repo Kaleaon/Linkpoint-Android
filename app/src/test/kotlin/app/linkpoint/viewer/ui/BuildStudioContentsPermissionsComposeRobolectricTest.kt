@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -355,10 +357,10 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
         val copyButtons = composeRule.onAllNodesWithTag("contents_copy_item")
         assertEquals(2, copyButtons.fetchSemanticsNodes().size)
         val _ = copyButtons[0].assertContentDescriptionEquals(
-            app.getString(R.string.world_build_move_to_inventory_cd),
+            app.getString(BuildStudioR.string.world_build_move_to_inventory_cd),
         )
         val _ = copyButtons[1].assertContentDescriptionEquals(
-            app.getString(R.string.world_build_copy_to_inventory_cd),
+            app.getString(BuildStudioR.string.world_build_copy_to_inventory_cd),
         )
 
         var lastStatus: Pair<String, Boolean>? = null
@@ -373,7 +375,7 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
             onStatus = { msg, isErr -> lastStatus = msg to isErr },
         )
         assertEquals(
-            app.getString(R.string.world_build_studio_status_moved_to_inventory, "Unique Trophy") to false,
+            app.getString(BuildStudioR.string.world_build_studio_status_moved_to_inventory, "Unique Trophy") to false,
             lastStatus,
         )
 
@@ -388,7 +390,7 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
             onStatus = { msg, isErr -> lastStatus = msg to isErr },
         )
         assertEquals(
-            app.getString(R.string.world_build_studio_status_copied_to_inventory, "Copyable Note") to false,
+            app.getString(BuildStudioR.string.world_build_studio_status_copied_to_inventory, "Copyable Note") to false,
             lastStatus,
         )
     }
@@ -495,18 +497,18 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("contents_copy_and_try_on").assertIsEnabled()
 
         assertEquals(
-            app.resources.getQuantityString(R.plurals.world_build_studio_moving_items, 1, 1),
+            app.resources.getQuantityString(BuildStudioR.plurals.world_build_studio_moving_items, 1, 1),
             formatBuildStudioBulkUnpackStatus(app.resources, eligibleCount = 1, movableCount = 1, alsoWear = false),
         )
         assertEquals(
-            app.resources.getQuantityString(R.plurals.world_build_studio_moving_wearing_items, 1, 1),
+            app.resources.getQuantityString(BuildStudioR.plurals.world_build_studio_moving_wearing_items, 1, 1),
             formatBuildStudioBulkUnpackStatus(app.resources, eligibleCount = 1, movableCount = 1, alsoWear = true),
         )
         assertEquals(
             app.resources.getString(
-                R.string.world_build_studio_copying_and_moving_items,
-                app.resources.getQuantityString(R.plurals.unpack_item_count, 2, 2),
-                app.resources.getQuantityString(R.plurals.unpack_item_count, 1, 1),
+                BuildStudioR.string.world_build_studio_copying_and_moving_items,
+                app.resources.getQuantityString(ViewerHostR.plurals.unpack_item_count, 2, 2),
+                app.resources.getQuantityString(ViewerHostR.plurals.unpack_item_count, 1, 1),
             ),
             formatBuildStudioBulkUnpackStatus(app.resources, eligibleCount = 3, movableCount = 1, alsoWear = false),
         )

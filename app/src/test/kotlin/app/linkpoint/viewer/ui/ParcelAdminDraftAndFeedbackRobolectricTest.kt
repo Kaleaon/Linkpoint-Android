@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -492,7 +494,7 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         val _ = composeRule.onNodeWithText("Requested estate covenant.", substring = true).assertIsDisplayed()
 
         // Dismiss clears the inline status banner
-        val dismissLabel = app.getString(R.string.social_info_dismiss)
+        val dismissLabel = app.getString(UiComponentsR.string.social_info_dismiss)
         val _ = composeRule.onNodeWithText(dismissLabel).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("parcel_admin_status_banner").assertDoesNotExist()
@@ -520,15 +522,15 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         composeRule.waitUntil(timeoutMillis = 7_000L) {
             runCatching {
                 composeRule.onNodeWithText(
-                    app.getString(R.string.settings_parcel_admin_save_timeout),
+                    app.getString(WorldToolsR.string.settings_parcel_admin_save_timeout),
                     substring = true,
                 ).assertIsDisplayed()
                 true
             }.getOrDefault(false)
         }
         val _ = composeRule.onNodeWithTag("parcel_admin_status_banner").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.action_retry)).assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.social_info_dismiss)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.action_retry)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.social_info_dismiss)).assertIsDisplayed()
     }
 
     @Test
@@ -593,7 +595,7 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         configureSession(app.host.session, ConnectionState.RECONNECTING, parcel = initial)
         composeRule.waitForIdle()
 
-        val disconnectedText = app.getString(R.string.shell_reconnecting_action_unavailable)
+        val disconnectedText = app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
 
         // Saving general properties while reconnecting emits Error instead of throwing
         val _ = composeRule.onNodeWithTag("parcel_save_general").performScrollTo().performClick()
@@ -603,7 +605,7 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         val _ = composeRule.onNodeWithText(disconnectedText, substring = true).assertIsDisplayed()
 
         // Clicking Retry while still reconnecting also emits Error without throwing
-        val _ = composeRule.onNodeWithText(app.getString(R.string.action_retry)).performClick()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.action_retry)).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("parcel_save_general_progress", useUnmergedTree = true).assertDoesNotExist()
         val _ = composeRule.onNodeWithText(disconnectedText, substring = true).assertIsDisplayed()
@@ -875,7 +877,7 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("parcel_admin_status_banner").assertIsDisplayed()
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.shell_reconnecting_action_unavailable),
+            app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable),
             substring = true,
         ).assertIsDisplayed()
     }

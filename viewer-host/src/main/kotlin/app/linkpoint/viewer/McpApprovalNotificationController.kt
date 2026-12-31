@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
@@ -15,8 +16,6 @@ import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.notifications.McpApprovalActionReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -246,16 +245,16 @@ class AndroidMcpApprovalNotificationPoster(
         val channelId = BackgroundNotificationChannel.MCP_APPROVALS.versionedChannelId(
             channelConfigProvider(BackgroundNotificationChannel.MCP_APPROVALS).normalizedRevision,
         )
-        val title = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_MCP_HUD_AGENT_ACTION_REQUEST))
+        val title = localized.getString(ViewerHostR.string.settings_mcp_hud_agent_action_request)
         val summaryLine = localized.getString(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_MCP_HUD_WANTS_TO_RUN),
+            ViewerHostR.string.settings_mcp_hud_wants_to_run,
             pending.clientName,
             pending.toolTitle,
             localizedCategoryLabel(localized, pending.category),
         )
         val commandPreview = if (pending.argumentsSummary.isNotBlank()) {
             localized.getString(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_APPROVAL_NOTIF_COMMAND_PREVIEW),
+                ViewerHostR.string.mcp_approval_notif_command_preview,
                 pending.toolName,
                 pending.argumentsSummary,
             )
@@ -266,7 +265,7 @@ class AndroidMcpApprovalNotificationPoster(
             append(summaryLine)
             if (snapshot.untrustedRelayWarning) {
                 append('\n')
-                append(localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_MCP_HUD_UNTRUSTED_RELAY_IDENTITY)))
+                append(localized.getString(ViewerHostR.string.settings_mcp_hud_untrusted_relay_identity))
             }
             append('\n')
             append(commandPreview)
@@ -294,7 +293,7 @@ class AndroidMcpApprovalNotificationPoster(
             .setContentIntent(McpApprovalNotificationActions.buildContentPendingIntent(context))
             .addAction(
                 android.R.drawable.ic_menu_send,
-                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_MCP_HUD_APPROVE)),
+                localized.getString(ViewerHostR.string.settings_mcp_hud_approve),
                 McpApprovalNotificationActions.buildActionPendingIntent(
                     context = context,
                     action = McpApprovalNotificationActions.ACTION_APPROVE,
@@ -306,7 +305,7 @@ class AndroidMcpApprovalNotificationPoster(
             )
             .addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
-                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_MCP_HUD_DENY)),
+                localized.getString(ViewerHostR.string.settings_mcp_hud_deny),
                 McpApprovalNotificationActions.buildActionPendingIntent(
                     context = context,
                     action = McpApprovalNotificationActions.ACTION_DENY,
@@ -321,7 +320,7 @@ class AndroidMcpApprovalNotificationPoster(
             val additionalQueued = snapshot.queueCount - 1
             builder.setSubText(
                 localized.resources.getQuantityString(
-                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.MCP_APPROVAL_NOTIF_QUEUED_BADGE),
+                    ViewerHostR.plurals.mcp_approval_notif_queued_badge,
                     additionalQueued,
                     additionalQueued,
                 ),
@@ -331,7 +330,7 @@ class AndroidMcpApprovalNotificationPoster(
         if (pending.canExtend) {
             builder.addAction(
                 android.R.drawable.ic_menu_recent_history,
-                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_MCP_HUD_EXTEND)),
+                localized.getString(ViewerHostR.string.settings_mcp_hud_extend),
                 McpApprovalNotificationActions.buildActionPendingIntent(
                     context = context,
                     action = McpApprovalNotificationActions.ACTION_EXTEND,
@@ -358,13 +357,13 @@ class AndroidMcpApprovalNotificationPoster(
 }
 
 fun localizedCategoryLabel(context: Context, category: McpToolCategory): String = when (category) {
-    McpToolCategory.READ_ONLY -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_MCP_CATEGORY_READ_ONLY))
-    McpToolCategory.APP_CONTROL -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_MCP_CATEGORY_APP_CONTROL))
-    McpToolCategory.TESTING -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_MCP_CATEGORY_TESTING))
-    McpToolCategory.NAVIGATION -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_MCP_CATEGORY_NAVIGATION))
-    McpToolCategory.SOCIAL -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_MCP_CATEGORY_SOCIAL))
-    McpToolCategory.CREATIVE -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_MCP_CATEGORY_CREATIVE))
-    McpToolCategory.WORLD_BUILD -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_MCP_CATEGORY_WORLD_BUILD))
+    McpToolCategory.READ_ONLY -> context.getString(ViewerHostR.string.settings_mcp_category_read_only)
+    McpToolCategory.APP_CONTROL -> context.getString(ViewerHostR.string.settings_mcp_category_app_control)
+    McpToolCategory.TESTING -> context.getString(ViewerHostR.string.settings_mcp_category_testing)
+    McpToolCategory.NAVIGATION -> context.getString(ViewerHostR.string.settings_mcp_category_navigation)
+    McpToolCategory.SOCIAL -> context.getString(ViewerHostR.string.settings_mcp_category_social)
+    McpToolCategory.CREATIVE -> context.getString(ViewerHostR.string.settings_mcp_category_creative)
+    McpToolCategory.WORLD_BUILD -> context.getString(ViewerHostR.string.settings_mcp_category_world_build)
 }
 
 /**

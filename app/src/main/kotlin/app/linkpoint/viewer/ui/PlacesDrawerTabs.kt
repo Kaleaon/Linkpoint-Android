@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -154,17 +156,17 @@ internal fun ColumnScope.PlacesLandmarksTabContent(
                     )
                     Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(
-                        text = stringResource(R.string.world_places_create_folder_button),
+                        text = stringResource(WorldToolsR.string.world_places_create_folder_button),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 ThemedChip(
                     label = stringResource(
-                        if (tileView) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
+                        if (tileView) WorldToolsR.string.world_places_view_mode_list else WorldToolsR.string.world_places_view_mode_tiles,
                     ),
                     icon = if (tileView) LinkpointIcons.Layout.ViewList else LinkpointIcons.Nav.TilesGrid,
-                    accessibilityLabel = stringResource(R.string.world_places_view_mode_toggle_cd),
+                    accessibilityLabel = stringResource(WorldToolsR.string.world_places_view_mode_toggle_cd),
                     onClick = onToggleTileView,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -322,7 +324,7 @@ internal fun ColumnScope.PlacesLandmarksTabContent(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("places_landmarks_reorder_favorites_button"),
                 ) {
-                    Text(stringResource(R.string.world_places_favorites_reorder))
+                    Text(stringResource(WorldToolsR.string.world_places_favorites_reorder))
                 }
             }
         }
@@ -349,7 +351,7 @@ internal fun ColumnScope.PlacesLandmarksTabContent(
                     item(key = "places_landmarks_empty_filter", span = { GridItemSpan(maxLineSpan) }) {
                         LinkpointStateBlock(
                             message = stringResource(R.string.world_places_landmarks_empty_filter),
-                            actionLabel = stringResource(R.string.world_places_clear_filter),
+                            actionLabel = stringResource(UiComponentsR.string.world_places_clear_filter),
                             onAction = { onLandmarkFilterChange("") },
                             scrollable = false,
                             modifier = Modifier
@@ -419,7 +421,7 @@ internal fun ColumnScope.PlacesLandmarksTabContent(
                     item(key = "places_landmarks_empty_filter") {
                         LinkpointStateBlock(
                             message = stringResource(R.string.world_places_landmarks_empty_filter),
-                            actionLabel = stringResource(R.string.world_places_clear_filter),
+                            actionLabel = stringResource(UiComponentsR.string.world_places_clear_filter),
                             onAction = { onLandmarkFilterChange("") },
                             scrollable = false,
                             modifier = Modifier

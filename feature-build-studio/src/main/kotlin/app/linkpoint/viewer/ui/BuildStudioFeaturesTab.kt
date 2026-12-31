@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -50,7 +51,6 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -833,9 +833,9 @@ fun BuildStudioFeaturesTab(
                 Text(
                     text = stringResource(
                         if (selectedObject.parentId != 0L) {
-                            ViewerResourceBridge.stringResByName("world_build_studio_features_animesh_child_disabled", "Animated Mesh can only be toggled on the root object.")
+                            BuildStudioR.string.world_build_studio_features_animesh_child_disabled
                         } else {
-                            ViewerResourceBridge.stringResByName("world_build_studio_features_animesh_root_hint", "Rigged mesh animation runs on the root object.")
+                            BuildStudioR.string.world_build_studio_features_animesh_root_hint
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,

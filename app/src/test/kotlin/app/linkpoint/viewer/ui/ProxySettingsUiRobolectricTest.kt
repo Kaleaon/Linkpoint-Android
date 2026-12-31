@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
@@ -225,7 +226,7 @@ class ProxySettingsUiRobolectricTest {
 
             // 1. Direct connection test banner in German
             composeRule.onNodeWithTag("proxy_test_button").performClick()
-            val expectedDirect = testApp.getString(app.linkpoint.viewer.R.string.settings_proxy_test_direct_active)
+            val expectedDirect = testApp.getString(UiComponentsR.string.settings_proxy_test_direct_active)
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 composeRule.onAllNodes(androidx.compose.ui.test.hasText(expectedDirect)).fetchSemanticsNodes().isNotEmpty()
             }
@@ -240,7 +241,7 @@ class ProxySettingsUiRobolectricTest {
             composeRule.waitForIdle()
 
             val expectedPortError = testApp.getString(
-                app.linkpoint.viewer.R.string.settings_proxy_error_http_port_invalid,
+                UiComponentsR.string.settings_proxy_error_http_port_invalid,
                 ProxyConfig.MIN_PORT,
                 ProxyConfig.MAX_PORT,
             )
@@ -255,9 +256,9 @@ class ProxySettingsUiRobolectricTest {
             composeRule.onNodeWithTag("proxy_http_port_input").performTextInput(closedHttpPort.toString())
             composeRule.onNodeWithTag("proxy_test_button").performClick()
 
-            val expectedOfflineReason = testApp.getString(app.linkpoint.viewer.R.string.core_error_offline)
+            val expectedOfflineReason = testApp.getString(UiComponentsR.string.core_error_offline)
             val expectedUnreachable = testApp.getString(
-                app.linkpoint.viewer.R.string.settings_proxy_test_http_unreachable,
+                UiComponentsR.string.settings_proxy_test_http_unreachable,
                 "127.0.0.1",
                 closedHttpPort,
                 expectedOfflineReason,

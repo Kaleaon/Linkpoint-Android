@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
@@ -160,7 +163,7 @@ class ClickableModifiersAccessibilityComposeTest {
             "Chat message bubble must not wrap interactive children in a clickable container",
             bubbleNode.config.getOrNull(SemanticsActions.OnClick),
         )
-        val expectedActionLabel = app.getString(R.string.social_chat_message_actions)
+        val expectedActionLabel = app.getString(SocialR.string.social_chat_message_actions)
         val bubbleCustomActions = bubbleNode.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
         assertEquals(listOf(expectedActionLabel), bubbleCustomActions.map { it.label })
 
@@ -229,10 +232,10 @@ class ClickableModifiersAccessibilityComposeTest {
         assertEquals(Role.Button, activeNode.config.getOrNull(SemanticsProperties.Role))
         assertEquals(false, activeNode.config.getOrNull(SemanticsProperties.Selected))
         assertEquals(
-            app.getString(R.string.world_gestures_play_cd, "Dance Wave"),
+            app.getString(UiComponentsR.string.world_gestures_play_cd, "Dance Wave"),
             activeNode.config.getOrNull(SemanticsActions.OnClick)?.label,
         )
-        val selectWaveLabel = app.getString(R.string.world_gestures_select_item_cd, "Dance Wave")
+        val selectWaveLabel = app.getString(UiComponentsR.string.world_gestures_select_item_cd, "Dance Wave")
         assertEquals(selectWaveLabel, activeNode.config.getOrNull(SemanticsActions.OnLongClick)?.label)
         val activeCustomActions = activeNode.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
         assertEquals(listOf(selectWaveLabel), activeCustomActions.map { it.label })
@@ -255,7 +258,7 @@ class ClickableModifiersAccessibilityComposeTest {
         val invNode = invRow.fetchSemanticsNode()
         assertEquals(Role.Button, invNode.config.getOrNull(SemanticsProperties.Role))
         assertEquals(false, invNode.config.getOrNull(SemanticsProperties.Selected))
-        val selectClapLabel = app.getString(R.string.world_gestures_select_item_cd, "Quiet Clap")
+        val selectClapLabel = app.getString(UiComponentsR.string.world_gestures_select_item_cd, "Quiet Clap")
         assertEquals(listOf(selectClapLabel), invNode.config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label })
         assertFalse(
             "Inventory gesture row body must not nest sibling Edit button",
@@ -362,7 +365,7 @@ class ClickableModifiersAccessibilityComposeTest {
 
         val openFolderLabel = app.getString(R.string.inventory_open_folder_action)
         val openItemLabel = app.getString(R.string.inventory_open_item_action)
-        val selectItemsLabel = app.getString(R.string.inventory_multi_select_toggle)
+        val selectItemsLabel = app.getString(InventoryR.string.inventory_multi_select_toggle)
 
         val folderRowNode = composeRule.onNodeWithTag("inventory_highlighted_row").fetchSemanticsNode()
         assertEquals(Role.Button, folderRowNode.config.getOrNull(SemanticsProperties.Role))

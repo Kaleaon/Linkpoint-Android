@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -59,7 +60,6 @@ import app.linkpoint.viewer.data.PrefValueType
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.TypedPrefValue
 import app.linkpoint.viewer.finalizeDebugSettingRollback
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.inspectDebugSettings
 import app.linkpoint.viewer.resetDebugSetting
 import app.linkpoint.viewer.restoreDebugSettingRollback
@@ -420,7 +420,7 @@ fun DebugSettingsScreen(
                                         if (reverted) {
                                             refreshSeq += 1
                                             statusMessage = ctx.getString(
-                                                ViewerResourceBridge.stringResByName("debug_settings_undid_status", "Reverted %1\$s"),
+                                                SettingsR.string.debug_settings_undid_status,
                                                 activeUndo.rollback.key,
                                             )
                                         }
@@ -519,7 +519,7 @@ fun DebugSettingsScreen(
             onDismiss = { selectedEntryKey = null },
             onCopy = { copiedText ->
                 copyDebugSettingToClipboard(ctx, selectedEntry.key, copiedText)
-                statusMessage = ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_copied_status", "Copied %1\$s to clipboard"), selectedEntry.key)
+                statusMessage = ctx.getString(SettingsR.string.debug_settings_copied_status, selectedEntry.key)
             },
             onReset = {
                 when (val result = host.resetDebugSetting(selectedEntry.key)) {
@@ -532,7 +532,7 @@ fun DebugSettingsScreen(
                         statusMessage = null
                         undoSeq += 1
                         undoBanner = DebugSettingUndoBannerState(
-                            message = ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_reset_status", "Reset %1\$s to default"), result.key),
+                            message = ctx.getString(SettingsR.string.debug_settings_reset_status, result.key),
                             rollback = result.rollback,
                             sequence = undoSeq,
                         )
@@ -553,7 +553,7 @@ fun DebugSettingsScreen(
                         statusMessage = null
                         undoSeq += 1
                         undoBanner = DebugSettingUndoBannerState(
-                            message = ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_applied_status", "Updated %1\$s"), result.key),
+                            message = ctx.getString(SettingsR.string.debug_settings_applied_status, result.key),
                             rollback = result.rollback,
                             sequence = undoSeq,
                         )
@@ -731,7 +731,7 @@ private fun DebugSettingEditorSheet(
         append(typeLabel)
         if (entry.isModified) {
             append(" · ")
-            append(ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_modified_badge", "Modified")))
+            append(ctx.getString(SettingsR.string.debug_settings_modified_badge))
         }
     }
 
@@ -893,13 +893,13 @@ private fun prefTypeLabel(type: PrefValueType): String = when (type) {
 }
 
 private fun errorMessageFor(ctx: Context, error: DebugSettingWriteError): String = when (error) {
-    DebugSettingWriteError.FORBIDDEN_OR_UNKNOWN_KEY -> ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_error_forbidden_key", "This preference key is protected and cannot be modified."))
-    DebugSettingWriteError.TYPE_MISMATCH -> ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_error_type_mismatch", "Value does not match this preference type."))
-    DebugSettingWriteError.INVALID_NUMBER -> ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_error_invalid_number", "Enter a valid numeric value for this type."))
-    DebugSettingWriteError.NON_FINITE_FLOAT -> ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_error_non_finite_float", "NaN and Infinity values are not allowed."))
-    DebugSettingWriteError.DISALLOWED_BUG_ENDPOINT -> ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_error_disallowed_endpoint", "Disallowed bug upload endpoint URL."))
-    DebugSettingWriteError.INVALID_LOCALE -> ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_error_invalid_locale", "Enter a supported locale tag (for example, en or ja) or leave blank for system default."))
-    DebugSettingWriteError.INVALID_TRANSLATION_LANGUAGE -> ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_error_invalid_translation_lang", "Enter a supported translation language code or leave blank."))
+    DebugSettingWriteError.FORBIDDEN_OR_UNKNOWN_KEY -> ctx.getString(SettingsR.string.debug_settings_error_forbidden_key)
+    DebugSettingWriteError.TYPE_MISMATCH -> ctx.getString(SettingsR.string.debug_settings_error_type_mismatch)
+    DebugSettingWriteError.INVALID_NUMBER -> ctx.getString(SettingsR.string.debug_settings_error_invalid_number)
+    DebugSettingWriteError.NON_FINITE_FLOAT -> ctx.getString(SettingsR.string.debug_settings_error_non_finite_float)
+    DebugSettingWriteError.DISALLOWED_BUG_ENDPOINT -> ctx.getString(SettingsR.string.debug_settings_error_disallowed_endpoint)
+    DebugSettingWriteError.INVALID_LOCALE -> ctx.getString(SettingsR.string.debug_settings_error_invalid_locale)
+    DebugSettingWriteError.INVALID_TRANSLATION_LANGUAGE -> ctx.getString(SettingsR.string.debug_settings_error_invalid_translation_lang)
 }
 
 private fun copyDebugSettingToClipboard(context: Context, key: String, text: String) {

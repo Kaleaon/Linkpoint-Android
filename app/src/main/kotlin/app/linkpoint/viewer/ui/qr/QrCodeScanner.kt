@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.qr
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,7 +20,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -46,10 +46,10 @@ fun rememberQrScannerLauncher(
     val scope = rememberCoroutineScope()
     var showPhotoPickerFallback by remember { mutableStateOf(false) }
 
-    val unrecognizedError = stringResource(R.string.qr_scan_error_unrecognized)
-    val noQrInImageError = stringResource(R.string.qr_scan_error_no_qr_in_image)
-    val nonLanError = stringResource(R.string.qr_scan_error_non_lan)
-    val photoPickerUnavailableError = stringResource(R.string.picker_photo_unavailable)
+    val unrecognizedError = stringResource(UiComponentsR.string.qr_scan_error_unrecognized)
+    val noQrInImageError = stringResource(UiComponentsR.string.qr_scan_error_no_qr_in_image)
+    val nonLanError = stringResource(UiComponentsR.string.qr_scan_error_non_lan)
+    val photoPickerUnavailableError = stringResource(UiComponentsR.string.picker_photo_unavailable)
 
     fun handleRawQrText(rawText: String) {
         val parsed = PairingPayloadCodec.parse(rawText)
@@ -123,12 +123,12 @@ fun rememberQrScannerLauncher(
 }
 
 @Composable
-internal fun QrPhotoPickerFallbackDialog(
+fun QrPhotoPickerFallbackDialog(
     onDismiss: () -> Unit,
     onChooseImage: () -> Unit,
 ) {
     ThemedDialog(
-        title = stringResource(R.string.qr_fallback_dialog_title),
+        title = stringResource(UiComponentsR.string.qr_fallback_dialog_title),
         onDismissRequest = onDismiss,
         confirmButton = {
             ThemedButton(
@@ -138,7 +138,7 @@ internal fun QrPhotoPickerFallbackDialog(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("qr_fallback_choose_image_button"),
             ) {
-                Text(stringResource(R.string.qr_fallback_choose_image))
+                Text(stringResource(UiComponentsR.string.qr_fallback_choose_image))
             }
         },
         dismissButton = {
@@ -150,12 +150,12 @@ internal fun QrPhotoPickerFallbackDialog(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("qr_fallback_cancel_button"),
             ) {
-                Text(stringResource(R.string.shell_login_cancel))
+                Text(stringResource(UiComponentsR.string.shell_login_cancel))
             }
         },
     ) {
         Text(
-            text = stringResource(R.string.qr_fallback_dialog_body),
+            text = stringResource(UiComponentsR.string.qr_fallback_dialog_body),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("qr_fallback_dialog_body"),

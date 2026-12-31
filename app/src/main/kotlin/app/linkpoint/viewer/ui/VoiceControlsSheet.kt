@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -186,8 +189,8 @@ private fun VoiceIncomingCallSection(
     onAcceptWithMicPermission: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val busyCallingLabel = stringResource(R.string.voice_action_busy_calling)
-    val declineCallFailedMsg = stringResource(R.string.voice_call_decline_failed)
+    val busyCallingLabel = stringResource(SocialR.string.voice_action_busy_calling)
+    val declineCallFailedMsg = stringResource(SocialR.string.voice_call_decline_failed)
     if (incomingCall != null) {
         IncomingVoiceCallBanner(
             call = incomingCall,
@@ -229,7 +232,7 @@ private fun VoiceSheetReconnectingAndMuteHeader(
         SimulatorReconnectingBanner(testTag = "voice_reconnecting_banner")
     }
     ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_audio_master_mute),
+        title = stringResource(WorldToolsR.string.world_quick_prefs_audio_master_mute),
         checked = masterMuted,
         onCheckedChange = { muted -> host.setAudio { it.copy(masterMuted = muted) } },
         invertAudioCue = true,
@@ -255,8 +258,8 @@ fun VoiceControlsSheet(
     val voice = host.session.voice
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val voiceFailedFallback = stringResource(R.string.social_voice_status_failed)
-    val busySwitchingLabel = stringResource(R.string.voice_action_busy_switching)
+    val voiceFailedFallback = stringResource(SocialR.string.social_voice_status_failed)
+    val busySwitchingLabel = stringResource(SocialR.string.voice_action_busy_switching)
     val busyModeratingLabel = stringResource(R.string.voice_action_busy_moderating)
     val speakerModFailedMsg = stringResource(R.string.voice_moderation_speaker_failed)
     val muteAllFailedMsg = speakerModFailedMsg
@@ -310,8 +313,8 @@ fun VoiceControlsSheet(
         isSpatialChannel && host.session.isSpatialVoiceModerator()
     }
 
-    val busyCallingLabel = stringResource(R.string.voice_action_busy_calling)
-    val acceptCallFailedMsg = stringResource(R.string.voice_call_accept_failed)
+    val busyCallingLabel = stringResource(SocialR.string.voice_action_busy_calling)
+    val acceptCallFailedMsg = stringResource(SocialR.string.voice_call_accept_failed)
 
     fun performVoiceControlsAction(actionKey: String) {
         when (actionKey) {
@@ -414,7 +417,7 @@ fun VoiceControlsSheet(
 
         VoiceSessionState.CONNECTING -> stringResource(R.string.social_voice_status_connecting)
 
-        VoiceSessionState.FAILED -> failure ?: stringResource(R.string.social_voice_status_failed)
+        VoiceSessionState.FAILED -> failure ?: stringResource(SocialR.string.social_voice_status_failed)
 
         else -> when (val av = availability) {
             is VoiceAvailability.WebRtc -> stringResource(R.string.social_voice_status_ready_webrtc)
@@ -493,15 +496,15 @@ fun VoiceControlsSheet(
         if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING) {
             if (pttEnabled && !pttToggleMode) {
                 val holdLabel = if (pttActive) {
-                    stringResource(R.string.social_voice_ptt_transmitting)
+                    stringResource(SocialR.string.social_voice_ptt_transmitting)
                 } else {
-                    stringResource(R.string.social_voice_ptt_hold_to_talk)
+                    stringResource(SocialR.string.social_voice_ptt_hold_to_talk)
                 }
                 val holdStateDesc = stringResource(
                     if (pttActive) {
-                        R.string.social_voice_ptt_state_transmitting
+                        SocialR.string.social_voice_ptt_state_transmitting
                     } else {
-                        R.string.social_voice_ptt_state_idle
+                        SocialR.string.social_voice_ptt_state_idle
                     },
                 )
                 val look = LocalLinkpointLook.current
@@ -605,7 +608,7 @@ fun VoiceControlsSheet(
                     Text(
                         when {
                             listenOnly -> stringResource(R.string.social_voice_action_enable_mic)
-                            moderatorMuted -> stringResource(R.string.social_voice_pill_mod_muted)
+                            moderatorMuted -> stringResource(SocialR.string.social_voice_pill_mod_muted)
                             micMuted -> stringResource(R.string.social_voice_action_unmute_mic)
                             else -> stringResource(R.string.social_voice_action_mute_mic)
                         },
@@ -804,7 +807,7 @@ fun VoiceControlsSheet(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val hideNames = LocalDisplayPrivacyPolicy.current.hideNames
-                val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
+                val anonymousResidentLabel = stringResource(UiComponentsR.string.system_dialog_anonymous_resident)
                 participants.values.sortedByDescending { it.speaking }.forEach { p ->
                     key(p.agentId) {
                         val savedVolume = remember(p.agentId, p.gain, peerVolumes) {

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
@@ -137,6 +138,6 @@ class InventoryUndoFeedbackRobolectricTest {
         )
 
         assertTrue(feedback.failureDetails.isEmpty())
-        assertEquals(context.getString(R.string.core_error_timeout), feedback.message)
+        assertEquals(context.getString(UiComponentsR.string.core_error_timeout), feedback.message)
     }
 }

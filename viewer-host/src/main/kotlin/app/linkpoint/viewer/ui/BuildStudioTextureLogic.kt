@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.graphics.Bitmap
 import androidx.annotation.StringRes
 import androidx.core.graphics.get
@@ -23,8 +24,6 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.applyEdit
 import app.linkpoint.core.scene.buildOverrideDocument
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -50,9 +49,9 @@ enum class LegacyMaterialChannel(
     @param:StringRes val labelRes: Int,
     val testTagSuffix: String,
 ) {
-    DIFFUSE(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_LEGACY_CHANNEL_DIFFUSE), "diffuse"),
-    BUMPINESS(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_LEGACY_CHANNEL_BUMPINESS), "bumpiness"),
-    SHININESS(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_LEGACY_CHANNEL_SHININESS), "shininess"),
+    DIFFUSE(ViewerHostR.string.world_build_studio_legacy_channel_diffuse, "diffuse"),
+    BUMPINESS(ViewerHostR.string.world_build_studio_legacy_channel_bumpiness, "bumpiness"),
+    SHININESS(ViewerHostR.string.world_build_studio_legacy_channel_shininess, "shininess"),
 }
 
 /** Official Second Life Blinn-Phong `DiffuseAlphaMode` options (`LLMaterial::eDiffuseAlphaMode`). */
@@ -61,10 +60,10 @@ enum class LegacyAlphaModeOption(
     @param:StringRes val labelRes: Int,
     val testTagSuffix: String,
 ) {
-    NONE(LegacyAlphaMode.NONE, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_ALPHA_MODE_NONE), "none"),
-    BLEND(LegacyAlphaMode.BLEND, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_ALPHA_MODE_BLEND), "blend"),
-    MASK(LegacyAlphaMode.MASK, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_ALPHA_MODE_MASK), "mask"),
-    EMISSIVE(LegacyAlphaMode.EMISSIVE, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_ALPHA_MODE_EMISSIVE), "emissive"),
+    NONE(LegacyAlphaMode.NONE, ViewerHostR.string.world_build_studio_alpha_mode_none, "none"),
+    BLEND(LegacyAlphaMode.BLEND, ViewerHostR.string.world_build_studio_alpha_mode_blend, "blend"),
+    MASK(LegacyAlphaMode.MASK, ViewerHostR.string.world_build_studio_alpha_mode_mask, "mask"),
+    EMISSIVE(LegacyAlphaMode.EMISSIVE, ViewerHostR.string.world_build_studio_alpha_mode_emissive, "emissive"),
     ;
 
     val wireValue: Int get() = mode.wireValue
@@ -95,8 +94,8 @@ enum class LegacyMappingOption(
     @param:StringRes val labelRes: Int,
     val testTagSuffix: String,
 ) {
-    DEFAULT(FaceAppearance.TEX_GEN_DEFAULT, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_MAPPING_DEFAULT), "default"),
-    PLANAR(FaceAppearance.TEX_GEN_PLANAR, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_MAPPING_PLANAR), "planar"),
+    DEFAULT(FaceAppearance.TEX_GEN_DEFAULT, ViewerHostR.string.world_build_studio_mapping_default, "default"),
+    PLANAR(FaceAppearance.TEX_GEN_PLANAR, ViewerHostR.string.world_build_studio_mapping_planar, "planar"),
     ;
 
     companion object {
@@ -113,10 +112,10 @@ enum class LegacyShininessOption(
     @param:StringRes val labelRes: Int,
     val testTagSuffix: String,
 ) {
-    NONE(0, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_NONE), "none"),
-    LOW(1, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_LOW), "low"),
-    MEDIUM(2, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_MEDIUM), "medium"),
-    HIGH(3, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_HIGH), "high"),
+    NONE(0, ViewerHostR.string.world_build_studio_shininess_none, "none"),
+    LOW(1, ViewerHostR.string.world_build_studio_shininess_low, "low"),
+    MEDIUM(2, ViewerHostR.string.world_build_studio_shininess_medium, "medium"),
+    HIGH(3, ViewerHostR.string.world_build_studio_shininess_high, "high"),
     ;
 
     companion object {
@@ -133,24 +132,24 @@ enum class LegacyBumpinessOption(
     @param:StringRes val labelRes: Int,
     val testTagSuffix: String,
 ) {
-    NONE(0, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_NONE), "none"),
-    BRIGHTNESS(1, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_BRIGHTNESS), "brightness"),
-    DARKNESS(2, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_DARKNESS), "darkness"),
-    WOODGRAIN(3, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_WOODGRAIN), "woodgrain"),
-    BARK(4, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_BARK), "bark"),
-    BRICKS(5, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_BRICKS), "bricks"),
-    CHECKER(6, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_CHECKER), "checker"),
-    CONCRETE(7, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_CONCRETE), "concrete"),
-    CRUSTYTILE(8, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_CRUSTYTILE), "crustytile"),
-    CUTSTONE(9, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_CUTSTONE), "cutstone"),
-    DISKS(10, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_DISKS), "disks"),
-    GRAVEL(11, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_GRAVEL), "gravel"),
-    PETRIDISH(12, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_PETRIDISH), "petridish"),
-    SIDING(13, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_SIDING), "siding"),
-    STONETILE(14, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_STONETILE), "stonetile"),
-    STUCCO(15, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_STUCCO), "stucco"),
-    SUCTION(16, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_SUCTION), "suction"),
-    WEAVE(17, ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_WEAVE), "weave"),
+    NONE(0, ViewerHostR.string.world_build_studio_bumpiness_none, "none"),
+    BRIGHTNESS(1, ViewerHostR.string.world_build_studio_bumpiness_brightness, "brightness"),
+    DARKNESS(2, ViewerHostR.string.world_build_studio_bumpiness_darkness, "darkness"),
+    WOODGRAIN(3, ViewerHostR.string.world_build_studio_bumpiness_woodgrain, "woodgrain"),
+    BARK(4, ViewerHostR.string.world_build_studio_bumpiness_bark, "bark"),
+    BRICKS(5, ViewerHostR.string.world_build_studio_bumpiness_bricks, "bricks"),
+    CHECKER(6, ViewerHostR.string.world_build_studio_bumpiness_checker, "checker"),
+    CONCRETE(7, ViewerHostR.string.world_build_studio_bumpiness_concrete, "concrete"),
+    CRUSTYTILE(8, ViewerHostR.string.world_build_studio_bumpiness_crustytile, "crustytile"),
+    CUTSTONE(9, ViewerHostR.string.world_build_studio_bumpiness_cutstone, "cutstone"),
+    DISKS(10, ViewerHostR.string.world_build_studio_bumpiness_disks, "disks"),
+    GRAVEL(11, ViewerHostR.string.world_build_studio_bumpiness_gravel, "gravel"),
+    PETRIDISH(12, ViewerHostR.string.world_build_studio_bumpiness_petridish, "petridish"),
+    SIDING(13, ViewerHostR.string.world_build_studio_bumpiness_siding, "siding"),
+    STONETILE(14, ViewerHostR.string.world_build_studio_bumpiness_stonetile, "stonetile"),
+    STUCCO(15, ViewerHostR.string.world_build_studio_bumpiness_stucco, "stucco"),
+    SUCTION(16, ViewerHostR.string.world_build_studio_bumpiness_suction, "suction"),
+    WEAVE(17, ViewerHostR.string.world_build_studio_bumpiness_weave, "weave"),
     ;
 
     companion object {
@@ -695,20 +694,20 @@ object BuildStudioTextureLogic {
 
     @StringRes
     fun faceStateLabelRes(state: MaterialFaceState): Int = when (state) {
-        MaterialFaceState.NO_MATERIAL -> ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_PBR_STATE_NO_MATERIAL)
-        MaterialFaceState.BLANK -> ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_PBR_STATE_BLANK)
-        MaterialFaceState.BASE_ONLY -> ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_PBR_STATE_BASE_ONLY)
-        MaterialFaceState.OVERRIDE -> ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_PBR_STATE_OVERRIDE)
+        MaterialFaceState.NO_MATERIAL -> ViewerHostR.string.world_build_studio_pbr_state_no_material
+        MaterialFaceState.BLANK -> ViewerHostR.string.world_build_studio_pbr_state_blank
+        MaterialFaceState.BASE_ONLY -> ViewerHostR.string.world_build_studio_pbr_state_base_only
+        MaterialFaceState.OVERRIDE -> ViewerHostR.string.world_build_studio_pbr_state_override
     }
 
     fun formatTargetFaceLabel(faceIdx: Int, faceCount: Int? = null): UiText = if (faceIdx < 0) {
         if (faceCount != null && faceCount > 0) {
-            UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.WORLD_BUILD_STUDIO_ALL_FACES_COUNT), faceCount, faceCount)
+            UiText.PluralResource(ViewerHostR.plurals.world_build_studio_all_faces_count, faceCount, faceCount)
         } else {
-            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_ALL_FACES))
+            UiText.StringResource(ViewerHostR.string.world_build_studio_all_faces)
         }
     } else {
-        UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_FACE_INDEXED), faceIdx)
+        UiText.StringResource(ViewerHostR.string.world_build_studio_face_indexed, faceIdx)
     }
 
     fun channelTo255(value: Float): Int = (value.coerceIn(0f, 1f) * 255f).roundToInt()

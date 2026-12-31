@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
@@ -32,7 +33,6 @@ import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.voice.IncomingVoiceCall
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -565,27 +565,27 @@ class MoreNoticesDrawerRoutingTest {
         )
 
         assertEquals(
-            OfferAcceptActionSpec(R.string.shell_notification_center_accept_teleport, LinkpointIcons.World.TeleportZap),
+            OfferAcceptActionSpec(UiComponentsR.string.shell_notification_center_accept_teleport, LinkpointIcons.World.TeleportZap),
             resolveOfferAcceptActionSpec(lure),
         )
         assertEquals(
-            OfferAcceptActionSpec(R.string.shell_notification_center_send_teleport, LinkpointIcons.World.TeleportZap),
+            OfferAcceptActionSpec(UiComponentsR.string.shell_notification_center_send_teleport, LinkpointIcons.World.TeleportZap),
             resolveOfferAcceptActionSpec(tpRequest),
         )
         assertEquals(
-            OfferAcceptActionSpec(R.string.shell_notification_center_accept_item, LinkpointIcons.Inventory.Object),
+            OfferAcceptActionSpec(UiComponentsR.string.shell_notification_center_accept_item, LinkpointIcons.Inventory.Object),
             resolveOfferAcceptActionSpec(invOffer),
         )
         assertEquals(
-            OfferAcceptActionSpec(R.string.shell_notification_center_accept_friend, LinkpointIcons.Avatar.AddFriend),
+            OfferAcceptActionSpec(UiComponentsR.string.shell_notification_center_accept_friend, LinkpointIcons.Avatar.AddFriend),
             resolveOfferAcceptActionSpec(friendOffer),
         )
         assertEquals(
-            OfferAcceptActionSpec(R.string.shell_notification_center_join_group, LinkpointIcons.Avatar.NearbyGroup),
+            OfferAcceptActionSpec(UiComponentsR.string.shell_notification_center_join_group, LinkpointIcons.Avatar.NearbyGroup),
             resolveOfferAcceptActionSpec(groupInvite),
         )
         assertEquals(
-            OfferAcceptActionSpec(R.string.shell_notification_center_join_chat, LinkpointIcons.Comms.Chat),
+            OfferAcceptActionSpec(UiComponentsR.string.shell_notification_center_join_chat, LinkpointIcons.Comms.Chat),
             resolveOfferAcceptActionSpec(conferenceInvite),
         )
 

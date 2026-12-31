@@ -1,0 +1,416 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_build_collada_export_failed">COLLADA エクスポートに失敗しました: %1$s</string>
+    <plurals name="offline_build_collada_exported_dae">
+        <item quantity="other">%1$d 個のプリムを COLLADA (.dae) にエクスポートしました · 三角形: %2$d</item>
+    </plurals>
+    <plurals name="offline_build_collada_exported_lod_zip">
+        <item quantity="other">%1$d 個のプリムを LOD + 物理 .zip にエクスポートしました · ファイル: %2$d</item>
+    </plurals>
+    <string name="offline_build_collada_exporting_status">COLLADA をエクスポート中…</string>
+    <string name="offline_build_collada_face_limit_error">%1$s は %3$d 面の上限を超えています（面数: %2$d）。エクスポートするにはメッシュ分割または超過面の再割り当てを選択してください。</string>
+    <string name="offline_build_collada_insufficient_storage_error">COLLADA をエクスポートするための空き容量が不足しています（最低 %1$s 必要、利用可能 %2$s）。端末の空き容量を確保するかアプリのキャッシュを削除して再試行してください。</string>
+    <plurals name="offline_build_collada_warnings_suffix">
+        <item quantity="other"> · 警告 %1$d 件</item>
+    </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="other">ロックされた%1$d個のプリムは削除できません。先に権限タブでロックを解除してください。</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="other">%1$d個のプリムを削除 · ロック済み%2$d個を保護</item>
+    </plurals>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="other">%1$d個のプリムを削除しました</item>
+    </plurals>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="other">%1$sをやり直しました（%2$d個のプリム）</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="other">%1$sを元に戻しました（%2$d個のプリム）</item>
+    </plurals>
+    <string name="offline_build_li_breakdown_hide">ウェイトを隠す</string>
+    <string name="offline_build_li_breakdown_show">ウェイト</string>
+    <string name="offline_build_outbox_conflict_overwrite">リモートを上書き</string>
+    <string name="offline_build_outbox_conflict_pause">競合時に一時停止</string>
+    <string name="offline_build_outbox_conflict_skip">競合をスキップ</string>
+    <string name="offline_build_outbox_error_empty_scene">オフライン送信トレイに追加する前に、少なくとも1つのプリムを追加してください。</string>
+    <string name="offline_build_outbox_no_account_notice">ビルドを送信トレイに追加する前に、オフラインハブで保存済みアカウントを選択してください。</string>
+    <string name="offline_build_studio_title">オフラインビルドスタジオ</string>
+    <string name="offline_build_studio_viewport_mode_2d">2D</string>
+    <string name="offline_build_studio_viewport_mode_2d_cd">ビューポートを 2D インスペクターモードに切り替え</string>
+    <string name="offline_build_studio_viewport_mode_3d">3D</string>
+    <string name="offline_build_studio_viewport_mode_3d_cd">ビューポートを 3D プレビューモードに切り替え</string>
+    <string name="offline_build_sub_object_banner_converted">編集可能メッシュに変換されました。このプリムではパラメトリック形状スライダーが無効になります。</string>
+    <string name="offline_build_sub_object_banner_locked">サブオブジェクトメッシュを変換または編集する前に、このプリムのロックを解除してください。</string>
+    <string name="offline_build_sub_object_banner_rigged">スキンウェイトやジョイントを含むリグ付きメッシュはサブオブジェクトモードで編集できません。</string>
+    <string name="offline_build_sub_object_edit_enter">サブオブジェクトを編集</string>
+    <string name="offline_build_sub_object_edit_exit">サブオブジェクトモードを終了</string>
+    <string name="offline_build_sub_object_mode_edge">辺</string>
+    <string name="offline_build_sub_object_mode_triangle">三角形</string>
+    <string name="offline_build_sub_object_mode_vertex">頂点</string>
+    <string name="offline_dressing_room_light_neutral_daylight">昼光</string>
+    <string name="offline_dressing_room_light_rim_drama">リムライト</string>
+    <string name="offline_dressing_room_light_soft_studio">ソフトスタジオ</string>
+    <string name="offline_dressing_room_light_warm_portrait">ウォームポートレート</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">開いて置き換え</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">復元して置き換え</string>
+    <string name="offline_grid_pfs_overwrite_open_message">.pfs プロジェクトを開くと現在のシーンが置き換えられ、元に戻す履歴が消去され、自動保存が上書きされます。</string>
+    <string name="offline_grid_pfs_overwrite_open_title">現在のシーンを置き換えますか？</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">自動保存から復元すると現在のシーンが置き換えられ、元に戻す履歴が消去され、未確定の編集が上書きされます。</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">保存済みプロジェクトを復元しますか？</string>
+    <string name="offline_grid_pfs_working_status">.pfs プロジェクトを処理中…</string>
+    <string name="offline_outbox_action_cancel">キャンセル</string>
+    <string name="settings_estate_admin_terrain_corner_ne">北東</string>
+    <string name="settings_estate_admin_terrain_corner_nw">北西</string>
+    <string name="settings_estate_admin_terrain_corner_se">南東</string>
+    <string name="settings_estate_admin_terrain_corner_sw">南西</string>
+    <string name="settings_estate_admin_terrain_error_read_selected_file">選択したファイルを読み込めませんでした。</string>
+    <string name="settings_estate_admin_terrain_error_write_selected_file">選択したファイルに書き込めませんでした。</string>
+    <string name="settings_estate_admin_terrain_slot_1">1 低</string>
+    <string name="settings_estate_admin_terrain_slot_2">2 中低</string>
+    <string name="settings_estate_admin_terrain_slot_3">3 中高</string>
+    <string name="settings_estate_admin_terrain_slot_4">4 高</string>
+    <string name="settings_estate_admin_terrain_status_applied">地形の変更を適用しました</string>
+    <string name="settings_estate_admin_terrain_status_baked">リージョン地形をベイクしました</string>
+    <string name="settings_estate_admin_terrain_status_download_failed">RAW 地形のダウンロードに失敗しました: %1$s</string>
+    <string name="settings_estate_admin_terrain_status_downloaded">RAW 地形を保存しました (%1$s)</string>
+    <string name="settings_estate_admin_terrain_status_downloading">RAW 地形をダウンロード中 (%1$d%%)…</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="other">RAW ファイルサイズが無効です (%1$d バイト)。256×256 リージョンでは %2$d バイトが必要です。</item>
+    </plurals>
+    <string name="settings_estate_admin_terrain_status_pbr_failed">ModifyRegion による PBR 地形マテリアルの更新に失敗しました。</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="other">RAW 地形ファイルが大きすぎます。256×256 リージョンでは %1$d バイトが必要です。</item>
+    </plurals>
+    <string name="settings_estate_admin_terrain_status_upload_failed">RAW 地形のアップロードに失敗しました: %1$s</string>
+    <string name="settings_estate_admin_terrain_status_uploaded">RAW 地形をアップロードしました (%1$s)</string>
+    <string name="settings_estate_admin_terrain_status_uploading">RAW 地形をアップロード中 (%1$d%%)…</string>
+    <string name="shell_dest_oar_import_open_failed">選択した OAR アーカイブを開けませんでした</string>
+    <string name="shell_dest_oar_open_failed">出力先OARファイルを開けませんでした</string>
+    <string name="shell_dest_pfs_failed">プロジェクト処理に失敗しました: %1$s</string>
+    <string name="shell_dest_pfs_opened">%1$s を開きました (プリム: %2$d、アセット: %3$d)</string>
+    <string name="shell_dest_pfs_recovered">プロジェクトを復元しました (プリム: %1$d、履歴: %2$d)</string>
+    <string name="shell_dest_pfs_saved">.pfsパッケージを保存しました (プリム: %1$d、サイズ: %2$s)</string>
+    <string name="shell_dest_unknown_error">不明なエラー</string>
+    <string name="shell_saf_open_destination_failed">宛先ファイルを開けません</string>
+    <string name="sketchpad_color_bronze_brown">ブロンズブラウン</string>
+    <string name="sketchpad_color_cobalt_blue">コバルトブルー</string>
+    <string name="sketchpad_color_crimson_red">クリムゾンレッド</string>
+    <string name="sketchpad_color_gold">ゴールド</string>
+    <string name="sketchpad_color_jet_black">ジェットブラック</string>
+    <string name="sketchpad_color_pure_white">ピュアホワイト</string>
+    <string name="sketchpad_color_rose_pink">ローズピンク</string>
+    <string name="sketchpad_color_teal">ティール</string>
+    <string name="sketchpad_color_violet">バイオレット</string>
+    <string name="sketchpad_color_warm_terracotta">ウォームテラコッタ</string>
+    <string name="sketchpad_tool_brush">ブラシ</string>
+    <string name="sketchpad_tool_eraser">消しゴム</string>
+    <string name="sketchpad_uv_head">頭部 UV</string>
+    <string name="sketchpad_uv_lower">下半身 UV</string>
+    <string name="sketchpad_uv_none">UV なし</string>
+    <string name="sketchpad_uv_upper">上半身 UV</string>
+    <string name="upload_camera_decode_failed">撮影したフレームをデコードできませんでした</string>
+    <string name="upload_camera_dialog_title">テクスチャ写真を撮影</string>
+    <string name="upload_camera_encoding">準備中…</string>
+    <string name="upload_camera_permission_denied">テクスチャ写真の撮影にはカメラの許可が必要です。カメラの許可がなくてもフォトピッカーやファイルは使用できます。</string>
+    <string name="upload_camera_unavailable">このデバイスではカメラプレビューを利用できません。</string>
+    <string name="upload_camera_use_photo">写真を使用</string>
+    <string name="upload_pbr_dialog_title">PBRマテリアルをスキャン</string>
+    <string name="upload_pbr_synthesizing">PBRマップを合成中…</string>
+    <string name="upload_pbr_use_material">PBRマテリアルを使用</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="other">ロック済みの %1$d 件をすべてスキップしました</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">選択したリンクセットはすでに整列されています</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="other">整列済み · ロック %1$d 件をスキップ</item>
+    </plurals>
+    <string name="world_build_align_distribute_section">間隔</string>
+    <string name="world_build_align_edge_center">中央</string>
+    <string name="world_build_align_edge_max">最大</string>
+    <string name="world_build_align_edge_min">最小</string>
+    <string name="world_build_align_edge_section">整列基準</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="other">整列をやり直しました（%1$d 件更新）</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="other">%1$d 件を %2$s に均等配置しました · 元に戻すで復元</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="other">%1$d 件を %2$s に均等配置 · %3$d 件スキップ</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="other">%1$d 件を %2$s に整列しました · 元に戻すで復元</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="other">%1$d 件を %2$s に整列 · %3$d 件スキップ</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="other">%1$d 件を %2$s に積み重ねました · 元に戻すで復元</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="other">%1$d 件を %2$s に積み重ね · %3$d 件スキップ</item>
+    </plurals>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="other">整列を元に戻しました（%1$d 件復元）</item>
+    </plurals>
+    <string name="world_build_array_mode_arch">アーチ</string>
+    <string name="world_build_array_mode_grid">グリッド</string>
+    <string name="world_build_array_mode_linear">直線</string>
+    <string name="world_build_array_mode_radial">円形</string>
+    <string name="world_build_array_mode_spiral">螺旋</string>
+    <string name="world_build_array_status_cancelled">配列の生成をキャンセルしました。</string>
+    <plurals name="world_build_array_status_cleaned_partial">
+        <item quantity="other">途中生成の%1$d個のプリムを削除しました。</item>
+    </plurals>
+    <string name="world_build_array_status_failed">配列の生成に失敗しました。</string>
+    <plurals name="world_build_array_status_generated">
+        <item quantity="other">%1$d個のプリムを生成しました。</item>
+    </plurals>
+    <plurals name="world_build_array_status_generated_linked">
+        <item quantity="other">%1$d個のプリムを生成してリンクしました。</item>
+    </plurals>
+    <plurals name="world_build_array_status_undone">
+        <item quantity="other">配列の生成を取り消しました（%1$d個削除）。</item>
+    </plurals>
+    <string name="world_build_copy_to_inventory_cd">アイテムをインベントリへコピー</string>
+    <string name="world_build_default_perms_category_gestures">ジェスチャー</string>
+    <string name="world_build_default_perms_category_notecards">ノートカード</string>
+    <string name="world_build_default_perms_category_objects">オブジェクト</string>
+    <string name="world_build_default_perms_category_scripts">スクリプト</string>
+    <string name="world_build_default_perms_category_uploads">アップロード</string>
+    <string name="world_build_default_perms_category_wearables">ウェアラブル</string>
+    <string name="world_build_foliage_grass_catalog_hint">6 種類の草またはランダム</string>
+    <string name="world_build_foliage_rez_grass">草をレズ (%1$s)</string>
+    <string name="world_build_foliage_rez_tree">木をレズ (%1$s)</string>
+    <string name="world_build_foliage_tree_catalog_hint">21 種類の木またはランダム</string>
+    <string name="world_build_move_to_inventory_cd">アイテムをインベントリへ移動</string>
+    <string name="world_build_redo_kind_cd">%1$s をやり直す</string>
+    <string name="world_build_rez_studio_plan_change_file">プランを変更</string>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="other">削除されたプリム %1$d 個をインワールドから削除しました。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_linked">
+        <item quantity="other">%1$d 個のプリムをRezしてリンクしました。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_unlinked">
+        <item quantity="other">%1$d 個のプリムをRezしました。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="other">削除されたプリム %1$d 個を同期マニフェストから除外しました。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_error_open_file">選択したファイルを開けませんでした。</string>
+    <string name="world_build_rez_studio_plan_error_too_large">スタジオプランファイルが上限の %1$d MB を超えています。</string>
+    <string name="world_build_rez_studio_plan_load_error">.pfsプランを読み込めませんでした：%1$s</string>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">メモリを解放するため読み込み済みのスタジオプランをクリアしました。続行するには .pfs ファイルをもう一度選択してください。</string>
+    <string name="world_build_rez_studio_plan_permission_allowed">オブジェクト作成：許可</string>
+    <string name="world_build_rez_studio_plan_permission_denied">オブジェクト作成：不可</string>
+    <string name="world_build_rez_studio_plan_pick_file">.pfsプランを選択</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">このスタジオビルドをオフラインでキューに追加するための空き容量が不足しています。</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">待機中のスタジオビルドの保存容量上限に達しました。空き容量を増やすには、待機中のビルドを同期または破棄してください。</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">このスタジオビルドをオフライン同期用に準備できませんでした。</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">再接続時の同期のため「%1$s」をオフライン送信トレイに追加しました。</string>
+    <string name="world_build_rez_studio_plan_quote_error">アップロード料金を取得できませんでした：%1$s</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="other">%1$d 個のプリムを同期しました（更新 %2$d、スキップ %3$d）。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="other">%1$d 個のプリムでマテリアルの更新に失敗しました。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="other">%1$d 個のプリムでメディアの更新に失敗しました。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">未完了の更新を再試行するには、もう一度同期を実行してください。</string>
+    <string name="world_build_studio_add_item_empty">積載された在庫項目は一致しません。 アイテムをロードする在庫のフォルダを開きます。</string>
+    <string name="world_build_studio_add_item_empty_transferable">一致する読み込み済みの譲渡可能アイテムがありません。インベントリのフォルダを開いてアイテムを読み込んでください。</string>
+    <plurals name="world_build_studio_align_planar_applied_status">
+        <item quantity="other">%1$d個のオブジェクトで平面を整列しました</item>
+    </plurals>
+    <string name="world_build_studio_align_planar_need_selection">平面マッピングのプリムを2つ以上選択してください</string>
+    <string name="world_build_studio_align_planar_no_changes">整列が必要な平面はありませんでした</string>
+    <string name="world_build_studio_align_planar_requires_planar">整列前にマッピングを平面に切り替えてください</string>
+    <string name="world_build_studio_blank_texture_name">空白テクスチャ</string>
+    <string name="world_build_studio_bulk_content_perms_summary">更新 %1$d · スキップ %2$d · 失敗 %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled">キャンセル · 更新 %1$d · スキップ %2$d · 失敗 %3$d</string>
+    <string name="world_build_studio_camera_eyedropper_freeze">フレーム固定</string>
+    <string name="world_build_studio_camera_eyedropper_unfreeze">ライブ再開</string>
+    <string name="world_build_studio_copy_to_inventory_failed">%1$s を持ち物にコピーできませんでした。</string>
+    <string name="world_build_studio_copying_and_moving_items">%1$sをコピーし、%2$sをインベントリへ移動しています…</string>
+    <plurals name="world_build_studio_copying_items">
+        <item quantity="other">%1$d件のアイテムをインベントリへコピーしています…</item>
+    </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">%1$sをコピーし、%2$sを移動して装着しています…</string>
+    <plurals name="world_build_studio_copying_wearing_items">
+        <item quantity="other">%1$d件のアイテムをコピーして装着しています…</item>
+    </plurals>
+    <string name="world_build_studio_edit">編集する</string>
+    <string name="world_build_studio_features_animesh_child_disabled">アニメメッシュはルートオブジェクトでのみ切り替えられます。</string>
+    <string name="world_build_studio_features_animesh_root_hint">リグ付きメッシュアニメーションはルートオブジェクトで動作します。</string>
+    <string name="world_build_studio_grid_frame_local">ローカル</string>
+    <string name="world_build_studio_grid_frame_reference">参照</string>
+    <string name="world_build_studio_grid_frame_world">ワールド</string>
+    <string name="world_build_studio_hide_uuid">UUID を隠す</string>
+    <string name="world_build_studio_hollow_shape_circle">円</string>
+    <string name="world_build_studio_hollow_shape_default">既定</string>
+    <string name="world_build_studio_hollow_shape_square">正方形</string>
+    <string name="world_build_studio_hollow_shape_triangle">三角形</string>
+    <string name="world_build_studio_inspect">調査</string>
+    <plurals name="world_build_studio_linked_prims">
+        <item quantity="other">%1$d個のプリムをリンクしました（ルート #%2$d）</item>
+    </plurals>
+    <string name="world_build_studio_local_offset_section">ローカルオフセット (m)</string>
+    <string name="world_build_studio_local_texture_applied_status">ローカルテクスチャ「%1$s」をクライアント側に適用しました (L$0)。他のビューワーには影響しません。</string>
+    <string name="world_build_studio_local_texture_apply_failed">このプリム面にローカルテクスチャを適用できませんでした。</string>
+    <string name="world_build_studio_local_texture_load_failed">選択した画像をローカルテクスチャとして読み込めませんでした。</string>
+    <string name="world_build_studio_local_texture_removed_status">ローカルテクスチャ「%1$s」を削除しました。</string>
+    <string name="world_build_studio_local_texture_reverted_status">ローカルテクスチャのプレビューをサーバーのテクスチャに戻しました。</string>
+    <string name="world_build_studio_manual_uuid">マニュアルUUID</string>
+    <string name="world_build_studio_marquee_none_found">選択枠内に対象オブジェクトがありません</string>
+    <string name="world_build_studio_media_perm_anyone">全員</string>
+    <string name="world_build_studio_media_perm_group">グループ</string>
+    <string name="world_build_studio_media_perm_owner">所有者</string>
+    <string name="world_build_studio_media_status_aligned">%1$s のメディアUVを整列しました。</string>
+    <string name="world_build_studio_media_status_applied">%1$s の共有メディアを更新しました。</string>
+    <string name="world_build_studio_media_status_apply_failed">共有メディアの更新に失敗しました: %1$s</string>
+    <string name="world_build_studio_media_status_remove_failed">共有メディアの削除に失敗しました: %1$s</string>
+    <string name="world_build_studio_media_status_removed">%1$s から共有メディアを削除しました。</string>
+    <string name="world_build_studio_mode_legacy">レガシー</string>
+    <string name="world_build_studio_mode_pbr">PBR材料</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="other">%1$d件のアイテムをインベントリへ移動しています…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="other">%1$d件のアイテムを移動して装着しています…</item>
+    </plurals>
+    <string name="world_build_studio_notecard_object_id_unavailable">オブジェクトIDが利用できません。</string>
+    <string name="world_build_studio_outliner_group_collapse_cd">リンクセット %1$s を折りたたむ</string>
+    <string name="world_build_studio_outliner_group_expand_cd">リンクセット %1$s を展開</string>
+    <string name="world_build_studio_pbr_alpha_blend">ブレンド</string>
+    <string name="world_build_studio_pbr_alpha_mask">マスク</string>
+    <string name="world_build_studio_pbr_alpha_opaque">オパケ</string>
+    <string name="world_build_studio_perms_deed_hint_already_owned">このオブジェクトはすでにグループ所有です。</string>
+    <string name="world_build_studio_perms_deed_hint_no_group">譲渡を有効にするには、まずグループを割り当ててください。</string>
+    <string name="world_build_studio_perms_deed_hint_no_power">このグループにオブジェクトを譲渡する権限がありません。</string>
+    <string name="world_build_studio_perms_deed_hint_no_transfer">譲渡可能なオブジェクトのみグループに譲渡できます。</string>
+    <string name="world_build_studio_perms_deed_hint_not_shared">このオブジェクトを譲渡するには「グループと共有」を有効にしてください。</string>
+    <string name="world_build_studio_preflight_collapse_cd">事前権限チェックを折りたたむ</string>
+    <string name="world_build_studio_preflight_expand_cd">事前権限チェックを展開</string>
+    <string name="world_build_studio_prim_number">プリム #%1$d</string>
+    <string name="world_build_studio_region_pos_section">リージョン座標 (m)</string>
+    <plurals name="world_build_studio_scripts_recompile_cancelled_summary">
+        <item quantity="other">キャンセル済み · %2$d 件中 %1$d 件のスクリプトをコンパイル完了</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_status_failed_fallback">コンパイルに失敗しました</string>
+    <string name="world_build_studio_scripts_recompile_summary">完了 %1$d · スキップ %2$d · 失敗 %3$d</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">円柱</string>
+    <string name="world_build_studio_sculpt_stitching_plane">平面</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">球</string>
+    <string name="world_build_studio_sculpt_stitching_torus">トーラス</string>
+    <string name="world_build_studio_shape_foliage_canopy_aquatic">水生植物</string>
+    <string name="world_build_studio_shape_foliage_canopy_bush">低木</string>
+    <string name="world_build_studio_shape_foliage_canopy_conifer">針葉樹</string>
+    <string name="world_build_studio_shape_foliage_canopy_deciduous">広葉樹</string>
+    <string name="world_build_studio_shape_foliage_canopy_palm">ヤシ</string>
+    <string name="world_build_studio_shape_foliage_kind_grass">リンデンの草</string>
+    <string name="world_build_studio_shape_foliage_kind_tree">リンデンの木</string>
+    <string name="world_build_studio_status_added_item">%1$sを追加しました</string>
+    <string name="world_build_studio_status_applied_base_material">%1$sにベースマテリアルを適用しました</string>
+    <string name="world_build_studio_status_applied_transform">変形と回転を適用しました</string>
+    <string name="world_build_studio_status_box_select_off">矩形選択をオフにしました</string>
+    <string name="world_build_studio_status_box_select_on">矩形選択が有効 — ビューをドラッグして選択</string>
+    <string name="world_build_studio_status_changed_shape">形状を%1$sに変更しました</string>
+    <string name="world_build_studio_status_cleared_multi_select">複数選択を解除しました</string>
+    <string name="world_build_studio_status_cleared_pbr_override">%1$sのPBRオーバーライドをクリアしました</string>
+    <string name="world_build_studio_status_commit_pbr_failed">%1$sの反映に失敗しました。最後に保存した値に戻しました。</string>
+    <string name="world_build_studio_status_committed_pbr_override">%1$sにPBRオーバーライドを反映しました</string>
+    <string name="world_build_studio_status_copied_selection">選択を面にコピーしました</string>
+    <string name="world_build_studio_status_copied_to_inventory">%1$sをインベントリへコピーしました</string>
+    <string name="world_build_studio_status_copy_selection_off">選択コピーをオフにしました</string>
+    <string name="world_build_studio_status_copy_selection_on">選択コピーが有効 — 面をタップして複製を配置</string>
+    <string name="world_build_studio_status_created_new_script">プリムに新しいスクリプトを作成しました</string>
+    <string name="world_build_studio_status_delink_requested">リンク解除をリクエストしました</string>
+    <string name="world_build_studio_status_duplicated_object">オブジェクトを複製しました</string>
+    <string name="world_build_studio_status_enter_valid_base_material_uuid">有効なベースマテリアルUUIDを入力してください</string>
+    <string name="world_build_studio_status_failed_base_material">%1$sへのベースマテリアル適用に失敗しました</string>
+    <string name="world_build_studio_status_failed_clear_pbr_override">%1$sのPBRオーバーライドのクリアに失敗しました</string>
+    <string name="world_build_studio_status_invalid_base_color_uuid">無効なベースカラーテクスチャUUIDです</string>
+    <string name="world_build_studio_status_invalid_emissive_uuid">無効な発光テクスチャUUIDです</string>
+    <string name="world_build_studio_status_invalid_mr_uuid">無効なメタリック・ラフネステクスチャUUIDです</string>
+    <string name="world_build_studio_status_invalid_normal_uuid">無効なノーマルテクスチャUUIDです</string>
+    <string name="world_build_studio_status_invalid_texture_uuid">無効なテクスチャUUIDです。%1$s</string>
+    <string name="world_build_studio_status_moved_item">%1$sを移動しました</string>
+    <string name="world_build_studio_status_moved_to_inventory">%1$sをインベントリへ移動しました</string>
+    <string name="world_build_studio_status_multi_select_off">複数選択オフ</string>
+    <string name="world_build_studio_status_multi_select_on">複数選択オン：ビューポートでプリムをタップ（最後にタップしたものがルート）</string>
+    <string name="world_build_studio_status_removed_item">%1$sを削除しました</string>
+    <string name="world_build_studio_status_rezzed_foliage">%1$s をレズしました</string>
+    <string name="world_build_studio_status_rezzed_preset">2m前方に%1$sをレズしました</string>
+    <string name="world_build_studio_status_rezzed_random_grass">ランダムな草をレズしました</string>
+    <string name="world_build_studio_status_rezzed_random_tree">ランダムな木をレズしました</string>
+    <string name="world_build_studio_status_saved_object_info">オブジェクト情報を保存しました</string>
+    <string name="world_build_studio_status_sent_shape_update">形状の更新を送信しました</string>
+    <string name="world_build_studio_status_updated_everyone_perms">全員の権限を更新しました</string>
+    <string name="world_build_studio_status_updated_group_perms">グループ権限を更新しました</string>
+    <string name="world_build_studio_status_updated_next_owner_perms">次の所有者の権限を更新しました</string>
+    <string name="world_build_studio_status_updated_sale_settings">販売設定を更新しました</string>
+    <string name="world_build_studio_status_updated_texture">テクスチャと外観を更新しました</string>
+    <string name="world_build_studio_swatch_applied_status">マテリアルスウォッチ %1$s を適用しました</string>
+    <string name="world_build_studio_swatch_apply_failed">マテリアルスウォッチを適用できませんでした</string>
+    <string name="world_build_studio_swatch_missing_caps_status">リージョンが必要な機能に対応していません: %1$s</string>
+    <string name="world_build_studio_swatch_no_channels_selected">適用するマテリアルチャンネルを1つ以上選択してください</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">オブジェクトUUIDが利用できません</string>
+    <string name="world_build_studio_swatch_pin_cd">スウォッチをピン留め</string>
+    <string name="world_build_studio_swatch_removed_notice">スウォッチ「%1$s」を削除しました</string>
+    <string name="world_build_studio_swatch_saved_status">スウォッチ %1$s を保存しました</string>
+    <string name="world_build_studio_swatch_unpin_cd">スウォッチのピン留めを解除</string>
+    <string name="world_build_studio_tab_array">配列</string>
+    <string name="world_build_studio_uv_canvas_gesture_hint">ドラッグ · ピンチ · 回転</string>
+    <string name="world_build_studio_uv_canvas_readonly_hint">読み取り専用</string>
+    <string name="world_build_studio_uv_numeric_collapsed">折りたたみ</string>
+    <string name="world_build_studio_uv_numeric_expanded">展開中</string>
+    <string name="world_build_undo_kind_cd">%1$s を元に戻す</string>
+    <string name="world_confirm_delete_locked_object_message">「%1$s」は誤操作を防ぐためにロックされています。リージョンから削除してもよろしいですか？</string>
+    <string name="world_confirm_delete_locked_object_title">ロックされたオブジェクトを削除しますか？</string>
+    <string name="world_inspector_linkset_toggle_collapse_cd">リンクセットパーツを折りたたむ</string>
+    <string name="world_inspector_linkset_toggle_expand_cd">リンクセットパーツを展開</string>
+    <string name="world_local_mesh_added_status">ローカルメッシュを追加しました: %1$s</string>
+    <string name="world_local_mesh_applied_status">ローカルメッシュを適用しました: %1$s</string>
+    <string name="world_local_mesh_apply_failed">選択した対象にローカルメッシュを適用できませんでした。</string>
+    <string name="world_local_mesh_auto_reloaded_status">ローカルメッシュを自動再読込しました: %1$s</string>
+    <string name="world_local_mesh_cleared_status">ローカルメッシュの上書きを解除しました。</string>
+    <string name="world_local_mesh_file_too_large">メッシュファイルがこのデバイスのローカルプレビュー上限（%1$d MB）を超えています。</string>
+    <string name="world_local_mesh_load_failed">選択したメッシュファイルを読み込めませんでした。</string>
+    <string name="world_local_mesh_lod_assigned_status">%1$s LOD を割り当てました: %2$s</string>
+    <string name="world_local_mesh_lod_high">高</string>
+    <string name="world_local_mesh_lod_low">低</string>
+    <string name="world_local_mesh_lod_lowest">最低</string>
+    <string name="world_local_mesh_lod_med">中</string>
+    <string name="world_local_mesh_parse_failed">選択した .dae、.gltf、.glb ファイルを解析できませんでした。</string>
+    <string name="world_local_mesh_reloaded_status">ローカルメッシュを再読込しました: %1$s</string>
+    <string name="world_local_mesh_restored_status">%1$s を復元しました</string>
+    <string name="world_local_mesh_rez_failed">ローカルプレースホルダーを作成できませんでした。</string>
+    <string name="world_local_mesh_rezzed_status">ローカルプレースホルダーを作成しました: %1$s</string>
+    <string name="world_local_mesh_unnamed_attachment">装着品 #%1$s</string>
+    <string name="world_local_mesh_unnamed_prim">プリム #%1$s</string>
+    <string name="world_object_weights_less_info">詳細を隠す</string>
+    <string name="world_object_weights_more_info">詳細</string>
+    <string name="world_oxp_backup_completed_summary">%1$d プリム、%2$d アセット、%3$d コンテンツを .oxp アーカイブに保存しました。</string>
+    <string name="world_oxp_backup_open_output_error">保存先ファイルを書き込み用に開けませんでした。</string>
+    <string name="world_oxp_import_change_file">ファイルを変更</string>
+    <string name="world_oxp_import_completed_linked">%1$d 個のリンク済みプリムをインポートしました（アセット %2$d 件送信、項目 %3$d 件復元）。</string>
+    <string name="world_oxp_import_completed_unlinked">%1$d 個のプリムをインポートしました（アセット %2$d 件送信、項目 %3$d 件復元）。</string>
+    <string name="world_oxp_import_error_empty">アーカイブが空です。</string>
+    <string name="world_oxp_import_error_invalid_manifest">アーカイブのマニフェストが有効な LLSD XML ではありません。</string>
+    <string name="world_oxp_import_error_invalid_zip">有効な圧縮 .oxp ZIP アーカイブではありません。</string>
+    <string name="world_oxp_import_error_missing_manifest">アーカイブに LLSD マニフェストがありません。</string>
+    <string name="world_oxp_import_error_open_file">選択したアーカイブを開けませんでした。</string>
+    <string name="world_oxp_import_error_safety_limit">アーカイブが展開の安全上限を超えています。</string>
+    <string name="world_oxp_import_error_too_large">アーカイブがこの端末の上限 %1$d MB を超えています。</string>
+    <string name="world_oxp_import_error_unsupported_version">未対応の .oxp 形式バージョン %1$d（最大 %2$d）。</string>
+    <string name="world_oxp_import_load_error">.oxp アーカイブを読み込めませんでした: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">メモリを解放するため読み込み済みのアーカイブをクリアしました。続行するには .oxp ファイルをもう一度選択してください。</string>
+    <string name="world_oxp_import_permission_allowed">オブジェクト作成: 許可</string>
+    <string name="world_oxp_import_permission_denied">オブジェクト作成: 不可</string>
+    <string name="world_oxp_import_pick_file">.oxp ファイルを選択</string>
+    <string name="world_oxp_import_quote_error">アップロード料金の見積りに失敗しました: %1$s</string>
+</resources>

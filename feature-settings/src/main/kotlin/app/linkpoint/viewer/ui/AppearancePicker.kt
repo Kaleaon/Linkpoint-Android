@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -34,7 +36,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.data.reduceMotionEnabled
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -80,9 +81,9 @@ private enum class ThemeStudioTab(
     val icon: ImageVector,
     val tag: String,
 ) {
-    CUSTOMIZE(ViewerResourceBridge.stringResByName("theme_studio_tab_customize", "Customize"), LinkpointIcons.System.Sliders, "appearance_tab_customize"),
-    PALETTES(ViewerResourceBridge.stringResByName("theme_studio_tab_palettes", "Palettes"), LinkpointIcons.System.ThemeStudio, "appearance_tab_palettes"),
-    LAYOUTS(ViewerResourceBridge.stringResByName("theme_studio_tab_layouts", "Layouts"), LinkpointIcons.Nav.TilesGrid, "appearance_tab_layouts"),
+    CUSTOMIZE(SettingsR.string.theme_studio_tab_customize, LinkpointIcons.System.Sliders, "appearance_tab_customize"),
+    PALETTES(SettingsR.string.theme_studio_tab_palettes, LinkpointIcons.System.ThemeStudio, "appearance_tab_palettes"),
+    LAYOUTS(SettingsR.string.theme_studio_tab_layouts, LinkpointIcons.Nav.TilesGrid, "appearance_tab_layouts"),
 }
 
 fun isCustomThemeDraftDirty(
@@ -268,8 +269,8 @@ fun AppearanceBottomSheet(
             scope.launch {
                 val _ = showUndoSnackbar(
                     hostState = snackbarHostState,
-                    message = context.getString(ViewerResourceBridge.stringResByName("theme_studio_palette_switched_snackbar", "Switched to %1\$s"), nextPaletteName),
-                    undoLabel = context.getString(ViewerResourceBridge.stringResByName("theme_studio_action_undo", "Undo")),
+                    message = context.getString(SettingsR.string.theme_studio_palette_switched_snackbar, nextPaletteName),
+                    undoLabel = context.getString(SettingsR.string.theme_studio_action_undo),
                 ) {
                     if (nextLayoutKey != null) {
                         host.setLayout(prevLayoutKey)
@@ -328,16 +329,16 @@ fun AppearanceBottomSheet(
                     onSuccess = {
                         errorMessage = null
                         validationErrors = emptyList()
-                        statusMessage = context.getString(ViewerResourceBridge.stringResByName("theme_studio_status_exported", "Exported theme JSON"))
+                        statusMessage = context.getString(SettingsR.string.theme_studio_status_exported)
                     },
                     onFailure = { err ->
                         statusMessage = null
                         validationErrors = emptyList()
                         errorMessage = context.getString(
-                            ViewerResourceBridge.stringResByName("theme_studio_error_export_failed", "Export failed: %1\$s"),
+                            SettingsR.string.theme_studio_error_export_failed,
                             err.toUserFacingError(
                                 context = context,
-                                fallbackResId = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
+                                fallbackResId = UiComponentsR.string.core_error_generic,
                                 logTag = "ThemeStudio",
                             ),
                         )
@@ -364,7 +365,7 @@ fun AppearanceBottomSheet(
                             persistedRevision++
                             errorMessage = null
                             validationErrors = emptyList()
-                            statusMessage = context.getString(ViewerResourceBridge.stringResByName("theme_studio_status_imported", "Imported \"%1\$s\""), importedTheme.name)
+                            statusMessage = context.getString(SettingsR.string.theme_studio_status_imported, importedTheme.name)
                         } else {
                             statusMessage = null
                             errorMessage = null
@@ -375,10 +376,10 @@ fun AppearanceBottomSheet(
                         statusMessage = null
                         validationErrors = emptyList()
                         errorMessage = context.getString(
-                            ViewerResourceBridge.stringResByName("theme_studio_error_file_import", "File import error: %1\$s"),
+                            SettingsR.string.theme_studio_error_file_import,
                             err.toUserFacingError(
                                 context = context,
-                                fallbackResId = ViewerResourceBridge.stringResByName("theme_studio_error_unable_read_file", "Unable to read file."),
+                                fallbackResId = SettingsR.string.theme_studio_error_unable_read_file,
                                 logTag = "ThemeStudio",
                             ),
                         )
@@ -535,14 +536,14 @@ fun AppearanceBottomSheet(
                                 persistedRevision++
                                 errorMessage = null
                                 validationErrors = emptyList()
-                                statusMessage = context.getString(ViewerResourceBridge.stringResByName("theme_studio_status_saved", "Saved to device"))
+                                statusMessage = context.getString(SettingsR.string.theme_studio_status_saved)
                             },
                             onShareLink = {
                                 val link = CustomThemeCodec.encodeShareLink(draftTheme.copy(version = CustomThemeCodec.SCHEMA_VERSION, active = true))
-                                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(context.getString(ViewerResourceBridge.stringResByName("theme_studio_clipboard_label", "Linkpoint Theme")), link))
+                                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(context.getString(SettingsR.string.theme_studio_clipboard_label), link))
                                 errorMessage = null
                                 validationErrors = emptyList()
-                                statusMessage = context.getString(ViewerResourceBridge.stringResByName("theme_studio_status_share_copied", "Share link copied"))
+                                statusMessage = context.getString(SettingsR.string.theme_studio_status_share_copied)
                             },
                             onExportJson = {
                                 val toExport = draftTheme.copy(version = CustomThemeCodec.SCHEMA_VERSION, active = true)
@@ -551,7 +552,7 @@ fun AppearanceBottomSheet(
                                     pendingExportJson = null
                                     statusMessage = null
                                     validationErrors = emptyList()
-                                    errorMessage = context.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                                    errorMessage = context.getString(UiComponentsR.string.picker_file_unavailable)
                                 }
                             },
                             onImportJson = {
@@ -560,7 +561,7 @@ fun AppearanceBottomSheet(
                                 val _ = importDocLauncher.safeLaunch(arrayOf("application/json", "text/plain", "*/*")) {
                                     statusMessage = null
                                     validationErrors = emptyList()
-                                    errorMessage = context.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                                    errorMessage = context.getString(UiComponentsR.string.picker_file_unavailable)
                                 }
                             },
                             onReset = {
@@ -576,7 +577,7 @@ fun AppearanceBottomSheet(
                                     )
                                     errorMessage = null
                                     validationErrors = emptyList()
-                                    statusMessage = context.getString(ViewerResourceBridge.stringResByName("theme_studio_status_reset", "Reset to %1\$s"), activePalette.name)
+                                    statusMessage = context.getString(SettingsR.string.theme_studio_status_reset, activePalette.name)
                                 }
                             },
                         )
@@ -772,7 +773,7 @@ fun AppearanceBottomSheet(
                 val prevSavedTheme = CustomThemeCodec.parsePersistedOrNull(host.prefs.customThemeJson)
                 val prevLiveTheme = host.customTheme.value
                 val prevDraftTheme = draftTheme
-                val resetStatus = context.getString(ViewerResourceBridge.stringResByName("theme_studio_status_reset", "Reset to %1\$s"), activePalette.name)
+                val resetStatus = context.getString(SettingsR.string.theme_studio_status_reset, activePalette.name)
                 showResetConfirmDialog = false
                 host.resetCustomTheme()
                 persistedRevision++
@@ -787,7 +788,7 @@ fun AppearanceBottomSheet(
                     val _ = showUndoSnackbar(
                         hostState = snackbarHostState,
                         message = resetStatus,
-                        undoLabel = context.getString(ViewerResourceBridge.stringResByName("theme_studio_action_undo", "Undo")),
+                        undoLabel = context.getString(SettingsR.string.theme_studio_action_undo),
                     ) {
                         if (prevSavedTheme != null) {
                             host.saveCustomTheme(prevSavedTheme)
@@ -978,12 +979,12 @@ private fun writeThemeTextToUri(context: Context, uri: Uri, text: String): Resul
     context = context,
     uri = uri,
     content = text,
-    openErrorMessage = context.getString(ViewerResourceBridge.stringResByName("theme_studio_error_unable_open_dest", "Unable to open destination file.")),
+    openErrorMessage = context.getString(SettingsR.string.theme_studio_error_unable_open_dest),
 )
 
 private fun readThemeTextFromUri(context: Context, uri: Uri, maxBytes: Int): Result<String> = runCatching {
     val input = context.contentResolver.openInputStream(uri)
-        ?: error(context.getString(ViewerResourceBridge.stringResByName("theme_studio_error_unable_open_selected", "Unable to open selected file.")))
+        ?: error(context.getString(SettingsR.string.theme_studio_error_unable_open_selected))
     input.use { stream ->
         val buffer = ByteArray(8192)
         val out = ByteArrayOutputStream()
@@ -1030,17 +1031,17 @@ fun AppearanceStudioLauncherCard(
     val isEffectiveLight = if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light
     val modeLabel = stringResource(
         if (isEffectiveLight) {
-            ViewerResourceBridge.stringResByName("settings_appearance_mode_light", "Light")
+            SettingsR.string.settings_appearance_mode_light
         } else {
-            ViewerResourceBridge.stringResByName("settings_appearance_mode_dark", "Dark")
+            SettingsR.string.settings_appearance_mode_dark
         },
     )
     val crtLabel = if (isPipBoy) {
         stringResource(
             when {
-                crtPaused -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
-                effectiveCrtEnabled -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_on", "CRT ON")
-                else -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
+                crtPaused -> SettingsR.string.settings_appearance_badge_crt_paused
+                effectiveCrtEnabled -> SettingsR.string.settings_appearance_badge_crt_on
+                else -> SettingsR.string.settings_appearance_badge_crt_off
             },
         )
     } else {

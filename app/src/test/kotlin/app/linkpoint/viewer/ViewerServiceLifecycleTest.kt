@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.Service
@@ -3158,7 +3159,7 @@ class ViewerServiceDisconnectingNotificationRobolectricTest {
     @Test
     fun `createSessionNotification renders localized disconnecting status instead of English sentinel`() {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val expectedLocalized = context.getString(R.string.service_status_disconnecting)
+        val expectedLocalized = context.getString(ViewerHostR.string.service_status_disconnecting)
         assertNotEquals(ViewerService.DISCONNECTING_STATUS, expectedLocalized)
 
         val notification = ViewerService.createSessionNotification(
@@ -3342,8 +3343,8 @@ class ViewerServiceColdStartHostResolutionRobolectricTest {
 
     @Test
     fun `createSessionNotification uses Disconnect all when companionCount gt 0 across all four branches with at most three actions`() {
-        val disconnectLabel = app.getString(R.string.service_action_disconnect)
-        val disconnectAllLabel = app.getString(R.string.service_action_disconnect_all)
+        val disconnectLabel = app.getString(ViewerHostR.string.service_action_disconnect)
+        val disconnectAllLabel = app.getString(ViewerHostR.string.service_action_disconnect_all)
         val nowMs = 1_700_000_000_000L
 
         val branches = listOf(

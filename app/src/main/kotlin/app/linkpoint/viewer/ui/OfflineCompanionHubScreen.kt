@@ -1,5 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipData
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -274,7 +279,7 @@ internal fun OfflineCompanionHubScreen(
                     if (accountOptions.isNotEmpty() && selectedAccount != null) {
                         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                             Text(
-                                text = stringResource(R.string.offline_hub_accounts_label),
+                                text = stringResource(ViewerHostR.string.offline_hub_accounts_label),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = cs.onSurfaceVariant,
                             )
@@ -697,7 +702,7 @@ private fun OfflineChatLogsTab(
                                     .ifBlank { "linkpoint" }
                                 val _ = exportLauncher.safeLaunch("linkpoint_chat_$safeName.txt") {
                                     status = OfflineChatStatus(
-                                        message = context.getString(R.string.picker_file_unavailable),
+                                        message = context.getString(UiComponentsR.string.picker_file_unavailable),
                                         isError = true,
                                     )
                                 }
@@ -781,7 +786,7 @@ private fun OfflineChatLogsTab(
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.Action.Share,
-                                contentDescription = stringResource(R.string.offline_hub_chat_export_share_cd),
+                                contentDescription = stringResource(SocialR.string.offline_hub_chat_export_share_cd),
                             )
                         }
                     }
@@ -861,7 +866,7 @@ private fun OfflineChatLogsTab(
                                     ) {
                                         Icon(
                                             imageVector = LinkpointIcons.Action.Close,
-                                            contentDescription = stringResource(R.string.offline_hub_chat_dismiss_status_cd),
+                                            contentDescription = stringResource(InventoryR.string.offline_hub_chat_dismiss_status_cd),
                                             tint = cs.error,
                                         )
                                     }
@@ -1072,7 +1077,7 @@ private fun OfflineLandmarksTab(
     val cs = MaterialTheme.colorScheme
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val slurlCopiedMsg = stringResource(R.string.offline_hub_landmarks_slurl_copied)
+    val slurlCopiedMsg = stringResource(WorldToolsR.string.offline_hub_landmarks_slurl_copied)
 
     var searchQuery by rememberSaveable(account.canonicalScope) { mutableStateOf("") }
     var statusMessage by remember(account.canonicalScope) { mutableStateOf<String?>(null) }
@@ -1396,7 +1401,7 @@ private fun OfflineLandmarkCard(
             AdaptiveCardActionBar(
                 actions = listOf(
                     AdaptiveCardButtonAction(
-                        label = stringResource(R.string.offline_hub_landmarks_copy_slurl),
+                        label = stringResource(WorldToolsR.string.offline_hub_landmarks_copy_slurl),
                         onClick = onCopySlurl,
                         variant = ThemedButtonVariant.OUTLINED,
                         icon = LinkpointIcons.Action.Copy,
@@ -1404,7 +1409,7 @@ private fun OfflineLandmarkCard(
                         testTag = "${testTagPrefix}_copy_slurl",
                     ),
                     AdaptiveCardButtonAction(
-                        label = stringResource(R.string.offline_hub_landmarks_connect_teleport),
+                        label = stringResource(WorldToolsR.string.offline_hub_landmarks_connect_teleport),
                         onClick = onConnectAndTeleport,
                         variant = ThemedButtonVariant.PRIMARY,
                         icon = LinkpointIcons.System.Login,
@@ -1942,7 +1947,7 @@ private fun OfflineOutfitCard(
                 entry.itemCount?.let { count ->
                     Text(
                         text = pluralStringResource(
-                            R.plurals.world_outfit_lookbook_item_count,
+                            UiComponentsR.plurals.world_outfit_lookbook_item_count,
                             count,
                             count,
                         ),

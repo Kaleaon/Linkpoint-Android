@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -25,7 +26,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConferenceSession
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -183,7 +183,7 @@ class ConferencePipBoyRowsComposeRobolectricTest {
 
         val incomingNode = incomingRow.fetchSemanticsNode()
         assertEquals(
-            app.getString(R.string.chat_keyword_alert_state_a11y),
+            app.getString(SocialR.string.chat_keyword_alert_state_a11y),
             incomingNode.config[SemanticsProperties.StateDescription],
         )
 
@@ -527,7 +527,7 @@ class ConferencePipBoyRowsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("conference_set_badge_901", useUnmergedTree = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("conference_keyword_alert_badge_901", useUnmergedTree = true).assertIsDisplayed()
         assertEquals(
-            app.getString(R.string.chat_keyword_alert_state_a11y),
+            app.getString(SocialR.string.chat_keyword_alert_state_a11y),
             rowNode.config[SemanticsProperties.StateDescription],
         )
 

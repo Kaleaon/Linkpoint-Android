@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -183,7 +185,7 @@ fun SystemDialogSheetHost(
     val session = host.session
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     var reconnectingNotice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(isConnected) {
         if (isConnected) reconnectingNotice = null
@@ -266,7 +268,7 @@ fun SystemDialogSheetHost(
     when (active) {
         is SystemDialogMoment.CautionScriptPermission -> {
             val cautionObjectLabel = active.prompt.objectName.ifBlank {
-                stringResource(R.string.system_dialog_scripted_object_fallback)
+                stringResource(UiComponentsR.string.system_dialog_scripted_object_fallback)
             }
             ScriptCautionModal(
                 prompt = active.prompt,
@@ -304,7 +306,7 @@ fun SystemDialogSheetHost(
                     }
                 }
             }
-            val landmarkFallbackName = stringResource(R.string.region_restart_landmark_fallback_name)
+            val landmarkFallbackName = stringResource(UiComponentsR.string.region_restart_landmark_fallback_name)
             val landmarks = remember(favoriteLandmarks, allLandmarks, inventory, landmarkFallbackName) {
                 buildRestartLandmarkOptions(
                     favorites = favoriteLandmarks,
@@ -478,8 +480,8 @@ internal fun SystemDialogSheetContainer(
         dragOffsetPx = (dragOffsetPx + delta).coerceAtLeast(0f)
     }
     val dragHandleCd = stringResource(R.string.system_dialog_close)
-    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val closeSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
+    val selectSoftKeyLabel = stringResource(UiComponentsR.string.shell_soft_key_select)
+    val closeSoftKeyLabel = stringResource(WorldToolsR.string.shell_soft_key_close)
     RegisterSoftKeys(
         left = null,
         center = SoftKeyAction(

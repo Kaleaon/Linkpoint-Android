@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -166,7 +168,7 @@ internal fun ParcelBoundsSelectorSection(
         }
         when (result) {
             ParcelBoundaryOpResult.Disconnected -> {
-                onFeedback(AsyncActionFeedback.Error(ctx.getString(R.string.shell_reconnecting_action_unavailable)))
+                onFeedback(AsyncActionFeedback.Error(ctx.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)))
             }
 
             ParcelBoundaryOpResult.InvalidBounds -> {
@@ -300,7 +302,7 @@ internal fun ParcelBoundsSelectorSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("parcel_grid_mode_select"),
             ) {
-                Text(stringResource(R.string.settings_parcel_bounds_select_mode))
+                Text(stringResource(UiComponentsR.string.settings_parcel_bounds_select_mode))
             }
             ThemedButton(
                 onClick = { dragMode = ParcelGridDragMode.PAN },
@@ -458,7 +460,7 @@ internal fun ParcelBoundsSelectorSection(
             if (dragMode == ParcelGridDragMode.PAN) {
                 R.string.settings_parcel_bounds_pan_mode
             } else {
-                R.string.settings_parcel_bounds_select_mode
+                UiComponentsR.string.settings_parcel_bounds_select_mode
             },
         )
         val zoomText = stringResource(
@@ -467,21 +469,21 @@ internal fun ParcelBoundsSelectorSection(
         )
         val selectionStateText = selectedBounds?.let { sel ->
             stringResource(
-                R.string.settings_parcel_bounds_coords,
+                WorldToolsR.string.settings_parcel_bounds_coords,
                 sel.west.toInt(),
                 sel.south.toInt(),
                 sel.east.toInt(),
                 sel.north.toInt(),
             )
-        } ?: stringResource(R.string.settings_parcel_bounds_no_selection)
+        } ?: stringResource(WorldToolsR.string.settings_parcel_bounds_no_selection)
         val gridCanvasState = "$modeLabel · $zoomText · $selectionStateText"
-        val panNorthLabel = stringResource(R.string.world_map_action_pan_north)
-        val panSouthLabel = stringResource(R.string.world_map_action_pan_south)
-        val panEastLabel = stringResource(R.string.world_map_action_pan_east)
-        val panWestLabel = stringResource(R.string.world_map_action_pan_west)
+        val panNorthLabel = stringResource(UiComponentsR.string.world_map_action_pan_north)
+        val panSouthLabel = stringResource(UiComponentsR.string.world_map_action_pan_south)
+        val panEastLabel = stringResource(UiComponentsR.string.world_map_action_pan_east)
+        val panWestLabel = stringResource(UiComponentsR.string.world_map_action_pan_west)
         val zoomInLabel = stringResource(R.string.settings_parcel_bounds_zoom_in)
         val zoomOutLabel = stringResource(R.string.settings_parcel_bounds_zoom_out)
-        val selectActionLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
+        val selectActionLabel = stringResource(UiComponentsR.string.settings_parcel_bounds_select_mode)
         val resetActionLabel = stringResource(R.string.settings_parcel_bounds_reset)
 
         ThemedSurface(

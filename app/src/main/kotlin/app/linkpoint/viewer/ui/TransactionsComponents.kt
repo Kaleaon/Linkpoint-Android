@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -69,7 +72,7 @@ internal fun LindeXBuyPackageDialog(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("transactions_buy_linden_cancel"),
             ) {
-                Text(stringResource(R.string.action_cancel), fontWeight = FontWeight.SemiBold)
+                Text(stringResource(UiComponentsR.string.action_cancel), fontWeight = FontWeight.SemiBold)
             }
         },
     ) {
@@ -218,7 +221,7 @@ internal fun TransactionsHeroCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.commerce_linden_payment_modal_current_balance),
+                        text = stringResource(WorldToolsR.string.commerce_linden_payment_modal_current_balance),
                         style = MaterialTheme.typography.labelSmall,
                         color = contentCs.onSurfaceVariant,
                         maxLines = 1,
@@ -226,7 +229,7 @@ internal fun TransactionsHeroCard(
                     )
                     Text(
                         text = balance?.let { LocaleFormatters.formatLinden(it) }
-                            ?: LocaleFormatters.isolateLtr(stringResource(R.string.commerce_linden_placeholder)),
+                            ?: LocaleFormatters.isolateLtr(stringResource(WorldToolsR.string.commerce_linden_placeholder)),
                         style = MaterialTheme.typography.headlineSmall.copy(
                             fontFamily = LocalLinkpointLook.current.monoFontFamily,
                             fontWeight = FontWeight.Bold,
@@ -279,7 +282,7 @@ internal fun TransactionsHeroCard(
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = stringResource(R.string.commerce_linden_payment_modal_refresh),
+                        text = stringResource(InventoryR.string.commerce_linden_payment_modal_refresh),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

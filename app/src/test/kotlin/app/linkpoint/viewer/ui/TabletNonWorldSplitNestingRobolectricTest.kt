@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
@@ -48,7 +49,6 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
@@ -909,7 +909,7 @@ class TabletNonWorldSplitNestingRobolectricTest {
     fun chatDetailInspector_disconnectedNullSelfIdShowsEmptyPlaceholderSafely() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        val offlineStatus = app.getString(R.string.presence_status_offline)
+        val offlineStatus = app.getString(ViewerHostR.string.presence_status_offline)
         val selfId = UUID.fromString("00000000-0000-4000-8000-000000000920")
         val peerA = UUID.fromString("00000000-0000-4000-8000-000000000921")
 

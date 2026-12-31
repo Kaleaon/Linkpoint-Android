@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -16,7 +17,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.BackgroundNotificationChannel
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.data.TrackJournalEntry
@@ -52,8 +52,8 @@ class QuickPrefsAndSoundAccordionsOverflowRobolectricTest {
     fun quickPrefsDrawerKeepsEssentialsVisibleAndCollapsesSecondaryAccordions() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        val collapsedLabel = app.getString(R.string.world_action_accordion_collapsed)
-        val expandedLabel = app.getString(R.string.world_action_accordion_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.world_action_accordion_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.world_action_accordion_expanded)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,7 +41,6 @@ import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.chat.MessageTranslationState
@@ -429,8 +429,8 @@ class PipBoyHudAndChatComposeRobolectricTest {
     @Test
     fun worldChatMiniFeedAppliesPipBoyMonoTypographyAndPreservesTouchTargetAndRowSemantics() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val headerLabel = app.getString(R.string.world_world_chat_bar_local_chat)
-        val fullChatLabel = app.getString(R.string.world_world_chat_bar_full_chat)
+        val headerLabel = app.getString(SocialR.string.world_world_chat_bar_local_chat)
+        val fullChatLabel = app.getString(SocialR.string.world_world_chat_bar_full_chat)
         val palette = requireNotNull(Palettes.byKey("pipboy_green"))
         val lines = listOf(
             ChatEntry(
@@ -521,7 +521,7 @@ class PipBoyHudAndChatComposeRobolectricTest {
     @Test
     fun worldChatMiniFeedPipBoyEmptyStateUsesMonoFontAndRespectsDyslexiaPrecedence() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val emptyLabel = app.getString(R.string.world_world_chat_bar_no_nearby_chat_yet)
+        val emptyLabel = app.getString(SocialR.string.world_world_chat_bar_no_nearby_chat_yet)
         val palette = requireNotNull(Palettes.byKey("pipboy_green"))
         var capturedMonoFont: FontFamily? = null
 
@@ -552,7 +552,7 @@ class PipBoyHudAndChatComposeRobolectricTest {
     @Test
     fun worldChatMiniFeedPipBoyDyslexiaModeOverridesMonospaceTypography() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val emptyLabel = app.getString(R.string.world_world_chat_bar_no_nearby_chat_yet)
+        val emptyLabel = app.getString(SocialR.string.world_world_chat_bar_no_nearby_chat_yet)
         val palette = requireNotNull(Palettes.byKey("pipboy_green"))
         val populatedLines = listOf(
             ChatEntry(
@@ -614,7 +614,7 @@ class PipBoyHudAndChatComposeRobolectricTest {
     @Test
     fun worldChatMiniFeedPipBoyRenderedColorsMeetContrastFloorsOverDarkAndLightBackdrops() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val headerLabel = app.getString(R.string.world_world_chat_bar_local_chat)
+        val headerLabel = app.getString(SocialR.string.world_world_chat_bar_local_chat)
         val customSenderArgb = 0xFF6B7280L
         val lines = listOf(
             ChatEntry(

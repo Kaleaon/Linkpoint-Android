@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
@@ -293,7 +297,7 @@ internal fun ContactsScreen(
                     } else {
                         emptyList()
                     }
-                    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+                    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
                     val canSetGroup = if (activeSubView == "groups") rememberRlvaCanSetGroup(host) else true
 
                     val filteredMutes = if (activeSubView == "blocked") {
@@ -316,7 +320,7 @@ internal fun ContactsScreen(
                     }
                     val onCopyUuid: (UUID) -> Unit = { uuid ->
                         val uuidText = uuid.toString()
-                        val copiedLabel = ctx.getString(R.string.commerce_upload_notice_copied_uuid).format(uuidText)
+                        val copiedLabel = ctx.getString(WorldToolsR.string.commerce_upload_notice_copied_uuid).format(uuidText)
                         val _ = scope.launch {
                             clipboard.setClipEntry(
                                 ClipData.newPlainText("uuid", uuidText).toClipEntry(),
@@ -622,7 +626,7 @@ internal fun ContactsScreen(
                                                                 Icon(
                                                                     LinkpointIcons.Comms.Chat,
                                                                     contentDescription = stringResource(
-                                                                        R.string.social_contacts_send_im_cd,
+                                                                        UiComponentsR.string.social_contacts_send_im_cd,
                                                                         c.name,
                                                                     ),
                                                                 )
@@ -636,7 +640,7 @@ internal fun ContactsScreen(
                                                                 Icon(
                                                                     LinkpointIcons.Avatar.Profile,
                                                                     contentDescription = stringResource(
-                                                                        R.string.social_contacts_open_profile_cd,
+                                                                        UiComponentsR.string.social_contacts_open_profile_cd,
                                                                         c.name,
                                                                     ),
                                                                 )
@@ -664,7 +668,7 @@ internal fun ContactsScreen(
                                                                     R.string.shell_more_contact_deleted_undo,
                                                                     removed.name,
                                                                 )
-                                                                val undoLabel = ctx.getString(R.string.shell_undo_action)
+                                                                val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
                                                                 val _ = scope.launch {
                                                                     showUndoSnackbar(snack, msg, undoLabel) {
                                                                         host.saveContact(removed)
@@ -739,8 +743,8 @@ internal fun ContactsScreen(
     }
 
     if (showAddDialog) {
-        val friendLabel = stringResource(R.string.social_people_badge_friend)
-        val recentLabel = stringResource(R.string.social_people_hub_tab_recent)
+        val friendLabel = stringResource(UiComponentsR.string.social_people_badge_friend)
+        val recentLabel = stringResource(ViewerHostR.string.social_people_hub_tab_recent)
         val savedIds = remember(contacts) { contacts.mapTo(HashSet(contacts.size)) { it.id } }
         val candidates = remember(friends, recentPeople, savedIds, knownNames, host.session.selfId, friendLabel, recentLabel, activeLocale) {
             buildUnsavedContactCandidates(
@@ -897,7 +901,7 @@ private fun AddContactDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("add_contact_cancel_button"),
             ) {
-                Text(stringResource(R.string.shell_login_cancel))
+                Text(stringResource(UiComponentsR.string.shell_login_cancel))
             }
         },
     ) {
@@ -1126,7 +1130,7 @@ private fun ContactEditor(
                 onClick = onCancel,
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            ) { Text(stringResource(R.string.shell_login_cancel)) }
+            ) { Text(stringResource(UiComponentsR.string.shell_login_cancel)) }
         }
     }
 }

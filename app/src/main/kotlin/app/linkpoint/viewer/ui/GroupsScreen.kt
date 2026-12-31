@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme
@@ -124,7 +125,7 @@ fun GroupsScreen(
     val uiScope = rememberCoroutineScope()
     val hostSnack = LocalSnackbarHostState.current
     val ctx = LocalContext.current
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     val titleUpdateFailedMsg = stringResource(R.string.group_title_update_failed)
     val prefUpdateFailedMsg = stringResource(R.string.group_preference_update_failed)
     val roleTitleLoadFailedMsg = stringResource(R.string.group_role_title_load_failed)
@@ -200,7 +201,7 @@ fun GroupsScreen(
                         ) {
                             Icon(LinkpointIcons.Action.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                            Text(stringResource(R.string.group_action_create_group))
+                            Text(stringResource(UiComponentsR.string.group_action_create_group))
                         }
                     }
                 }

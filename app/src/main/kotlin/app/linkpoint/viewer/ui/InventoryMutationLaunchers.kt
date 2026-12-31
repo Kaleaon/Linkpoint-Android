@@ -1,10 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import app.linkpoint.core.model.BulkInventoryResult
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -36,7 +36,7 @@ internal fun launchInventoryMutation(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    error = e.toUserFacingError(ctx, fallbackMessage = ctx.getString(R.string.social_inventory_action_failed, actionLabel))
+                    error = e.toUserFacingError(ctx, fallbackMessage = ctx.getString(UiComponentsR.string.social_inventory_action_failed, actionLabel))
                 } finally {
                     mutationBusy = false
                 }
@@ -104,7 +104,7 @@ internal fun launchBulkInventoryOperation(
                             error = details.single()
                         } else if (routeSingleTotalFailureToErrorBanner && result.succeeded == 0 && details.isEmpty()) {
                             bulkFailureDetails = emptyList()
-                            error = ctx.getString(R.string.social_inventory_complete_failed, verb)
+                            error = ctx.getString(UiComponentsR.string.social_inventory_complete_failed, verb)
                         } else {
                             bulkFailureDetails = details
                         }
@@ -123,7 +123,7 @@ internal fun launchBulkInventoryOperation(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val msg = e.toUserFacingError(ctx, fallbackMessage = ctx.getString(R.string.social_inventory_complete_failed, verb))
+                    val msg = e.toUserFacingError(ctx, fallbackMessage = ctx.getString(UiComponentsR.string.social_inventory_complete_failed, verb))
                     error = msg
                     failureMessage = msg
                 } finally {

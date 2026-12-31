@@ -1,5 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.theme.R as ViewerThemeR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.ui.text.TextStyle
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.cache.CacheBucket
@@ -710,18 +717,18 @@ class UiLocalizationCoverageTest {
     @Test
     fun indirectEnumLabelAndUiFallbackScannersDetectLeaksAndAllowLocalizedForms() {
         val leakyEnumSrc = """
-            val a = resources.getString(R.string.world_build_studio_status_changed_shape, preset.label)
-            val b = stringResource(R.string.settings_mcp_hud_wants_to_run, pending.clientName, pending.toolTitle, pending.category.label)
-            val c = LocalizedStringSpec(R.string.core_notice_rlva_remove_wearable_restricted, listOf(wearableType.label))
-            val d = LocalizedStringSpec(R.string.core_notice_cannot_remove_required_body_part_named, listOf(type.label))
+            val a = resources.getString(BuildStudioR.string.world_build_studio_status_changed_shape, preset.label)
+            val b = stringResource(ViewerHostR.string.settings_mcp_hud_wants_to_run, pending.clientName, pending.toolTitle, pending.category.label)
+            val c = LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_remove_wearable_restricted, listOf(wearableType.label))
+            val d = LocalizedStringSpec(UiComponentsR.string.core_notice_cannot_remove_required_body_part_named, listOf(type.label))
         """.trimIndent()
         val enumHits = findRawMappedEnumLabelFormatArgs(leakyEnumSrc)
         assertEquals(4, enumHits.size)
 
         val localizedEnumSrc = """
-            val a = resources.getString(R.string.world_build_studio_status_changed_shape, resources.getString(preset.labelRes()))
-            val b = stringResource(R.string.settings_mcp_hud_wants_to_run, pending.clientName, pending.toolTitle, stringResource(pending.category.labelRes()))
-            val c = LocalizedStringSpec(R.string.core_notice_rlva_remove_wearable_restricted, listOf(LocalizedStringSpec(wearableType.labelRes())))
+            val a = resources.getString(BuildStudioR.string.world_build_studio_status_changed_shape, resources.getString(preset.labelRes()))
+            val b = stringResource(ViewerHostR.string.settings_mcp_hud_wants_to_run, pending.clientName, pending.toolTitle, stringResource(pending.category.labelRes()))
+            val c = LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_remove_wearable_restricted, listOf(LocalizedStringSpec(wearableType.labelRes())))
         """.trimIndent()
         assertEquals(emptyList<String>(), findRawMappedEnumLabelFormatArgs(localizedEnumSrc))
 
@@ -734,7 +741,7 @@ class UiLocalizationCoverageTest {
 
         val localizedFallbackSrc = """
             val a = name.ifBlank { residentFallback }
-            val b = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
+            val b = dest.name.ifBlank { ctx.getString(UiComponentsR.string.inventory_picker_root_my_inventory) }
             val c = label ?: folderFallback
         """.trimIndent()
         assertEquals(emptyList<String>(), findHardcodedUiFallbackLiterals(localizedFallbackSrc))
@@ -1297,7 +1304,7 @@ class UiLocalizationCoverageTest {
         }
 
         val subViewShortLabelHits = findWrapperAndAccessibilityHardcodedLiterals(
-            """SubViewEntry(id = "marketplace", labelRes = R.string.inventory_tab_marketplace, shortLabel = "Marketplace")""",
+            """SubViewEntry(id = "marketplace", labelRes = ViewerHostR.string.inventory_tab_marketplace, shortLabel = "Marketplace")""",
         )
         assertTrue(
             "Expected hardcoded SubViewEntry shortLabel to be flagged, got $subViewShortLabelHits",
@@ -4951,11 +4958,11 @@ class UiLocalizationCoverageTest {
             attachmentPointResIds.toSet().size,
         )
         assertEquals(
-            UiText.StringResource(R.string.enum_attachment_point_generic),
+            UiText.StringResource(ViewerHostR.string.enum_attachment_point_generic),
             attachmentPointLabelUiText(0),
         )
         assertEquals(
-            UiText.StringResource(R.string.enum_attachment_point_numbered, 99),
+            UiText.StringResource(UiComponentsR.string.enum_attachment_point_numbered, 99),
             attachmentPointLabelUiText(99),
         )
 
@@ -5110,20 +5117,20 @@ class UiLocalizationCoverageTest {
 
         // All 12 AppFunctions error resources (11 strings + 1 plurals) + routine copy format string
         listOf(
-            "app_functions_error_disabled" to R.string.app_functions_error_disabled,
-            "app_functions_error_unknown_function" to R.string.app_functions_error_unknown_function,
-            "app_functions_error_kill_switch_engaged" to R.string.app_functions_error_kill_switch_engaged,
-            "app_functions_error_runner_uninitialized" to R.string.app_functions_error_runner_uninitialized,
-            "app_functions_error_missing_routine_selector" to R.string.app_functions_error_missing_routine_selector,
-            "app_functions_error_routine_not_found" to R.string.app_functions_error_routine_not_found,
-            "app_functions_error_disallowed_routine_tool" to R.string.app_functions_error_disallowed_routine_tool,
-            "app_functions_error_routine_cancelled" to R.plurals.app_functions_error_routine_cancelled,
-            "app_functions_error_routine_failed" to R.string.app_functions_error_routine_failed,
-            "app_functions_error_routine_already_running" to R.string.app_functions_error_routine_already_running,
-            "app_functions_error_runtime_unavailable" to R.string.app_functions_error_runtime_unavailable,
-            "app_functions_error_cancelled" to R.string.app_functions_error_cancelled,
-            "app_functions_error_unexpected" to R.string.app_functions_error_unexpected,
-            "automation_routine_copy_name" to R.string.automation_routine_copy_name,
+            "app_functions_error_disabled" to ViewerHostR.string.app_functions_error_disabled,
+            "app_functions_error_unknown_function" to ViewerHostR.string.app_functions_error_unknown_function,
+            "app_functions_error_kill_switch_engaged" to ViewerHostR.string.app_functions_error_kill_switch_engaged,
+            "app_functions_error_runner_uninitialized" to ViewerHostR.string.app_functions_error_runner_uninitialized,
+            "app_functions_error_missing_routine_selector" to ViewerHostR.string.app_functions_error_missing_routine_selector,
+            "app_functions_error_routine_not_found" to ViewerHostR.string.app_functions_error_routine_not_found,
+            "app_functions_error_disallowed_routine_tool" to ViewerHostR.string.app_functions_error_disallowed_routine_tool,
+            "app_functions_error_routine_cancelled" to ViewerHostR.plurals.app_functions_error_routine_cancelled,
+            "app_functions_error_routine_failed" to ViewerHostR.string.app_functions_error_routine_failed,
+            "app_functions_error_routine_already_running" to ViewerHostR.string.app_functions_error_routine_already_running,
+            "app_functions_error_runtime_unavailable" to ViewerHostR.string.app_functions_error_runtime_unavailable,
+            "app_functions_error_cancelled" to ViewerHostR.string.app_functions_error_cancelled,
+            "app_functions_error_unexpected" to ViewerHostR.string.app_functions_error_unexpected,
+            "automation_routine_copy_name" to UiComponentsR.string.automation_routine_copy_name,
         ).forEach { (k, id) -> record(k, id) }
 
         assertTrue("Expected hundreds of verified @StringRes mappings", checkedIds.size >= 400)
@@ -5520,7 +5527,7 @@ class UiLocalizationCoverageTest {
 
         val goodPluralSource = """
             // if (count == 1) "commented out"
-            fun label(count: Int): UiText = UiText.PluralResource(R.plurals.world_map_resident_count, count, count)
+            fun label(count: Int): UiText = UiText.PluralResource(UiComponentsR.plurals.world_map_resident_count, count, count)
         """.trimIndent()
         assertTrue(findManualEnglishPluralViolations("GoodSample.kt", goodPluralSource).isEmpty())
 
@@ -5539,8 +5546,8 @@ class UiLocalizationCoverageTest {
         val goodStateSource = """
             fun onSave(ctx: Context) {
                 // statusMessage = "Commented out"
-                statusMessage = ctx.getString(R.string.world_estate_status_applied_region_settings)
-                onStatus(ctx.getString(R.string.world_estate_status_applied_estate_settings))
+                statusMessage = ctx.getString(WorldToolsR.string.world_estate_status_applied_region_settings)
+                onStatus(ctx.getString(WorldToolsR.string.world_estate_status_applied_estate_settings))
                 notecardError = ""
             }
         """.trimIndent()
@@ -6119,14 +6126,14 @@ class UiLocalizationCoverageTest {
     @Test
     fun centralizedSkyAndRoutineLabelMappersCoverAllKeysAndSixScreensAvoidRawLiterals() {
         val skyCases = listOf(
-            "Region" to R.string.world_quick_prefs_sky_preset_region,
-            "Sunrise" to R.string.world_quick_prefs_sky_preset_sunrise,
-            "Midday" to R.string.world_quick_prefs_sky_preset_midday,
-            "Golden Hour" to R.string.world_quick_prefs_sky_preset_golden_hour,
-            "Portrait" to R.string.world_quick_prefs_sky_preset_portrait,
-            "Sunset" to R.string.world_quick_prefs_sky_preset_sunset,
-            "Midnight" to R.string.world_quick_prefs_sky_preset_midnight,
-            "Custom" to R.string.world_quick_prefs_sky_preset_custom,
+            "Region" to UiComponentsR.string.world_quick_prefs_sky_preset_region,
+            "Sunrise" to UiComponentsR.string.world_quick_prefs_sky_preset_sunrise,
+            "Midday" to UiComponentsR.string.world_quick_prefs_sky_preset_midday,
+            "Golden Hour" to UiComponentsR.string.world_quick_prefs_sky_preset_golden_hour,
+            "Portrait" to UiComponentsR.string.world_quick_prefs_sky_preset_portrait,
+            "Sunset" to UiComponentsR.string.world_quick_prefs_sky_preset_sunset,
+            "Midnight" to UiComponentsR.string.world_quick_prefs_sky_preset_midnight,
+            "Custom" to UiComponentsR.string.world_quick_prefs_sky_preset_custom,
         )
         for ((key, expectedRes) in skyCases) {
             assertEquals("skyPresetLabelResOrNull($key)", expectedRes, skyPresetLabelResOrNull(key))
@@ -6139,7 +6146,7 @@ class UiLocalizationCoverageTest {
         }
         assertEquals(skyCases.size, skyCases.map { it.second }.toSet().size)
         assertNull(skyPresetLabelResOrNull("unknown_sky"))
-        assertEquals(R.string.world_quick_prefs_sky_preset_region, skyPresetLabelRes("unknown_sky"))
+        assertEquals(UiComponentsR.string.world_quick_prefs_sky_preset_region, skyPresetLabelRes("unknown_sky"))
 
         val presenceCases = listOf(
             "online" to (PresenceStatus.ONLINE to PresenceStatus.ONLINE.presenceShortLabelRes()),
@@ -6159,7 +6166,7 @@ class UiLocalizationCoverageTest {
             "left" to CameraSnapPreset.LEFT.labelRes(),
             "right" to CameraSnapPreset.RIGHT.labelRes(),
             "overhead" to CameraSnapPreset.OVERHEAD.labelRes(),
-            "reset" to R.string.automation_camera_preset_reset,
+            "reset" to UiComponentsR.string.automation_camera_preset_reset,
         )
         for ((key, expectedRes) in cameraCases) {
             assertEquals("routineCameraPresetLabelResOrNull($key)", expectedRes, routineCameraPresetLabelResOrNull(key))
@@ -6312,7 +6319,7 @@ class UiLocalizationCoverageTest {
             ).joinToString("\n") { readUtf8(File(uiDir, it)) }
         assertTrue(
             "BuildStudioSheet should use inventory_properties_perm_modify",
-            "R.string.inventory_properties_perm_modify" in buildStudioSrc,
+            "InventoryR.string.inventory_properties_perm_modify" in buildStudioSrc,
         )
         assertTrue(
             "BuildStudioSheet should use world_object_perm_none",
@@ -6342,7 +6349,7 @@ class UiLocalizationCoverageTest {
             readUtf8(File(uiDir, "ProfileExtrasActionsAndPortrait.kt"))
         assertTrue(
             "ProfileExtrasActionsAndPortrait should use social_profile_action_im",
-            "R.string.social_profile_action_im" in profileExtrasSrc,
+            "ViewerHostR.string.social_profile_action_im" in profileExtrasSrc,
         )
         assertFalse("ProfileExtrasDialog must not hardcode Text(\"IM\")", "Text(\"IM\")" in profileExtrasSrc)
     }
@@ -6402,11 +6409,11 @@ class UiLocalizationCoverageTest {
 
         // 2. Verify @StringRes lookup helpers cover 100% of canonical catalog entries while keeping custom fallbacks null.
         assertEquals(
-            R.string.settings_theme_pack_frutiger_aero_name,
+            UiComponentsR.string.settings_theme_pack_frutiger_aero_name,
             LayoutPacks.FRUTIGER_AERO.localizedNameResOrNull(),
         )
         assertEquals(
-            R.string.settings_theme_pack_frutiger_aero_subtitle,
+            UiComponentsR.string.settings_theme_pack_frutiger_aero_subtitle,
             LayoutPacks.FRUTIGER_AERO.localizedSubtitleResOrNull(),
         )
         for (pack in CanonicalLayoutPacks.ALL) {
@@ -6422,10 +6429,10 @@ class UiLocalizationCoverageTest {
 
         val aeroPalette = Palettes.byKey("aero")
         val aeroAuroraPalette = Palettes.byKey("aero_aurora")
-        assertEquals(R.string.settings_theme_palette_aero_name, aeroPalette.localizedNameResOrNull())
-        assertEquals(R.string.settings_theme_palette_aero_note, aeroPalette.localizedNoteResOrNull())
-        assertEquals(R.string.settings_theme_palette_aero_aurora_name, aeroAuroraPalette.localizedNameResOrNull())
-        assertEquals(R.string.settings_theme_palette_aero_aurora_note, aeroAuroraPalette.localizedNoteResOrNull())
+        assertEquals(UiComponentsR.string.settings_theme_palette_aero_name, aeroPalette.localizedNameResOrNull())
+        assertEquals(UiComponentsR.string.settings_theme_palette_aero_note, aeroPalette.localizedNoteResOrNull())
+        assertEquals(UiComponentsR.string.settings_theme_palette_aero_aurora_name, aeroAuroraPalette.localizedNameResOrNull())
+        assertEquals(UiComponentsR.string.settings_theme_palette_aero_aurora_note, aeroAuroraPalette.localizedNoteResOrNull())
         for (palette in CanonicalPalettes.ALL) {
             assertNotNull(
                 "Missing localizedNameResOrNull for palette ${palette.key}",
@@ -6449,27 +6456,27 @@ class UiLocalizationCoverageTest {
         val aeroCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull { it.id == "frutiger_aero_glass" }
         assertNotNull("Expected frutiger_aero_glass in LayoutPacks.FEATURED_COMBOS", aeroCombo)
         assertEquals(
-            R.string.settings_theme_combo_frutiger_aero_glass_label,
+            ViewerThemeR.string.settings_theme_combo_frutiger_aero_glass_label,
             aeroCombo!!.localizedLabelResOrNull(),
         )
         val artDecoCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull { it.id == "art_deco_gold" }
         assertNotNull("Expected art_deco_gold in LayoutPacks.FEATURED_COMBOS", artDecoCombo)
         assertEquals(
-            R.string.settings_theme_combo_art_deco_gold_label,
+            ViewerThemeR.string.settings_theme_combo_art_deco_gold_label,
             artDecoCombo!!.localizedLabelResOrNull(),
         )
         assertEquals(
-            R.string.settings_theme_combo_art_deco_gold_label,
+            ViewerThemeR.string.settings_theme_combo_art_deco_gold_label,
             artDecoCombo.copy(labelRes = null).localizedLabelResOrNull(),
         )
         val skeuomorphCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull { it.id == "skeuomorph_cassette" }
         assertNotNull("Expected skeuomorph_cassette in LayoutPacks.FEATURED_COMBOS", skeuomorphCombo)
         assertEquals(
-            R.string.settings_theme_combo_skeuomorph_cassette_label,
+            ViewerThemeR.string.settings_theme_combo_skeuomorph_cassette_label,
             skeuomorphCombo!!.localizedLabelResOrNull(),
         )
         assertEquals(
-            R.string.settings_theme_combo_skeuomorph_cassette_label,
+            ViewerThemeR.string.settings_theme_combo_skeuomorph_cassette_label,
             skeuomorphCombo.copy(labelRes = null).localizedLabelResOrNull(),
         )
         for (combo in LayoutPacks.FEATURED_COMBOS) {
@@ -6697,9 +6704,9 @@ class UiLocalizationCoverageTest {
 
         // Verify GridConsoleSeverity maps exhaustively to localized @StringRes resources.
         val severityResByEnum = GridConsoleSeverity.entries.associateWith { GridConsoleLogic.severityLabelRes(it) }
-        assertEquals(R.string.dest_grid_console_severity_info, severityResByEnum[GridConsoleSeverity.INFO])
-        assertEquals(R.string.dest_grid_console_severity_warn, severityResByEnum[GridConsoleSeverity.WARN])
-        assertEquals(R.string.dest_grid_console_severity_error, severityResByEnum[GridConsoleSeverity.ERROR])
+        assertEquals(SettingsR.string.dest_grid_console_severity_info, severityResByEnum[GridConsoleSeverity.INFO])
+        assertEquals(SettingsR.string.dest_grid_console_severity_warn, severityResByEnum[GridConsoleSeverity.WARN])
+        assertEquals(SettingsR.string.dest_grid_console_severity_error, severityResByEnum[GridConsoleSeverity.ERROR])
 
         // Verify TransactionsLogic.formatReceiptText() uses injected ReceiptLabels status text
         // and preserves valid English defaults when called without an Android Context.
@@ -6788,8 +6795,8 @@ class UiLocalizationCoverageTest {
             ".ifBlank { \"Parcel\" }" in buyLandSrc,
         )
         assertTrue(
-            "BuyLandModal.kt should use R.string.settings_estate_tools_parcel_fallback",
-            "R.string.settings_estate_tools_parcel_fallback" in buyLandSrc,
+            "BuyLandModal.kt should use WorldToolsR.string.settings_estate_tools_parcel_fallback",
+            "WorldToolsR.string.settings_estate_tools_parcel_fallback" in buyLandSrc,
         )
 
         val parcelAdminSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "ParcelAdminScreenState")
@@ -6905,8 +6912,8 @@ class UiLocalizationCoverageTest {
         }
 
         // 6. Telemetry fallback strings used by DesktopMenuTelemetryStrip
-        recordDesktopRes("DesktopMenuTelemetryStrip.fps", R.string.world_lag_meter_fps_value)
-        recordDesktopRes("DesktopMenuTelemetryStrip.balance", R.string.commerce_linden_placeholder)
+        recordDesktopRes("DesktopMenuTelemetryStrip.fps", WorldToolsR.string.world_lag_meter_fps_value)
+        recordDesktopRes("DesktopMenuTelemetryStrip.balance", WorldToolsR.string.commerce_linden_placeholder)
 
         // Verify every referenced string key exists and is non-blank in base English + all 10 Tier-1 locales.
         val resDir = resolveAppFile("src/main/res")
@@ -7378,7 +7385,7 @@ class UiLocalizationCoverageTest {
         assertEquals(169, VisualParams.ALL_SLIDERS.size)
         assertEquals(
             "PARAM_ID_HOVER must reuse appearance_wearable_shape_hover_label",
-            R.string.appearance_wearable_shape_hover_label,
+            UiComponentsR.string.appearance_wearable_shape_hover_label,
             visualParamLabelResOrNull(VisualParams.PARAM_ID_HOVER),
         )
         val sliderResIds = VisualParams.ALL_SLIDERS.map { spec ->

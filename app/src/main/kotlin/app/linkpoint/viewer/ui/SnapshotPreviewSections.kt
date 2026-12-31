@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -151,7 +152,7 @@ internal fun SnapshotPreviewInventorySection(
         onClick = {
             val bmp = rawBitmap ?: return@ThemedButton
             if (bmp.isRecycled || !hasUploadCap || isBusySubmitting) return@ThemedButton
-            val unknownError = ctx.getString(R.string.phototools_error_unknown)
+            val unknownError = ctx.getString(WorldToolsR.string.phototools_error_unknown)
             when (uploadState) {
                 is SnapshotUploadState.Quoted -> {
                     onUploadStateChange(SnapshotUploadState.Uploading)
@@ -165,7 +166,7 @@ internal fun SnapshotPreviewInventorySection(
                                 mapError = { err ->
                                     err.toUserFacingError(
                                         context = ctx,
-                                        fallbackResId = R.string.phototools_error_unknown,
+                                        fallbackResId = WorldToolsR.string.phototools_error_unknown,
                                         logTag = "SnapshotPreview",
                                     )
                                 },
@@ -253,7 +254,7 @@ internal fun SnapshotPreviewInventorySection(
                                 mapError = { err ->
                                     err.toUserFacingError(
                                         context = ctx,
-                                        fallbackResId = R.string.phototools_error_unknown,
+                                        fallbackResId = WorldToolsR.string.phototools_error_unknown,
                                         logTag = "SnapshotPreview",
                                     )
                                 },

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -33,7 +34,6 @@ import app.linkpoint.core.scene.ProceduralArrayPreflightResult
 import app.linkpoint.core.scene.ProceduralArraySolution
 import app.linkpoint.core.scene.ProceduralArraySourceMode
 import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -864,11 +864,11 @@ private fun ArrayFloatStepperSliderRow(
 }
 
 private fun ProceduralArrayMode.labelRes(): Int = when (this) {
-    ProceduralArrayMode.LINEAR -> ViewerResourceBridge.stringResByName("world_build_array_mode_linear", "Linear")
-    ProceduralArrayMode.GRID -> ViewerResourceBridge.stringResByName("world_build_array_mode_grid", "Grid")
-    ProceduralArrayMode.RADIAL -> ViewerResourceBridge.stringResByName("world_build_array_mode_radial", "Radial")
-    ProceduralArrayMode.SPIRAL_STAIRCASE -> ViewerResourceBridge.stringResByName("world_build_array_mode_spiral", "Spiral")
-    ProceduralArrayMode.ARCH -> ViewerResourceBridge.stringResByName("world_build_array_mode_arch", "Arch")
+    ProceduralArrayMode.LINEAR -> BuildStudioR.string.world_build_array_mode_linear
+    ProceduralArrayMode.GRID -> BuildStudioR.string.world_build_array_mode_grid
+    ProceduralArrayMode.RADIAL -> BuildStudioR.string.world_build_array_mode_radial
+    ProceduralArrayMode.SPIRAL_STAIRCASE -> BuildStudioR.string.world_build_array_mode_spiral
+    ProceduralArrayMode.ARCH -> BuildStudioR.string.world_build_array_mode_arch
 }
 
 @Composable

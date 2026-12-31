@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
@@ -648,31 +650,31 @@ class NonWorldSplitSelectionStateTest {
     @Test
     fun inventoryDetailPrimaryActionLabelRes_mapsViewableTypesAndLeavesWearablesPrimary() {
         assertEquals(
-            R.string.notecard_action_teleport,
+            UiComponentsR.string.notecard_action_teleport,
             inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM),
         )
         assertEquals(
-            R.string.social_info_read,
+            UiComponentsR.string.social_info_read,
             inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_NOTECARD_READER),
         )
         assertEquals(
-            R.string.notecard_action_preview,
+            UiComponentsR.string.notecard_action_preview,
             inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW),
         )
         assertEquals(
-            R.string.social_info_edit,
+            UiComponentsR.string.social_info_edit,
             inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR),
         )
         assertEquals(
-            R.string.media_action_play,
+            ViewerHostR.string.media_action_play,
             inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW),
         )
         assertEquals(
-            R.string.notecard_action_preview,
+            UiComponentsR.string.notecard_action_preview,
             inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW),
         )
         assertEquals(
-            R.string.notecard_action_open,
+            UiComponentsR.string.notecard_action_open,
             inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER),
         )
         assertNull(
@@ -760,15 +762,15 @@ class NonWorldSplitSelectionStateTest {
 
     @Test
     fun parcelDetailTabLabelRes_mapsKnownTabsAndDefaultsToGeneral() {
-        assertEquals(R.string.enum_parcel_admin_tab_general, parcelDetailTabLabelRes("general"))
-        assertEquals(R.string.enum_parcel_admin_tab_media, parcelDetailTabLabelRes("media"))
+        assertEquals(ViewerHostR.string.enum_parcel_admin_tab_general, parcelDetailTabLabelRes("general"))
+        assertEquals(ViewerHostR.string.enum_parcel_admin_tab_media, parcelDetailTabLabelRes("media"))
         assertEquals(R.string.enum_parcel_admin_tab_permissions, parcelDetailTabLabelRes("permissions"))
-        assertEquals(R.string.enum_parcel_admin_tab_objects, parcelDetailTabLabelRes("objects"))
+        assertEquals(ViewerHostR.string.enum_parcel_admin_tab_objects, parcelDetailTabLabelRes("objects"))
         assertEquals(R.string.enum_parcel_admin_tab_access, parcelDetailTabLabelRes("access"))
-        assertEquals(R.string.enum_parcel_admin_tab_terraform, parcelDetailTabLabelRes("terraform"))
+        assertEquals(ViewerHostR.string.enum_parcel_admin_tab_terraform, parcelDetailTabLabelRes("terraform"))
         assertEquals(R.string.enum_parcel_admin_tab_estate, parcelDetailTabLabelRes("estate"))
-        assertEquals(R.string.enum_parcel_admin_tab_experiences, parcelDetailTabLabelRes("experiences"))
-        assertEquals(R.string.enum_parcel_admin_tab_general, parcelDetailTabLabelRes("unknown"))
+        assertEquals(ViewerHostR.string.enum_parcel_admin_tab_experiences, parcelDetailTabLabelRes("experiences"))
+        assertEquals(ViewerHostR.string.enum_parcel_admin_tab_general, parcelDetailTabLabelRes("unknown"))
     }
 
     @Test

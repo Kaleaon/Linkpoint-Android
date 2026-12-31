@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.groups
 
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
@@ -865,8 +867,8 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
         val posted = Shadows.shadowOf(nm).allNotifications.single()
         val title = posted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString().orEmpty()
         val text = posted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString().orEmpty()
-        assertEquals(context.getString(R.string.privacy_shield_redacted_notification_title), title)
-        assertEquals(context.getString(R.string.privacy_shield_redacted_notification_body), text)
+        assertEquals(context.getString(ViewerHostR.string.privacy_shield_redacted_notification_title), title)
+        assertEquals(context.getString(ViewerHostR.string.privacy_shield_redacted_notification_body), text)
         assertFalse(title.contains("Secret Builders Guild"))
         assertFalse(text.contains("Confidential Launch Plan"))
         assertEquals(NotificationCompat.VISIBILITY_PRIVATE, posted.visibility)
@@ -916,8 +918,8 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
         val posted = Shadows.shadowOf(nm).allNotifications.single()
         val title = posted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString().orEmpty()
         val text = posted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString().orEmpty()
-        assertEquals(context.getString(R.string.privacy_shield_redacted_notification_title), title)
-        assertEquals(context.getString(R.string.privacy_shield_redacted_notification_body), text)
+        assertEquals(context.getString(ViewerHostR.string.privacy_shield_redacted_notification_title), title)
+        assertEquals(context.getString(ViewerHostR.string.privacy_shield_redacted_notification_body), text)
         assertFalse(title.contains("Offline Secret Group"))
         assertFalse(text.contains("Private Offline Subject"))
         assertEquals(NotificationCompat.VISIBILITY_PRIVATE, posted.visibility)
@@ -1026,7 +1028,7 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
 
             val nm = context.getSystemService(NotificationManager::class.java)
             val unredacted = Shadows.shadowOf(nm).allNotifications.last()
-            val expectedGroupsLabel = jaContext.getString(R.string.cmd_palette_shortcut_open_groups_title)
+            val expectedGroupsLabel = jaContext.getString(UiComponentsR.string.cmd_palette_shortcut_open_groups_title)
             val expectedTitle = jaContext.getString(R.string.group_scheduled_notice_reminder_title, expectedGroupsLabel)
             val expectedBody = jaContext.getString(R.string.group_scheduled_notice_reminder_body, "Weekly Meetup")
             assertEquals(expectedTitle, unredacted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString())
@@ -1039,11 +1041,11 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
 
             val redacted = Shadows.shadowOf(nm).allNotifications.last()
             assertEquals(
-                jaContext.getString(R.string.privacy_shield_redacted_notification_title),
+                jaContext.getString(ViewerHostR.string.privacy_shield_redacted_notification_title),
                 redacted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString(),
             )
             assertEquals(
-                jaContext.getString(R.string.privacy_shield_redacted_notification_body),
+                jaContext.getString(ViewerHostR.string.privacy_shield_redacted_notification_body),
                 redacted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString(),
             )
         } finally {

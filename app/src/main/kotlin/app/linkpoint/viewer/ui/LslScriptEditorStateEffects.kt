@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -96,7 +99,7 @@ internal fun rememberLslScriptDictationBindings(
     var dictationHasPreview by remember(itemId) { mutableStateOf(false) }
     var dictationSessionActive by remember(itemId, dictationController) { mutableStateOf(false) }
     var lastHandledDictationSeq by remember(dictationController) { mutableLongStateOf(0L) }
-    val micPermissionDeniedMsg = stringResource(R.string.world_world_chat_bar_dictate_permission_denied)
+    val micPermissionDeniedMsg = stringResource(SocialR.string.world_world_chat_bar_dictate_permission_denied)
 
     DisposableEffect(lifecycleOwner, dictationController) {
         lifecycleOwner.lifecycle.addObserver(dictationController)
@@ -436,7 +439,7 @@ internal fun LslScriptLoadAndAnalysisEffects(
                 } catch (err: Exception) {
                     val isRlvaBlocked = err is IllegalStateException && !host.session.rlva.canViewScript()
                     val detail = if (isRlvaBlocked) {
-                        context.getString(R.string.core_notice_rlva_viewscript_restricted)
+                        context.getString(UiComponentsR.string.core_notice_rlva_viewscript_restricted)
                     } else {
                         err.message?.takeIf { it.isNotBlank() }
                             ?: context.getString(R.string.world_lsl_script_editor_load_error_fallback)
@@ -653,7 +656,7 @@ internal fun rememberLslScriptFileTransferActions(
 
     val launchOpenScriptFile: () -> Unit = {
         val _ = openScriptFileLauncher.safeLaunch(ScriptFileTransferLogic.OPEN_DOCUMENT_MIME_TYPES) {
-            onStatusChange(context.getString(R.string.picker_file_unavailable), true)
+            onStatusChange(context.getString(UiComponentsR.string.picker_file_unavailable), true)
         }
     }
 
@@ -681,7 +684,7 @@ internal fun rememberLslScriptFileTransferActions(
             onPendingExportKindChange(kind)
             onPendingExportFileNameChange(suggested)
             val _ = saveScriptFileLauncher.safeLaunch(suggested) {
-                onStatusChange(context.getString(R.string.picker_file_unavailable), true)
+                onStatusChange(context.getString(UiComponentsR.string.picker_file_unavailable), true)
             }
         }
     }
@@ -777,14 +780,14 @@ internal suspend fun executeLslSimulatorSave(
         onStatusChange(
             when {
                 err is IllegalStateException && !host.session.rlva.canViewScript() ->
-                    context.getString(R.string.core_notice_rlva_viewscript_restricted)
+                    context.getString(UiComponentsR.string.core_notice_rlva_viewscript_restricted)
 
                 err is IllegalStateException ->
                     disconnectedMsg
 
                 else ->
                     err.message?.takeIf { it.isNotBlank() }
-                        ?: context.getString(R.string.world_lsl_script_editor_status_save_failed)
+                        ?: context.getString(SettingsR.string.world_lsl_script_editor_status_save_failed)
             },
             true,
         )

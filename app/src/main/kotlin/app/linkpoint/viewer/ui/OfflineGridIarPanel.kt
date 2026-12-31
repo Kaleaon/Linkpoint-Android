@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
@@ -181,7 +183,7 @@ internal fun OfflineGridIarPanel(
             val _ = inspectIarLauncher.safeLaunch(
                 arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*"),
             ) {
-                iarNotice = ctx.getString(R.string.picker_file_unavailable)
+                iarNotice = ctx.getString(UiComponentsR.string.picker_file_unavailable)
             }
         },
         onImportSelectedClick = {
@@ -447,7 +449,7 @@ internal fun formatIarImportError(context: Context, error: Throwable): String {
 
         else -> error.toUserFacingError(
             context = context,
-            fallbackResId = R.string.shell_dest_unknown_error,
+            fallbackResId = BuildStudioR.string.shell_dest_unknown_error,
             logTag = "LocalGridIar",
         )
     }

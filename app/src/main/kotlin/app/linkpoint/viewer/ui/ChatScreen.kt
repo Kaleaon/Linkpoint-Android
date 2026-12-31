@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
@@ -217,9 +220,9 @@ internal fun ChatSubViewTrailingActions(
                     OverflowMenuAction(
                         label = stringResource(
                             if (localSearchState.isOpen) {
-                                R.string.chat_inline_search_close_cd
+                                UiComponentsR.string.chat_inline_search_close_cd
                             } else {
-                                R.string.chat_inline_search_open_cd
+                                UiComponentsR.string.chat_inline_search_open_cd
                             },
                         ),
                         icon = LinkpointIcons.Action.Search,
@@ -286,7 +289,7 @@ internal fun ChatSubViewTrailingActions(
     }
     ThemedOverflowActionMenu(
         actions = chromeActions,
-        contentDescription = stringResource(R.string.tab_more),
+        contentDescription = stringResource(UiStateR.string.tab_more),
         triggerTestTag = "chat_chrome_more_button",
     )
 
@@ -452,7 +455,7 @@ fun ChatScreen(host: ViewerHost) {
     var showVoiceControlsSheet by rememberSaveable { mutableStateOf(false) }
     val pendingChatDropPayload by host.pendingChatDropPayload.collectAsStateWithLifecycle()
     val chatSnackbarHost = LocalSnackbarHostState.current
-    val shareFailedMsg = stringResource(R.string.inventory_share_failed)
+    val shareFailedMsg = stringResource(UiComponentsR.string.inventory_share_failed)
     val chatContext = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -568,7 +571,7 @@ fun ChatScreen(host: ViewerHost) {
                 }
 
                 else -> {
-                    val residentFallback = stringResource(R.string.notif_fallback_resident)
+                    val residentFallback = stringResource(ViewerHostR.string.notif_fallback_resident)
                     GroupsChat(
                         host = host,
                         groupTarget = groupTarget,
@@ -597,9 +600,9 @@ fun ChatScreen(host: ViewerHost) {
     dragDropState.pendingShareConfirm?.let { shareAction ->
         ThemedDialog(
             title = if (shareAction.requiresNoCopyConfirm) {
-                stringResource(R.string.inventory_share_nocopy_title)
+                stringResource(UiComponentsR.string.inventory_share_nocopy_title)
             } else {
-                stringResource(R.string.inventory_share_picker_title, LocaleFormatters.isolateBidi(shareAction.recipientName))
+                stringResource(UiComponentsR.string.inventory_share_picker_title, LocaleFormatters.isolateBidi(shareAction.recipientName))
             },
             onDismissRequest = { dragDropState.pendingShareConfirm = null },
             modifier = Modifier.testTag("chat_drop_share_confirm_dialog"),
@@ -648,7 +651,7 @@ fun ChatScreen(host: ViewerHost) {
                 ) {
                     Text(
                         if (shareAction.requiresNoCopyConfirm) {
-                            stringResource(R.string.inventory_share_nocopy_confirm)
+                            stringResource(UiComponentsR.string.inventory_share_nocopy_confirm)
                         } else {
                             stringResource(R.string.inventory_share_action_short)
                         },
@@ -660,14 +663,14 @@ fun ChatScreen(host: ViewerHost) {
                     onClick = { dragDropState.pendingShareConfirm = null },
                     variant = ThemedButtonVariant.TEXT,
                 ) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(UiComponentsR.string.action_cancel))
                 }
             },
         ) {
             Text(
                 text = if (shareAction.requiresNoCopyConfirm) {
                     stringResource(
-                        R.string.inventory_share_nocopy_body,
+                        UiComponentsR.string.inventory_share_nocopy_body,
                         LocaleFormatters.isolateBidi(shareAction.item.name),
                         LocaleFormatters.isolateBidi(shareAction.recipientName),
                     )
@@ -944,7 +947,7 @@ internal fun ChatDetailListContextCard(
             DetailMetadataRow(
                 label = stringResource(R.string.transactions_receipt_label_status),
                 value = stringResource(
-                    if (isConnected) R.string.presence_status_online else R.string.presence_status_offline,
+                    if (isConnected) ViewerHostR.string.presence_status_online else ViewerHostR.string.presence_status_offline,
                 ),
             )
             DetailMetadataRow(

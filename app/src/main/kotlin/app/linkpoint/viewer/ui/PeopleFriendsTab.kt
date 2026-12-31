@@ -1,5 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -115,7 +120,7 @@ fun FriendsScreen(
     var batchTeleportFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     var friendsActionFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     var conferenceSelectionFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     val conferenceStartFailedMsg = stringResource(R.string.chat_conference_escalate_start_failed)
     LaunchedEffect(isConnected) {
         if (isConnected) {
@@ -679,7 +684,7 @@ private fun FriendsHeaderSection(
         ) {
             Text(
                 text = host.session.selfName?.takeIf { it.isNotBlank() }
-                    ?: stringResource(R.string.tab_friends),
+                    ?: stringResource(UiStateR.string.tab_friends),
                 style = MaterialTheme.typography.titleSmall,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
@@ -717,11 +722,11 @@ private fun FriendsHeaderSection(
             ) {
                 Icon(LinkpointIcons.Avatar.AddFriend, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                Text(stringResource(R.string.social_people_add_friend))
+                Text(stringResource(SocialR.string.social_people_add_friend))
             }
             ThemedChip(
                 label = stringResource(
-                    if (conferenceSelectMode) R.string.social_conference_cancel else R.string.social_conference_select,
+                    if (conferenceSelectMode) WorldToolsR.string.social_conference_cancel else WorldToolsR.string.social_conference_select,
                 ),
                 icon = LinkpointIcons.Avatar.NearbyGroup,
                 checked = conferenceSelectMode,
@@ -803,7 +808,7 @@ private fun FriendsHeaderSection(
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.ClearInput,
-                            contentDescription = stringResource(R.string.social_people_friends_search_clear),
+                            contentDescription = stringResource(UiComponentsR.string.social_people_friends_search_clear),
                         )
                     }
                 }
@@ -826,7 +831,7 @@ private fun PendingFriendRequestsBanner(
 ) {
     if (pendingOffers.isEmpty()) return
     val cs = MaterialTheme.colorScheme
-    val residentFallback = stringResource(R.string.social_people_resident_fallback)
+    val residentFallback = stringResource(UiComponentsR.string.social_people_resident_fallback)
     val acceptLabel = stringResource(R.string.social_people_pending_requests_accept)
     val declineLabel = stringResource(R.string.social_people_pending_requests_decline)
 
@@ -948,11 +953,11 @@ private fun FriendListCard(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val displayName = resolvedSet.displayName(friend.name)
-    val residentFallback = stringResource(R.string.social_people_resident_fallback)
+    val residentFallback = stringResource(UiComponentsR.string.social_people_resident_fallback)
     val presenceLabel = when (friend.online) {
-        true -> stringResource(R.string.presence_status_online)
-        false -> stringResource(R.string.presence_status_offline)
-        null -> stringResource(R.string.social_people_status_unknown)
+        true -> stringResource(ViewerHostR.string.presence_status_online)
+        false -> stringResource(ViewerHostR.string.presence_status_offline)
+        null -> stringResource(SocialR.string.social_people_status_unknown)
     }
 
     ThemedCard(
@@ -1007,7 +1012,7 @@ private fun FriendListCard(
                                 stateDescriptionText = presenceLabel,
                             )
                             if (blocked) {
-                                val blockedLabel = stringResource(R.string.social_people_badge_blocked)
+                                val blockedLabel = stringResource(ViewerHostR.string.social_people_badge_blocked)
                                 ThemedStatusBadge(
                                     label = blockedLabel,
                                     icon = LinkpointIcons.Action.BlockBan,
@@ -1102,12 +1107,12 @@ private fun FriendListCard(
                 val onlineGranted = (friend.rightsGiven and FriendRights.ONLINE) != 0
                 val mapGranted = (friend.rightsGiven and FriendRights.MAP) != 0
                 val modifyGranted = (friend.rightsGiven and FriendRights.MODIFY) != 0
-                val seeOnlineLabel = stringResource(R.string.social_people_see_online)
-                val mapLocationLabel = stringResource(R.string.social_people_map_location)
-                val modifyObjectsLabel = stringResource(R.string.social_people_modify_objects)
-                val messageLabel = stringResource(R.string.social_people_message)
-                val offerTpLabel = stringResource(R.string.social_people_offer_teleport)
-                val profileLabel = stringResource(R.string.social_people_profile)
+                val seeOnlineLabel = stringResource(SocialR.string.social_people_see_online)
+                val mapLocationLabel = stringResource(SocialR.string.social_people_map_location)
+                val modifyObjectsLabel = stringResource(SocialR.string.social_people_modify_objects)
+                val messageLabel = stringResource(UiComponentsR.string.social_people_message)
+                val offerTpLabel = stringResource(UiComponentsR.string.social_people_offer_teleport)
+                val profileLabel = stringResource(UiComponentsR.string.social_people_profile)
                 val payLabel = stringResource(R.string.social_people_pay_linden)
 
                 FlowRow(

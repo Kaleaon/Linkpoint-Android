@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHost
@@ -25,7 +26,6 @@ import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -333,7 +333,7 @@ class RlvaSetGroupComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("grid_search_group_activate").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("grid_search_group_rlva_lock").assertIsDisplayed()
         assertEquals(
-            app.getString(R.string.core_notice_rlva_setgroup_restricted),
+            app.getString(UiComponentsR.string.core_notice_rlva_setgroup_restricted),
             SessionNoticeReason.RlvaSetGroupRestricted.formatLocalized(app),
         )
     }

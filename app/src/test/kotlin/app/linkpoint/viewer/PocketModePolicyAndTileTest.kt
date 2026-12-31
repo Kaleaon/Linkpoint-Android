@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.service.quicksettings.Tile
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -74,13 +75,13 @@ class PocketModePolicyAndTileTest {
         val inactive = mapPocketModeTileState(enabled = false)
         assertEquals(Tile.STATE_INACTIVE, inactive.state)
         assertEquals(R.string.qs_tile_pocket_mode_label, inactive.labelRes)
-        assertEquals(R.string.qs_tile_pocket_mode_off, inactive.subtitleRes)
+        assertEquals(ViewerHostR.string.qs_tile_pocket_mode_off, inactive.subtitleRes)
         assertEquals(R.drawable.ic_qs_pocket_mode, inactive.iconRes)
 
         val active = mapPocketModeTileState(enabled = true)
         assertEquals(Tile.STATE_ACTIVE, active.state)
         assertEquals(R.string.qs_tile_pocket_mode_label, active.labelRes)
-        assertEquals(R.string.qs_tile_pocket_mode_on, active.subtitleRes)
+        assertEquals(ViewerHostR.string.qs_tile_pocket_mode_on, active.subtitleRes)
         assertEquals(R.drawable.ic_qs_pocket_mode, active.iconRes)
 
         val recorded = mutableListOf<Boolean>()

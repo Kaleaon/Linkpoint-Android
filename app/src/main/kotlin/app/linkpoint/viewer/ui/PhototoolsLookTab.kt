@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -592,13 +593,13 @@ internal fun PhototoolsLookTabContent(
                 title = stringResource(R.string.world_phototools_quality_ssr_title),
                 summary = stringResource(
                     when (controlCap.ssrSummaryKey(ssrEnabled, dynamicSkyIbl)) {
-                        SsrSummaryKey.UNSUPPORTED_ES2 -> R.string.settings_graphics_ssr_summary_gles
+                        SsrSummaryKey.UNSUPPORTED_ES2 -> UiComponentsR.string.settings_graphics_ssr_summary_gles
 
-                        SsrSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_ssr_summary_battery_saver
+                        SsrSummaryKey.BATTERY_SAVER -> UiComponentsR.string.settings_graphics_ssr_summary_battery_saver
 
-                        SsrSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_ssr_summary_thermal
+                        SsrSummaryKey.THERMAL_THROTTLING -> UiComponentsR.string.settings_graphics_ssr_summary_thermal
 
-                        SsrSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_ssr_summary_constrained
+                        SsrSummaryKey.CONSTRAINED_TIER -> UiComponentsR.string.settings_graphics_ssr_summary_constrained
 
                         SsrSummaryKey.NEEDS_IBL -> R.string.world_phototools_quality_ssr_summary
 

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
@@ -50,7 +51,6 @@ import app.linkpoint.core.net.TelemetryEntry
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.BugReportExporter
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -212,9 +212,9 @@ object GridConsoleLogic {
 
     @StringRes
     fun severityLabelRes(severity: GridConsoleSeverity): Int = when (severity) {
-        GridConsoleSeverity.INFO -> ViewerResourceBridge.stringResByName("dest_grid_console_severity_info", "INFO")
-        GridConsoleSeverity.WARN -> ViewerResourceBridge.stringResByName("dest_grid_console_severity_warn", "WARN")
-        GridConsoleSeverity.ERROR -> ViewerResourceBridge.stringResByName("dest_grid_console_severity_error", "ERROR")
+        GridConsoleSeverity.INFO -> SettingsR.string.dest_grid_console_severity_info
+        GridConsoleSeverity.WARN -> SettingsR.string.dest_grid_console_severity_warn
+        GridConsoleSeverity.ERROR -> SettingsR.string.dest_grid_console_severity_error
     }
 
     fun formatDisplayTimestamp(
@@ -257,12 +257,12 @@ object GridConsoleLogic {
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val insertedUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IOException(context.getString(ViewerResourceBridge.stringResByName("dest_grid_console_export_create_failed", "MediaStore declined creating %1\$s in Downloads."), fileName))
+            ?: throw IOException(context.getString(SettingsR.string.dest_grid_console_export_create_failed, fileName))
         try {
             resolver.openOutputStream(insertedUri)?.use { out ->
                 out.write(content.toByteArray(Charsets.UTF_8))
                 out.flush()
-            } ?: throw IOException(context.getString(ViewerResourceBridge.stringResByName("dest_grid_console_export_open_failed", "Could not open Downloads output stream for %1\$s."), fileName))
+            } ?: throw IOException(context.getString(SettingsR.string.dest_grid_console_export_open_failed, fileName))
             val publishValues = ContentValues().apply {
                 put(MediaStore.Downloads.IS_PENDING, 0)
             }
@@ -551,7 +551,7 @@ fun GridConsoleScreen(
                                 val text = GridConsoleLogic.formatLogsForExport(filtered)
                                 scope.launch {
                                     clipboard.setClipEntry(
-                                        ClipData.newPlainText(context.getString(ViewerResourceBridge.stringResByName("shell_grid_console_logs_clipboard_label", "Grid Console Logs")), text).toClipEntry(),
+                                        ClipData.newPlainText(context.getString(SettingsR.string.shell_grid_console_logs_clipboard_label), text).toClipEntry(),
                                     )
                                     actionNotice = copiedNoticeTemplate
                                 }
@@ -573,16 +573,16 @@ fun GridConsoleScreen(
                                     actionNotice = GridConsoleLogic.runDownloadExport(
                                         export = { GridConsoleLogic.exportLogsToDownloads(context, text) },
                                         formatSuccess = { exportedPath ->
-                                            context.getString(ViewerResourceBridge.stringResByName("dest_grid_console_downloaded_notice", "Exported logs to %1\$s"), exportedPath)
+                                            context.getString(SettingsR.string.dest_grid_console_downloaded_notice, exportedPath)
                                         },
                                         formatFailure = { reason ->
-                                            context.getString(ViewerResourceBridge.stringResByName("dest_grid_console_download_failed_notice", "Failed to export logs: %1\$s"), reason)
+                                            context.getString(SettingsR.string.dest_grid_console_download_failed_notice, reason)
                                         },
-                                        unknownError = context.getString(ViewerResourceBridge.stringResByName("dest_grid_console_export_unknown_error", "Unknown error")),
+                                        unknownError = context.getString(SettingsR.string.dest_grid_console_export_unknown_error),
                                         mapError = { err ->
                                             err.toUserFacingError(
                                                 context = context,
-                                                fallbackResId = ViewerResourceBridge.stringResByName("dest_grid_console_export_unknown_error", "Unknown error"),
+                                                fallbackResId = SettingsR.string.dest_grid_console_export_unknown_error,
                                                 logTag = "GridConsole",
                                             )
                                         },
@@ -649,9 +649,9 @@ fun GridConsoleScreen(
                                 val isErrorsSubView = activeSubView.equals("errors", ignoreCase = true)
                                 stringResource(
                                     if (isErrorsSubView) {
-                                        ViewerResourceBridge.stringResByName("dest_grid_console_errors_empty", "No error telemetry entries recorded.")
+                                        SettingsR.string.dest_grid_console_errors_empty
                                     } else {
-                                        ViewerResourceBridge.stringResByName("dest_grid_console_empty", "No telemetry log entries recorded yet.")
+                                        SettingsR.string.dest_grid_console_empty
                                     },
                                 )
                             }
@@ -677,9 +677,9 @@ fun GridConsoleScreen(
                             kind = StateBlockKind.EMPTY,
                             title = stringResource(
                                 if (isNoLogs) {
-                                    ViewerResourceBridge.stringResByName("dest_grid_console_empty_title", "No Telemetry Logs")
+                                    SettingsR.string.dest_grid_console_empty_title
                                 } else {
-                                    ViewerResourceBridge.stringResByName("dest_grid_console_no_match_title", "No Matching Logs")
+                                    SettingsR.string.dest_grid_console_no_match_title
                                 },
                             ),
                             message = emptyMessage,

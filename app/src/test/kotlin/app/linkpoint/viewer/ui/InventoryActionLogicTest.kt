@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.BulkInventoryResult
@@ -22,7 +24,6 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -493,7 +494,7 @@ class InventoryActionLogicTest {
             },
         )
         assertEquals(
-            OutfitActionFeedback.Resource(R.string.outfits_action_not_connected),
+            OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_not_connected),
             InventoryActionLogic.resolveOutfitActionResult(OutfitActionResult.NotConnected) {
                 OutfitActionFeedback.Text("ok")
             },
@@ -505,14 +506,14 @@ class InventoryActionLogicTest {
             },
         )
         assertEquals(
-            OutfitActionFeedback.Resource(R.string.outfits_action_blocked_by_rlva),
+            OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_blocked_by_rlva),
             InventoryActionLogic.resolveOutfitActionResult(OutfitActionResult.BlockedByRlva("   ")) {
                 OutfitActionFeedback.Text("ok")
             },
         )
         assertEquals(
             OutfitActionFeedback.Resource(
-                R.string.outfits_action_mandatory_body_part,
+                ViewerHostR.string.outfits_action_mandatory_body_part,
                 listOf(WearableType.SHAPE.label),
             ),
             InventoryActionLogic.resolveOutfitActionResult(
@@ -520,7 +521,7 @@ class InventoryActionLogicTest {
             ) { OutfitActionFeedback.Text("ok") },
         )
         assertEquals(
-            OutfitActionFeedback.Resource(R.string.outfits_action_mandatory_body_part_generic),
+            OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_mandatory_body_part_generic),
             InventoryActionLogic.resolveOutfitActionResult(
                 OutfitActionResult.MandatoryBodyPart(null),
             ) { OutfitActionFeedback.Text("ok") },
@@ -533,7 +534,7 @@ class InventoryActionLogicTest {
             ) { OutfitActionFeedback.Text("ok") },
         )
         assertEquals(
-            OutfitActionFeedback.Resource(R.string.outfits_action_unsupported_item),
+            OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_unsupported_item),
             InventoryActionLogic.resolveOutfitActionResult(
                 OutfitActionResult.UnsupportedItem(7, ""),
             ) { OutfitActionFeedback.Text("ok") },
@@ -546,7 +547,7 @@ class InventoryActionLogicTest {
             ) { OutfitActionFeedback.Text("ok") },
         )
         assertEquals(
-            OutfitActionFeedback.Resource(R.string.outfits_action_not_worn),
+            OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_not_worn),
             InventoryActionLogic.resolveOutfitActionResult(
                 OutfitActionResult.NotWorn(" "),
             ) { OutfitActionFeedback.Text("ok") },
@@ -559,7 +560,7 @@ class InventoryActionLogicTest {
             },
         )
         assertEquals(
-            OutfitActionFeedback.Resource(R.string.outfits_action_failed),
+            OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_failed),
             InventoryActionLogic.resolveOutfitActionResult(OutfitActionResult.Failed("")) {
                 OutfitActionFeedback.Text("ok")
             },
@@ -591,20 +592,20 @@ class InventoryActionLogicTest {
 
         assertEquals(
             listOf(
-                OutfitActionFeedback.Resource(R.string.outfits_action_not_connected),
+                OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_not_connected),
                 OutfitActionFeedback.Text("Locked by RLVa"),
-                OutfitActionFeedback.Resource(R.string.outfits_action_blocked_by_rlva),
+                OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_blocked_by_rlva),
                 OutfitActionFeedback.Resource(
-                    R.string.outfits_action_mandatory_body_part,
+                    ViewerHostR.string.outfits_action_mandatory_body_part,
                     listOf(WearableType.SHAPE.label),
                 ),
-                OutfitActionFeedback.Resource(R.string.outfits_action_mandatory_body_part_generic),
+                OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_mandatory_body_part_generic),
                 OutfitActionFeedback.Text("Notecards cannot be worn."),
-                OutfitActionFeedback.Resource(R.string.outfits_action_unsupported_item),
+                OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_unsupported_item),
                 OutfitActionFeedback.Text("Shirt is not currently worn."),
-                OutfitActionFeedback.Resource(R.string.outfits_action_not_worn),
+                OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_not_worn),
                 OutfitActionFeedback.Text("Network timeout"),
-                OutfitActionFeedback.Resource(R.string.outfits_action_failed),
+                OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_failed),
             ),
             InventoryActionLogic.resolveBulkFailureDetails(allVariantsResult),
         )
@@ -628,7 +629,7 @@ class InventoryActionLogicTest {
         val folderId = UUID.randomUUID()
         assertEquals(
             UiText.PluralResource(
-                app.linkpoint.viewer.R.plurals.social_inventory_saved_outfit,
+                UiComponentsR.plurals.social_inventory_saved_outfit,
                 35,
                 "Night Look",
                 35,
@@ -639,7 +640,7 @@ class InventoryActionLogicTest {
         )
         assertEquals(
             UiText.PluralResource(
-                app.linkpoint.viewer.R.plurals.social_inventory_saved_outfit,
+                UiComponentsR.plurals.social_inventory_saved_outfit,
                 1,
                 "Solo",
                 1,
@@ -650,15 +651,15 @@ class InventoryActionLogicTest {
         )
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.social_inventory_saved_outfit_with_note,
+                UiComponentsR.string.social_inventory_saved_outfit_with_note,
                 UiText.PluralResource(
-                    app.linkpoint.viewer.R.plurals.social_inventory_saved_outfit,
+                    UiComponentsR.plurals.social_inventory_saved_outfit,
                     3,
                     "Clean Look",
                     3,
                 ),
                 UiText.PluralResource(
-                    app.linkpoint.viewer.R.plurals.core_notice_broken_outfit_links_skipped,
+                    UiComponentsR.plurals.core_notice_broken_outfit_links_skipped,
                     2,
                     2,
                 ),
@@ -674,15 +675,15 @@ class InventoryActionLogicTest {
         )
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.social_inventory_saved_outfit_with_note,
+                UiComponentsR.string.social_inventory_saved_outfit_with_note,
                 UiText.PluralResource(
-                    app.linkpoint.viewer.R.plurals.social_inventory_saved_outfit,
+                    UiComponentsR.plurals.social_inventory_saved_outfit,
                     2,
                     "Starter Look",
                     2,
                 ),
                 UiText.PluralResource(
-                    app.linkpoint.viewer.R.plurals.core_notice_library_outfit_items_skipped,
+                    UiComponentsR.plurals.core_notice_library_outfit_items_skipped,
                     3,
                     3,
                 ),
@@ -698,23 +699,23 @@ class InventoryActionLogicTest {
         )
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.social_inventory_saved_outfit_with_note,
+                UiComponentsR.string.social_inventory_saved_outfit_with_note,
                 UiText.StringResource(
-                    app.linkpoint.viewer.R.string.social_inventory_saved_outfit_with_note,
+                    UiComponentsR.string.social_inventory_saved_outfit_with_note,
                     UiText.PluralResource(
-                        app.linkpoint.viewer.R.plurals.social_inventory_saved_outfit,
+                        UiComponentsR.plurals.social_inventory_saved_outfit,
                         1,
                         "Mixed Look",
                         1,
                     ),
                     UiText.PluralResource(
-                        app.linkpoint.viewer.R.plurals.core_notice_broken_outfit_links_skipped,
+                        UiComponentsR.plurals.core_notice_broken_outfit_links_skipped,
                         1,
                         1,
                     ),
                 ),
                 UiText.PluralResource(
-                    app.linkpoint.viewer.R.plurals.core_notice_library_outfit_items_skipped,
+                    UiComponentsR.plurals.core_notice_library_outfit_items_skipped,
                     2,
                     2,
                 ),
@@ -740,7 +741,7 @@ class InventoryActionLogicTest {
         )
         assertEquals(
             UiText.PluralResource(
-                app.linkpoint.viewer.R.plurals.social_inventory_saved_outfit_partial_detail,
+                UiComponentsR.plurals.social_inventory_saved_outfit_partial_detail,
                 3,
                 "Partial Look",
                 3,
@@ -752,7 +753,7 @@ class InventoryActionLogicTest {
 
         assertEquals(
             UiText.PluralResource(
-                app.linkpoint.viewer.R.plurals.core_notice_save_outfit_all_links_failed,
+                UiComponentsR.plurals.core_notice_save_outfit_all_links_failed,
                 3,
                 "Broken Look",
                 3,
@@ -769,7 +770,7 @@ class InventoryActionLogicTest {
             ),
         )
         assertEquals(
-            UiText.StringResource(app.linkpoint.viewer.R.string.social_inventory_save_outfit_not_connected),
+            UiText.StringResource(UiComponentsR.string.social_inventory_save_outfit_not_connected),
             InventoryActionLogic.formatSaveOutfitResult(SaveOutfitResult.NotConnected),
         )
     }
@@ -2056,27 +2057,27 @@ class InventoryActionLogicTest {
     @Test
     fun formatBulkActionSummaryReportsSuccessPartialFailureAndAllFailure() {
         assertEquals(
-            UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_inventory_bulk_succeeded, 1, "Moved", 1),
+            UiText.PluralResource(ViewerHostR.plurals.social_inventory_bulk_succeeded, 1, "Moved", 1),
             InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 1, failed = 0),
         )
         assertEquals(
-            UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_inventory_bulk_succeeded, 4, "Moved", 4),
+            UiText.PluralResource(ViewerHostR.plurals.social_inventory_bulk_succeeded, 4, "Moved", 4),
             InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 4, failed = 0),
         )
         assertEquals(
-            UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_inventory_bulk_partial, 3, "Moved to Trash", 3, 2),
+            UiText.PluralResource(ViewerHostR.plurals.social_inventory_bulk_partial, 3, "Moved to Trash", 3, 2),
             InventoryActionLogic.formatBulkActionSummary("Moved to Trash", succeeded = 3, failed = 2),
         )
         assertEquals(
-            UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_inventory_bulk_failed, 1, 1),
+            UiText.PluralResource(ViewerHostR.plurals.social_inventory_bulk_failed, 1, 1),
             InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 0, failed = 1),
         )
         assertEquals(
-            UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_inventory_bulk_failed, 5, 5),
+            UiText.PluralResource(ViewerHostR.plurals.social_inventory_bulk_failed, 5, 5),
             InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 0, failed = 5),
         )
         assertEquals(
-            UiText.StringResource(app.linkpoint.viewer.R.string.social_inventory_bulk_none_changed),
+            UiText.StringResource(ViewerHostR.string.social_inventory_bulk_none_changed),
             InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 0, failed = 0),
         )
     }
@@ -5268,22 +5269,22 @@ class InventoryActionLogicTest {
         assertEquals(OutfitActionFeedback.Text("Wearing Shirt"), successOutcome.feedback)
 
         val failureCases = listOf(
-            OutfitActionResult.NotConnected to OutfitActionFeedback.Resource(R.string.outfits_action_not_connected),
+            OutfitActionResult.NotConnected to OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_not_connected),
             OutfitActionResult.BlockedByRlva("Locked by RLVa") to OutfitActionFeedback.Text("Locked by RLVa"),
-            OutfitActionResult.BlockedByRlva(" ") to OutfitActionFeedback.Resource(R.string.outfits_action_blocked_by_rlva),
+            OutfitActionResult.BlockedByRlva(" ") to OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_blocked_by_rlva),
             OutfitActionResult.MandatoryBodyPart(WearableType.SHAPE) to OutfitActionFeedback.Resource(
-                R.string.outfits_action_mandatory_body_part,
+                ViewerHostR.string.outfits_action_mandatory_body_part,
                 listOf(WearableType.SHAPE.label),
             ),
             OutfitActionResult.MandatoryBodyPart(null) to OutfitActionFeedback.Resource(
-                R.string.outfits_action_mandatory_body_part_generic,
+                ViewerHostR.string.outfits_action_mandatory_body_part_generic,
             ),
             OutfitActionResult.UnsupportedItem(7, "Notecards cannot be worn.") to OutfitActionFeedback.Text("Notecards cannot be worn."),
-            OutfitActionResult.UnsupportedItem(7, "") to OutfitActionFeedback.Resource(R.string.outfits_action_unsupported_item),
+            OutfitActionResult.UnsupportedItem(7, "") to OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_unsupported_item),
             OutfitActionResult.NotWorn("Shirt is not worn.") to OutfitActionFeedback.Text("Shirt is not worn."),
-            OutfitActionResult.NotWorn("") to OutfitActionFeedback.Resource(R.string.outfits_action_not_worn),
+            OutfitActionResult.NotWorn("") to OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_not_worn),
             OutfitActionResult.Failed("Broken link") to OutfitActionFeedback.Text("Broken link"),
-            OutfitActionResult.Failed("  ") to OutfitActionFeedback.Resource(R.string.outfits_action_failed),
+            OutfitActionResult.Failed("  ") to OutfitActionFeedback.Resource(ViewerHostR.string.outfits_action_failed),
         )
         for ((result, expectedFeedback) in failureCases) {
             val outcome = InventoryActionLogic.routeOutfitActionResult(result) {
@@ -7225,7 +7226,7 @@ class InventoryActionLogicTest {
             ),
         )
         assertEquals(
-            UiText.StringResource(R.string.social_info_notice_copied_item, "Beta Note", "Folder Beta"),
+            UiText.StringResource(ViewerHostR.string.social_info_notice_copied_item, "Beta Note", "Folder Beta"),
             InventoryActionLogic.formatCrossPaneCopyNotice(
                 succeededNames = listOf("Beta Note"),
                 failedCount = 0,
@@ -7234,7 +7235,7 @@ class InventoryActionLogicTest {
             ),
         )
         assertEquals(
-            UiText.PluralResource(R.plurals.inventory_clipboard_pasted_many, 2, 2, "Folder Beta"),
+            UiText.PluralResource(ViewerHostR.plurals.inventory_clipboard_pasted_many, 2, 2, "Folder Beta"),
             InventoryActionLogic.formatCrossPaneCopyNotice(
                 succeededNames = listOf("Alpha Note", "Beta Note"),
                 failedCount = 0,
@@ -7243,7 +7244,7 @@ class InventoryActionLogicTest {
             ),
         )
         assertEquals(
-            UiText.PluralResource(R.plurals.social_inventory_bulk_partial, 1, "Copied", 1, 1),
+            UiText.PluralResource(ViewerHostR.plurals.social_inventory_bulk_partial, 1, "Copied", 1, 1),
             InventoryActionLogic.formatCrossPaneCopyNotice(
                 succeededNames = listOf("Beta Note"),
                 failedCount = 1,
@@ -7260,7 +7261,7 @@ class InventoryActionLogicTest {
             ),
         )
         assertEquals(
-            UiText.StringResource(R.string.social_info_notice_created_link, "Beta Note", "Folder Beta"),
+            UiText.StringResource(ViewerHostR.string.social_info_notice_created_link, "Beta Note", "Folder Beta"),
             InventoryActionLogic.formatCrossPaneLinkNotice(
                 succeededNames = listOf("Beta Note"),
                 failedCount = 0,
@@ -7268,7 +7269,7 @@ class InventoryActionLogicTest {
             ),
         )
         assertEquals(
-            UiText.PluralResource(R.plurals.inventory_clipboard_pasted_link_many, 2, 2, "Folder Beta"),
+            UiText.PluralResource(ViewerHostR.plurals.inventory_clipboard_pasted_link_many, 2, 2, "Folder Beta"),
             InventoryActionLogic.formatCrossPaneLinkNotice(
                 succeededNames = listOf("Alpha Note", "Beta Note"),
                 failedCount = 0,
@@ -7276,7 +7277,7 @@ class InventoryActionLogicTest {
             ),
         )
         assertEquals(
-            UiText.PluralResource(R.plurals.inventory_clipboard_pasted_link_partial, 2, 2, 1, "Folder Beta"),
+            UiText.PluralResource(ViewerHostR.plurals.inventory_clipboard_pasted_link_partial, 2, 2, 1, "Folder Beta"),
             InventoryActionLogic.formatCrossPaneLinkNotice(
                 succeededNames = listOf("Beta Note", "Gamma Note"),
                 failedCount = 1,
@@ -7285,9 +7286,9 @@ class InventoryActionLogicTest {
         )
         assertEquals(
             UiText.StringResource(
-                R.string.social_info_notice_created_link,
+                ViewerHostR.string.social_info_notice_created_link,
                 "Beta Note",
-                UiText.StringResource(R.string.social_info_my_inventory),
+                UiText.StringResource(ViewerHostR.string.social_info_my_inventory),
             ),
             InventoryActionLogic.formatCrossPaneLinkNotice(
                 succeededNames = listOf("Beta Note"),

@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -510,9 +513,9 @@ private fun PhototoolsTurnaroundSection(
     ) {
         for (preset in TurnaroundPreset.entries) {
             val labelRes = when (preset) {
-                TurnaroundPreset.LOOKBOOK_4 -> R.string.phototools_turnaround_preset_4
-                TurnaroundPreset.VENDOR_6 -> R.string.phototools_turnaround_preset_6
-                TurnaroundPreset.ORBIT_360_8 -> R.string.phototools_turnaround_preset_8
+                TurnaroundPreset.LOOKBOOK_4 -> UiComponentsR.string.phototools_turnaround_preset_4
+                TurnaroundPreset.VENDOR_6 -> UiComponentsR.string.phototools_turnaround_preset_6
+                TurnaroundPreset.ORBIT_360_8 -> UiComponentsR.string.phototools_turnaround_preset_8
             }
             val presetEnabled = !capturing && (!thermalFallbackActive || preset == TurnaroundPreset.LOOKBOOK_4)
             ThemedChip(
@@ -748,7 +751,7 @@ internal fun PhototoolsAvatarQuickPrepCard(
             AdaptiveContentActionRow(
                 content = {
                     Text(
-                        text = "${stringResource(R.string.world_cam_section_hover)} · ${LocaleFormatters.formatSignedMeters(localHoverHeight)}",
+                        text = "${stringResource(WorldToolsR.string.world_cam_section_hover)} · ${LocaleFormatters.formatSignedMeters(localHoverHeight)}",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = contentCs.onSurface,
@@ -764,12 +767,12 @@ internal fun PhototoolsAvatarQuickPrepCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("phototools_hover_height_reset"),
                     ) {
-                        Text(stringResource(R.string.hover_height_reset))
+                        Text(stringResource(WorldToolsR.string.hover_height_reset))
                     }
                 },
             )
             ThemedLabeledSlider(
-                label = stringResource(R.string.world_cam_section_hover),
+                label = stringResource(WorldToolsR.string.world_cam_section_hover),
                 value = localHoverHeight.coerceIn(-2.0f, 2.0f),
                 onValueChange = { next ->
                     val snapped = if (abs(next) < 0.015f) 0f else next
@@ -801,7 +804,7 @@ internal fun PhototoolsAvatarQuickPrepCard(
             }
             if (rebakeSent) {
                 Text(
-                    text = stringResource(R.string.phototools_avatar_rebake_sent),
+                    text = stringResource(InventoryR.string.phototools_avatar_rebake_sent),
                     style = MaterialTheme.typography.labelSmall,
                     color = contentCs.primary,
                     modifier = Modifier

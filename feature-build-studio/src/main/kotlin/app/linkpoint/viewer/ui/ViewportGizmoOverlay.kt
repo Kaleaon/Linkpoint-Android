@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -36,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -765,9 +765,9 @@ fun ViewportGizmoOverlay(
                 }
                 val frameLabel = stringResource(
                     if (state.coordFrame == GizmoCoordFrame.WORLD) {
-                        ViewerResourceBridge.stringResByName("world_build_studio_grid_frame_world", "World")
+                        BuildStudioR.string.world_build_studio_grid_frame_world
                     } else {
-                        ViewerResourceBridge.stringResByName("world_build_studio_grid_frame_local", "Local")
+                        BuildStudioR.string.world_build_studio_grid_frame_local
                     },
                 )
                 ThemedHudChip(

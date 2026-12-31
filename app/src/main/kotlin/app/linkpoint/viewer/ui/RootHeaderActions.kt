@@ -1,5 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.SharedPreferences
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -219,7 +224,7 @@ internal fun HeaderActionIcons(
         } else {
             false
         }
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     val reportDisconnected: (String) -> Unit = { msg ->
         val _ = coroutineScope.launch {
             val _ = resolvedSnack?.showSnackbar(msg)
@@ -328,24 +333,24 @@ internal fun HeaderActionIcons(
                 activeCallLabel = activeCallLabel,
             )
             val soundStateLabel = when (soundIndicator.state) {
-                HeaderSoundState.ERROR -> stringResource(R.string.social_voice_pill_error)
+                HeaderSoundState.ERROR -> stringResource(SocialR.string.social_voice_pill_error)
 
                 HeaderSoundState.MASTER_MUTED -> stringResource(R.string.world_sound_world_audio_muted)
 
                 HeaderSoundState.VOICE_LIVE -> when {
-                    voiceState == VoiceSessionState.CONNECTING -> stringResource(R.string.social_voice_pill_joining)
+                    voiceState == VoiceSessionState.CONNECTING -> stringResource(SocialR.string.social_voice_pill_joining)
                     !activeCallLabel.isNullOrBlank() -> activeCallLabel.orEmpty()
-                    voiceModeratorMuted -> stringResource(R.string.social_voice_pill_mod_muted)
-                    voiceListenOnly -> stringResource(R.string.social_voice_pill_listen_only)
-                    voicePttEnabled && !voicePttActive -> stringResource(R.string.social_voice_pill_ptt)
-                    activeSpeakers > 0 -> stringResource(R.string.social_voice_pill_live_count, activeSpeakers)
-                    voiceMicMuted -> stringResource(R.string.social_voice_pill_muted)
-                    else -> stringResource(R.string.social_voice_pill_live)
+                    voiceModeratorMuted -> stringResource(SocialR.string.social_voice_pill_mod_muted)
+                    voiceListenOnly -> stringResource(SocialR.string.social_voice_pill_listen_only)
+                    voicePttEnabled && !voicePttActive -> stringResource(SocialR.string.social_voice_pill_ptt)
+                    activeSpeakers > 0 -> stringResource(SocialR.string.social_voice_pill_live_count, activeSpeakers)
+                    voiceMicMuted -> stringResource(SocialR.string.social_voice_pill_muted)
+                    else -> stringResource(SocialR.string.social_voice_pill_live)
                 }
 
-                HeaderSoundState.MUSIC_ACTIVE -> stringResource(R.string.parcel_audio_bar_badge_live)
+                HeaderSoundState.MUSIC_ACTIVE -> stringResource(UiComponentsR.string.parcel_audio_bar_badge_live)
 
-                HeaderSoundState.IDLE -> stringResource(R.string.social_voice_pill_idle)
+                HeaderSoundState.IDLE -> stringResource(SocialR.string.social_voice_pill_idle)
             }
             val soundCd = stringResource(R.string.shell_login_sound)
             val soundContainerColor = when (soundIndicator.state) {
@@ -481,7 +486,7 @@ internal fun HeaderActionIcons(
 
     if (showAccountHub) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val residentName = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident)
+        val residentName = host?.activeAccountLabel() ?: stringResource(ViewerHostR.string.notif_fallback_resident)
         val gridLabel =
             if (host != null) {
                 val customGrids by host.customGrids.collectAsStateWithLifecycle()
@@ -528,7 +533,7 @@ internal fun HeaderActionIcons(
                         .testTag("topbar_my_profile_button"),
                     variant = ThemedButtonVariant.TONAL,
                 ) {
-                    Text(stringResource(R.string.shell_root_my_profile))
+                    Text(stringResource(WorldToolsR.string.shell_root_my_profile))
                 }
             },
             sheetState = sheetState,
@@ -568,7 +573,7 @@ internal fun HeaderActionIcons(
                                     },
                                     modifier = Modifier.testTag("account_hub_balance_button"),
                                     role = Role.Button,
-                                    onClickLabel = stringResource(R.string.shell_root_refresh_balance),
+                                    onClickLabel = stringResource(WorldToolsR.string.shell_root_refresh_balance),
                                     playInteractionSound = false,
                                     onClick = {
                                         showAccountHub = false
@@ -588,7 +593,7 @@ internal fun HeaderActionIcons(
                                             tint = contentCs.primary,
                                         )
                                     },
-                                    headlineContent = { Text(stringResource(R.string.shell_root_theme_and_layout)) },
+                                    headlineContent = { Text(stringResource(WorldToolsR.string.shell_root_theme_and_layout)) },
                                     supportingContent = {
                                         Text(stringResource(R.string.more_settings_label))
                                     },
@@ -612,7 +617,7 @@ internal fun HeaderActionIcons(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        ThemedSectionTitle(stringResource(R.string.automation_step_presence))
+                        ThemedSectionTitle(stringResource(UiComponentsR.string.automation_step_presence))
                         ThemedButton(
                             onClick = {
                                 showAccountHub = false
@@ -766,10 +771,10 @@ internal fun HeaderActionIcons(
                                             tint = contentCs.primary,
                                         )
                                     },
-                                    headlineContent = { Text(stringResource(R.string.alt_monitor_title)) },
+                                    headlineContent = { Text(stringResource(WorldToolsR.string.alt_monitor_title)) },
                                     supportingContent = {
                                         Text(
-                                            stringResource(R.string.alt_monitor_topbar_badge_cd),
+                                            stringResource(WorldToolsR.string.alt_monitor_topbar_badge_cd),
                                         )
                                     },
                                     modifier = Modifier.testTag("account_hub_alt_monitor_button"),
@@ -812,7 +817,7 @@ internal fun HeaderActionIcons(
                 ) {
                     Icon(LinkpointIcons.System.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                    Text(stringResource(R.string.shell_root_log_out))
+                    Text(stringResource(WorldToolsR.string.shell_root_log_out))
                 }
             }
         }
@@ -822,7 +827,7 @@ internal fun HeaderActionIcons(
         ConfirmDestructiveDialog(
             title = stringResource(R.string.shell_root_confirm_logout_title),
             message = stringResource(R.string.shell_root_confirm_logout_message),
-            confirmLabel = stringResource(R.string.shell_root_log_out),
+            confirmLabel = stringResource(WorldToolsR.string.shell_root_log_out),
             onConfirm = {
                 showLogoutConfirm = false
                 onLogout()
@@ -859,9 +864,9 @@ internal fun HeaderActionIcons(
                     GateDecision.RequirePrompt -> {
                         BiometricGate.authenticate(
                             context = rootContext,
-                            title = rootContext.getString(R.string.social_alt_switch_biometric_title),
+                            title = rootContext.getString(SettingsR.string.social_alt_switch_biometric_title),
                             subtitle = rootContext.getString(
-                                R.string.social_alt_switch_biometric_subtitle,
+                                SettingsR.string.social_alt_switch_biometric_subtitle,
                                 profile.residentName,
                             ),
                         ) { authResult ->
@@ -893,9 +898,9 @@ internal fun HeaderActionIcons(
                     GateDecision.RequirePrompt -> {
                         BiometricGate.authenticate(
                             context = rootContext,
-                            title = rootContext.getString(R.string.social_alt_switch_biometric_title),
+                            title = rootContext.getString(SettingsR.string.social_alt_switch_biometric_title),
                             subtitle = rootContext.getString(
-                                R.string.social_alt_switch_biometric_subtitle,
+                                SettingsR.string.social_alt_switch_biometric_subtitle,
                                 profile.residentName,
                             ),
                         ) { authResult ->

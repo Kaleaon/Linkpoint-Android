@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -7,7 +8,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.groups.ScheduledGroupNoticeCoordinator
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -28,7 +28,7 @@ internal fun PostGroupNoticeDialog(
         !rlvaEnabled || host.session.rlva.canShare()
     }
     val isConnected = connectionState == ConnectionState.CONNECTED
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
     val accountScope = remember(host, activeGridCacheKey, connectionState) {
         ScheduledGroupNoticeCoordinator.resolveAccountScope(host)

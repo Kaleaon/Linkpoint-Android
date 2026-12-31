@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -35,7 +36,6 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -185,7 +185,7 @@ class RuleAndRailShellCompactBarRobolectricTest {
         val inventoryTag = "nav_tab_${NavDestination.INVENTORY.testTagKey}"
         val inventoryNode = composeRule.onNodeWithTag(inventoryTag).fetchSemanticsNode()
         assertEquals(
-            listOf(context.getString(R.string.tab_inventory).uppercase()),
+            listOf(context.getString(UiStateR.string.tab_inventory).uppercase()),
             inventoryNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
         )
         val inventoryTextNode = composeRule.onNode(

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.diagnostics
 
+import app.linkpoint.feature.settings.R as SettingsR
 import android.content.SharedPreferences
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
@@ -709,8 +710,8 @@ class CrashCaptureAndLoginPopupTest {
         )
         assertTrue(
             "Every bug report surface must expose Send to Reporting Endpoint CTA",
-            bugUiSrc.contains("R.string.shell_bug_report_send_to_endpoint") &&
-                errorRecoverySrc.contains("R.string.shell_bug_report_send_to_endpoint"),
+            bugUiSrc.contains("SettingsR.string.shell_bug_report_send_to_endpoint") &&
+                errorRecoverySrc.contains("SettingsR.string.shell_bug_report_send_to_endpoint"),
         )
         // D280: the bug-report card footer must reflow cleanly at flip width
         // (via ThemedFlowActionRow). Pin the footer region (Send button to the

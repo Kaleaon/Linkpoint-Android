@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -61,7 +64,7 @@ internal fun ParcelDetailInspector(
             DetailEmptySummaryCard(
                 message = stringResource(R.string.split_detail_empty_parcel),
                 metrics = listOf(
-                    stringResource(R.string.split_detail_label_region) to (region?.name ?: "—"),
+                    stringResource(UiComponentsR.string.split_detail_label_region) to (region?.name ?: "—"),
                 ),
             )
             return@Column
@@ -122,7 +125,7 @@ internal fun ParcelDetailInspector(
                         modifier = Modifier.testTag("detail_parcel_name"),
                     )
                     DetailMetadataRow(
-                        label = stringResource(R.string.split_detail_label_type),
+                        label = stringResource(InventoryR.string.split_detail_label_type),
                         value = activeTabLabel,
                         modifier = Modifier.testTag("detail_parcel_active_tab"),
                     )
@@ -144,13 +147,13 @@ internal fun ParcelDetailInspector(
                     )
                     if (currentParcel.description.isNotBlank()) {
                         DetailMetadataRow(
-                            label = stringResource(R.string.inventory_properties_description),
+                            label = stringResource(InventoryR.string.inventory_properties_description),
                             value = currentParcel.description,
                         )
                     }
                     if (activeTabKey == "objects" && selectedOwner == null) {
                         DetailMetadataRow(
-                            label = stringResource(R.string.enum_parcel_admin_tab_objects),
+                            label = stringResource(ViewerHostR.string.enum_parcel_admin_tab_objects),
                             value = LocaleFormatters.formatInteger(objectOwners.size),
                         )
                     }
@@ -193,7 +196,7 @@ internal fun ParcelDetailInspector(
                 ) {
                     Text(
                         stringResource(
-                            if (isMusicPlaying) R.string.parcel_audio_stop else R.string.parcel_audio_play,
+                            if (isMusicPlaying) UiComponentsR.string.parcel_audio_stop else UiComponentsR.string.parcel_audio_play,
                         ),
                     )
                 }

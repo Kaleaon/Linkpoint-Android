@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -344,7 +345,7 @@ class PostUnpackTriageSheetComposeRobolectricTest {
 
         assertNotNull("Keep & File handoff must remain open when moveFolder throws", host.tryOnHandoff.value)
         val _ = composeRule.onNodeWithTag("try_on_handoff_error").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.core_error_timeout), substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.core_error_timeout), substring = true).assertIsDisplayed()
 
         host.dismissTryOnHandoff()
     }
@@ -391,7 +392,7 @@ class PostUnpackTriageSheetComposeRobolectricTest {
 
         assertNotNull("Trash Demo handoff must remain open when trashFolder throws", host.tryOnHandoff.value)
         val _ = composeRule.onNodeWithTag("try_on_handoff_error").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.core_error_timeout), substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.core_error_timeout), substring = true).assertIsDisplayed()
 
         host.dismissTryOnHandoff()
     }

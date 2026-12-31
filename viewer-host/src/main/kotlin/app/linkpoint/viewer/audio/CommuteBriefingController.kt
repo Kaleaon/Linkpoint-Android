@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import app.linkpoint.core.chat.ChatDigestBullet
 import app.linkpoint.core.chat.ChatDigestResult
@@ -10,7 +11,6 @@ import app.linkpoint.viewer.PrivacyShieldRedactedSpokenStrings
 import app.linkpoint.viewer.chat.ChatDigestUiState
 import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,14 +31,14 @@ data class CommuteBriefingStrings(
         fun fromContext(context: Context): CommuteBriefingStrings {
             val localized = LocalizedContextProvider.wrap(context)
             return CommuteBriefingStrings(
-                title = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.AUTO_MEDIA_COMMUTE_BRIEFING)),
-                readingGroupDigest = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READING_GROUP)),
-                readingPrivateImDigest = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READING_IM)),
-                readingLocalChatDigest = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READING_LOCAL)),
-                readingRedactedDigest = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READING_REDACTED)),
-                pausedSubtitle = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_PAUSED)),
-                noUpdatesAnnouncement = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_NO_UPDATES)),
-                privacyHiddenAnnouncement = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_HIDDEN)),
+                title = localized.getString(ViewerHostR.string.auto_media_commute_briefing),
+                readingGroupDigest = localized.getString(ViewerHostR.string.auto_media_commute_briefing_reading_group),
+                readingPrivateImDigest = localized.getString(ViewerHostR.string.auto_media_commute_briefing_reading_im),
+                readingLocalChatDigest = localized.getString(ViewerHostR.string.auto_media_commute_briefing_reading_local),
+                readingRedactedDigest = localized.getString(ViewerHostR.string.auto_media_commute_briefing_reading_redacted),
+                pausedSubtitle = localized.getString(ViewerHostR.string.auto_media_commute_briefing_paused),
+                noUpdatesAnnouncement = localized.getString(ViewerHostR.string.auto_media_commute_briefing_no_updates),
+                privacyHiddenAnnouncement = localized.getString(ViewerHostR.string.auto_media_commute_briefing_privacy_hidden),
                 redactedSpokenStrings = PrivacyShieldRedactedSpokenStrings.fromContext(context),
             )
         }

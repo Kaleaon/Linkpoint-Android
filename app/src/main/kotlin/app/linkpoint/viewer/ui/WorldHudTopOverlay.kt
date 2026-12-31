@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -332,7 +333,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             }
             if (activeTool == ActiveWorldTool.COMMAND_PALETTE) {
                 ThemedHudChip(
-                    label = stringResource(R.string.world_command_palette_chip_label),
+                    label = stringResource(WorldToolsR.string.world_command_palette_chip_label),
                     icon = LinkpointIcons.Action.Search,
                     checked = true,
                     accent = cs.primary,
@@ -351,7 +352,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             if (activeTool == ActiveWorldTool.TARGET_PICKER) {
                 val targetsChipCd = stringResource(R.string.world_hud_targets_chip_cd)
                 ThemedHudChip(
-                    label = stringResource(R.string.world_hud_targets_chip),
+                    label = stringResource(WorldToolsR.string.world_hud_targets_chip),
                     icon = LinkpointIcons.World.TargetCrosshair,
                     checked = true,
                     accent = cs.primary,
@@ -1676,7 +1677,7 @@ internal fun WorldComplexityXRayHudChip(
     val cs = MaterialTheme.colorScheme
     val xrayCd = stringResource(R.string.world_hud_complexity_xray_cd)
     ThemedHudChip(
-        label = stringResource(R.string.world_hud_complexity_xray_chip),
+        label = stringResource(WorldToolsR.string.world_hud_complexity_xray_chip),
         icon = LinkpointIcons.System.PerformanceFps,
         checked = checked,
         accent = cs.tertiary,

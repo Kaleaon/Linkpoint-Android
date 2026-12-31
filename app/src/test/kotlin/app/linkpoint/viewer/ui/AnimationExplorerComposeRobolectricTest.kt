@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.Box
@@ -38,7 +39,6 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
@@ -692,11 +692,11 @@ class AnimationExplorerComposeRobolectricTest {
         val rowCollapsed = composeRule.onNodeWithTag("animation_explorer_row_$animId").fetchSemanticsNode()
         assertEquals(Role.Button, rowCollapsed.config.getOrNull(SemanticsProperties.Role))
         assertEquals(
-            app.getString(R.string.world_action_accordion_collapsed),
+            app.getString(UiComponentsR.string.world_action_accordion_collapsed),
             rowCollapsed.config.getOrNull(SemanticsProperties.StateDescription),
         )
         assertEquals(
-            app.getString(R.string.world_sound_explorer_expand_details),
+            app.getString(UiComponentsR.string.world_sound_explorer_expand_details),
             rowCollapsed.config.getOrNull(SemanticsActions.OnClick)?.label,
         )
 
@@ -715,11 +715,11 @@ class AnimationExplorerComposeRobolectricTest {
         val rowExpanded = composeRule.onNodeWithTag("animation_explorer_row_$animId").fetchSemanticsNode()
         assertEquals(Role.Button, rowExpanded.config.getOrNull(SemanticsProperties.Role))
         assertEquals(
-            app.getString(R.string.world_action_accordion_expanded),
+            app.getString(UiComponentsR.string.world_action_accordion_expanded),
             rowExpanded.config.getOrNull(SemanticsProperties.StateDescription),
         )
         assertEquals(
-            app.getString(R.string.world_sound_explorer_collapse_details),
+            app.getString(UiComponentsR.string.world_sound_explorer_collapse_details),
             rowExpanded.config.getOrNull(SemanticsActions.OnClick)?.label,
         )
     }

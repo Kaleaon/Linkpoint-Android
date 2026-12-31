@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.graphics.Bitmap
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.cache.GridCacheKey
@@ -37,7 +38,6 @@ import app.linkpoint.viewer.ViewerHost.InventoryShareFeedback
 import app.linkpoint.viewer.ViewerHost.InventoryShareTarget
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.AppearanceBomPreviewCoordinator
 import app.linkpoint.viewer.ui.InventoryClipboardItem
 import app.linkpoint.viewer.ui.InventoryMultiPaneCoordinator
@@ -709,7 +709,7 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
             if (rlvaEnabled.value && !session.rlva.canOpenInventory()) {
                 reportInventoryShareFeedback(
                     recipientId = recipientId,
-                    message = LocalizedContextProvider.wrap(app).getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE)),
+                    message = LocalizedContextProvider.wrap(app).getString(ViewerHostR.string.world_rlva_inventory_locked_message),
                     isError = true,
                 )
                 return
@@ -717,7 +717,7 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
             if (rlvaEnabled.value && !session.rlva.canShare(recipientId)) {
                 reportInventoryShareFeedback(
                     recipientId = recipientId,
-                    message = LocalizedContextProvider.wrap(app).getString(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_SHARE_RESTRICTED)),
+                    message = LocalizedContextProvider.wrap(app).getString(ViewerHostR.string.core_notice_rlva_share_restricted),
                     isError = true,
                 )
                 return

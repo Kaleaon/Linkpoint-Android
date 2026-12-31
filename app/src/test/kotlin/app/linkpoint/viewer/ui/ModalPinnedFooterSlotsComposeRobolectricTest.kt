@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
@@ -20,7 +21,6 @@ import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.ParcelDirectoryInfo
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -372,7 +372,7 @@ class ModalPinnedFooterSlotsComposeRobolectricTest {
     @Test
     fun aoImportResultDialogShowsMissingHintAndDoneButtonWith25MissingEntriesAt360dpAnd2xFontScale() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val expectedHint = app.getString(R.string.world_world_ao_import_missing_hint)
+        val expectedHint = app.getString(WorldToolsR.string.world_world_ao_import_missing_hint)
         var dismissClicks = 0
         val missingAnimations = (1..25).map { idx -> "Missing_Animation_Asset_%02d".format(idx) }
 

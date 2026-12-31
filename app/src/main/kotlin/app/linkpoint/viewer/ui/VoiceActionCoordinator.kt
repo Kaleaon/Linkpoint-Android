@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipData
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -155,7 +156,7 @@ internal fun VoiceLiveCaptionsMixerHostSection(
     val savedNotice = stringResource(R.string.social_voice_captions_saved)
     val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
     val clearedNotice = stringResource(R.string.social_voice_captions_cleared)
-    val undoLabel = stringResource(R.string.shell_undo_action)
+    val undoLabel = stringResource(UiComponentsR.string.shell_undo_action)
     val pendingExport = remember { PendingVoiceCaptionExport() }
     val saveTranscriptLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
@@ -205,7 +206,7 @@ internal fun VoiceLiveCaptionsMixerHostSection(
                 val _ = saveTranscriptLauncher.safeLaunch("linkpoint-voice-transcript.txt") {
                     pendingExport.cancel()
                     captionFeedback = VoiceCaptionFeedback(
-                        message = ctx.getString(R.string.picker_file_unavailable),
+                        message = ctx.getString(UiComponentsR.string.picker_file_unavailable),
                         isError = true,
                     )
                 }
@@ -701,7 +702,7 @@ fun VoiceLiveCaptionOverlay(
     val copyFailedNotice = stringResource(R.string.social_voice_captions_copy_failed)
     val savedNotice = stringResource(R.string.social_voice_captions_saved)
     val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
-    val pickerUnavailableNotice = stringResource(R.string.picker_file_unavailable)
+    val pickerUnavailableNotice = stringResource(UiComponentsR.string.picker_file_unavailable)
     val pendingExport = remember { PendingVoiceCaptionExport() }
 
     val saveLauncher = rememberLauncherForActivityResult(

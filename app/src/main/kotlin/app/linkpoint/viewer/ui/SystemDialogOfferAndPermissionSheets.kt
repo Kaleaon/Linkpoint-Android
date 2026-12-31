@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -120,7 +122,7 @@ internal fun OfferSheetContent(
     val displaySender = resolveOfferDisplaySender(
         offer = offer,
         hideNames = hideNames,
-        anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident),
+        anonymousResidentLabel = stringResource(UiComponentsR.string.system_dialog_anonymous_resident),
     )
 
     SystemDialogSheetContainer(
@@ -232,7 +234,7 @@ internal fun OfferSheetContent(
 
             is PendingOffer.ConferenceInvitation -> {
                 Text(
-                    text = offer.sessionName.ifBlank { stringResource(R.string.system_dialog_conference_fallback) },
+                    text = offer.sessionName.ifBlank { stringResource(SocialR.string.system_dialog_conference_fallback) },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -375,8 +377,8 @@ internal fun ScriptPermissionSheetContent(
     onDisconnected: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val objectLabel = prompt.objectName.ifBlank { stringResource(R.string.system_dialog_scripted_object_fallback) }
-    val ownerLabel = prompt.objectOwner.ifBlank { stringResource(R.string.system_dialog_unknown_fallback) }
+    val objectLabel = prompt.objectName.ifBlank { stringResource(UiComponentsR.string.system_dialog_scripted_object_fallback) }
+    val ownerLabel = prompt.objectOwner.ifBlank { stringResource(UiComponentsR.string.system_dialog_unknown_fallback) }
     val permsLabel = prompt.permissionLabels.joinToString(", ")
     val permissionAnnouncement = stringResource(
         R.string.system_dialog_script_permission_announcement,
@@ -426,10 +428,10 @@ internal fun ScriptPermissionSheetContent(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
-            val blockObjectCd = stringResource(R.string.social_script_perm_block_object_cd, objectLabel, ownerLabel)
-            val ignorePermCd = stringResource(R.string.social_script_perm_ignore_cd, permsLabel, objectLabel, ownerLabel)
-            val denyPermCd = stringResource(R.string.social_script_perm_deny_cd, permsLabel, objectLabel, ownerLabel)
-            val grantPermCd = stringResource(R.string.social_script_perm_grant_cd, permsLabel, objectLabel, ownerLabel)
+            val blockObjectCd = stringResource(UiComponentsR.string.social_script_perm_block_object_cd, objectLabel, ownerLabel)
+            val ignorePermCd = stringResource(UiComponentsR.string.social_script_perm_ignore_cd, permsLabel, objectLabel, ownerLabel)
+            val denyPermCd = stringResource(UiComponentsR.string.social_script_perm_deny_cd, permsLabel, objectLabel, ownerLabel)
+            val grantPermCd = stringResource(UiComponentsR.string.social_script_perm_grant_cd, permsLabel, objectLabel, ownerLabel)
             ThemedButton(
                 onClick = {
                     val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
@@ -447,7 +449,7 @@ internal fun ScriptPermissionSheetContent(
             ) {
                 Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                Text(stringResource(R.string.system_dialog_block_object))
+                Text(stringResource(UiComponentsR.string.system_dialog_block_object))
             }
             ThemedButton(
                 onClick = { host.session.ignoreScriptPermission(prompt) },
@@ -459,7 +461,7 @@ internal fun ScriptPermissionSheetContent(
                     }
                     .testTag("script_permission_ignore"),
             ) {
-                Text(stringResource(R.string.shell_root_ignore))
+                Text(stringResource(UiComponentsR.string.shell_root_ignore))
             }
             ThemedButton(
                 onClick = {
@@ -594,17 +596,17 @@ internal fun ExperiencePermissionSheetContent(
             explanationLabel,
         )
         val blockContentDescription = stringResource(
-            R.string.system_dialog_experience_block_cd,
+            UiComponentsR.string.system_dialog_experience_block_cd,
             titleLabel,
             ownerLabel,
         )
         val ignoreContentDescription = stringResource(
-            R.string.system_dialog_experience_ignore_cd,
+            UiComponentsR.string.system_dialog_experience_ignore_cd,
             titleLabel,
             ownerLabel,
         )
         val allowContentDescription = stringResource(
-            R.string.system_dialog_experience_allow_cd,
+            UiComponentsR.string.system_dialog_experience_allow_cd,
             titleLabel,
             ownerLabel,
         )
@@ -633,7 +635,7 @@ internal fun ExperiencePermissionSheetContent(
                     .testTag("experience_permission_block"),
             ) {
                 Text(
-                    text = stringResource(R.string.system_dialog_experience_block),
+                    text = stringResource(UiComponentsR.string.system_dialog_experience_block),
                     color = MaterialTheme.colorScheme.error,
                 )
             }
@@ -648,7 +650,7 @@ internal fun ExperiencePermissionSheetContent(
                     }
                     .testTag("experience_permission_ignore"),
             ) {
-                Text(stringResource(R.string.system_dialog_experience_ignore))
+                Text(stringResource(UiComponentsR.string.system_dialog_experience_ignore))
             }
             ThemedButton(
                 onClick = { submitDecision(ExperiencePermissionDecision.ALLOW) },
@@ -660,7 +662,7 @@ internal fun ExperiencePermissionSheetContent(
                     }
                     .testTag("experience_permission_allow"),
             ) {
-                Text(stringResource(R.string.system_dialog_experience_allow))
+                Text(stringResource(UiComponentsR.string.system_dialog_experience_allow))
             }
         }
     }

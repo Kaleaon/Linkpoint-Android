@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
@@ -49,7 +50,6 @@ import app.linkpoint.core.scene.MeshPhysicsDecompositionMode
 import app.linkpoint.core.scene.MeshPhysicsShapeMode
 import app.linkpoint.core.scene.MeshUploadOptions
 import app.linkpoint.viewer.PendingInboundUpload
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -359,8 +359,8 @@ class MeshUploadStudioComposeRobolectricTest {
     @Test
     fun meshStudioExposesDropdownRadioHeadingAndLiveRegionSemantics() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val expandedState = context.getString(R.string.a11y_state_expanded)
-        val collapsedState = context.getString(R.string.a11y_state_collapsed)
+        val expandedState = context.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedState = context.getString(UiComponentsR.string.a11y_state_collapsed)
         var mesh by mutableStateOf(
             AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
                 daeBytes = sampleColladaBytes,

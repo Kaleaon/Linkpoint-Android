@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Matrix
@@ -61,7 +62,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -432,9 +432,9 @@ fun BuildStudioUvCanvasCard(
                     Text(
                         text = stringResource(
                             if (enabled) {
-                                ViewerResourceBridge.stringResByName("world_build_studio_uv_canvas_gesture_hint", "Drag · Pinch · Twist")
+                                BuildStudioR.string.world_build_studio_uv_canvas_gesture_hint
                             } else {
-                                ViewerResourceBridge.stringResByName("world_build_studio_uv_canvas_readonly_hint", "Read-only")
+                                BuildStudioR.string.world_build_studio_uv_canvas_readonly_hint
                             },
                         ),
                         style = MaterialTheme.typography.labelSmall,
@@ -1031,9 +1031,9 @@ fun BuildStudioPreciseNumericControlsSection(
     val density = LocalLinkpointLook.current.densityTokens
     val stateText = stringResource(
         if (expanded) {
-            ViewerResourceBridge.stringResByName("world_build_studio_uv_numeric_expanded", "Expanded")
+            BuildStudioR.string.world_build_studio_uv_numeric_expanded
         } else {
-            ViewerResourceBridge.stringResByName("world_build_studio_uv_numeric_collapsed", "Collapsed")
+            BuildStudioR.string.world_build_studio_uv_numeric_collapsed
         },
     )
     Column(

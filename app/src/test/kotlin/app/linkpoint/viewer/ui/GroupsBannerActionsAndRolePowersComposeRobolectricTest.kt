@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHost
@@ -28,7 +30,6 @@ import app.linkpoint.core.model.GroupRoleData
 import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -337,8 +338,8 @@ class GroupsBannerActionsAndRolePowersComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("group_role_powers_$roleId").assertIsDisplayed()
 
         // Decoded localized ability chips are rendered inside the role card.
-        val _ = composeRule.onNodeWithText(app.getString(R.string.group_ability_invite)).assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.group_ability_send_notices)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SocialR.string.group_ability_invite)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(SocialR.string.group_ability_send_notices)).assertIsDisplayed()
 
         // Back to Groups header button has >= 48dp touch height and returns to the groups sub-view.
         val backBtn = composeRule.onNodeWithTag("groups_roles_back_button")
@@ -396,7 +397,7 @@ class GroupsBannerActionsAndRolePowersComposeRobolectricTest {
         val afterDisconnected = app.host.session.groups.value.first { it.id == groupId }
         assertFalse("Expected acceptNotices to stay unchanged while disconnected", afterDisconnected.acceptNotices)
         val _ = composeRule
-            .onNodeWithText(app.getString(R.string.shell_reconnecting_action_unavailable))
+            .onNodeWithText(app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable))
             .assertIsDisplayed()
     }
 }

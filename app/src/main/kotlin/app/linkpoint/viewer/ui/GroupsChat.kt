@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
@@ -95,7 +98,7 @@ internal fun GroupsChat(
     onThreadOpenChanged: ((Boolean) -> Unit)? = null,
     onSendIm: ((id: UUID, name: String) -> Unit)? = null,
 ) {
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val groupChat by host.session.groupChat.collectAsStateWithLifecycle()
@@ -126,7 +129,7 @@ internal fun GroupsChat(
     }
 
     val chatAnnounceLabels = chatAnnouncementLabels()
-    val residentFallback = stringResource(R.string.social_people_radar_legend_resident)
+    val residentFallback = stringResource(UiComponentsR.string.social_people_radar_legend_resident)
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
@@ -243,7 +246,7 @@ internal fun GroupsChat(
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     LinkpointStateBlock(
                         message = stringResource(R.string.chat_group_empty),
-                        actionLabel = stringResource(R.string.shell_split_cockpit_pane_search),
+                        actionLabel = stringResource(UiStateR.string.shell_split_cockpit_pane_search),
                         onAction = { host.requestAppNavigation(tab = "SEARCH") },
                         modifier = Modifier
                             .fillMaxSize()
@@ -530,11 +533,11 @@ internal fun GroupsChat(
                         .testTag("group_session_view"),
                 ) {
                     val groupRosterStateDesc = stringResource(
-                        if (showRoster) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
+                        if (showRoster) UiComponentsR.string.a11y_state_expanded else UiComponentsR.string.a11y_state_collapsed,
                     )
                     val groupSecondaryHeaderActions = listOf(
                         AdaptiveActionItem(
-                            label = stringResource(R.string.social_chat_roster),
+                            label = stringResource(SocialR.string.social_chat_roster),
                             icon = LinkpointIcons.Avatar.NearbyGroup,
                             selected = showRoster,
                             stateDescription = groupRosterStateDesc,
@@ -610,7 +613,7 @@ internal fun GroupsChat(
                                 }
                             },
                             primaryAction = AdaptiveActionItem(
-                                label = stringResource(R.string.chat_inline_search_open_cd),
+                                label = stringResource(UiComponentsR.string.chat_inline_search_open_cd),
                                 onClick = { groupSearchState.toggle() },
                                 testTag = "group_search_button",
                                 inlineContent = {
@@ -633,7 +636,7 @@ internal fun GroupsChat(
                                             val quietWindow = activeNotificationRule.quietHours
                                             if (quietWindow != null) {
                                                 stringResource(
-                                                    R.string.group_notif_rules_status_quiet,
+                                                    SocialR.string.group_notif_rules_status_quiet,
                                                     formatQuietHoursRange(quietWindow),
                                                 )
                                             } else {
@@ -642,10 +645,10 @@ internal fun GroupsChat(
                                         }
 
                                         GroupNotificationDeliveryMode.MENTIONS_AND_KEYWORDS ->
-                                            stringResource(R.string.group_notif_mode_mentions_title)
+                                            stringResource(SocialR.string.group_notif_mode_mentions_title)
 
                                         GroupNotificationDeliveryMode.BATCHED_DIGEST ->
-                                            stringResource(R.string.group_notif_mode_digest_title)
+                                            stringResource(SocialR.string.group_notif_mode_digest_title)
 
                                         GroupNotificationDeliveryMode.MUTED ->
                                             stringResource(R.string.group_mute_status_indefinite)
@@ -761,7 +764,7 @@ internal fun GroupsChat(
                                 )
                                 if (onOpenFullLog != null) {
                                     ThemedDropdownMenuItem(
-                                        text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
+                                        text = { Text(stringResource(SocialR.string.social_presence_and_logs_chat_im_logs)) },
                                         leadingIcon = {
                                             Icon(LinkpointIcons.Nav.History, contentDescription = null)
                                         },
@@ -998,7 +1001,7 @@ internal fun GroupsChat(
                             useTwoPane = isWide,
                             showDetail = showRoster,
                             onDismissDetail = { showRoster = false },
-                            detailSheetTitle = stringResource(R.string.social_chat_group_roster),
+                            detailSheetTitle = stringResource(SocialR.string.social_chat_group_roster),
                             layoutKey = isWide,
                             primaryTwoPaneModifier = { Modifier.weight(1f).fillMaxHeight().testTag("group_transcript_pane") },
                             detailTwoPaneModifier = {
@@ -1110,7 +1113,7 @@ private fun GroupChatComposerSection(
         )
     }
 
-    val rlvaImRestrictedMsg = stringResource(R.string.core_notice_rlva_im_restricted)
+    val rlvaImRestrictedMsg = stringResource(UiComponentsR.string.core_notice_rlva_im_restricted)
     Composer(
         host = host,
         text = text,

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,7 +56,6 @@ import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.clearAllSavedPasswords
 import app.linkpoint.viewer.data.savedPasswordCount
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -490,9 +490,9 @@ fun LazyListScope.storageAndCacheSettingsItems(
         pendingExternalLocation?.let { targetExternal ->
             val targetLabel = stringResource(
                 if (targetExternal) {
-                    ViewerResourceBridge.stringResByName("settings_cache_switch_root_target_external", "app-private external storage")
+                    SettingsR.string.settings_cache_switch_root_target_external
                 } else {
-                    ViewerResourceBridge.stringResByName("settings_cache_switch_root_target_internal", "internal app cache")
+                    SettingsR.string.settings_cache_switch_root_target_internal
                 },
             )
             ConfirmDestructiveDialog(
@@ -852,9 +852,9 @@ private fun CacheBudgetAndLocationControls(
         if (inputInvalid) {
             stringResource(
                 if (inputInGb) {
-                    ViewerResourceBridge.stringResByName("settings_cache_limit_error_gb", "Enter 0.25 to 100 GB")
+                    SettingsR.string.settings_cache_limit_error_gb
                 } else {
-                    ViewerResourceBridge.stringResByName("settings_cache_limit_error_mb", "Enter 256 to 102400 MB")
+                    SettingsR.string.settings_cache_limit_error_mb
                 },
             )
         } else {

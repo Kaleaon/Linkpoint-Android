@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -62,7 +63,6 @@ import app.linkpoint.viewer.QuickReplyToastContext
 import app.linkpoint.viewer.QuickReplyToastController
 import app.linkpoint.viewer.QuickReplyToastItem
 import app.linkpoint.viewer.QuickReplyToastKind
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
@@ -1452,7 +1452,7 @@ class SafeAreaInsetsComposeRobolectricTest {
     @Test
     fun privacyShieldScreenshotBannerClearsStatusBarCaptionBarAndHorizontalCutouts() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val bannerTitle = app.getString(R.string.privacy_shield_screenshot_banner_title)
+        val bannerTitle = app.getString(WorldToolsR.string.privacy_shield_screenshot_banner_title)
         lateinit var hostView: View
 
         composeRule.setContent {

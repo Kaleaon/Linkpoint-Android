@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Intent
 import android.nfc.NdefMessage
 import android.nfc.NdefRecord
@@ -132,19 +133,19 @@ class RoutineUriTriggerConfirmationRobolectricTest {
         val jaContext = AppLocaleController.createTargetLocaleContext(app, "ja")
 
         assertEquals(
-            jaContext.getString(R.string.quick_routine_trigger_source_uri),
+            jaContext.getString(ViewerHostR.string.quick_routine_trigger_source_uri),
             LocalizedQuickRoutines.localizedTriggerSource(jaContext, TriggerSource.Uri),
         )
         assertEquals(
-            jaContext.getString(R.string.quick_routine_trigger_source_nfc),
+            jaContext.getString(ViewerHostR.string.quick_routine_trigger_source_nfc),
             LocalizedQuickRoutines.localizedTriggerSource(jaContext, TriggerSource.Nfc),
         )
         assertEquals(
-            jaContext.getString(R.string.visual_lens_qr_source),
+            jaContext.getString(ViewerHostR.string.visual_lens_qr_source),
             LocalizedQuickRoutines.localizedTriggerSource(jaContext, TriggerSource.Qr()),
         )
         assertEquals(
-            jaContext.getString(R.string.visual_lens_qr_source_with_title, "Stage Poster"),
+            jaContext.getString(ViewerHostR.string.visual_lens_qr_source_with_title, "Stage Poster"),
             LocalizedQuickRoutines.localizedTriggerSource(jaContext, TriggerSource.Qr(title = "Stage Poster")),
         )
         assertEquals(
@@ -182,7 +183,7 @@ class RoutineUriTriggerConfirmationRobolectricTest {
             // Advance past any initial DISCONNECTED publish throttle so CONNECTED snapshot publishes immediately.
             now += 60_000L
             sessionStateFlow.value = ConnectionState.CONNECTED
-            val expectedEnName = app.getString(R.string.quick_routine_photo_studio_name)
+            val expectedEnName = app.getString(ViewerHostR.string.quick_routine_photo_studio_name)
             runBlocking {
                 publishedSnapshots.awaitState(
                     timeoutMs = 2_000L,
@@ -196,8 +197,8 @@ class RoutineUriTriggerConfirmationRobolectricTest {
             now += 100L
             host.setAppLanguage("ja")
             val jaContext = AppLocaleController.createTargetLocaleContext(app, "ja")
-            val expectedJaName = jaContext.getString(R.string.quick_routine_photo_studio_name)
-            val expectedJaSummary = jaContext.getString(R.string.quick_routine_photo_studio_summary)
+            val expectedJaName = jaContext.getString(ViewerHostR.string.quick_routine_photo_studio_name)
+            val expectedJaSummary = jaContext.getString(ViewerHostR.string.quick_routine_photo_studio_summary)
 
             runBlocking {
                 publishedSnapshots.awaitState(

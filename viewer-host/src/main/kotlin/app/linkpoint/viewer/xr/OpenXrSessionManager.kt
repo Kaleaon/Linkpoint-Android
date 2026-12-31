@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.xr
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,7 +14,6 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.getPackageInfoCompat
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.queryIntentServicesCompat
 import app.linkpoint.viewer.resolveActiveDisplayRotation
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,14 +26,14 @@ enum class XrRuntimeKind(
     val englishName: String,
     @param:StringRes val labelRes: Int,
 ) {
-    CARDBOARD_STEREO_IMU("Cardboard / Stereo IMU", ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_GRAPHICS_XR_RUNTIME_CARDBOARD)),
-    STEREO_HARDWARE_IMU("Stereo + Hardware IMU", ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_GRAPHICS_XR_RUNTIME_STEREO_IMU)),
-    STEREO_SIDE_BY_SIDE("Stereo Side-by-Side", ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_GRAPHICS_XR_RUNTIME_STEREO_SIDE_BY_SIDE)),
-    META("Meta OpenXR Runtime", ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_GRAPHICS_XR_RUNTIME_META)),
-    ANDROID_XR("Android XR OpenXR Runtime", ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_GRAPHICS_XR_RUNTIME_ANDROID_XR)),
-    PICO("PICO OpenXR Runtime", ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_GRAPHICS_XR_RUNTIME_PICO)),
-    MONADO("Monado OpenXR Runtime", ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_GRAPHICS_XR_RUNTIME_MONADO)),
-    OPENXR_PACKAGE("OpenXR", ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_GRAPHICS_XR_RUNTIME_OPENXR_PACKAGE)),
+    CARDBOARD_STEREO_IMU("Cardboard / Stereo IMU", ViewerHostR.string.settings_graphics_xr_runtime_cardboard),
+    STEREO_HARDWARE_IMU("Stereo + Hardware IMU", ViewerHostR.string.settings_graphics_xr_runtime_stereo_imu),
+    STEREO_SIDE_BY_SIDE("Stereo Side-by-Side", ViewerHostR.string.settings_graphics_xr_runtime_stereo_side_by_side),
+    META("Meta OpenXR Runtime", ViewerHostR.string.settings_graphics_xr_runtime_meta),
+    ANDROID_XR("Android XR OpenXR Runtime", ViewerHostR.string.settings_graphics_xr_runtime_android_xr),
+    PICO("PICO OpenXR Runtime", ViewerHostR.string.settings_graphics_xr_runtime_pico),
+    MONADO("Monado OpenXR Runtime", ViewerHostR.string.settings_graphics_xr_runtime_monado),
+    OPENXR_PACKAGE("OpenXR", ViewerHostR.string.settings_graphics_xr_runtime_openxr_package),
 }
 
 /** Snapshot of detected Android OpenXR runtime capabilities and live IMU head-tracking state. */

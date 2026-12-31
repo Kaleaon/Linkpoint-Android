@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
@@ -29,7 +30,6 @@ import app.linkpoint.viewer.data.removeCustomGrid
 import app.linkpoint.viewer.data.savedPasswordCount
 import app.linkpoint.viewer.data.updateCustomGrid
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.search.AppSearchNamespaces
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -492,7 +492,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
     val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
     requireCustomGridDeletionAllowed(cleanKey = cleanKey, removedCacheKey = removedCacheKey)
     val gridLabel = removed?.label?.takeIf { it.isNotBlank() } ?: resolveGridDisplayLabel(removedCacheKey)
-    val removingLabel = cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_REMOVE_RUNNING), gridLabel)
+    val removingLabel = cacheOperationMessage(ViewerHostR.string.settings_cache_operation_remove_running, gridLabel)
     if (!cacheOperationCoordinator.tryBegin(removingLabel)) return
 
     try {
@@ -575,7 +575,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
         val job = scope.launch(Dispatchers.IO) {
             cacheOperationCoordinator.runAcquired(
                 failureFallback =
-                cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_REMOVE_FAILED), gridLabel),
+                cacheOperationMessage(ViewerHostR.string.settings_cache_operation_remove_failed, gridLabel),
             ) {
                 if (!removedCacheKeyInUse || exclusiveScopesToPurge.isNotEmpty()) {
                     gridCacheMutex.withLock {

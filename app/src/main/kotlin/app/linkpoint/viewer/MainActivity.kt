@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.Manifest
 import android.app.HandoffActivityData
 import android.app.HandoffActivityDataRequestInfo
@@ -935,7 +936,7 @@ class MainActivity :
                 is FlickrOAuthColdStartResult.Failed -> {
                     val reason = result.error.toUserFacingError(
                         context = this@MainActivity,
-                        fallbackResId = R.string.phototools_error_unknown,
+                        fallbackResId = WorldToolsR.string.phototools_error_unknown,
                         logTag = "MainActivityFlickrOAuth",
                     )
                     getString(R.string.snapshot_preview_flickr_auth_failed, reason)

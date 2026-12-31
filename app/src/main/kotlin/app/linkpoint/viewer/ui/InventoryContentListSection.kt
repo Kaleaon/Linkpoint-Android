@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -120,7 +123,7 @@ internal fun ColumnScope.InventoryContentListSection(
     with(uiState) {
         val errText = error
         if (folders.isEmpty() && items.isEmpty() && !loading && errText != null) {
-            val retryActionLabel = if (canRetryInventoryLoad) stringResource(R.string.action_retry) else null
+            val retryActionLabel = if (canRetryInventoryLoad) stringResource(UiComponentsR.string.action_retry) else null
             val retryAction = if (canRetryInventoryLoad) onRetryInventoryLoad else null
             if (leadingHeaderItems.isEmpty()) {
                 LinkpointStateBlock(
@@ -655,7 +658,7 @@ internal fun InventoryBulkActionBar(
                     layout = LinkpointLoadingLayout.Inline,
                     size = 16.dp,
                     label = stringResource(
-                        R.string.inventory_bulk_progress,
+                        UiComponentsR.string.inventory_bulk_progress,
                         progressVerb,
                         progress.first,
                         progress.second,
@@ -674,7 +677,7 @@ internal fun InventoryBulkActionBar(
                     if (otherPaneTarget != null) {
                         val targetLabel = otherPaneTarget.displayLabel.ifBlank {
                             otherPaneTarget.folder.name.ifBlank {
-                                stringResource(R.string.social_info_my_inventory)
+                                stringResource(ViewerHostR.string.social_info_my_inventory)
                             }
                         }
                         if (onMoveToOtherPane != null) {
@@ -692,7 +695,7 @@ internal fun InventoryBulkActionBar(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                Text(stringResource(R.string.inventory_action_move_to_pane, targetLabel))
+                                Text(stringResource(InventoryR.string.inventory_action_move_to_pane, targetLabel))
                             }
                         }
                         if (onCopyToOtherPane != null) {
@@ -710,7 +713,7 @@ internal fun InventoryBulkActionBar(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                Text(stringResource(R.string.inventory_action_copy_to_pane, targetLabel))
+                                Text(stringResource(InventoryR.string.inventory_action_copy_to_pane, targetLabel))
                             }
                         }
                         if (onLinkToOtherPane != null) {
@@ -728,7 +731,7 @@ internal fun InventoryBulkActionBar(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                Text(stringResource(R.string.inventory_action_link_to_pane, targetLabel))
+                                Text(stringResource(InventoryR.string.inventory_action_link_to_pane, targetLabel))
                             }
                         }
                     }
@@ -765,7 +768,7 @@ internal fun InventoryBulkActionBar(
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                            Text(stringResource(R.string.social_info_new_folder))
+                            Text(stringResource(InventoryR.string.social_info_new_folder))
                         }
                     }
                     ThemedButton(
@@ -798,7 +801,7 @@ internal fun InventoryBulkActionBar(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                        Text(stringResource(R.string.inventory_action_copy))
+                        Text(stringResource(InventoryR.string.inventory_action_copy))
                     }
                     if (capabilities.canRestoreFromTrash) {
                         ThemedButton(

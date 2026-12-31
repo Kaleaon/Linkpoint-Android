@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.TryOnAttachmentDiffEntry
 import app.linkpoint.core.TryOnAttachmentDiffKind
 import app.linkpoint.core.TryOnBlockedSlot
@@ -13,7 +14,6 @@ import app.linkpoint.core.TryOnWearableDiffKind
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.InventoryUndoCommand
 import app.linkpoint.viewer.ui.OutfitActionFeedback
@@ -390,10 +390,10 @@ class TryOnSandboxController(
     private fun OutfitActionResult.toTryOnNoticeUiText(): UiText = when (this) {
         is OutfitActionResult.MandatoryBodyPart -> wearableType?.let { wt ->
             UiText.StringResource(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_MANDATORY_BODY_PART),
+                ViewerHostR.string.outfits_action_mandatory_body_part,
                 UiText.StringResource(ViewerHostBridge.wearableTypeLabelRes(wt)),
             )
-        } ?: UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_MANDATORY_BODY_PART_GENERIC))
+        } ?: UiText.StringResource(ViewerHostR.string.outfits_action_mandatory_body_part_generic)
 
         else -> when (
             val feedback = InventoryActionLogic.resolveOutfitActionResult(this) { ok ->
@@ -407,15 +407,15 @@ class TryOnSandboxController(
 
     private fun TryOnRevertResult.toRevertFailureNoticeUiText(): UiText = when (failureReason) {
         TryOnRevertFailureReason.NOT_CONNECTED -> UiText.StringResource(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_REVERT_NOT_CONNECTED),
+            ViewerHostR.string.try_on_notice_revert_not_connected,
         )
 
         TryOnRevertFailureReason.COF_SYNC_FAILED -> UiText.StringResource(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_REVERT_COF_SYNC_FAILED),
+            ViewerHostR.string.try_on_notice_revert_cof_sync_failed,
         )
 
         null -> failureMessage?.takeIf { it.isNotBlank() }?.let(UiText::DynamicString)
-            ?: UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_FAILED))
+            ?: UiText.StringResource(ViewerHostR.string.outfits_action_failed)
     }
 
     private fun formatPartialRevertNotice(
@@ -426,7 +426,7 @@ class TryOnSandboxController(
         val unresolvedNotice = unresolvedItems.takeIf { it.isNotEmpty() }?.let(::formatUnresolvedRevertNotice)
         return when {
             blockedNotice != null && unresolvedNotice != null -> UiText.StringResource(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_PARTIAL_REVERT_PAIR),
+                ViewerHostR.string.try_on_notice_partial_revert_pair,
                 blockedNotice,
                 unresolvedNotice,
             )
@@ -435,7 +435,7 @@ class TryOnSandboxController(
 
             unresolvedNotice != null -> unresolvedNotice
 
-            else -> UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_FAILED))
+            else -> UiText.StringResource(ViewerHostR.string.outfits_action_failed)
         }
     }
 
@@ -450,9 +450,9 @@ class TryOnSandboxController(
             }
         }.distinct()
         val joinedSlots = slotLabels.reduce { acc, item ->
-            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_SLOT_LIST_PAIR), acc, item)
+            UiText.StringResource(ViewerHostR.string.try_on_notice_slot_list_pair, acc, item)
         }
-        return UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_RLVA_BLOCKED_REVERT), joinedSlots)
+        return UiText.StringResource(ViewerHostR.string.try_on_notice_rlva_blocked_revert, joinedSlots)
     }
 
     private fun formatUnresolvedRevertNotice(unresolvedItems: List<TryOnUnresolvedItem>): UiText {
@@ -460,8 +460,8 @@ class TryOnSandboxController(
             .map { UiText.DynamicString(it.label) }
             .distinct()
         val joinedItems = itemLabels.reduce { acc, item ->
-            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_SLOT_LIST_PAIR), acc, item)
+            UiText.StringResource(ViewerHostR.string.try_on_notice_slot_list_pair, acc, item)
         }
-        return UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_UNRESOLVED_REVERT), joinedItems)
+        return UiText.StringResource(ViewerHostR.string.try_on_notice_unresolved_revert, joinedItems)
     }
 }

@@ -1,10 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import app.linkpoint.core.voice.VoiceActionResult
 import app.linkpoint.core.voice.VoiceFailure
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -227,29 +227,29 @@ fun formatVoiceFailure(
     isCallAction: Boolean = false,
 ): String = when (failure) {
     is VoiceFailure.MissingCapability -> when (failure.capability) {
-        "ChatSessionRequest" -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ERROR_MISSING_CALL_CAPABILITY))
-        "SpatialVoiceModerationRequest" -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ERROR_MISSING_MODERATION_CAPABILITY))
-        else -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ERROR_MISSING_VOICE_CAPABILITY))
+        "ChatSessionRequest" -> context.getString(ViewerHostR.string.voice_error_missing_call_capability)
+        "SpatialVoiceModerationRequest" -> context.getString(ViewerHostR.string.voice_error_missing_moderation_capability)
+        else -> context.getString(ViewerHostR.string.voice_error_missing_voice_capability)
     }
 
     is VoiceFailure.SignalingError -> {
         val code = failure.httpCode
         if (code != null) {
-            context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ERROR_SIGNALING_HTTP), code)
+            context.getString(ViewerHostR.string.voice_error_signaling_http, code)
         } else {
-            context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ERROR_SIGNALING_NETWORK))
+            context.getString(ViewerHostR.string.voice_error_signaling_network)
         }
     }
 
     is VoiceFailure.NoActiveSession -> {
         if (isCallAction) {
-            context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ERROR_NO_ACTIVE_CALL))
+            context.getString(ViewerHostR.string.voice_error_no_active_call)
         } else {
-            context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ERROR_NO_ACTIVE_SESSION))
+            context.getString(ViewerHostR.string.voice_error_no_active_session)
         }
     }
 
-    is VoiceFailure.MissingVoiceEngine -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ERROR_MISSING_ENGINE))
+    is VoiceFailure.MissingVoiceEngine -> context.getString(ViewerHostR.string.voice_error_missing_engine)
 
-    is VoiceFailure.ListenOnlyFallback -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ERROR_LISTEN_ONLY_FALLBACK))
+    is VoiceFailure.ListenOnlyFallback -> context.getString(ViewerHostR.string.voice_error_listen_only_fallback)
 }.ifBlank { fallbackMessage }

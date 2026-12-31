@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -114,9 +114,9 @@ fun BuildStudioGridFrameBar(
             ) {
                 BuildCoordinateFrame.entries.forEach { frame ->
                     val labelRes = when (frame) {
-                        BuildCoordinateFrame.WORLD -> ViewerResourceBridge.stringResByName("world_build_studio_grid_frame_world", "World")
-                        BuildCoordinateFrame.LOCAL -> ViewerResourceBridge.stringResByName("world_build_studio_grid_frame_local", "Local")
-                        BuildCoordinateFrame.REFERENCE -> ViewerResourceBridge.stringResByName("world_build_studio_grid_frame_reference", "Reference")
+                        BuildCoordinateFrame.WORLD -> BuildStudioR.string.world_build_studio_grid_frame_world
+                        BuildCoordinateFrame.LOCAL -> BuildStudioR.string.world_build_studio_grid_frame_local
+                        BuildCoordinateFrame.REFERENCE -> BuildStudioR.string.world_build_studio_grid_frame_reference
                     }
                     val tag = when (frame) {
                         BuildCoordinateFrame.WORLD -> "build_grid_frame_world"

@@ -1,5 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -248,8 +253,8 @@ internal enum class MoreScreen(
     val section: MoreSection? = null,
 ) {
     INVENTORY(
-        labelRes = R.string.more_inventory_label,
-        shortTitleRes = R.string.more_inventory_label,
+        labelRes = UiComponentsR.string.more_inventory_label,
+        shortTitleRes = UiComponentsR.string.more_inventory_label,
         subtitleRes = R.string.more_inventory_subtitle,
         icon = LinkpointIcons.Inventory.Object,
         section = MoreSection.WORLD_AND_ASSETS,
@@ -262,7 +267,7 @@ internal enum class MoreScreen(
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     PLACES(
-        labelRes = R.string.world_tools_places,
+        labelRes = WorldToolsR.string.world_tools_places,
         subtitleRes = R.string.more_teleport_subtitle,
         icon = LinkpointIcons.World.LocationPlace,
         section = MoreSection.WORLD_AND_ASSETS,
@@ -328,13 +333,13 @@ internal enum class MoreScreen(
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     PROFILE(
-        labelRes = R.string.more_profile_label,
+        labelRes = ViewerHostR.string.more_profile_label,
         subtitleRes = R.string.more_profile_subtitle,
         icon = LinkpointIcons.Avatar.AccountCircle,
         section = MoreSection.SOCIAL_AND_GRID,
     ),
     GROUPS(
-        labelRes = R.string.more_groups_label,
+        labelRes = UiStateR.string.more_groups_label,
         subtitleRes = R.string.more_groups_subtitle,
         icon = LinkpointIcons.Avatar.NearbyGroup,
         section = MoreSection.SOCIAL_AND_GRID,
@@ -384,8 +389,8 @@ internal enum class MoreScreen(
     ),
     SETTINGS(
         labelRes = R.string.more_settings_label,
-        shortTitleRes = R.string.shell_login_settings,
-        subtitleRes = R.string.more_settings_subtitle,
+        shortTitleRes = WorldToolsR.string.shell_login_settings,
+        subtitleRes = WorldToolsR.string.more_settings_subtitle,
         icon = LinkpointIcons.Nav.Settings,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
@@ -722,7 +727,7 @@ fun MoreScreen(
                                                 testTag = "more_item_offline_outbox",
                                                 title = stringResource(R.string.offline_outbox_more_title),
                                                 subtitle = pluralStringResource(
-                                                    R.plurals.offline_outbox_banner_subtitle,
+                                                    InventoryR.plurals.offline_outbox_banner_subtitle,
                                                     pendingOutbox.size,
                                                     pendingOutbox.size,
                                                 ),
@@ -782,7 +787,7 @@ fun MoreScreen(
                                                     layout,
                                                 ),
                                                 subtitle = pluralStringResource(
-                                                    R.plurals.offline_outbox_banner_subtitle,
+                                                    InventoryR.plurals.offline_outbox_banner_subtitle,
                                                     pendingOutbox.size,
                                                     pendingOutbox.size,
                                                 ),
@@ -1389,12 +1394,12 @@ internal fun buildMetroMoreTileModel(
 
             MoreScreen.OUTFITS -> resolveActiveOutfitName(inventory)
                 ?: wornItemCount.takeIf { it > 0 }?.let {
-                    pluralStringResource(R.plurals.settings_outfits_hero_worn_count, it, it)
+                    pluralStringResource(InventoryR.plurals.settings_outfits_hero_worn_count, it, it)
                 }
                 ?: defaultSubtitle
 
             MoreScreen.BLOCKED -> blockedCount.takeIf { it > 0 }?.let {
-                pluralStringResource(R.plurals.social_radar_blocked_count, it, it)
+                pluralStringResource(UiStateR.plurals.social_radar_blocked_count, it, it)
             } ?: defaultSubtitle
 
             MoreScreen.CACHE -> cacheBytesUsed.takeIf { it > 0L }?.let {
@@ -1402,7 +1407,7 @@ internal fun buildMetroMoreTileModel(
             } ?: defaultSubtitle
 
             MoreScreen.INVENTORY -> inventoryItemCount.takeIf { it > 0 }?.let {
-                pluralStringResource(R.plurals.inventory_folder_item_count, it, it)
+                pluralStringResource(InventoryR.plurals.inventory_folder_item_count, it, it)
             } ?: defaultSubtitle
 
             else -> defaultSubtitle
@@ -1604,8 +1609,8 @@ private fun MoreSectionToggleHeader(
             .audioClickable(role = Role.Button, onClick = onToggle)
             .linkpointExpandableState(
                 expanded = expanded,
-                expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded),
+                collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed),
             )
             .testTag("more_section_toggle_${section.name.lowercase()}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1631,9 +1636,9 @@ private fun MoreSectionToggleHeader(
             },
             contentDescription = stringResource(
                 if (expanded) {
-                    R.string.settings_panel_collapse_cd
+                    UiComponentsR.string.settings_panel_collapse_cd
                 } else {
-                    R.string.settings_panel_expand_cd
+                    UiComponentsR.string.settings_panel_expand_cd
                 },
                 stringResource(section.titleRes),
             ),
@@ -1665,7 +1670,7 @@ internal fun ReportAbuseMoreRoute(host: ViewerHost) {
             ) {
                 Icon(LinkpointIcons.Status.ReportAbuse, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                Text(stringResource(R.string.report_abuse_title))
+                Text(stringResource(UiComponentsR.string.report_abuse_title))
             }
         }
     }

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ComponentName
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
@@ -58,7 +60,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ChatDraftKey
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -975,7 +976,7 @@ class HudClusterScaleComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("world_hud_adjust_toggle").assertIsNotEnabled()
-        val lockedState = app.getString(R.string.world_rlva_locked_state)
+        val lockedState = app.getString(WorldToolsR.string.world_rlva_locked_state)
         val sitState = composeRule.onNodeWithTag("world_sit_ground_chip")
             .assertIsNotEnabled()
             .fetchSemanticsNode()
@@ -1191,7 +1192,7 @@ class HudClusterScaleComposeRobolectricTest {
             composeRule.waitForIdle()
 
             val expectedRangeText = app.getString(LocalChatRange.WHISPER.shortLabelRes).uppercase()
-            val expectedChannelText = app.getString(R.string.world_chat_channel_label, 100)
+            val expectedChannelText = app.getString(UiComponentsR.string.world_chat_channel_label, 100)
 
             fun assertTextLayoutUnclipped(
                 label: String,

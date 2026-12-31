@@ -66,6 +66,18 @@ object KotlinPackageSourceLookup {
         return dir
     }
 
+    private val appExtractedSiblingModules = listOf(
+        "viewer-theme",
+        "viewer-ui-state",
+        "viewer-host",
+        "viewer-ui-components",
+        "feature-build-studio",
+        "feature-settings",
+        "feature-inventory",
+        "feature-social",
+        "feature-world-tools",
+    )
+
     /** List all `.kt` files in [packageName] under [moduleDir], sorted deterministically by path. */
     fun listPackageFiles(
         moduleDir: String,
@@ -77,12 +89,26 @@ object KotlinPackageSourceLookup {
         val dir = resolvePackageDir(moduleDir, packageName, sourceSet, repoRoot)
         val key = PackageCacheKey(dir.canonicalPath, includeSubpackages)
         return packageFilesCache.computeIfAbsent(key) {
-            val sequence = if (includeSubpackages) {
-                dir.walkTopDown().filter { it.isFile && it.extension == "kt" }
-            } else {
-                (dir.listFiles()?.asSequence() ?: emptySequence()).filter { it.isFile && it.extension == "kt" }
+            val dirs = buildList {
+                add(dir)
+                if (moduleDir == "app" && sourceSet == "main") {
+                    val packageRel = packageName.trim().replace('.', File.separatorChar)
+                    for (sibling in appExtractedSiblingModules) {
+                        val siblingDir = File(repoRoot, "$sibling/src/main/kotlin/$packageRel")
+                        if (siblingDir.isDirectory) {
+                            add(siblingDir)
+                        }
+                    }
+                }
             }
-            sequence.sortedBy { it.relativeTo(dir).invariantSeparatorsPath }.toList()
+            dirs.flatMap { d ->
+                val sequence = if (includeSubpackages) {
+                    d.walkTopDown().filter { it.isFile && it.extension == "kt" }
+                } else {
+                    (d.listFiles()?.asSequence() ?: emptySequence()).filter { it.isFile && it.extension == "kt" }
+                }
+                sequence.toList()
+            }.sortedBy { it.relativeTo(repoRoot).invariantSeparatorsPath }
         }
     }
 
@@ -193,7 +219,15 @@ object KotlinPackageSourceLookup {
                 File(repoRoot, "viewer-ui-components/$relativePath"),
                 File(repoRoot, "feature-settings/$relativePath"),
                 File(repoRoot, "feature-build-studio/$relativePath"),
+                File(repoRoot, "feature-inventory/$relativePath"),
+                File(repoRoot, "feature-social/$relativePath"),
+                File(repoRoot, "feature-world-tools/$relativePath"),
                 File(repoRoot, "viewer-ui-components/src/main/kotlin/$relativePath"),
+                File(repoRoot, "feature-settings/src/main/kotlin/$relativePath"),
+                File(repoRoot, "feature-build-studio/src/main/kotlin/$relativePath"),
+                File(repoRoot, "feature-inventory/src/main/kotlin/$relativePath"),
+                File(repoRoot, "feature-social/src/main/kotlin/$relativePath"),
+                File(repoRoot, "feature-world-tools/src/main/kotlin/$relativePath"),
             )
         val file =
             candidates.firstOrNull { it.isFile }

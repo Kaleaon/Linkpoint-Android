@@ -1,107 +1,114 @@
 package app.linkpoint.viewer.host
 
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import app.linkpoint.viewer.R
 
 internal fun resolveStringResChunk7(name: String): Int = when (name) {
-    "enum_pose_joint_face_eyelid_lower_right" -> R.string.enum_pose_joint_face_eyelid_lower_right
-    "enum_pose_joint_face_eyelid_upper_left" -> R.string.enum_pose_joint_face_eyelid_upper_left
-    "enum_pose_joint_face_eyelid_upper_right" -> R.string.enum_pose_joint_face_eyelid_upper_right
-    "enum_pose_joint_face_jaw" -> R.string.enum_pose_joint_face_jaw
-    "enum_pose_joint_face_lip_corner_left" -> R.string.enum_pose_joint_face_lip_corner_left
-    "enum_pose_joint_face_lip_corner_right" -> R.string.enum_pose_joint_face_lip_corner_right
-    "enum_pose_joint_face_lip_lower_center" -> R.string.enum_pose_joint_face_lip_lower_center
-    "enum_pose_joint_face_lip_upper_center" -> R.string.enum_pose_joint_face_lip_upper_center
-    "enum_pose_joint_hand_index_left" -> R.string.enum_pose_joint_hand_index_left
-    "enum_pose_joint_hand_index_right" -> R.string.enum_pose_joint_hand_index_right
-    "enum_pose_joint_hand_thumb_left" -> R.string.enum_pose_joint_hand_thumb_left
-    "enum_pose_joint_hand_thumb_right" -> R.string.enum_pose_joint_hand_thumb_right
-    "enum_pose_joint_head" -> R.string.enum_pose_joint_head
-    "enum_pose_joint_hip_left" -> R.string.enum_pose_joint_hip_left
-    "enum_pose_joint_hip_right" -> R.string.enum_pose_joint_hip_right
-    "enum_pose_joint_knee_left" -> R.string.enum_pose_joint_knee_left
-    "enum_pose_joint_knee_right" -> R.string.enum_pose_joint_knee_right
-    "enum_pose_joint_neck" -> R.string.enum_pose_joint_neck
-    "enum_pose_joint_pelvis" -> R.string.enum_pose_joint_pelvis
-    "enum_pose_joint_shoulder_left" -> R.string.enum_pose_joint_shoulder_left
-    "enum_pose_joint_shoulder_right" -> R.string.enum_pose_joint_shoulder_right
-    "enum_pose_joint_torso" -> R.string.enum_pose_joint_torso
-    "enum_pose_joint_wrist_left" -> R.string.enum_pose_joint_wrist_left
-    "enum_pose_joint_wrist_right" -> R.string.enum_pose_joint_wrist_right
-    "enum_prim_preset_box" -> R.string.enum_prim_preset_box
-    "enum_prim_preset_cylinder" -> R.string.enum_prim_preset_cylinder
-    "enum_prim_preset_prism" -> R.string.enum_prim_preset_prism
-    "enum_prim_preset_ring" -> R.string.enum_prim_preset_ring
-    "enum_prim_preset_sphere" -> R.string.enum_prim_preset_sphere
-    "enum_prim_preset_torus" -> R.string.enum_prim_preset_torus
-    "enum_prim_preset_tube" -> R.string.enum_prim_preset_tube
-    "enum_studio_backdrop_mode_camera_passthrough" -> R.string.enum_studio_backdrop_mode_camera_passthrough
-    "enum_studio_backdrop_mode_chroma_green" -> R.string.enum_studio_backdrop_mode_chroma_green
-    "enum_studio_backdrop_mode_soft_slate" -> R.string.enum_studio_backdrop_mode_soft_slate
-    "enum_studio_backdrop_mode_studio_black" -> R.string.enum_studio_backdrop_mode_studio_black
-    "enum_studio_backdrop_mode_studio_white" -> R.string.enum_studio_backdrop_mode_studio_white
-    "enum_studio_backdrop_mode_world" -> R.string.enum_studio_backdrop_mode_world
-    "enum_studio_light_placement_fill" -> R.string.enum_studio_light_placement_fill
-    "enum_studio_light_placement_front" -> R.string.enum_studio_light_placement_front
-    "enum_studio_light_placement_key" -> R.string.enum_studio_light_placement_key
-    "enum_studio_light_placement_overhead" -> R.string.enum_studio_light_placement_overhead
-    "enum_terraform_action_flatten" -> R.string.enum_terraform_action_flatten
-    "enum_terraform_action_lower" -> R.string.enum_terraform_action_lower
-    "enum_terraform_action_noise" -> R.string.enum_terraform_action_noise
-    "enum_terraform_action_raise" -> R.string.enum_terraform_action_raise
-    "enum_terraform_action_revert" -> R.string.enum_terraform_action_revert
-    "enum_terraform_action_smooth" -> R.string.enum_terraform_action_smooth
-    "enum_tone_mapper_curve_aces" -> R.string.enum_tone_mapper_curve_aces
-    "enum_tone_mapper_curve_agx" -> R.string.enum_tone_mapper_curve_agx
-    "enum_tone_mapper_curve_agx_golden" -> R.string.enum_tone_mapper_curve_agx_golden
-    "enum_tone_mapper_curve_agx_punchy" -> R.string.enum_tone_mapper_curve_agx_punchy
-    "enum_tone_mapper_curve_filmic" -> R.string.enum_tone_mapper_curve_filmic
-    "enum_tone_mapper_curve_linear" -> R.string.enum_tone_mapper_curve_linear
-    "enum_tone_mapper_curve_neutral" -> R.string.enum_tone_mapper_curve_neutral
-    "enum_tone_mapper_curve_pbr_neutral" -> R.string.enum_tone_mapper_curve_pbr_neutral
-    "enum_wearable_category_body_part" -> R.string.enum_wearable_category_body_part
-    "enum_wearable_category_bom_composite" -> R.string.enum_wearable_category_bom_composite
-    "enum_wearable_category_clothing" -> R.string.enum_wearable_category_clothing
-    "enum_wearable_type_alpha" -> R.string.enum_wearable_type_alpha
-    "enum_wearable_type_eyes" -> R.string.enum_wearable_type_eyes
-    "enum_wearable_type_gloves" -> R.string.enum_wearable_type_gloves
-    "enum_wearable_type_hair" -> R.string.enum_wearable_type_hair
-    "enum_wearable_type_jacket" -> R.string.enum_wearable_type_jacket
-    "enum_wearable_type_pants" -> R.string.enum_wearable_type_pants
-    "enum_wearable_type_physics" -> R.string.enum_wearable_type_physics
-    "enum_wearable_type_shape" -> R.string.enum_wearable_type_shape
-    "enum_wearable_type_shirt" -> R.string.enum_wearable_type_shirt
-    "enum_wearable_type_shoes" -> R.string.enum_wearable_type_shoes
-    "enum_wearable_type_skin" -> R.string.enum_wearable_type_skin
-    "enum_wearable_type_skirt" -> R.string.enum_wearable_type_skirt
-    "enum_wearable_type_socks" -> R.string.enum_wearable_type_socks
-    "enum_wearable_type_tattoo" -> R.string.enum_wearable_type_tattoo
-    "enum_wearable_type_underpants" -> R.string.enum_wearable_type_underpants
-    "enum_wearable_type_undershirt" -> R.string.enum_wearable_type_undershirt
-    "enum_wearable_type_universal" -> R.string.enum_wearable_type_universal
-    "enum_weather_preset_blizzard" -> R.string.enum_weather_preset_blizzard
-    "enum_weather_preset_clear" -> R.string.enum_weather_preset_clear
-    "enum_weather_preset_gentle_snow" -> R.string.enum_weather_preset_gentle_snow
-    "enum_weather_preset_light_rain" -> R.string.enum_weather_preset_light_rain
-    "enum_weather_preset_misty_fog" -> R.string.enum_weather_preset_misty_fog
-    "enum_weather_preset_northern_lights" -> R.string.enum_weather_preset_northern_lights
-    "enum_weather_preset_thunderstorm" -> R.string.enum_weather_preset_thunderstorm
-    "error_recovery_reconnecting_attempt" -> R.string.error_recovery_reconnecting_attempt
-    "error_recovery_waiting_network" -> R.string.error_recovery_waiting_network
-    "event_reminder_cancel_short" -> R.string.event_reminder_cancel_short
+    "enum_pose_joint_face_eyelid_lower_right" -> UiComponentsR.string.enum_pose_joint_face_eyelid_lower_right
+    "enum_pose_joint_face_eyelid_upper_left" -> UiComponentsR.string.enum_pose_joint_face_eyelid_upper_left
+    "enum_pose_joint_face_eyelid_upper_right" -> UiComponentsR.string.enum_pose_joint_face_eyelid_upper_right
+    "enum_pose_joint_face_jaw" -> UiComponentsR.string.enum_pose_joint_face_jaw
+    "enum_pose_joint_face_lip_corner_left" -> UiComponentsR.string.enum_pose_joint_face_lip_corner_left
+    "enum_pose_joint_face_lip_corner_right" -> UiComponentsR.string.enum_pose_joint_face_lip_corner_right
+    "enum_pose_joint_face_lip_lower_center" -> UiComponentsR.string.enum_pose_joint_face_lip_lower_center
+    "enum_pose_joint_face_lip_upper_center" -> UiComponentsR.string.enum_pose_joint_face_lip_upper_center
+    "enum_pose_joint_hand_index_left" -> UiComponentsR.string.enum_pose_joint_hand_index_left
+    "enum_pose_joint_hand_index_right" -> UiComponentsR.string.enum_pose_joint_hand_index_right
+    "enum_pose_joint_hand_thumb_left" -> UiComponentsR.string.enum_pose_joint_hand_thumb_left
+    "enum_pose_joint_hand_thumb_right" -> UiComponentsR.string.enum_pose_joint_hand_thumb_right
+    "enum_pose_joint_head" -> UiComponentsR.string.enum_pose_joint_head
+    "enum_pose_joint_hip_left" -> UiComponentsR.string.enum_pose_joint_hip_left
+    "enum_pose_joint_hip_right" -> UiComponentsR.string.enum_pose_joint_hip_right
+    "enum_pose_joint_knee_left" -> UiComponentsR.string.enum_pose_joint_knee_left
+    "enum_pose_joint_knee_right" -> UiComponentsR.string.enum_pose_joint_knee_right
+    "enum_pose_joint_neck" -> UiComponentsR.string.enum_pose_joint_neck
+    "enum_pose_joint_pelvis" -> UiComponentsR.string.enum_pose_joint_pelvis
+    "enum_pose_joint_shoulder_left" -> UiComponentsR.string.enum_pose_joint_shoulder_left
+    "enum_pose_joint_shoulder_right" -> UiComponentsR.string.enum_pose_joint_shoulder_right
+    "enum_pose_joint_torso" -> UiComponentsR.string.enum_pose_joint_torso
+    "enum_pose_joint_wrist_left" -> UiComponentsR.string.enum_pose_joint_wrist_left
+    "enum_pose_joint_wrist_right" -> UiComponentsR.string.enum_pose_joint_wrist_right
+    "enum_prim_preset_box" -> UiComponentsR.string.enum_prim_preset_box
+    "enum_prim_preset_cylinder" -> UiComponentsR.string.enum_prim_preset_cylinder
+    "enum_prim_preset_prism" -> UiComponentsR.string.enum_prim_preset_prism
+    "enum_prim_preset_ring" -> UiComponentsR.string.enum_prim_preset_ring
+    "enum_prim_preset_sphere" -> UiComponentsR.string.enum_prim_preset_sphere
+    "enum_prim_preset_torus" -> UiComponentsR.string.enum_prim_preset_torus
+    "enum_prim_preset_tube" -> UiComponentsR.string.enum_prim_preset_tube
+    "enum_studio_backdrop_mode_camera_passthrough" -> UiComponentsR.string.enum_studio_backdrop_mode_camera_passthrough
+    "enum_studio_backdrop_mode_chroma_green" -> UiComponentsR.string.enum_studio_backdrop_mode_chroma_green
+    "enum_studio_backdrop_mode_soft_slate" -> UiComponentsR.string.enum_studio_backdrop_mode_soft_slate
+    "enum_studio_backdrop_mode_studio_black" -> UiComponentsR.string.enum_studio_backdrop_mode_studio_black
+    "enum_studio_backdrop_mode_studio_white" -> UiComponentsR.string.enum_studio_backdrop_mode_studio_white
+    "enum_studio_backdrop_mode_world" -> UiComponentsR.string.enum_studio_backdrop_mode_world
+    "enum_studio_light_placement_fill" -> UiComponentsR.string.enum_studio_light_placement_fill
+    "enum_studio_light_placement_front" -> UiComponentsR.string.enum_studio_light_placement_front
+    "enum_studio_light_placement_key" -> UiComponentsR.string.enum_studio_light_placement_key
+    "enum_studio_light_placement_overhead" -> UiComponentsR.string.enum_studio_light_placement_overhead
+    "enum_terraform_action_flatten" -> UiComponentsR.string.enum_terraform_action_flatten
+    "enum_terraform_action_lower" -> UiComponentsR.string.enum_terraform_action_lower
+    "enum_terraform_action_noise" -> UiComponentsR.string.enum_terraform_action_noise
+    "enum_terraform_action_raise" -> UiComponentsR.string.enum_terraform_action_raise
+    "enum_terraform_action_revert" -> UiComponentsR.string.enum_terraform_action_revert
+    "enum_terraform_action_smooth" -> UiComponentsR.string.enum_terraform_action_smooth
+    "enum_tone_mapper_curve_aces" -> UiComponentsR.string.enum_tone_mapper_curve_aces
+    "enum_tone_mapper_curve_agx" -> UiComponentsR.string.enum_tone_mapper_curve_agx
+    "enum_tone_mapper_curve_agx_golden" -> UiComponentsR.string.enum_tone_mapper_curve_agx_golden
+    "enum_tone_mapper_curve_agx_punchy" -> UiComponentsR.string.enum_tone_mapper_curve_agx_punchy
+    "enum_tone_mapper_curve_filmic" -> UiComponentsR.string.enum_tone_mapper_curve_filmic
+    "enum_tone_mapper_curve_linear" -> UiComponentsR.string.enum_tone_mapper_curve_linear
+    "enum_tone_mapper_curve_neutral" -> UiComponentsR.string.enum_tone_mapper_curve_neutral
+    "enum_tone_mapper_curve_pbr_neutral" -> UiComponentsR.string.enum_tone_mapper_curve_pbr_neutral
+    "enum_wearable_category_body_part" -> UiComponentsR.string.enum_wearable_category_body_part
+    "enum_wearable_category_bom_composite" -> UiComponentsR.string.enum_wearable_category_bom_composite
+    "enum_wearable_category_clothing" -> UiComponentsR.string.enum_wearable_category_clothing
+    "enum_wearable_type_alpha" -> UiComponentsR.string.enum_wearable_type_alpha
+    "enum_wearable_type_eyes" -> UiComponentsR.string.enum_wearable_type_eyes
+    "enum_wearable_type_gloves" -> UiComponentsR.string.enum_wearable_type_gloves
+    "enum_wearable_type_hair" -> UiComponentsR.string.enum_wearable_type_hair
+    "enum_wearable_type_jacket" -> UiComponentsR.string.enum_wearable_type_jacket
+    "enum_wearable_type_pants" -> UiComponentsR.string.enum_wearable_type_pants
+    "enum_wearable_type_physics" -> UiComponentsR.string.enum_wearable_type_physics
+    "enum_wearable_type_shape" -> UiComponentsR.string.enum_wearable_type_shape
+    "enum_wearable_type_shirt" -> UiComponentsR.string.enum_wearable_type_shirt
+    "enum_wearable_type_shoes" -> UiComponentsR.string.enum_wearable_type_shoes
+    "enum_wearable_type_skin" -> UiComponentsR.string.enum_wearable_type_skin
+    "enum_wearable_type_skirt" -> UiComponentsR.string.enum_wearable_type_skirt
+    "enum_wearable_type_socks" -> UiComponentsR.string.enum_wearable_type_socks
+    "enum_wearable_type_tattoo" -> UiComponentsR.string.enum_wearable_type_tattoo
+    "enum_wearable_type_underpants" -> UiComponentsR.string.enum_wearable_type_underpants
+    "enum_wearable_type_undershirt" -> UiComponentsR.string.enum_wearable_type_undershirt
+    "enum_wearable_type_universal" -> UiComponentsR.string.enum_wearable_type_universal
+    "enum_weather_preset_blizzard" -> UiComponentsR.string.enum_weather_preset_blizzard
+    "enum_weather_preset_clear" -> UiComponentsR.string.enum_weather_preset_clear
+    "enum_weather_preset_gentle_snow" -> UiComponentsR.string.enum_weather_preset_gentle_snow
+    "enum_weather_preset_light_rain" -> UiComponentsR.string.enum_weather_preset_light_rain
+    "enum_weather_preset_misty_fog" -> UiComponentsR.string.enum_weather_preset_misty_fog
+    "enum_weather_preset_northern_lights" -> UiComponentsR.string.enum_weather_preset_northern_lights
+    "enum_weather_preset_thunderstorm" -> UiComponentsR.string.enum_weather_preset_thunderstorm
+    "error_recovery_reconnecting_attempt" -> UiComponentsR.string.error_recovery_reconnecting_attempt
+    "error_recovery_waiting_network" -> UiComponentsR.string.error_recovery_waiting_network
+    "event_reminder_cancel_short" -> UiComponentsR.string.event_reminder_cancel_short
     "filament_api_section_title" -> R.string.filament_api_section_title
     "firebase_account_subtitle" -> R.string.firebase_account_subtitle
-    "firebase_account_title" -> R.string.firebase_account_title
+    "firebase_account_title" -> SettingsR.string.firebase_account_title
     "form_discard_changes_body" -> R.string.form_discard_changes_body
     "form_discard_changes_confirm" -> R.string.form_discard_changes_confirm
     "form_discard_changes_keep_editing" -> R.string.form_discard_changes_keep_editing
     "form_discard_changes_title" -> R.string.form_discard_changes_title
-    "frame_rate_cap_24" -> R.string.frame_rate_cap_24
-    "frame_rate_cap_30" -> R.string.frame_rate_cap_30
-    "frame_rate_cap_45" -> R.string.frame_rate_cap_45
-    "frame_rate_cap_60" -> R.string.frame_rate_cap_60
-    "frame_rate_cap_auto" -> R.string.frame_rate_cap_auto
+    "frame_rate_cap_24" -> UiComponentsR.string.frame_rate_cap_24
+    "frame_rate_cap_30" -> UiComponentsR.string.frame_rate_cap_30
+    "frame_rate_cap_45" -> UiComponentsR.string.frame_rate_cap_45
+    "frame_rate_cap_60" -> UiComponentsR.string.frame_rate_cap_60
+    "frame_rate_cap_auto" -> UiComponentsR.string.frame_rate_cap_auto
     "frame_rate_cap_summary" -> R.string.frame_rate_cap_summary
-    "frame_rate_cap_title" -> R.string.frame_rate_cap_title
+    "frame_rate_cap_title" -> WorldToolsR.string.frame_rate_cap_title
     "friend_presence_alerts_desc" -> R.string.friend_presence_alerts_desc
     "friend_presence_alerts_title" -> R.string.friend_presence_alerts_title
     "friend_presence_local_chat_desc" -> R.string.friend_presence_local_chat_desc
@@ -111,8 +118,8 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "friend_presence_sound_title" -> R.string.friend_presence_sound_title
     "friend_presence_toast_desc" -> R.string.friend_presence_toast_desc
     "friend_presence_toast_title" -> R.string.friend_presence_toast_title
-    "hop_itinerary_imported_status" -> R.string.hop_itinerary_imported_status
-    "hop_itinerary_queued_for_login_status" -> R.string.hop_itinerary_queued_for_login_status
+    "hop_itinerary_imported_status" -> SettingsR.string.hop_itinerary_imported_status
+    "hop_itinerary_queued_for_login_status" -> SettingsR.string.hop_itinerary_queued_for_login_status
     "hud_layout_cluster_action_cluster_label" -> R.string.hud_layout_cluster_action_cluster_label
     "hud_layout_cluster_chat_bar_label" -> R.string.hud_layout_cluster_chat_bar_label
     "hud_layout_cluster_desktop_camera_hud_label" -> R.string.hud_layout_cluster_desktop_camera_hud_label
@@ -127,55 +134,55 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "hud_layout_cluster_top_essentials_label" -> R.string.hud_layout_cluster_top_essentials_label
     "hud_layout_cluster_voice_captions_label" -> R.string.hud_layout_cluster_voice_captions_label
     "hud_layout_edit_2d_button" -> R.string.hud_layout_edit_2d_button
-    "hud_layout_edit_2d_reset_undo" -> R.string.hud_layout_edit_2d_reset_undo
+    "hud_layout_edit_2d_reset_undo" -> SettingsR.string.hud_layout_edit_2d_reset_undo
     "hud_layout_global_scale_label" -> R.string.hud_layout_global_scale_label
     "hud_layout_global_scale_summary" -> R.string.hud_layout_global_scale_summary
     "hud_layout_one_handed_custom_positions_paused" -> R.string.hud_layout_one_handed_custom_positions_paused
-    "hud_layout_one_handed_label" -> R.string.hud_layout_one_handed_label
-    "hud_layout_one_handed_left" -> R.string.hud_layout_one_handed_left
-    "hud_layout_one_handed_off" -> R.string.hud_layout_one_handed_off
-    "hud_layout_one_handed_right" -> R.string.hud_layout_one_handed_right
+    "hud_layout_one_handed_label" -> WorldToolsR.string.hud_layout_one_handed_label
+    "hud_layout_one_handed_left" -> SettingsR.string.hud_layout_one_handed_left
+    "hud_layout_one_handed_off" -> SettingsR.string.hud_layout_one_handed_off
+    "hud_layout_one_handed_right" -> SettingsR.string.hud_layout_one_handed_right
     "hud_layout_one_handed_summary" -> R.string.hud_layout_one_handed_summary
-    "hud_layout_orientation_landscape" -> R.string.hud_layout_orientation_landscape
-    "hud_layout_orientation_portrait" -> R.string.hud_layout_orientation_portrait
+    "hud_layout_orientation_landscape" -> SettingsR.string.hud_layout_orientation_landscape
+    "hud_layout_orientation_portrait" -> SettingsR.string.hud_layout_orientation_portrait
     "hud_layout_padding_bottom_label" -> R.string.hud_layout_padding_bottom_label
     "hud_layout_padding_custom_badge" -> R.string.hud_layout_padding_custom_badge
     "hud_layout_padding_horizontal_label" -> R.string.hud_layout_padding_horizontal_label
-    "hud_layout_padding_preset_comfortable" -> R.string.hud_layout_padding_preset_comfortable
-    "hud_layout_padding_preset_compact" -> R.string.hud_layout_padding_preset_compact
-    "hud_layout_padding_preset_none" -> R.string.hud_layout_padding_preset_none
-    "hud_layout_padding_preset_safe_inset" -> R.string.hud_layout_padding_preset_safe_inset
+    "hud_layout_padding_preset_comfortable" -> SettingsR.string.hud_layout_padding_preset_comfortable
+    "hud_layout_padding_preset_compact" -> SettingsR.string.hud_layout_padding_preset_compact
+    "hud_layout_padding_preset_none" -> SettingsR.string.hud_layout_padding_preset_none
+    "hud_layout_padding_preset_safe_inset" -> SettingsR.string.hud_layout_padding_preset_safe_inset
     "hud_layout_padding_presets_label" -> R.string.hud_layout_padding_presets_label
     "hud_layout_padding_top_label" -> R.string.hud_layout_padding_top_label
     "hud_layout_panel_subtitle" -> R.string.hud_layout_panel_subtitle
     "hud_layout_panel_summary" -> R.string.hud_layout_panel_summary
     "hud_layout_preview_cd" -> R.string.hud_layout_preview_cd
     "hud_layout_reset_button" -> R.string.hud_layout_reset_button
-    "hud_layout_reset_undo" -> R.string.hud_layout_reset_undo
-    "hud_layout_section_title" -> R.string.hud_layout_section_title
-    "hud_toolbar_action_ao" -> R.string.hud_toolbar_action_ao
-    "hud_toolbar_action_build_studio" -> R.string.hud_toolbar_action_build_studio
-    "hud_toolbar_action_cam" -> R.string.hud_toolbar_action_cam
-    "hud_toolbar_action_eep" -> R.string.hud_toolbar_action_eep
-    "hud_toolbar_action_fly" -> R.string.hud_toolbar_action_fly
-    "hud_toolbar_action_friends" -> R.string.hud_toolbar_action_friends
-    "hud_toolbar_action_gestures" -> R.string.hud_toolbar_action_gestures
-    "hud_toolbar_action_groups" -> R.string.hud_toolbar_action_groups
-    "hud_toolbar_action_inventory" -> R.string.hud_toolbar_action_inventory
-    "hud_toolbar_action_mini_map" -> R.string.hud_toolbar_action_mini_map
-    "hud_toolbar_action_outfits" -> R.string.hud_toolbar_action_outfits
-    "hud_toolbar_action_phototools" -> R.string.hud_toolbar_action_phototools
-    "hud_toolbar_action_places" -> R.string.hud_toolbar_action_places
-    "hud_toolbar_action_poser" -> R.string.hud_toolbar_action_poser
-    "hud_toolbar_action_posture" -> R.string.hud_toolbar_action_posture
-    "hud_toolbar_action_radar" -> R.string.hud_toolbar_action_radar
-    "hud_toolbar_action_script_debug" -> R.string.hud_toolbar_action_script_debug
-    "hud_toolbar_action_sit" -> R.string.hud_toolbar_action_sit
-    "hud_toolbar_action_snapshot" -> R.string.hud_toolbar_action_snapshot
-    "hud_toolbar_action_teleport_home" -> R.string.hud_toolbar_action_teleport_home
-    "hud_toolbar_action_terrain" -> R.string.hud_toolbar_action_terrain
-    "hud_toolbar_action_world_map" -> R.string.hud_toolbar_action_world_map
-    "hud_toolbar_action_worn_huds" -> R.string.hud_toolbar_action_worn_huds
+    "hud_layout_reset_undo" -> SettingsR.string.hud_layout_reset_undo
+    "hud_layout_section_title" -> SettingsR.string.hud_layout_section_title
+    "hud_toolbar_action_ao" -> UiComponentsR.string.hud_toolbar_action_ao
+    "hud_toolbar_action_build_studio" -> UiComponentsR.string.hud_toolbar_action_build_studio
+    "hud_toolbar_action_cam" -> UiComponentsR.string.hud_toolbar_action_cam
+    "hud_toolbar_action_eep" -> UiComponentsR.string.hud_toolbar_action_eep
+    "hud_toolbar_action_fly" -> UiComponentsR.string.hud_toolbar_action_fly
+    "hud_toolbar_action_friends" -> UiComponentsR.string.hud_toolbar_action_friends
+    "hud_toolbar_action_gestures" -> UiComponentsR.string.hud_toolbar_action_gestures
+    "hud_toolbar_action_groups" -> UiComponentsR.string.hud_toolbar_action_groups
+    "hud_toolbar_action_inventory" -> UiComponentsR.string.hud_toolbar_action_inventory
+    "hud_toolbar_action_mini_map" -> UiComponentsR.string.hud_toolbar_action_mini_map
+    "hud_toolbar_action_outfits" -> UiComponentsR.string.hud_toolbar_action_outfits
+    "hud_toolbar_action_phototools" -> UiComponentsR.string.hud_toolbar_action_phototools
+    "hud_toolbar_action_places" -> UiComponentsR.string.hud_toolbar_action_places
+    "hud_toolbar_action_poser" -> UiComponentsR.string.hud_toolbar_action_poser
+    "hud_toolbar_action_posture" -> UiComponentsR.string.hud_toolbar_action_posture
+    "hud_toolbar_action_radar" -> UiComponentsR.string.hud_toolbar_action_radar
+    "hud_toolbar_action_script_debug" -> UiComponentsR.string.hud_toolbar_action_script_debug
+    "hud_toolbar_action_sit" -> UiComponentsR.string.hud_toolbar_action_sit
+    "hud_toolbar_action_snapshot" -> UiComponentsR.string.hud_toolbar_action_snapshot
+    "hud_toolbar_action_teleport_home" -> UiComponentsR.string.hud_toolbar_action_teleport_home
+    "hud_toolbar_action_terrain" -> UiComponentsR.string.hud_toolbar_action_terrain
+    "hud_toolbar_action_world_map" -> UiComponentsR.string.hud_toolbar_action_world_map
+    "hud_toolbar_action_worn_huds" -> UiComponentsR.string.hud_toolbar_action_worn_huds
     "hud_toolbar_active_section_header" -> R.string.hud_toolbar_active_section_header
     "hud_toolbar_add_action_cd" -> R.string.hud_toolbar_add_action_cd
     "hud_toolbar_available_section_header" -> R.string.hud_toolbar_available_section_header
@@ -183,10 +190,10 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "hud_toolbar_buttons_title" -> R.string.hud_toolbar_buttons_title
     "hud_toolbar_close_cd" -> R.string.hud_toolbar_close_cd
     "hud_toolbar_customize_button" -> R.string.hud_toolbar_customize_button
-    "hud_toolbar_dock_bottom" -> R.string.hud_toolbar_dock_bottom
+    "hud_toolbar_dock_bottom" -> SettingsR.string.hud_toolbar_dock_bottom
     "hud_toolbar_dock_capacity_full" -> R.string.hud_toolbar_dock_capacity_full
-    "hud_toolbar_dock_left" -> R.string.hud_toolbar_dock_left
-    "hud_toolbar_dock_right" -> R.string.hud_toolbar_dock_right
+    "hud_toolbar_dock_left" -> SettingsR.string.hud_toolbar_dock_left
+    "hud_toolbar_dock_right" -> SettingsR.string.hud_toolbar_dock_right
     "hud_toolbar_dock_selector_cd" -> R.string.hud_toolbar_dock_selector_cd
     "hud_toolbar_empty_dock" -> R.string.hud_toolbar_empty_dock
     "hud_toolbar_move_down_cd" -> R.string.hud_toolbar_move_down_cd
@@ -194,7 +201,7 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "hud_toolbar_no_matching_actions" -> R.string.hud_toolbar_no_matching_actions
     "hud_toolbar_remove_action_cd" -> R.string.hud_toolbar_remove_action_cd
     "hud_toolbar_reset_button" -> R.string.hud_toolbar_reset_button
-    "hud_toolbar_reset_undo" -> R.string.hud_toolbar_reset_undo
+    "hud_toolbar_reset_undo" -> SettingsR.string.hud_toolbar_reset_undo
     "hud_toolbar_search_clear_cd" -> R.string.hud_toolbar_search_clear_cd
     "hud_toolbar_search_placeholder" -> R.string.hud_toolbar_search_placeholder
     "hud_toolbar_style_icons_and_labels" -> R.string.hud_toolbar_style_icons_and_labels
@@ -211,8 +218,8 @@ internal fun resolveStringResChunk8(name: String): Int = when (name) {
     "hud_visibility_desktop_camera_hud_title" -> R.string.hud_visibility_desktop_camera_hud_title
     "hud_visibility_hop_itinerary_summary" -> R.string.hud_visibility_hop_itinerary_summary
     "hud_visibility_hop_itinerary_title" -> R.string.hud_visibility_hop_itinerary_title
-    "hud_visibility_inline_cam_gfx_summary" -> R.string.hud_visibility_inline_cam_gfx_summary
-    "hud_visibility_inline_cam_gfx_title" -> R.string.hud_visibility_inline_cam_gfx_title
+    "hud_visibility_inline_cam_gfx_summary" -> WorldToolsR.string.hud_visibility_inline_cam_gfx_summary
+    "hud_visibility_inline_cam_gfx_title" -> WorldToolsR.string.hud_visibility_inline_cam_gfx_title
     "hud_visibility_macro_strip_summary" -> R.string.hud_visibility_macro_strip_summary
     "hud_visibility_macro_strip_title" -> R.string.hud_visibility_macro_strip_title
     "hud_visibility_minimap_summary" -> R.string.hud_visibility_minimap_summary
@@ -241,87 +248,87 @@ internal fun resolveStringResChunk8(name: String): Int = when (name) {
     "inbound_share_login_ready_text_choose" -> R.string.inbound_share_login_ready_text_choose
     "inbound_share_login_ready_texture_mode" -> R.string.inbound_share_login_ready_texture_mode
     "inventory_bulk_move" -> R.string.inventory_bulk_move
-    "inventory_marketplace_error_http" -> R.string.inventory_marketplace_error_http
-    "inventory_marketplace_error_http_detail" -> R.string.inventory_marketplace_error_http_detail
-    "inventory_marketplace_error_invalid_response" -> R.string.inventory_marketplace_error_invalid_response
-    "inventory_marketplace_error_load_failed" -> R.string.inventory_marketplace_error_load_failed
-    "inventory_marketplace_error_missing_capability" -> R.string.inventory_marketplace_error_missing_capability
-    "inventory_marketplace_error_missing_stock_folder" -> R.string.inventory_marketplace_error_missing_stock_folder
-    "inventory_marketplace_error_stock_folder_fetch_failed" -> R.string.inventory_marketplace_error_stock_folder_fetch_failed
-    "inventory_marketplace_error_unsupported_grid" -> R.string.inventory_marketplace_error_unsupported_grid
-    "inventory_picker_root_my_inventory" -> R.string.inventory_picker_root_my_inventory
-    "inventory_preview_more_actions" -> R.string.inventory_preview_more_actions
+    "inventory_marketplace_error_http" -> UiComponentsR.string.inventory_marketplace_error_http
+    "inventory_marketplace_error_http_detail" -> UiComponentsR.string.inventory_marketplace_error_http_detail
+    "inventory_marketplace_error_invalid_response" -> UiComponentsR.string.inventory_marketplace_error_invalid_response
+    "inventory_marketplace_error_load_failed" -> UiComponentsR.string.inventory_marketplace_error_load_failed
+    "inventory_marketplace_error_missing_capability" -> UiComponentsR.string.inventory_marketplace_error_missing_capability
+    "inventory_marketplace_error_missing_stock_folder" -> UiComponentsR.string.inventory_marketplace_error_missing_stock_folder
+    "inventory_marketplace_error_stock_folder_fetch_failed" -> UiComponentsR.string.inventory_marketplace_error_stock_folder_fetch_failed
+    "inventory_marketplace_error_unsupported_grid" -> UiComponentsR.string.inventory_marketplace_error_unsupported_grid
+    "inventory_picker_root_my_inventory" -> UiComponentsR.string.inventory_picker_root_my_inventory
+    "inventory_preview_more_actions" -> UiComponentsR.string.inventory_preview_more_actions
     "inventory_properties_for_sale" -> R.string.inventory_properties_for_sale
-    "inventory_properties_perm_copy" -> R.string.inventory_properties_perm_copy
-    "inventory_properties_perm_modify" -> R.string.inventory_properties_perm_modify
-    "inventory_properties_perm_transfer" -> R.string.inventory_properties_perm_transfer
+    "inventory_properties_perm_copy" -> InventoryR.string.inventory_properties_perm_copy
+    "inventory_properties_perm_modify" -> InventoryR.string.inventory_properties_perm_modify
+    "inventory_properties_perm_transfer" -> InventoryR.string.inventory_properties_perm_transfer
     "inventory_properties_sale_contents" -> R.string.inventory_properties_sale_contents
     "inventory_properties_sale_copy" -> R.string.inventory_properties_sale_copy
     "inventory_properties_sale_none" -> R.string.inventory_properties_sale_none
     "inventory_properties_sale_original" -> R.string.inventory_properties_sale_original
-    "inventory_share_picker_folder_load_failed" -> R.string.inventory_share_picker_folder_load_failed
-    "link_manager_error_create_failed" -> R.string.link_manager_error_create_failed
-    "link_manager_error_delete_failed" -> R.string.link_manager_error_delete_failed
-    "link_manager_error_partial_create" -> R.string.link_manager_error_partial_create
-    "link_manager_error_partial_delete" -> R.string.link_manager_error_partial_delete
-    "link_manager_error_remove_old_failed" -> R.string.link_manager_error_remove_old_failed
-    "link_manager_error_unexpected_delete" -> R.string.link_manager_error_unexpected_delete
-    "link_manager_error_unexpected_replace" -> R.string.link_manager_error_unexpected_replace
-    "link_manager_error_unknown_folder" -> R.string.link_manager_error_unknown_folder
+    "inventory_share_picker_folder_load_failed" -> UiComponentsR.string.inventory_share_picker_folder_load_failed
+    "link_manager_error_create_failed" -> UiComponentsR.string.link_manager_error_create_failed
+    "link_manager_error_delete_failed" -> UiComponentsR.string.link_manager_error_delete_failed
+    "link_manager_error_partial_create" -> UiComponentsR.string.link_manager_error_partial_create
+    "link_manager_error_partial_delete" -> UiComponentsR.string.link_manager_error_partial_delete
+    "link_manager_error_remove_old_failed" -> UiComponentsR.string.link_manager_error_remove_old_failed
+    "link_manager_error_unexpected_delete" -> UiComponentsR.string.link_manager_error_unexpected_delete
+    "link_manager_error_unexpected_replace" -> UiComponentsR.string.link_manager_error_unexpected_replace
+    "link_manager_error_unknown_folder" -> UiComponentsR.string.link_manager_error_unknown_folder
     "loading_state_default" -> R.string.loading_state_default
     "login_auto_reconnecting_cancel" -> R.string.login_auto_reconnecting_cancel
     "login_auto_reconnecting_title" -> R.string.login_auto_reconnecting_title
     "login_disconnect_acknowledge" -> R.string.login_disconnect_acknowledge
-    "login_disconnect_dismiss_cd" -> R.string.login_disconnect_dismiss_cd
-    "login_disconnect_kicked_title" -> R.string.login_disconnect_kicked_title
-    "login_disconnect_title" -> R.string.login_disconnect_title
+    "login_disconnect_dismiss_cd" -> UiComponentsR.string.login_disconnect_dismiss_cd
+    "login_disconnect_kicked_title" -> SettingsR.string.login_disconnect_kicked_title
+    "login_disconnect_title" -> SettingsR.string.login_disconnect_title
     "login_disconnect_view_chat" -> R.string.login_disconnect_view_chat
     "login_reconnect_generic" -> R.string.login_reconnect_generic
     "login_reconnect_region" -> R.string.login_reconnect_region
     "lsl_bridge_section_title" -> R.string.lsl_bridge_section_title
-    "material_editor_error_capability_unavailable" -> R.string.material_editor_error_capability_unavailable
-    "material_editor_error_create_timeout" -> R.string.material_editor_error_create_timeout
-    "material_editor_error_create_timeout_named" -> R.string.material_editor_error_create_timeout_named
-    "material_editor_error_in_trash" -> R.string.material_editor_error_in_trash
-    "material_editor_error_invalid_asset_id" -> R.string.material_editor_error_invalid_asset_id
-    "material_editor_error_library_folder_read_only" -> R.string.material_editor_error_library_folder_read_only
-    "material_editor_error_library_read_only" -> R.string.material_editor_error_library_read_only
-    "material_editor_error_malformed_response" -> R.string.material_editor_error_malformed_response
-    "material_editor_error_no_modify" -> R.string.material_editor_error_no_modify
-    "material_editor_error_no_modify_named" -> R.string.material_editor_error_no_modify_named
-    "material_editor_error_not_a_material" -> R.string.material_editor_error_not_a_material
-    "material_editor_error_not_a_material_named" -> R.string.material_editor_error_not_a_material_named
-    "material_editor_error_save_failed_state" -> R.string.material_editor_error_save_failed_state
-    "material_editor_error_save_failed_state_detail" -> R.string.material_editor_error_save_failed_state_detail
-    "material_editor_error_trash_folder_read_only" -> R.string.material_editor_error_trash_folder_read_only
-    "material_editor_error_unresolved_item" -> R.string.material_editor_error_unresolved_item
-    "material_editor_error_update_request_http" -> R.string.material_editor_error_update_request_http
-    "material_editor_error_update_request_http_status" -> R.string.material_editor_error_update_request_http_status
-    "material_editor_error_upload_denied" -> R.string.material_editor_error_upload_denied
-    "material_editor_error_upload_denied_detail" -> R.string.material_editor_error_upload_denied_detail
-    "material_editor_error_upload_http" -> R.string.material_editor_error_upload_http
-    "material_editor_error_upload_http_status" -> R.string.material_editor_error_upload_http_status
-    "material_editor_save_failed" -> R.string.material_editor_save_failed
+    "material_editor_error_capability_unavailable" -> UiComponentsR.string.material_editor_error_capability_unavailable
+    "material_editor_error_create_timeout" -> UiComponentsR.string.material_editor_error_create_timeout
+    "material_editor_error_create_timeout_named" -> UiComponentsR.string.material_editor_error_create_timeout_named
+    "material_editor_error_in_trash" -> UiComponentsR.string.material_editor_error_in_trash
+    "material_editor_error_invalid_asset_id" -> UiComponentsR.string.material_editor_error_invalid_asset_id
+    "material_editor_error_library_folder_read_only" -> UiComponentsR.string.material_editor_error_library_folder_read_only
+    "material_editor_error_library_read_only" -> UiComponentsR.string.material_editor_error_library_read_only
+    "material_editor_error_malformed_response" -> UiComponentsR.string.material_editor_error_malformed_response
+    "material_editor_error_no_modify" -> UiComponentsR.string.material_editor_error_no_modify
+    "material_editor_error_no_modify_named" -> UiComponentsR.string.material_editor_error_no_modify_named
+    "material_editor_error_not_a_material" -> UiComponentsR.string.material_editor_error_not_a_material
+    "material_editor_error_not_a_material_named" -> UiComponentsR.string.material_editor_error_not_a_material_named
+    "material_editor_error_save_failed_state" -> UiComponentsR.string.material_editor_error_save_failed_state
+    "material_editor_error_save_failed_state_detail" -> UiComponentsR.string.material_editor_error_save_failed_state_detail
+    "material_editor_error_trash_folder_read_only" -> UiComponentsR.string.material_editor_error_trash_folder_read_only
+    "material_editor_error_unresolved_item" -> UiComponentsR.string.material_editor_error_unresolved_item
+    "material_editor_error_update_request_http" -> UiComponentsR.string.material_editor_error_update_request_http
+    "material_editor_error_update_request_http_status" -> UiComponentsR.string.material_editor_error_update_request_http_status
+    "material_editor_error_upload_denied" -> UiComponentsR.string.material_editor_error_upload_denied
+    "material_editor_error_upload_denied_detail" -> UiComponentsR.string.material_editor_error_upload_denied_detail
+    "material_editor_error_upload_http" -> UiComponentsR.string.material_editor_error_upload_http
+    "material_editor_error_upload_http_status" -> UiComponentsR.string.material_editor_error_upload_http_status
+    "material_editor_save_failed" -> UiComponentsR.string.material_editor_save_failed
     "mic_permission_recovery_cancel" -> R.string.mic_permission_recovery_cancel
-    "mic_permission_recovery_dictation_body" -> R.string.mic_permission_recovery_dictation_body
-    "mic_permission_recovery_dictation_title" -> R.string.mic_permission_recovery_dictation_title
+    "mic_permission_recovery_dictation_body" -> UiComponentsR.string.mic_permission_recovery_dictation_body
+    "mic_permission_recovery_dictation_title" -> UiComponentsR.string.mic_permission_recovery_dictation_title
     "mic_permission_recovery_open_settings" -> R.string.mic_permission_recovery_open_settings
-    "mic_permission_recovery_sound_upload_body" -> R.string.mic_permission_recovery_sound_upload_body
-    "mic_permission_recovery_sound_upload_title" -> R.string.mic_permission_recovery_sound_upload_title
-    "mic_permission_recovery_voice_body" -> R.string.mic_permission_recovery_voice_body
-    "mic_permission_recovery_voice_title" -> R.string.mic_permission_recovery_voice_title
+    "mic_permission_recovery_sound_upload_body" -> UiComponentsR.string.mic_permission_recovery_sound_upload_body
+    "mic_permission_recovery_sound_upload_title" -> UiComponentsR.string.mic_permission_recovery_sound_upload_title
+    "mic_permission_recovery_voice_body" -> UiComponentsR.string.mic_permission_recovery_voice_body
+    "mic_permission_recovery_voice_title" -> UiComponentsR.string.mic_permission_recovery_voice_title
     "more_destinations_label" -> R.string.more_destinations_label
     "more_destinations_subtitle" -> R.string.more_destinations_subtitle
-    "more_inventory_label" -> R.string.more_inventory_label
+    "more_inventory_label" -> UiComponentsR.string.more_inventory_label
     "more_mcp_agent_label" -> R.string.more_mcp_agent_label
-    "notif_channel_event_reminders_desc" -> R.string.notif_channel_event_reminders_desc
-    "notif_channel_event_reminders_name" -> R.string.notif_channel_event_reminders_name
-    "notif_channel_linden_sales_desc" -> R.string.notif_channel_linden_sales_desc
-    "notif_channel_linden_sales_name" -> R.string.notif_channel_linden_sales_name
+    "notif_channel_event_reminders_desc" -> SettingsR.string.notif_channel_event_reminders_desc
+    "notif_channel_event_reminders_name" -> SettingsR.string.notif_channel_event_reminders_name
+    "notif_channel_linden_sales_desc" -> SettingsR.string.notif_channel_linden_sales_desc
+    "notif_channel_linden_sales_name" -> ViewerHostR.string.notif_channel_linden_sales_name
     "notif_channel_scheduled_group_notices_desc" -> R.string.notif_channel_scheduled_group_notices_desc
     "notif_channel_scheduled_group_notices_name" -> R.string.notif_channel_scheduled_group_notices_name
-    "notif_channel_vip_friend_im_desc" -> R.string.notif_channel_vip_friend_im_desc
-    "notif_channel_vip_friend_im_name" -> R.string.notif_channel_vip_friend_im_name
+    "notif_channel_vip_friend_im_desc" -> SettingsR.string.notif_channel_vip_friend_im_desc
+    "notif_channel_vip_friend_im_name" -> SettingsR.string.notif_channel_vip_friend_im_name
     "notif_vip_dnd_override_active" -> R.string.notif_vip_dnd_override_active
     "notif_vip_dnd_override_open_settings" -> R.string.notif_vip_dnd_override_open_settings
     "notif_vip_dnd_override_required_body" -> R.string.notif_vip_dnd_override_required_body
@@ -349,68 +356,68 @@ internal fun resolveStringResChunk8(name: String): Int = when (name) {
     "offline_build_collada_dialog_subtitle" -> R.string.offline_build_collada_dialog_subtitle
     "offline_build_collada_dialog_title" -> R.string.offline_build_collada_dialog_title
     "offline_build_collada_export_button" -> R.string.offline_build_collada_export_button
-    "offline_build_collada_export_failed" -> R.string.offline_build_collada_export_failed
-    "offline_build_collada_exporting_status" -> R.string.offline_build_collada_exporting_status
-    "offline_build_collada_face_limit_error" -> R.string.offline_build_collada_face_limit_error
+    "offline_build_collada_export_failed" -> BuildStudioR.string.offline_build_collada_export_failed
+    "offline_build_collada_exporting_status" -> BuildStudioR.string.offline_build_collada_exporting_status
+    "offline_build_collada_face_limit_error" -> BuildStudioR.string.offline_build_collada_face_limit_error
     "offline_build_collada_face_policy_title" -> R.string.offline_build_collada_face_policy_title
     "offline_build_collada_format_lod_zip" -> R.string.offline_build_collada_format_lod_zip
     "offline_build_collada_format_single_dae" -> R.string.offline_build_collada_format_single_dae
     "offline_build_collada_format_title" -> R.string.offline_build_collada_format_title
     "offline_build_collada_inspecting_faces" -> R.string.offline_build_collada_inspecting_faces
-    "offline_build_collada_insufficient_storage_error" -> R.string.offline_build_collada_insufficient_storage_error
+    "offline_build_collada_insufficient_storage_error" -> BuildStudioR.string.offline_build_collada_insufficient_storage_error
     "offline_build_collada_policy_fail" -> R.string.offline_build_collada_policy_fail
     "offline_build_collada_policy_remap" -> R.string.offline_build_collada_policy_remap
     "offline_build_collada_policy_split" -> R.string.offline_build_collada_policy_split
     "offline_build_collada_scope_all" -> R.string.offline_build_collada_scope_all
     "offline_build_collada_scope_selected" -> R.string.offline_build_collada_scope_selected
     "offline_build_collada_scope_title" -> R.string.offline_build_collada_scope_title
-    "offline_build_li_breakdown_hide" -> R.string.offline_build_li_breakdown_hide
-    "offline_build_li_breakdown_show" -> R.string.offline_build_li_breakdown_show
+    "offline_build_li_breakdown_hide" -> BuildStudioR.string.offline_build_li_breakdown_hide
+    "offline_build_li_breakdown_show" -> BuildStudioR.string.offline_build_li_breakdown_show
     "offline_build_li_download" -> R.string.offline_build_li_download
     "offline_build_li_physics" -> R.string.offline_build_li_physics
     "offline_build_li_server" -> R.string.offline_build_li_server
-    "offline_build_outbox_conflict_overwrite" -> R.string.offline_build_outbox_conflict_overwrite
-    "offline_build_outbox_conflict_pause" -> R.string.offline_build_outbox_conflict_pause
-    "offline_build_outbox_conflict_policy_label" -> R.string.offline_build_outbox_conflict_policy_label
-    "offline_build_outbox_conflict_skip" -> R.string.offline_build_outbox_conflict_skip
+    "offline_build_outbox_conflict_overwrite" -> BuildStudioR.string.offline_build_outbox_conflict_overwrite
+    "offline_build_outbox_conflict_pause" -> BuildStudioR.string.offline_build_outbox_conflict_pause
+    "offline_build_outbox_conflict_policy_label" -> InventoryR.string.offline_build_outbox_conflict_policy_label
+    "offline_build_outbox_conflict_skip" -> BuildStudioR.string.offline_build_outbox_conflict_skip
     "offline_build_outbox_dialog_subtitle" -> R.string.offline_build_outbox_dialog_subtitle
     "offline_build_outbox_dialog_title" -> R.string.offline_build_outbox_dialog_title
-    "offline_build_outbox_error_empty_scene" -> R.string.offline_build_outbox_error_empty_scene
+    "offline_build_outbox_error_empty_scene" -> BuildStudioR.string.offline_build_outbox_error_empty_scene
     "offline_build_outbox_error_project_name_required" -> R.string.offline_build_outbox_error_project_name_required
-    "offline_build_outbox_no_account_notice" -> R.string.offline_build_outbox_no_account_notice
+    "offline_build_outbox_no_account_notice" -> BuildStudioR.string.offline_build_outbox_no_account_notice
     "offline_build_outbox_preflight_note" -> R.string.offline_build_outbox_preflight_note
     "offline_build_outbox_project_name_label" -> R.string.offline_build_outbox_project_name_label
-    "offline_build_outbox_target_region_label" -> R.string.offline_build_outbox_target_region_label
+    "offline_build_outbox_target_region_label" -> InventoryR.string.offline_build_outbox_target_region_label
     "offline_build_studio_create_prim" -> R.string.offline_build_studio_create_prim
     "offline_build_studio_delete" -> R.string.offline_build_studio_delete
     "offline_build_studio_empty_scene" -> R.string.offline_build_studio_empty_scene
     "offline_build_studio_select_all" -> R.string.offline_build_studio_select_all
     "offline_build_studio_subtitle" -> R.string.offline_build_studio_subtitle
-    "offline_build_studio_title" -> R.string.offline_build_studio_title
+    "offline_build_studio_title" -> BuildStudioR.string.offline_build_studio_title
     "offline_build_studio_viewport_cd" -> R.string.offline_build_studio_viewport_cd
     "offline_build_studio_viewport_fallback_body" -> R.string.offline_build_studio_viewport_fallback_body
     "offline_build_studio_viewport_fallback_title" -> R.string.offline_build_studio_viewport_fallback_title
     "offline_build_studio_viewport_focus" -> R.string.offline_build_studio_viewport_focus
     "offline_build_studio_viewport_focus_cd" -> R.string.offline_build_studio_viewport_focus_cd
     "offline_build_studio_viewport_lighting_cd" -> R.string.offline_build_studio_viewport_lighting_cd
-    "offline_build_studio_viewport_mode_2d" -> R.string.offline_build_studio_viewport_mode_2d
-    "offline_build_studio_viewport_mode_2d_cd" -> R.string.offline_build_studio_viewport_mode_2d_cd
-    "offline_build_studio_viewport_mode_3d" -> R.string.offline_build_studio_viewport_mode_3d
-    "offline_build_studio_viewport_mode_3d_cd" -> R.string.offline_build_studio_viewport_mode_3d_cd
+    "offline_build_studio_viewport_mode_2d" -> BuildStudioR.string.offline_build_studio_viewport_mode_2d
+    "offline_build_studio_viewport_mode_2d_cd" -> BuildStudioR.string.offline_build_studio_viewport_mode_2d_cd
+    "offline_build_studio_viewport_mode_3d" -> BuildStudioR.string.offline_build_studio_viewport_mode_3d
+    "offline_build_studio_viewport_mode_3d_cd" -> BuildStudioR.string.offline_build_studio_viewport_mode_3d_cd
     "offline_build_studio_viewport_reset" -> R.string.offline_build_studio_viewport_reset
     "offline_build_studio_viewport_reset_cd" -> R.string.offline_build_studio_viewport_reset_cd
-    "offline_build_sub_object_banner_converted" -> R.string.offline_build_sub_object_banner_converted
-    "offline_build_sub_object_banner_locked" -> R.string.offline_build_sub_object_banner_locked
-    "offline_build_sub_object_banner_rigged" -> R.string.offline_build_sub_object_banner_rigged
+    "offline_build_sub_object_banner_converted" -> BuildStudioR.string.offline_build_sub_object_banner_converted
+    "offline_build_sub_object_banner_locked" -> BuildStudioR.string.offline_build_sub_object_banner_locked
+    "offline_build_sub_object_banner_rigged" -> BuildStudioR.string.offline_build_sub_object_banner_rigged
     "offline_build_sub_object_convert_action" -> R.string.offline_build_sub_object_convert_action
     "offline_build_sub_object_convert_confirm" -> R.string.offline_build_sub_object_convert_confirm
     "offline_build_sub_object_convert_dialog_body" -> R.string.offline_build_sub_object_convert_dialog_body
     "offline_build_sub_object_convert_dialog_title" -> R.string.offline_build_sub_object_convert_dialog_title
-    "offline_build_sub_object_edit_enter" -> R.string.offline_build_sub_object_edit_enter
-    "offline_build_sub_object_edit_exit" -> R.string.offline_build_sub_object_edit_exit
-    "offline_build_sub_object_mode_edge" -> R.string.offline_build_sub_object_mode_edge
-    "offline_build_sub_object_mode_triangle" -> R.string.offline_build_sub_object_mode_triangle
-    "offline_build_sub_object_mode_vertex" -> R.string.offline_build_sub_object_mode_vertex
+    "offline_build_sub_object_edit_enter" -> BuildStudioR.string.offline_build_sub_object_edit_enter
+    "offline_build_sub_object_edit_exit" -> BuildStudioR.string.offline_build_sub_object_edit_exit
+    "offline_build_sub_object_mode_edge" -> BuildStudioR.string.offline_build_sub_object_mode_edge
+    "offline_build_sub_object_mode_triangle" -> BuildStudioR.string.offline_build_sub_object_mode_triangle
+    "offline_build_sub_object_mode_vertex" -> BuildStudioR.string.offline_build_sub_object_mode_vertex
     else -> 0
 }
 
@@ -418,108 +425,108 @@ internal fun resolveStringResChunk9(name: String): Int = when (name) {
     "offline_build_sub_object_section_title" -> R.string.offline_build_sub_object_section_title
     "offline_build_sub_object_selection_hint" -> R.string.offline_build_sub_object_selection_hint
     "offline_build_sub_object_selection_summary" -> R.string.offline_build_sub_object_selection_summary
-    "offline_dressing_room_light_neutral_daylight" -> R.string.offline_dressing_room_light_neutral_daylight
-    "offline_dressing_room_light_rim_drama" -> R.string.offline_dressing_room_light_rim_drama
-    "offline_dressing_room_light_soft_studio" -> R.string.offline_dressing_room_light_soft_studio
-    "offline_dressing_room_light_warm_portrait" -> R.string.offline_dressing_room_light_warm_portrait
+    "offline_dressing_room_light_neutral_daylight" -> BuildStudioR.string.offline_dressing_room_light_neutral_daylight
+    "offline_dressing_room_light_rim_drama" -> BuildStudioR.string.offline_dressing_room_light_rim_drama
+    "offline_dressing_room_light_soft_studio" -> BuildStudioR.string.offline_dressing_room_light_soft_studio
+    "offline_dressing_room_light_warm_portrait" -> BuildStudioR.string.offline_dressing_room_light_warm_portrait
     "offline_grid_cache_gauge_cd" -> R.string.offline_grid_cache_gauge_cd
     "offline_grid_cache_gauge_percent" -> R.string.offline_grid_cache_gauge_percent
     "offline_grid_cache_gauge_state" -> R.string.offline_grid_cache_gauge_state
     "offline_grid_cache_gauge_summary" -> R.string.offline_grid_cache_gauge_summary
-    "offline_grid_pfs_open_btn" -> R.string.offline_grid_pfs_open_btn
-    "offline_grid_pfs_overwrite_confirm_open" -> R.string.offline_grid_pfs_overwrite_confirm_open
-    "offline_grid_pfs_overwrite_confirm_recover" -> R.string.offline_grid_pfs_overwrite_confirm_recover
-    "offline_grid_pfs_overwrite_open_message" -> R.string.offline_grid_pfs_overwrite_open_message
-    "offline_grid_pfs_overwrite_open_title" -> R.string.offline_grid_pfs_overwrite_open_title
-    "offline_grid_pfs_overwrite_recover_message" -> R.string.offline_grid_pfs_overwrite_recover_message
-    "offline_grid_pfs_overwrite_recover_title" -> R.string.offline_grid_pfs_overwrite_recover_title
-    "offline_grid_pfs_recover_btn" -> R.string.offline_grid_pfs_recover_btn
-    "offline_grid_pfs_recovery_available" -> R.string.offline_grid_pfs_recovery_available
-    "offline_grid_pfs_save_btn" -> R.string.offline_grid_pfs_save_btn
-    "offline_grid_pfs_working_status" -> R.string.offline_grid_pfs_working_status
-    "offline_outbox_action_cancel" -> R.string.offline_outbox_action_cancel
-    "offline_outbox_build_upload_assets_label" -> R.string.offline_outbox_build_upload_assets_label
+    "offline_grid_pfs_open_btn" -> WorldToolsR.string.offline_grid_pfs_open_btn
+    "offline_grid_pfs_overwrite_confirm_open" -> BuildStudioR.string.offline_grid_pfs_overwrite_confirm_open
+    "offline_grid_pfs_overwrite_confirm_recover" -> BuildStudioR.string.offline_grid_pfs_overwrite_confirm_recover
+    "offline_grid_pfs_overwrite_open_message" -> BuildStudioR.string.offline_grid_pfs_overwrite_open_message
+    "offline_grid_pfs_overwrite_open_title" -> BuildStudioR.string.offline_grid_pfs_overwrite_open_title
+    "offline_grid_pfs_overwrite_recover_message" -> BuildStudioR.string.offline_grid_pfs_overwrite_recover_message
+    "offline_grid_pfs_overwrite_recover_title" -> BuildStudioR.string.offline_grid_pfs_overwrite_recover_title
+    "offline_grid_pfs_recover_btn" -> WorldToolsR.string.offline_grid_pfs_recover_btn
+    "offline_grid_pfs_recovery_available" -> WorldToolsR.string.offline_grid_pfs_recovery_available
+    "offline_grid_pfs_save_btn" -> WorldToolsR.string.offline_grid_pfs_save_btn
+    "offline_grid_pfs_working_status" -> BuildStudioR.string.offline_grid_pfs_working_status
+    "offline_outbox_action_cancel" -> BuildStudioR.string.offline_outbox_action_cancel
+    "offline_outbox_build_upload_assets_label" -> InventoryR.string.offline_outbox_build_upload_assets_label
     "offline_outbox_empty_content" -> R.string.offline_outbox_empty_content
-    "offline_outbox_encryption_unavailable" -> R.string.offline_outbox_encryption_unavailable
-    "offline_outbox_item_build_any_region" -> R.string.offline_outbox_item_build_any_region
-    "offline_outbox_notecard_too_large" -> R.string.offline_outbox_notecard_too_large
+    "offline_outbox_encryption_unavailable" -> InventoryR.string.offline_outbox_encryption_unavailable
+    "offline_outbox_item_build_any_region" -> InventoryR.string.offline_outbox_item_build_any_region
+    "offline_outbox_notecard_too_large" -> InventoryR.string.offline_outbox_notecard_too_large
     "outfits_color_manual_swatch_fallback" -> R.string.outfits_color_manual_swatch_fallback
-    "parcel_audio_bar_allow_metered_cd" -> R.string.parcel_audio_bar_allow_metered_cd
-    "parcel_audio_bar_badge_buffering" -> R.string.parcel_audio_bar_badge_buffering
-    "parcel_audio_bar_badge_error" -> R.string.parcel_audio_bar_badge_error
-    "parcel_audio_bar_badge_live" -> R.string.parcel_audio_bar_badge_live
-    "parcel_audio_bar_badge_paused" -> R.string.parcel_audio_bar_badge_paused
-    "parcel_audio_bar_badge_stopped" -> R.string.parcel_audio_bar_badge_stopped
+    "parcel_audio_bar_allow_metered_cd" -> UiComponentsR.string.parcel_audio_bar_allow_metered_cd
+    "parcel_audio_bar_badge_buffering" -> UiComponentsR.string.parcel_audio_bar_badge_buffering
+    "parcel_audio_bar_badge_error" -> UiComponentsR.string.parcel_audio_bar_badge_error
+    "parcel_audio_bar_badge_live" -> UiComponentsR.string.parcel_audio_bar_badge_live
+    "parcel_audio_bar_badge_paused" -> UiComponentsR.string.parcel_audio_bar_badge_paused
+    "parcel_audio_bar_badge_stopped" -> UiComponentsR.string.parcel_audio_bar_badge_stopped
     "parcel_audio_bar_beat_haptics_cd" -> R.string.parcel_audio_bar_beat_haptics_cd
-    "parcel_audio_bar_beat_haptics_off_state" -> R.string.parcel_audio_bar_beat_haptics_off_state
-    "parcel_audio_bar_beat_haptics_on_state" -> R.string.parcel_audio_bar_beat_haptics_on_state
-    "parcel_audio_bar_collapse_cd" -> R.string.parcel_audio_bar_collapse_cd
-    "parcel_audio_bar_collapsed_state" -> R.string.parcel_audio_bar_collapsed_state
+    "parcel_audio_bar_beat_haptics_off_state" -> UiComponentsR.string.parcel_audio_bar_beat_haptics_off_state
+    "parcel_audio_bar_beat_haptics_on_state" -> UiComponentsR.string.parcel_audio_bar_beat_haptics_on_state
+    "parcel_audio_bar_collapse_cd" -> UiComponentsR.string.parcel_audio_bar_collapse_cd
+    "parcel_audio_bar_collapsed_state" -> UiComponentsR.string.parcel_audio_bar_collapsed_state
     "parcel_audio_bar_error_fallback" -> R.string.parcel_audio_bar_error_fallback
-    "parcel_audio_bar_expand_cd" -> R.string.parcel_audio_bar_expand_cd
-    "parcel_audio_bar_expanded_state" -> R.string.parcel_audio_bar_expanded_state
+    "parcel_audio_bar_expand_cd" -> UiComponentsR.string.parcel_audio_bar_expand_cd
+    "parcel_audio_bar_expanded_state" -> UiComponentsR.string.parcel_audio_bar_expanded_state
     "parcel_audio_bar_mute_cd" -> R.string.parcel_audio_bar_mute_cd
-    "parcel_audio_bar_muted_state" -> R.string.parcel_audio_bar_muted_state
-    "parcel_audio_bar_pause_cd" -> R.string.parcel_audio_bar_pause_cd
-    "parcel_audio_bar_play_cd" -> R.string.parcel_audio_bar_play_cd
-    "parcel_audio_bar_retry_cd" -> R.string.parcel_audio_bar_retry_cd
-    "parcel_audio_bar_unmuted_state" -> R.string.parcel_audio_bar_unmuted_state
+    "parcel_audio_bar_muted_state" -> UiComponentsR.string.parcel_audio_bar_muted_state
+    "parcel_audio_bar_pause_cd" -> UiComponentsR.string.parcel_audio_bar_pause_cd
+    "parcel_audio_bar_play_cd" -> UiComponentsR.string.parcel_audio_bar_play_cd
+    "parcel_audio_bar_retry_cd" -> UiComponentsR.string.parcel_audio_bar_retry_cd
+    "parcel_audio_bar_unmuted_state" -> UiComponentsR.string.parcel_audio_bar_unmuted_state
     "parcel_audio_no_stream" -> R.string.parcel_audio_no_stream
-    "parcel_audio_play" -> R.string.parcel_audio_play
-    "parcel_audio_stop" -> R.string.parcel_audio_stop
+    "parcel_audio_play" -> UiComponentsR.string.parcel_audio_play
+    "parcel_audio_stop" -> UiComponentsR.string.parcel_audio_stop
     "parcel_audio_stream_card_title" -> R.string.parcel_audio_stream_card_title
     "parcel_audio_volume_label" -> R.string.parcel_audio_volume_label
-    "phototools_turnaround_preset_4" -> R.string.phototools_turnaround_preset_4
-    "phototools_turnaround_preset_6" -> R.string.phototools_turnaround_preset_6
-    "phototools_turnaround_preset_8" -> R.string.phototools_turnaround_preset_8
-    "phototools_video_block_battery_saver" -> R.string.phototools_video_block_battery_saver
-    "phototools_video_block_conserve_budget" -> R.string.phototools_video_block_conserve_budget
-    "phototools_video_block_constrained_device" -> R.string.phototools_video_block_constrained_device
-    "phototools_video_block_gpu_overloaded" -> R.string.phototools_video_block_gpu_overloaded
-    "phototools_video_block_insufficient_storage" -> R.string.phototools_video_block_insufficient_storage
-    "phototools_video_block_low_graphics_preset" -> R.string.phototools_video_block_low_graphics_preset
-    "phototools_video_block_thermal_throttling" -> R.string.phototools_video_block_thermal_throttling
-    "picker_file_unavailable" -> R.string.picker_file_unavailable
-    "picker_photo_unavailable" -> R.string.picker_photo_unavailable
-    "qr_action_scan" -> R.string.qr_action_scan
-    "qr_action_show" -> R.string.qr_action_show
-    "qr_copy_invite" -> R.string.qr_copy_invite
-    "qr_scan_error_unrecognized" -> R.string.qr_scan_error_unrecognized
-    "qr_sheet_title_local_region" -> R.string.qr_sheet_title_local_region
-    "qr_summary_invite_code" -> R.string.qr_summary_invite_code
-    "qr_summary_login_url" -> R.string.qr_summary_login_url
+    "phototools_turnaround_preset_4" -> UiComponentsR.string.phototools_turnaround_preset_4
+    "phototools_turnaround_preset_6" -> UiComponentsR.string.phototools_turnaround_preset_6
+    "phototools_turnaround_preset_8" -> UiComponentsR.string.phototools_turnaround_preset_8
+    "phototools_video_block_battery_saver" -> UiComponentsR.string.phototools_video_block_battery_saver
+    "phototools_video_block_conserve_budget" -> UiComponentsR.string.phototools_video_block_conserve_budget
+    "phototools_video_block_constrained_device" -> UiComponentsR.string.phototools_video_block_constrained_device
+    "phototools_video_block_gpu_overloaded" -> UiComponentsR.string.phototools_video_block_gpu_overloaded
+    "phototools_video_block_insufficient_storage" -> UiComponentsR.string.phototools_video_block_insufficient_storage
+    "phototools_video_block_low_graphics_preset" -> UiComponentsR.string.phototools_video_block_low_graphics_preset
+    "phototools_video_block_thermal_throttling" -> UiComponentsR.string.phototools_video_block_thermal_throttling
+    "picker_file_unavailable" -> UiComponentsR.string.picker_file_unavailable
+    "picker_photo_unavailable" -> UiComponentsR.string.picker_photo_unavailable
+    "qr_action_scan" -> UiComponentsR.string.qr_action_scan
+    "qr_action_show" -> UiComponentsR.string.qr_action_show
+    "qr_copy_invite" -> WorldToolsR.string.qr_copy_invite
+    "qr_scan_error_unrecognized" -> UiComponentsR.string.qr_scan_error_unrecognized
+    "qr_sheet_title_local_region" -> WorldToolsR.string.qr_sheet_title_local_region
+    "qr_summary_invite_code" -> UiComponentsR.string.qr_summary_invite_code
+    "qr_summary_login_url" -> UiComponentsR.string.qr_summary_login_url
     "quick_reply_channel_conference_im" -> R.string.quick_reply_channel_conference_im
     "quick_reply_channel_group_im" -> R.string.quick_reply_channel_group_im
     "quick_reply_channel_private_im" -> R.string.quick_reply_channel_private_im
     "quick_reply_dismiss" -> R.string.quick_reply_dismiss
     "quick_reply_error_missing_target" -> R.string.quick_reply_error_missing_target
-    "quick_reply_error_offline" -> R.string.quick_reply_error_offline
+    "quick_reply_error_offline" -> SocialR.string.quick_reply_error_offline
     "quick_reply_error_rlva_sendim" -> R.string.quick_reply_error_rlva_sendim
     "quick_reply_error_transport" -> R.string.quick_reply_error_transport
     "quick_reply_hint" -> R.string.quick_reply_hint
     "quick_reply_open" -> R.string.quick_reply_open
     "quick_reply_send" -> R.string.quick_reply_send
-    "radar_alert_background_desc" -> R.string.radar_alert_background_desc
-    "radar_alert_background_title" -> R.string.radar_alert_background_title
-    "radar_alert_chat_range_desc" -> R.string.radar_alert_chat_range_desc
-    "radar_alert_chat_range_title" -> R.string.radar_alert_chat_range_title
-    "radar_alert_draw_distance_desc" -> R.string.radar_alert_draw_distance_desc
-    "radar_alert_draw_distance_title" -> R.string.radar_alert_draw_distance_title
-    "radar_alert_local_chat_title" -> R.string.radar_alert_local_chat_title
-    "radar_alert_region_desc" -> R.string.radar_alert_region_desc
-    "radar_alert_region_title" -> R.string.radar_alert_region_title
-    "radar_alert_sound_title" -> R.string.radar_alert_sound_title
-    "radar_alert_toast_title" -> R.string.radar_alert_toast_title
-    "radar_alerts_sheet_title" -> R.string.radar_alerts_sheet_title
-    "region_debug_console_error_capability_unavailable" -> R.string.region_debug_console_error_capability_unavailable
-    "region_debug_console_error_http" -> R.string.region_debug_console_error_http
-    "region_debug_console_error_not_connected" -> R.string.region_debug_console_error_not_connected
-    "region_debug_console_error_permission_denied" -> R.string.region_debug_console_error_permission_denied
-    "region_debug_console_error_request_failed" -> R.string.region_debug_console_error_request_failed
-    "region_debug_console_error_request_failed_detail" -> R.string.region_debug_console_error_request_failed_detail
-    "region_debug_console_error_unknown" -> R.string.region_debug_console_error_unknown
-    "region_debug_console_open_btn" -> R.string.region_debug_console_open_btn
-    "region_debug_console_open_cd" -> R.string.region_debug_console_open_cd
+    "radar_alert_background_desc" -> WorldToolsR.string.radar_alert_background_desc
+    "radar_alert_background_title" -> WorldToolsR.string.radar_alert_background_title
+    "radar_alert_chat_range_desc" -> WorldToolsR.string.radar_alert_chat_range_desc
+    "radar_alert_chat_range_title" -> WorldToolsR.string.radar_alert_chat_range_title
+    "radar_alert_draw_distance_desc" -> WorldToolsR.string.radar_alert_draw_distance_desc
+    "radar_alert_draw_distance_title" -> WorldToolsR.string.radar_alert_draw_distance_title
+    "radar_alert_local_chat_title" -> WorldToolsR.string.radar_alert_local_chat_title
+    "radar_alert_region_desc" -> WorldToolsR.string.radar_alert_region_desc
+    "radar_alert_region_title" -> WorldToolsR.string.radar_alert_region_title
+    "radar_alert_sound_title" -> WorldToolsR.string.radar_alert_sound_title
+    "radar_alert_toast_title" -> WorldToolsR.string.radar_alert_toast_title
+    "radar_alerts_sheet_title" -> WorldToolsR.string.radar_alerts_sheet_title
+    "region_debug_console_error_capability_unavailable" -> UiComponentsR.string.region_debug_console_error_capability_unavailable
+    "region_debug_console_error_http" -> UiComponentsR.string.region_debug_console_error_http
+    "region_debug_console_error_not_connected" -> UiComponentsR.string.region_debug_console_error_not_connected
+    "region_debug_console_error_permission_denied" -> UiComponentsR.string.region_debug_console_error_permission_denied
+    "region_debug_console_error_request_failed" -> UiComponentsR.string.region_debug_console_error_request_failed
+    "region_debug_console_error_request_failed_detail" -> UiComponentsR.string.region_debug_console_error_request_failed_detail
+    "region_debug_console_error_unknown" -> UiComponentsR.string.region_debug_console_error_unknown
+    "region_debug_console_open_btn" -> WorldToolsR.string.region_debug_console_open_btn
+    "region_debug_console_open_cd" -> SettingsR.string.region_debug_console_open_cd
     "render_auto_reason_driver_denylisted" -> R.string.render_auto_reason_driver_denylisted
     "render_auto_reason_driver_denylisted_unknown" -> R.string.render_auto_reason_driver_denylisted_unknown
     "render_auto_reason_gpu_unverified" -> R.string.render_auto_reason_gpu_unverified
@@ -534,57 +541,57 @@ internal fun resolveStringResChunk9(name: String): Int = when (name) {
     "render_fallback_dismiss_action" -> R.string.render_fallback_dismiss_action
     "render_fallback_filament_init_failed" -> R.string.render_fallback_filament_init_failed
     "render_fallback_gles_too_low" -> R.string.render_fallback_gles_too_low
-    "render_fallback_retry_filament" -> R.string.render_fallback_retry_filament
-    "render_fallback_retry_vulkan" -> R.string.render_fallback_retry_vulkan
+    "render_fallback_retry_filament" -> SettingsR.string.render_fallback_retry_filament
+    "render_fallback_retry_vulkan" -> SettingsR.string.render_fallback_retry_vulkan
     "render_fallback_vulkan_init_failed" -> R.string.render_fallback_vulkan_init_failed
     "render_fallback_vulkan_unavailable" -> R.string.render_fallback_vulkan_unavailable
     "render_fallback_vulkan_unsupported" -> R.string.render_fallback_vulkan_unsupported
-    "settings_advanced_rlva_panel_title" -> R.string.settings_advanced_rlva_panel_title
+    "settings_advanced_rlva_panel_title" -> SettingsR.string.settings_advanced_rlva_panel_title
     "settings_advanced_subtitle_rlva_disabled" -> R.string.settings_advanced_subtitle_rlva_disabled
-    "settings_anti_spam_enabled_summary_off" -> R.string.settings_anti_spam_enabled_summary_off
-    "settings_anti_spam_enabled_summary_on" -> R.string.settings_anti_spam_enabled_summary_on
+    "settings_anti_spam_enabled_summary_off" -> SettingsR.string.settings_anti_spam_enabled_summary_off
+    "settings_anti_spam_enabled_summary_on" -> SettingsR.string.settings_anti_spam_enabled_summary_on
     "settings_anti_spam_enabled_title" -> R.string.settings_anti_spam_enabled_title
     "settings_anti_spam_event_threshold_label" -> R.string.settings_anti_spam_event_threshold_label
     "settings_anti_spam_event_threshold_summary" -> R.string.settings_anti_spam_event_threshold_summary
     "settings_anti_spam_newline_cap_label" -> R.string.settings_anti_spam_newline_cap_label
     "settings_anti_spam_newline_cap_summary" -> R.string.settings_anti_spam_newline_cap_summary
-    "settings_anti_spam_own_objects_summary_off" -> R.string.settings_anti_spam_own_objects_summary_off
-    "settings_anti_spam_own_objects_summary_on" -> R.string.settings_anti_spam_own_objects_summary_on
+    "settings_anti_spam_own_objects_summary_off" -> SettingsR.string.settings_anti_spam_own_objects_summary_off
+    "settings_anti_spam_own_objects_summary_on" -> SettingsR.string.settings_anti_spam_own_objects_summary_on
     "settings_anti_spam_own_objects_title" -> R.string.settings_anti_spam_own_objects_title
     "settings_anti_spam_section_title" -> R.string.settings_anti_spam_section_title
     "settings_anti_spam_unblock_all_button" -> R.string.settings_anti_spam_unblock_all_button
     "settings_anti_spam_window_seconds_label" -> R.string.settings_anti_spam_window_seconds_label
     "settings_anti_spam_window_seconds_summary" -> R.string.settings_anti_spam_window_seconds_summary
-    "settings_appearance_badge_crt_off" -> R.string.settings_appearance_badge_crt_off
-    "settings_appearance_badge_crt_on" -> R.string.settings_appearance_badge_crt_on
-    "settings_appearance_badge_crt_paused" -> R.string.settings_appearance_badge_crt_paused
-    "settings_appearance_badge_glass_off" -> R.string.settings_appearance_badge_glass_off
-    "settings_appearance_badge_glass_on" -> R.string.settings_appearance_badge_glass_on
-    "settings_appearance_badge_glass_paused" -> R.string.settings_appearance_badge_glass_paused
+    "settings_appearance_badge_crt_off" -> SettingsR.string.settings_appearance_badge_crt_off
+    "settings_appearance_badge_crt_on" -> SettingsR.string.settings_appearance_badge_crt_on
+    "settings_appearance_badge_crt_paused" -> SettingsR.string.settings_appearance_badge_crt_paused
+    "settings_appearance_badge_glass_off" -> SettingsR.string.settings_appearance_badge_glass_off
+    "settings_appearance_badge_glass_on" -> SettingsR.string.settings_appearance_badge_glass_on
+    "settings_appearance_badge_glass_paused" -> SettingsR.string.settings_appearance_badge_glass_paused
     "settings_appearance_colour_presets_title" -> R.string.settings_appearance_colour_presets_title
     "settings_appearance_corners_value" -> R.string.settings_appearance_corners_value
-    "settings_appearance_crt_accessibility_paused_note" -> R.string.settings_appearance_crt_accessibility_paused_note
+    "settings_appearance_crt_accessibility_paused_note" -> SettingsR.string.settings_appearance_crt_accessibility_paused_note
     "settings_appearance_crt_off" -> R.string.settings_appearance_crt_off
     "settings_appearance_crt_on" -> R.string.settings_appearance_crt_on
     "settings_appearance_crt_summary" -> R.string.settings_appearance_crt_summary
     "settings_appearance_crt_title" -> R.string.settings_appearance_crt_title
     "settings_appearance_density_value" -> R.string.settings_appearance_density_value
-    "settings_appearance_effects_paused_note" -> R.string.settings_appearance_effects_paused_note
-    "settings_appearance_expand_all" -> R.string.settings_appearance_expand_all
+    "settings_appearance_effects_paused_note" -> SettingsR.string.settings_appearance_effects_paused_note
+    "settings_appearance_expand_all" -> SettingsR.string.settings_appearance_expand_all
     "settings_appearance_expand_group_action" -> R.string.settings_appearance_expand_group_action
     "settings_appearance_featured_combos_title" -> R.string.settings_appearance_featured_combos_title
-    "settings_appearance_glass_high_contrast_paused_note" -> R.string.settings_appearance_glass_high_contrast_paused_note
+    "settings_appearance_glass_high_contrast_paused_note" -> SettingsR.string.settings_appearance_glass_high_contrast_paused_note
     "settings_appearance_glass_summary" -> R.string.settings_appearance_glass_summary
     "settings_appearance_glass_title" -> R.string.settings_appearance_glass_title
     "settings_appearance_layout_pack_title" -> R.string.settings_appearance_layout_pack_title
-    "settings_appearance_minimize_all" -> R.string.settings_appearance_minimize_all
+    "settings_appearance_minimize_all" -> SettingsR.string.settings_appearance_minimize_all
     "settings_appearance_minimize_group_action" -> R.string.settings_appearance_minimize_group_action
-    "settings_appearance_mode_dark" -> R.string.settings_appearance_mode_dark
-    "settings_appearance_mode_light" -> R.string.settings_appearance_mode_light
+    "settings_appearance_mode_dark" -> SettingsR.string.settings_appearance_mode_dark
+    "settings_appearance_mode_light" -> SettingsR.string.settings_appearance_mode_light
     "settings_appearance_motion_value" -> R.string.settings_appearance_motion_value
-    "settings_appearance_palette_dark_cd" -> R.string.settings_appearance_palette_dark_cd
-    "settings_appearance_palette_light_cd" -> R.string.settings_appearance_palette_light_cd
-    "settings_appearance_panel_title" -> R.string.settings_appearance_panel_title
+    "settings_appearance_palette_dark_cd" -> SettingsR.string.settings_appearance_palette_dark_cd
+    "settings_appearance_palette_light_cd" -> SettingsR.string.settings_appearance_palette_light_cd
+    "settings_appearance_panel_title" -> SettingsR.string.settings_appearance_panel_title
     "settings_appearance_picker_active" -> R.string.settings_appearance_picker_active
     "settings_appearance_picker_structural_geometry_framing_typography_a" -> R.string.settings_appearance_picker_structural_geometry_framing_typography_a
     "settings_appearance_picker_tap_any_preset_group_below" -> R.string.settings_appearance_picker_tap_any_preset_group_below
@@ -600,7 +607,7 @@ internal fun resolveStringResChunk9(name: String): Int = when (name) {
     "settings_audio_voice_open_mixer_button" -> R.string.settings_audio_voice_open_mixer_button
     "settings_audio_voice_open_ui_sounds_button" -> R.string.settings_audio_voice_open_ui_sounds_button
     "settings_audio_voice_open_voice_button" -> R.string.settings_audio_voice_open_voice_button
-    "settings_audio_voice_panel_title" -> R.string.settings_audio_voice_panel_title
+    "settings_audio_voice_panel_title" -> SettingsR.string.settings_audio_voice_panel_title
     "settings_audio_voice_parcel_media_summary" -> R.string.settings_audio_voice_parcel_media_summary
     "settings_audio_voice_parcel_media_title" -> R.string.settings_audio_voice_parcel_media_title
     "settings_audio_voice_parcel_music_summary" -> R.string.settings_audio_voice_parcel_music_summary
@@ -621,7 +628,7 @@ internal fun resolveStringResChunk9(name: String): Int = when (name) {
 }
 
 internal fun resolveStringResChunk10(name: String): Int = when (name) {
-    "settings_auto_replace_add_entry_dialog_title" -> R.string.settings_auto_replace_add_entry_dialog_title
+    "settings_auto_replace_add_entry_dialog_title" -> SettingsR.string.settings_auto_replace_add_entry_dialog_title
     "settings_auto_replace_back_cd" -> R.string.settings_auto_replace_back_cd
     "settings_auto_replace_cancel" -> R.string.settings_auto_replace_cancel
     "settings_auto_replace_create" -> R.string.settings_auto_replace_create
@@ -631,20 +638,20 @@ internal fun resolveStringResChunk10(name: String): Int = when (name) {
     "settings_auto_replace_delete_list_message" -> R.string.settings_auto_replace_delete_list_message
     "settings_auto_replace_delete_list_title" -> R.string.settings_auto_replace_delete_list_title
     "settings_auto_replace_edit_entry_cd" -> R.string.settings_auto_replace_edit_entry_cd
-    "settings_auto_replace_edit_entry_dialog_title" -> R.string.settings_auto_replace_edit_entry_dialog_title
+    "settings_auto_replace_edit_entry_dialog_title" -> SettingsR.string.settings_auto_replace_edit_entry_dialog_title
     "settings_auto_replace_enable_subtitle" -> R.string.settings_auto_replace_enable_subtitle
     "settings_auto_replace_enable_title" -> R.string.settings_auto_replace_enable_title
     "settings_auto_replace_entries_in_list" -> R.string.settings_auto_replace_entries_in_list
-    "settings_auto_replace_export_failed" -> R.string.settings_auto_replace_export_failed
+    "settings_auto_replace_export_failed" -> SettingsR.string.settings_auto_replace_export_failed
     "settings_auto_replace_export_list" -> R.string.settings_auto_replace_export_list
-    "settings_auto_replace_export_success" -> R.string.settings_auto_replace_export_success
-    "settings_auto_replace_import_empty" -> R.string.settings_auto_replace_import_empty
-    "settings_auto_replace_import_invalid_schema" -> R.string.settings_auto_replace_import_invalid_schema
+    "settings_auto_replace_export_success" -> SettingsR.string.settings_auto_replace_export_success
+    "settings_auto_replace_import_empty" -> UiComponentsR.string.settings_auto_replace_import_empty
+    "settings_auto_replace_import_invalid_schema" -> UiComponentsR.string.settings_auto_replace_import_invalid_schema
     "settings_auto_replace_import_list" -> R.string.settings_auto_replace_import_list
-    "settings_auto_replace_import_malformed_generic" -> R.string.settings_auto_replace_import_malformed_generic
-    "settings_auto_replace_import_no_lists" -> R.string.settings_auto_replace_import_no_lists
-    "settings_auto_replace_import_read_error" -> R.string.settings_auto_replace_import_read_error
-    "settings_auto_replace_import_too_large" -> R.string.settings_auto_replace_import_too_large
+    "settings_auto_replace_import_malformed_generic" -> UiComponentsR.string.settings_auto_replace_import_malformed_generic
+    "settings_auto_replace_import_no_lists" -> UiComponentsR.string.settings_auto_replace_import_no_lists
+    "settings_auto_replace_import_read_error" -> SettingsR.string.settings_auto_replace_import_read_error
+    "settings_auto_replace_import_too_large" -> SettingsR.string.settings_auto_replace_import_too_large
     "settings_auto_replace_keyword_empty_error" -> R.string.settings_auto_replace_keyword_empty_error
     "settings_auto_replace_keyword_label" -> R.string.settings_auto_replace_keyword_label
     "settings_auto_replace_list_name_duplicate_error" -> R.string.settings_auto_replace_list_name_duplicate_error
@@ -662,34 +669,34 @@ internal fun resolveStringResChunk10(name: String): Int = when (name) {
     "settings_auto_replace_replacement_label" -> R.string.settings_auto_replace_replacement_label
     "settings_auto_replace_save" -> R.string.settings_auto_replace_save
     "settings_auto_replace_screen_title" -> R.string.settings_auto_replace_screen_title
-    "settings_auto_send_dictated_chat_summary_off" -> R.string.settings_auto_send_dictated_chat_summary_off
-    "settings_auto_send_dictated_chat_summary_on" -> R.string.settings_auto_send_dictated_chat_summary_on
+    "settings_auto_send_dictated_chat_summary_off" -> SettingsR.string.settings_auto_send_dictated_chat_summary_off
+    "settings_auto_send_dictated_chat_summary_on" -> SettingsR.string.settings_auto_send_dictated_chat_summary_on
     "settings_auto_send_dictated_chat_title" -> R.string.settings_auto_send_dictated_chat_title
     "settings_avatar_nameplates_contact_set_colors_summary" -> R.string.settings_avatar_nameplates_contact_set_colors_summary
     "settings_avatar_nameplates_contact_set_colors_title" -> R.string.settings_avatar_nameplates_contact_set_colors_title
     "settings_avatar_nameplates_fade_label" -> R.string.settings_avatar_nameplates_fade_label
-    "settings_avatar_nameplates_group_titles_all" -> R.string.settings_avatar_nameplates_group_titles_all
+    "settings_avatar_nameplates_group_titles_all" -> SettingsR.string.settings_avatar_nameplates_group_titles_all
     "settings_avatar_nameplates_group_titles_label" -> R.string.settings_avatar_nameplates_group_titles_label
-    "settings_avatar_nameplates_group_titles_off" -> R.string.settings_avatar_nameplates_group_titles_off
-    "settings_avatar_nameplates_group_titles_own" -> R.string.settings_avatar_nameplates_group_titles_own
+    "settings_avatar_nameplates_group_titles_off" -> SettingsR.string.settings_avatar_nameplates_group_titles_off
+    "settings_avatar_nameplates_group_titles_own" -> SettingsR.string.settings_avatar_nameplates_group_titles_own
     "settings_avatar_nameplates_highlight_friends_summary" -> R.string.settings_avatar_nameplates_highlight_friends_summary
     "settings_avatar_nameplates_highlight_friends_title" -> R.string.settings_avatar_nameplates_highlight_friends_title
-    "settings_avatar_nameplates_panel_title" -> R.string.settings_avatar_nameplates_panel_title
+    "settings_avatar_nameplates_panel_title" -> SettingsR.string.settings_avatar_nameplates_panel_title
     "settings_avatar_nameplates_show_own_summary" -> R.string.settings_avatar_nameplates_show_own_summary
     "settings_avatar_nameplates_show_own_title" -> R.string.settings_avatar_nameplates_show_own_title
     "settings_avatar_nameplates_visibility_label" -> R.string.settings_avatar_nameplates_visibility_label
-    "settings_background_battery_opt_badge_optimized" -> R.string.settings_background_battery_opt_badge_optimized
-    "settings_background_battery_opt_badge_restricted" -> R.string.settings_background_battery_opt_badge_restricted
-    "settings_background_battery_opt_badge_unrestricted" -> R.string.settings_background_battery_opt_badge_unrestricted
-    "settings_background_battery_opt_optimized" -> R.string.settings_background_battery_opt_optimized
-    "settings_background_battery_opt_restricted" -> R.string.settings_background_battery_opt_restricted
+    "settings_background_battery_opt_badge_optimized" -> SettingsR.string.settings_background_battery_opt_badge_optimized
+    "settings_background_battery_opt_badge_restricted" -> SettingsR.string.settings_background_battery_opt_badge_restricted
+    "settings_background_battery_opt_badge_unrestricted" -> SettingsR.string.settings_background_battery_opt_badge_unrestricted
+    "settings_background_battery_opt_optimized" -> SettingsR.string.settings_background_battery_opt_optimized
+    "settings_background_battery_opt_restricted" -> SettingsR.string.settings_background_battery_opt_restricted
     "settings_background_battery_opt_title" -> R.string.settings_background_battery_opt_title
     "settings_background_battery_opt_unavailable" -> R.string.settings_background_battery_opt_unavailable
-    "settings_background_battery_opt_unrestricted" -> R.string.settings_background_battery_opt_unrestricted
-    "settings_background_exact_alarm_allowed" -> R.string.settings_background_exact_alarm_allowed
-    "settings_background_exact_alarm_badge_allowed" -> R.string.settings_background_exact_alarm_badge_allowed
-    "settings_background_exact_alarm_badge_restricted" -> R.string.settings_background_exact_alarm_badge_restricted
-    "settings_background_exact_alarm_restricted" -> R.string.settings_background_exact_alarm_restricted
+    "settings_background_battery_opt_unrestricted" -> SettingsR.string.settings_background_battery_opt_unrestricted
+    "settings_background_exact_alarm_allowed" -> SettingsR.string.settings_background_exact_alarm_allowed
+    "settings_background_exact_alarm_badge_allowed" -> SettingsR.string.settings_background_exact_alarm_badge_allowed
+    "settings_background_exact_alarm_badge_restricted" -> SettingsR.string.settings_background_exact_alarm_badge_restricted
+    "settings_background_exact_alarm_restricted" -> SettingsR.string.settings_background_exact_alarm_restricted
     "settings_background_exact_alarm_title" -> R.string.settings_background_exact_alarm_title
     "settings_background_exact_alarm_unavailable" -> R.string.settings_background_exact_alarm_unavailable
     "settings_background_keep_wifi_on_summary_off" -> R.string.settings_background_keep_wifi_on_summary_off
@@ -698,20 +705,20 @@ internal fun resolveStringResChunk10(name: String): Int = when (name) {
     "settings_backup_auto_backup_summary" -> R.string.settings_backup_auto_backup_summary
     "settings_backup_auto_backup_title" -> R.string.settings_backup_auto_backup_title
     "settings_backup_cancel" -> R.string.settings_backup_cancel
-    "settings_backup_error_forbidden_key" -> R.string.settings_backup_error_forbidden_key
-    "settings_backup_error_malformed" -> R.string.settings_backup_error_malformed
-    "settings_backup_error_missing_categories" -> R.string.settings_backup_error_missing_categories
-    "settings_backup_error_schema" -> R.string.settings_backup_error_schema
-    "settings_backup_error_type_mismatch" -> R.string.settings_backup_error_type_mismatch
-    "settings_backup_error_unknown_category" -> R.string.settings_backup_error_unknown_category
+    "settings_backup_error_forbidden_key" -> SettingsR.string.settings_backup_error_forbidden_key
+    "settings_backup_error_malformed" -> SettingsR.string.settings_backup_error_malformed
+    "settings_backup_error_missing_categories" -> SettingsR.string.settings_backup_error_missing_categories
+    "settings_backup_error_schema" -> SettingsR.string.settings_backup_error_schema
+    "settings_backup_error_type_mismatch" -> SettingsR.string.settings_backup_error_type_mismatch
+    "settings_backup_error_unknown_category" -> SettingsR.string.settings_backup_error_unknown_category
     "settings_backup_export_button" -> R.string.settings_backup_export_button
     "settings_backup_export_confirm" -> R.string.settings_backup_export_confirm
-    "settings_backup_export_failed" -> R.string.settings_backup_export_failed
+    "settings_backup_export_failed" -> SettingsR.string.settings_backup_export_failed
     "settings_backup_export_sheet_desc" -> R.string.settings_backup_export_sheet_desc
     "settings_backup_export_sheet_title" -> R.string.settings_backup_export_sheet_title
-    "settings_backup_export_success" -> R.string.settings_backup_export_success
+    "settings_backup_export_success" -> SettingsR.string.settings_backup_export_success
     "settings_backup_panel_subtitle" -> R.string.settings_backup_panel_subtitle
-    "settings_backup_panel_title" -> R.string.settings_backup_panel_title
+    "settings_backup_panel_title" -> SettingsR.string.settings_backup_panel_title
     "settings_backup_reset_all_option" -> R.string.settings_backup_reset_all_option
     "settings_backup_reset_all_summary" -> R.string.settings_backup_reset_all_summary
     "settings_backup_reset_button" -> R.string.settings_backup_reset_button
@@ -724,15 +731,15 @@ internal fun resolveStringResChunk10(name: String): Int = when (name) {
     "settings_backup_restore_button" -> R.string.settings_backup_restore_button
     "settings_backup_restore_confirm" -> R.string.settings_backup_restore_confirm
     "settings_backup_restore_empty" -> R.string.settings_backup_restore_empty
-    "settings_backup_restore_read_failed" -> R.string.settings_backup_restore_read_failed
+    "settings_backup_restore_read_failed" -> SettingsR.string.settings_backup_restore_read_failed
     "settings_backup_restore_sheet_desc" -> R.string.settings_backup_restore_sheet_desc
     "settings_backup_restore_sheet_meta" -> R.string.settings_backup_restore_sheet_meta
     "settings_backup_restore_sheet_title" -> R.string.settings_backup_restore_sheet_title
-    "settings_backup_restore_too_large" -> R.string.settings_backup_restore_too_large
+    "settings_backup_restore_too_large" -> SettingsR.string.settings_backup_restore_too_large
     "settings_backup_security_note" -> R.string.settings_backup_security_note
     "settings_backup_select_all" -> R.string.settings_backup_select_all
     "settings_backup_select_none" -> R.string.settings_backup_select_none
-    "settings_brand_header_title" -> R.string.settings_brand_header_title
+    "settings_brand_header_title" -> SettingsR.string.settings_brand_header_title
     "settings_cache_bg_gltf_cached" -> R.string.settings_cache_bg_gltf_cached
     "settings_cache_bg_panel_subtitle_paused" -> R.string.settings_cache_bg_panel_subtitle_paused
     "settings_cache_bg_panel_title" -> R.string.settings_cache_bg_panel_title
@@ -761,8 +768,8 @@ internal fun resolveStringResChunk10(name: String): Int = when (name) {
     "settings_cache_external_unavailable" -> R.string.settings_cache_external_unavailable
     "settings_cache_grid_share_cd" -> R.string.settings_cache_grid_share_cd
     "settings_cache_internal_dir" -> R.string.settings_cache_internal_dir
-    "settings_cache_limit_error_gb" -> R.string.settings_cache_limit_error_gb
-    "settings_cache_limit_error_mb" -> R.string.settings_cache_limit_error_mb
+    "settings_cache_limit_error_gb" -> SettingsR.string.settings_cache_limit_error_gb
+    "settings_cache_limit_error_mb" -> SettingsR.string.settings_cache_limit_error_mb
     "settings_cache_limit_input_gb" -> R.string.settings_cache_limit_input_gb
     "settings_cache_limit_input_mb" -> R.string.settings_cache_limit_input_mb
     "settings_cache_limit_range_hint" -> R.string.settings_cache_limit_range_hint
@@ -773,7 +780,7 @@ internal fun resolveStringResChunk10(name: String): Int = when (name) {
     "settings_cache_settings_apply" -> R.string.settings_cache_settings_apply
     "settings_cache_settings_automatic_disk_space_purging" -> R.string.settings_cache_settings_automatic_disk_space_purging
     "settings_cache_settings_automatically_evicts_older_cached_files" -> R.string.settings_cache_settings_automatically_evicts_older_cached_files
-    "settings_cache_settings_cancel" -> R.string.settings_cache_settings_cancel
+    "settings_cache_settings_cancel" -> UiComponentsR.string.settings_cache_settings_cancel
     "settings_cache_settings_clear" -> R.string.settings_cache_settings_clear
     "settings_cache_settings_clear_all" -> R.string.settings_cache_settings_clear_all
     "settings_cache_settings_clear_all_grids" -> R.string.settings_cache_settings_clear_all_grids
@@ -844,8 +851,8 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_cache_size_mb" -> R.string.settings_cache_size_mb
     "settings_cache_storage_panel_subtitle" -> R.string.settings_cache_storage_panel_subtitle
     "settings_cache_storage_panel_title" -> R.string.settings_cache_storage_panel_title
-    "settings_cache_switch_root_target_external" -> R.string.settings_cache_switch_root_target_external
-    "settings_cache_switch_root_target_internal" -> R.string.settings_cache_switch_root_target_internal
+    "settings_cache_switch_root_target_external" -> SettingsR.string.settings_cache_switch_root_target_external
+    "settings_cache_switch_root_target_internal" -> SettingsR.string.settings_cache_switch_root_target_internal
     "settings_cache_unit_gb" -> R.string.settings_cache_unit_gb
     "settings_cache_unit_mb" -> R.string.settings_cache_unit_mb
     "settings_cellular_data_saver_badge_active" -> R.string.settings_cellular_data_saver_badge_active
@@ -856,7 +863,7 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_cellular_data_saver_budget_warning" -> R.string.settings_cellular_data_saver_budget_warning
     "settings_cellular_data_saver_mode_always" -> R.string.settings_cellular_data_saver_mode_always
     "settings_cellular_data_saver_mode_auto" -> R.string.settings_cellular_data_saver_mode_auto
-    "settings_cellular_data_saver_mode_off" -> R.string.settings_cellular_data_saver_mode_off
+    "settings_cellular_data_saver_mode_off" -> WorldToolsR.string.settings_cellular_data_saver_mode_off
     "settings_cellular_data_saver_preset_balanced" -> R.string.settings_cellular_data_saver_preset_balanced
     "settings_cellular_data_saver_preset_strict" -> R.string.settings_cellular_data_saver_preset_strict
     "settings_cellular_data_saver_preset_title" -> R.string.settings_cellular_data_saver_preset_title
@@ -868,23 +875,23 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_chat_ai_capability_downloadable" -> R.string.settings_chat_ai_capability_downloadable
     "settings_chat_ai_capability_downloading" -> R.string.settings_chat_ai_capability_downloading
     "settings_chat_ai_capability_extractive" -> R.string.settings_chat_ai_capability_extractive
-    "settings_chat_ai_title" -> R.string.settings_chat_ai_title
-    "settings_chat_allow_mu_pose_summary_off" -> R.string.settings_chat_allow_mu_pose_summary_off
-    "settings_chat_allow_mu_pose_summary_on" -> R.string.settings_chat_allow_mu_pose_summary_on
+    "settings_chat_ai_title" -> SettingsR.string.settings_chat_ai_title
+    "settings_chat_allow_mu_pose_summary_off" -> SettingsR.string.settings_chat_allow_mu_pose_summary_off
+    "settings_chat_allow_mu_pose_summary_on" -> SettingsR.string.settings_chat_allow_mu_pose_summary_on
     "settings_chat_allow_mu_pose_title" -> R.string.settings_chat_allow_mu_pose_title
-    "settings_chat_auto_close_ooc_summary_off" -> R.string.settings_chat_auto_close_ooc_summary_off
-    "settings_chat_auto_close_ooc_summary_on" -> R.string.settings_chat_auto_close_ooc_summary_on
+    "settings_chat_auto_close_ooc_summary_off" -> SettingsR.string.settings_chat_auto_close_ooc_summary_off
+    "settings_chat_auto_close_ooc_summary_on" -> SettingsR.string.settings_chat_auto_close_ooc_summary_on
     "settings_chat_auto_close_ooc_title" -> R.string.settings_chat_auto_close_ooc_title
-    "settings_chat_auto_replace_summary_off" -> R.string.settings_chat_auto_replace_summary_off
-    "settings_chat_auto_replace_summary_on" -> R.string.settings_chat_auto_replace_summary_on
+    "settings_chat_auto_replace_summary_off" -> SettingsR.string.settings_chat_auto_replace_summary_off
+    "settings_chat_auto_replace_summary_on" -> SettingsR.string.settings_chat_auto_replace_summary_on
     "settings_chat_auto_replace_title" -> R.string.settings_chat_auto_replace_title
-    "settings_chat_auto_split_long_messages_summary_off" -> R.string.settings_chat_auto_split_long_messages_summary_off
-    "settings_chat_auto_split_long_messages_summary_on" -> R.string.settings_chat_auto_split_long_messages_summary_on
+    "settings_chat_auto_split_long_messages_summary_off" -> SettingsR.string.settings_chat_auto_split_long_messages_summary_off
+    "settings_chat_auto_split_long_messages_summary_on" -> SettingsR.string.settings_chat_auto_split_long_messages_summary_on
     "settings_chat_auto_split_long_messages_title" -> R.string.settings_chat_auto_split_long_messages_title
-    "settings_chat_bar_command_line_summary_off" -> R.string.settings_chat_bar_command_line_summary_off
-    "settings_chat_bar_command_line_summary_on" -> R.string.settings_chat_bar_command_line_summary_on
+    "settings_chat_bar_command_line_summary_off" -> SettingsR.string.settings_chat_bar_command_line_summary_off
+    "settings_chat_bar_command_line_summary_on" -> SettingsR.string.settings_chat_bar_command_line_summary_on
     "settings_chat_bar_command_line_title" -> R.string.settings_chat_bar_command_line_title
-    "settings_chat_behavior_panel_title" -> R.string.settings_chat_behavior_panel_title
+    "settings_chat_behavior_panel_title" -> SettingsR.string.settings_chat_behavior_panel_title
     "settings_chat_behavior_subtitle_auto_replace" -> R.string.settings_chat_behavior_subtitle_auto_replace
     "settings_chat_behavior_subtitle_bubbles" -> R.string.settings_chat_behavior_subtitle_bubbles
     "settings_chat_behavior_subtitle_default" -> R.string.settings_chat_behavior_subtitle_default
@@ -893,8 +900,8 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_chat_behavior_subtitle_mirror_group" -> R.string.settings_chat_behavior_subtitle_mirror_group
     "settings_chat_behavior_subtitle_mirror_im" -> R.string.settings_chat_behavior_subtitle_mirror_im
     "settings_chat_behavior_subtitle_mirror_im_and_group" -> R.string.settings_chat_behavior_subtitle_mirror_im_and_group
-    "settings_chat_behavior_subtitle_timestamps" -> R.string.settings_chat_behavior_subtitle_timestamps
-    "settings_chat_behavior_subtitle_timestamps_seconds" -> R.string.settings_chat_behavior_subtitle_timestamps_seconds
+    "settings_chat_behavior_subtitle_timestamps" -> SettingsR.string.settings_chat_behavior_subtitle_timestamps
+    "settings_chat_behavior_subtitle_timestamps_seconds" -> SettingsR.string.settings_chat_behavior_subtitle_timestamps_seconds
     "settings_chat_behavior_subtitle_typing" -> R.string.settings_chat_behavior_subtitle_typing
     "settings_chat_display_preview_label" -> R.string.settings_chat_display_preview_label
     "settings_chat_display_preview_message" -> R.string.settings_chat_display_preview_message
@@ -913,14 +920,14 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_chat_font_size_large" -> R.string.settings_chat_font_size_large
     "settings_chat_font_size_medium" -> R.string.settings_chat_font_size_medium
     "settings_chat_font_size_small" -> R.string.settings_chat_font_size_small
-    "settings_chat_play_typing_animation_summary_off" -> R.string.settings_chat_play_typing_animation_summary_off
-    "settings_chat_play_typing_animation_summary_on" -> R.string.settings_chat_play_typing_animation_summary_on
+    "settings_chat_play_typing_animation_summary_off" -> SettingsR.string.settings_chat_play_typing_animation_summary_off
+    "settings_chat_play_typing_animation_summary_on" -> SettingsR.string.settings_chat_play_typing_animation_summary_on
     "settings_chat_play_typing_animation_title" -> R.string.settings_chat_play_typing_animation_title
-    "settings_chat_send_im_typing_indicators_summary_off" -> R.string.settings_chat_send_im_typing_indicators_summary_off
-    "settings_chat_send_im_typing_indicators_summary_on" -> R.string.settings_chat_send_im_typing_indicators_summary_on
+    "settings_chat_send_im_typing_indicators_summary_off" -> SettingsR.string.settings_chat_send_im_typing_indicators_summary_off
+    "settings_chat_send_im_typing_indicators_summary_on" -> SettingsR.string.settings_chat_send_im_typing_indicators_summary_on
     "settings_chat_send_im_typing_indicators_title" -> R.string.settings_chat_send_im_typing_indicators_title
-    "settings_chat_send_local_typing_indicators_summary_off" -> R.string.settings_chat_send_local_typing_indicators_summary_off
-    "settings_chat_send_local_typing_indicators_summary_on" -> R.string.settings_chat_send_local_typing_indicators_summary_on
+    "settings_chat_send_local_typing_indicators_summary_off" -> SettingsR.string.settings_chat_send_local_typing_indicators_summary_off
+    "settings_chat_send_local_typing_indicators_summary_on" -> SettingsR.string.settings_chat_send_local_typing_indicators_summary_on
     "settings_chat_send_local_typing_indicators_title" -> R.string.settings_chat_send_local_typing_indicators_title
     "settings_chat_text_colors_reset" -> R.string.settings_chat_text_colors_reset
     "settings_chat_text_colors_source_friends" -> R.string.settings_chat_text_colors_source_friends
@@ -950,17 +957,17 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_chat_translation_picker_title" -> R.string.settings_chat_translation_picker_title
     "settings_chat_translation_search_hint" -> R.string.settings_chat_translation_search_hint
     "settings_chat_translation_target_action" -> R.string.settings_chat_translation_target_action
-    "settings_chat_translation_title" -> R.string.settings_chat_translation_title
+    "settings_chat_translation_title" -> SettingsR.string.settings_chat_translation_title
     "settings_chat_translation_wifi_only_summary" -> R.string.settings_chat_translation_wifi_only_summary
     "settings_chat_translation_wifi_only_title" -> R.string.settings_chat_translation_wifi_only_title
     "settings_clear_history_button" -> R.string.settings_clear_history_button
     "settings_clear_history_cancel" -> R.string.settings_clear_history_cancel
-    "settings_clear_history_cat_chat_logs" -> R.string.settings_clear_history_cat_chat_logs
-    "settings_clear_history_cat_linden_tx" -> R.string.settings_clear_history_cat_linden_tx
-    "settings_clear_history_cat_saved_passwords" -> R.string.settings_clear_history_cat_saved_passwords
-    "settings_clear_history_cat_search_index" -> R.string.settings_clear_history_cat_search_index
-    "settings_clear_history_cat_teleports" -> R.string.settings_clear_history_cat_teleports
-    "settings_clear_history_cat_web_cookies" -> R.string.settings_clear_history_cat_web_cookies
+    "settings_clear_history_cat_chat_logs" -> SettingsR.string.settings_clear_history_cat_chat_logs
+    "settings_clear_history_cat_linden_tx" -> SettingsR.string.settings_clear_history_cat_linden_tx
+    "settings_clear_history_cat_saved_passwords" -> SettingsR.string.settings_clear_history_cat_saved_passwords
+    "settings_clear_history_cat_search_index" -> SettingsR.string.settings_clear_history_cat_search_index
+    "settings_clear_history_cat_teleports" -> SettingsR.string.settings_clear_history_cat_teleports
+    "settings_clear_history_cat_web_cookies" -> SettingsR.string.settings_clear_history_cat_web_cookies
     "settings_clear_history_clearing" -> R.string.settings_clear_history_clearing
     "settings_clear_history_close_cd" -> R.string.settings_clear_history_close_cd
     "settings_clear_history_confirm_none" -> R.string.settings_clear_history_confirm_none
@@ -968,14 +975,14 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_clear_history_error_load" -> R.string.settings_clear_history_error_load
     "settings_clear_history_error_partial" -> R.string.settings_clear_history_error_partial
     "settings_clear_history_retry" -> R.string.settings_clear_history_retry
-    "settings_clear_history_scope_active" -> R.string.settings_clear_history_scope_active
-    "settings_clear_history_scope_all" -> R.string.settings_clear_history_scope_all
+    "settings_clear_history_scope_active" -> SettingsR.string.settings_clear_history_scope_active
+    "settings_clear_history_scope_all" -> SettingsR.string.settings_clear_history_scope_all
     "settings_clear_history_sheet_subtitle" -> R.string.settings_clear_history_sheet_subtitle
     "settings_clear_history_sub_active_account" -> R.string.settings_clear_history_sub_active_account
     "settings_clear_history_sub_saved_passwords" -> R.string.settings_clear_history_sub_saved_passwords
     "settings_clear_history_sub_web_cookies" -> R.string.settings_clear_history_sub_web_cookies
     "settings_clear_history_summary" -> R.string.settings_clear_history_summary
-    "settings_clear_history_summary_done" -> R.string.settings_clear_history_summary_done
+    "settings_clear_history_summary_done" -> SettingsR.string.settings_clear_history_summary_done
     "settings_clear_history_title" -> R.string.settings_clear_history_title
     "settings_color_vision_mode_deuteranopia" -> R.string.settings_color_vision_mode_deuteranopia
     "settings_color_vision_mode_off" -> R.string.settings_color_vision_mode_off
@@ -992,8 +999,8 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_color_vision_preview_online_cd" -> R.string.settings_color_vision_preview_online_cd
     "settings_color_vision_section_summary" -> R.string.settings_color_vision_section_summary
     "settings_color_vision_section_title" -> R.string.settings_color_vision_section_title
-    "settings_compact_density_summary_off" -> R.string.settings_compact_density_summary_off
-    "settings_compact_density_summary_on" -> R.string.settings_compact_density_summary_on
+    "settings_compact_density_summary_off" -> SettingsR.string.settings_compact_density_summary_off
+    "settings_compact_density_summary_on" -> SettingsR.string.settings_compact_density_summary_on
     "settings_compact_density_title" -> R.string.settings_compact_density_title
     "settings_connection_auto_reconnect_summary_off" -> R.string.settings_connection_auto_reconnect_summary_off
     "settings_connection_auto_reconnect_summary_on" -> R.string.settings_connection_auto_reconnect_summary_on
@@ -1011,49 +1018,49 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_connection_max_bandwidth_title" -> R.string.settings_connection_max_bandwidth_title
     "settings_connection_open_cache_manager" -> R.string.settings_connection_open_cache_manager
     "settings_connection_panel_subtitle" -> R.string.settings_connection_panel_subtitle
-    "settings_connection_panel_title" -> R.string.settings_connection_panel_title
-    "settings_connection_subtitle_battery_optimized" -> R.string.settings_connection_subtitle_battery_optimized
-    "settings_connection_subtitle_battery_restricted" -> R.string.settings_connection_subtitle_battery_restricted
-    "settings_connection_subtitle_battery_unrestricted" -> R.string.settings_connection_subtitle_battery_unrestricted
-    "settings_connection_subtitle_exact_alarm_allowed" -> R.string.settings_connection_subtitle_exact_alarm_allowed
-    "settings_connection_subtitle_exact_alarm_restricted" -> R.string.settings_connection_subtitle_exact_alarm_restricted
-    "settings_connection_subtitle_reconnect_off" -> R.string.settings_connection_subtitle_reconnect_off
-    "settings_connection_subtitle_reconnect_on" -> R.string.settings_connection_subtitle_reconnect_on
-    "settings_controller_action_short_crouch_fly_down" -> R.string.settings_controller_action_short_crouch_fly_down
-    "settings_controller_action_short_focus_chat" -> R.string.settings_controller_action_short_focus_chat
-    "settings_controller_action_short_interact_reticle" -> R.string.settings_controller_action_short_interact_reticle
-    "settings_controller_action_short_jump_fly_up" -> R.string.settings_controller_action_short_jump_fly_up
-    "settings_controller_action_short_move_backward" -> R.string.settings_controller_action_short_move_backward
-    "settings_controller_action_short_move_forward" -> R.string.settings_controller_action_short_move_forward
-    "settings_controller_action_short_open_quick_menu" -> R.string.settings_controller_action_short_open_quick_menu
-    "settings_controller_action_short_orbit_down" -> R.string.settings_controller_action_short_orbit_down
-    "settings_controller_action_short_orbit_left" -> R.string.settings_controller_action_short_orbit_left
-    "settings_controller_action_short_orbit_right" -> R.string.settings_controller_action_short_orbit_right
-    "settings_controller_action_short_orbit_up" -> R.string.settings_controller_action_short_orbit_up
-    "settings_controller_action_short_primary_fire" -> R.string.settings_controller_action_short_primary_fire
-    "settings_controller_action_short_release_controls" -> R.string.settings_controller_action_short_release_controls
-    "settings_controller_action_short_reset_camera" -> R.string.settings_controller_action_short_reset_camera
-    "settings_controller_action_short_sit_on_ground" -> R.string.settings_controller_action_short_sit_on_ground
-    "settings_controller_action_short_sit_or_stand" -> R.string.settings_controller_action_short_sit_or_stand
-    "settings_controller_action_short_strafe_left" -> R.string.settings_controller_action_short_strafe_left
+    "settings_connection_panel_title" -> SettingsR.string.settings_connection_panel_title
+    "settings_connection_subtitle_battery_optimized" -> SettingsR.string.settings_connection_subtitle_battery_optimized
+    "settings_connection_subtitle_battery_restricted" -> SettingsR.string.settings_connection_subtitle_battery_restricted
+    "settings_connection_subtitle_battery_unrestricted" -> SettingsR.string.settings_connection_subtitle_battery_unrestricted
+    "settings_connection_subtitle_exact_alarm_allowed" -> SettingsR.string.settings_connection_subtitle_exact_alarm_allowed
+    "settings_connection_subtitle_exact_alarm_restricted" -> SettingsR.string.settings_connection_subtitle_exact_alarm_restricted
+    "settings_connection_subtitle_reconnect_off" -> SettingsR.string.settings_connection_subtitle_reconnect_off
+    "settings_connection_subtitle_reconnect_on" -> SettingsR.string.settings_connection_subtitle_reconnect_on
+    "settings_controller_action_short_crouch_fly_down" -> SettingsR.string.settings_controller_action_short_crouch_fly_down
+    "settings_controller_action_short_focus_chat" -> SettingsR.string.settings_controller_action_short_focus_chat
+    "settings_controller_action_short_interact_reticle" -> SettingsR.string.settings_controller_action_short_interact_reticle
+    "settings_controller_action_short_jump_fly_up" -> SettingsR.string.settings_controller_action_short_jump_fly_up
+    "settings_controller_action_short_move_backward" -> SettingsR.string.settings_controller_action_short_move_backward
+    "settings_controller_action_short_move_forward" -> SettingsR.string.settings_controller_action_short_move_forward
+    "settings_controller_action_short_open_quick_menu" -> SettingsR.string.settings_controller_action_short_open_quick_menu
+    "settings_controller_action_short_orbit_down" -> SettingsR.string.settings_controller_action_short_orbit_down
+    "settings_controller_action_short_orbit_left" -> SettingsR.string.settings_controller_action_short_orbit_left
+    "settings_controller_action_short_orbit_right" -> SettingsR.string.settings_controller_action_short_orbit_right
+    "settings_controller_action_short_orbit_up" -> SettingsR.string.settings_controller_action_short_orbit_up
+    "settings_controller_action_short_primary_fire" -> SettingsR.string.settings_controller_action_short_primary_fire
+    "settings_controller_action_short_release_controls" -> SettingsR.string.settings_controller_action_short_release_controls
+    "settings_controller_action_short_reset_camera" -> SettingsR.string.settings_controller_action_short_reset_camera
+    "settings_controller_action_short_sit_on_ground" -> SettingsR.string.settings_controller_action_short_sit_on_ground
+    "settings_controller_action_short_sit_or_stand" -> SettingsR.string.settings_controller_action_short_sit_or_stand
+    "settings_controller_action_short_strafe_left" -> SettingsR.string.settings_controller_action_short_strafe_left
     else -> 0
 }
 
 internal fun resolveStringResChunk12(name: String): Int = when (name) {
-    "settings_controller_action_short_strafe_right" -> R.string.settings_controller_action_short_strafe_right
-    "settings_controller_action_short_toggle_fly" -> R.string.settings_controller_action_short_toggle_fly
-    "settings_controller_action_short_toggle_master_mute" -> R.string.settings_controller_action_short_toggle_master_mute
-    "settings_controller_action_short_toggle_mouselook" -> R.string.settings_controller_action_short_toggle_mouselook
-    "settings_controller_action_short_toggle_run" -> R.string.settings_controller_action_short_toggle_run
-    "settings_controller_action_short_toggle_voice_mute" -> R.string.settings_controller_action_short_toggle_voice_mute
-    "settings_controller_action_short_toggle_zen_hud" -> R.string.settings_controller_action_short_toggle_zen_hud
-    "settings_controller_action_short_turn_left" -> R.string.settings_controller_action_short_turn_left
-    "settings_controller_action_short_turn_right" -> R.string.settings_controller_action_short_turn_right
-    "settings_controller_action_short_zoom_in" -> R.string.settings_controller_action_short_zoom_in
-    "settings_controller_action_short_zoom_out" -> R.string.settings_controller_action_short_zoom_out
+    "settings_controller_action_short_strafe_right" -> SettingsR.string.settings_controller_action_short_strafe_right
+    "settings_controller_action_short_toggle_fly" -> SettingsR.string.settings_controller_action_short_toggle_fly
+    "settings_controller_action_short_toggle_master_mute" -> SettingsR.string.settings_controller_action_short_toggle_master_mute
+    "settings_controller_action_short_toggle_mouselook" -> SettingsR.string.settings_controller_action_short_toggle_mouselook
+    "settings_controller_action_short_toggle_run" -> SettingsR.string.settings_controller_action_short_toggle_run
+    "settings_controller_action_short_toggle_voice_mute" -> SettingsR.string.settings_controller_action_short_toggle_voice_mute
+    "settings_controller_action_short_toggle_zen_hud" -> SettingsR.string.settings_controller_action_short_toggle_zen_hud
+    "settings_controller_action_short_turn_left" -> SettingsR.string.settings_controller_action_short_turn_left
+    "settings_controller_action_short_turn_right" -> SettingsR.string.settings_controller_action_short_turn_right
+    "settings_controller_action_short_zoom_in" -> SettingsR.string.settings_controller_action_short_zoom_in
+    "settings_controller_action_short_zoom_out" -> SettingsR.string.settings_controller_action_short_zoom_out
     "settings_controller_left_stick" -> R.string.settings_controller_left_stick
-    "settings_controller_left_stick_move_strafe" -> R.string.settings_controller_left_stick_move_strafe
-    "settings_controller_left_stick_move_turn" -> R.string.settings_controller_left_stick_move_turn
+    "settings_controller_left_stick_move_strafe" -> SettingsR.string.settings_controller_left_stick_move_strafe
+    "settings_controller_left_stick_move_turn" -> SettingsR.string.settings_controller_left_stick_move_turn
     "settings_controller_map_button_action" -> R.string.settings_controller_map_button_action
     "settings_controller_mapping_category_unbound" -> R.string.settings_controller_mapping_category_unbound
     "settings_controller_mapping_currently_bound" -> R.string.settings_controller_mapping_currently_bound
@@ -1079,7 +1086,7 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_controller_mapping_subtitle_connected" -> R.string.settings_controller_mapping_subtitle_connected
     "settings_controller_mapping_subtitle_disabled" -> R.string.settings_controller_mapping_subtitle_disabled
     "settings_controller_mapping_subtitle_tap" -> R.string.settings_controller_mapping_subtitle_tap
-    "settings_controller_mapping_unbound" -> R.string.settings_controller_mapping_unbound
+    "settings_controller_mapping_unbound" -> SettingsR.string.settings_controller_mapping_unbound
     "settings_controller_right_stick" -> R.string.settings_controller_right_stick
     "settings_controller_right_stick_camera_rotate" -> R.string.settings_controller_right_stick_camera_rotate
     "settings_controller_right_stick_camera_rotate_inverted" -> R.string.settings_controller_right_stick_camera_rotate_inverted
@@ -1096,22 +1103,22 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_controls_camera_look_sensitivity" -> R.string.settings_controls_camera_look_sensitivity
     "settings_controls_capture_action_controller" -> R.string.settings_controls_capture_action_controller
     "settings_controls_capture_action_keyboard" -> R.string.settings_controls_capture_action_keyboard
-    "settings_controls_capture_gamepad_prompt" -> R.string.settings_controls_capture_gamepad_prompt
-    "settings_controls_capture_keyboard_prompt" -> R.string.settings_controls_capture_keyboard_prompt
-    "settings_controls_capture_slot_alt" -> R.string.settings_controls_capture_slot_alt
-    "settings_controls_capture_slot_primary" -> R.string.settings_controls_capture_slot_primary
-    "settings_controls_clear_pad_undo" -> R.string.settings_controls_clear_pad_undo
+    "settings_controls_capture_gamepad_prompt" -> SettingsR.string.settings_controls_capture_gamepad_prompt
+    "settings_controls_capture_keyboard_prompt" -> SettingsR.string.settings_controls_capture_keyboard_prompt
+    "settings_controls_capture_slot_alt" -> SettingsR.string.settings_controls_capture_slot_alt
+    "settings_controls_capture_slot_primary" -> SettingsR.string.settings_controls_capture_slot_primary
+    "settings_controls_clear_pad_undo" -> SettingsR.string.settings_controls_clear_pad_undo
     "settings_controls_gamepad_button_cd" -> R.string.settings_controls_gamepad_button_cd
     "settings_controls_hardware_input_connected" -> R.string.settings_controls_hardware_input_connected
     "settings_controls_hardware_input_no_gamepad" -> R.string.settings_controls_hardware_input_no_gamepad
     "settings_controls_hardware_input_title" -> R.string.settings_controls_hardware_input_title
     "settings_controls_keyboard_turn_speed" -> R.string.settings_controls_keyboard_turn_speed
-    "settings_controls_panel_title" -> R.string.settings_controls_panel_title
+    "settings_controls_panel_title" -> SettingsR.string.settings_controls_panel_title
     "settings_controls_primary_key_cd" -> R.string.settings_controls_primary_key_cd
     "settings_controls_rebind_alternate_action" -> R.string.settings_controls_rebind_alternate_action
     "settings_controls_rebind_controller_action" -> R.string.settings_controls_rebind_controller_action
     "settings_controls_rebind_primary_action" -> R.string.settings_controls_rebind_primary_action
-    "settings_controls_reset_defaults_undo" -> R.string.settings_controls_reset_defaults_undo
+    "settings_controls_reset_defaults_undo" -> SettingsR.string.settings_controls_reset_defaults_undo
     "settings_controls_scan_controllers_cd" -> R.string.settings_controls_scan_controllers_cd
     "settings_controls_sensitivity_axes_title" -> R.string.settings_controls_sensitivity_axes_title
     "settings_controls_settings_bind_esc" -> R.string.settings_controls_settings_bind_esc
@@ -1139,33 +1146,33 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_controls_subtitle_gamepad" -> R.string.settings_controls_subtitle_gamepad
     "settings_controls_subtitle_haptics_active" -> R.string.settings_controls_subtitle_haptics_active
     "settings_controls_subtitle_haptics_off" -> R.string.settings_controls_subtitle_haptics_off
-    "settings_controls_unit_multiplier" -> R.string.settings_controls_unit_multiplier
+    "settings_controls_unit_multiplier" -> WorldToolsR.string.settings_controls_unit_multiplier
     "settings_controls_unit_rad_per_sec" -> R.string.settings_controls_unit_rad_per_sec
-    "settings_desktop_floaters_summary_off" -> R.string.settings_desktop_floaters_summary_off
-    "settings_desktop_floaters_summary_on" -> R.string.settings_desktop_floaters_summary_on
+    "settings_desktop_floaters_summary_off" -> SettingsR.string.settings_desktop_floaters_summary_off
+    "settings_desktop_floaters_summary_on" -> SettingsR.string.settings_desktop_floaters_summary_on
     "settings_desktop_floaters_title" -> R.string.settings_desktop_floaters_title
     "settings_dev_activate_3d_hud" -> R.string.settings_dev_activate_3d_hud
     "settings_dev_activate_file_log_export" -> R.string.settings_dev_activate_file_log_export
     "settings_dev_activate_perf_overlay" -> R.string.settings_dev_activate_perf_overlay
     "settings_dev_auto_crash_capture" -> R.string.settings_dev_auto_crash_capture
-    "settings_dev_export_bug_reports_cd" -> R.string.settings_dev_export_bug_reports_cd
-    "settings_dev_export_failed" -> R.string.settings_dev_export_failed
-    "settings_dev_export_saved" -> R.string.settings_dev_export_saved
-    "settings_dev_export_session_log_cd" -> R.string.settings_dev_export_session_log_cd
-    "settings_dev_open_bug_reports_cd" -> R.string.settings_dev_open_bug_reports_cd
-    "settings_dev_open_mcp_cd" -> R.string.settings_dev_open_mcp_cd
-    "settings_dev_open_offline_grid_cd" -> R.string.settings_dev_open_offline_grid_cd
-    "settings_dev_open_telemetry_console_cd" -> R.string.settings_dev_open_telemetry_console_cd
-    "settings_developer_badge_3d_hud_off" -> R.string.settings_developer_badge_3d_hud_off
-    "settings_developer_badge_3d_hud_on" -> R.string.settings_developer_badge_3d_hud_on
-    "settings_developer_badge_file_log_export_off" -> R.string.settings_developer_badge_file_log_export_off
-    "settings_developer_badge_file_log_export_on" -> R.string.settings_developer_badge_file_log_export_on
+    "settings_dev_export_bug_reports_cd" -> SettingsR.string.settings_dev_export_bug_reports_cd
+    "settings_dev_export_failed" -> SettingsR.string.settings_dev_export_failed
+    "settings_dev_export_saved" -> SettingsR.string.settings_dev_export_saved
+    "settings_dev_export_session_log_cd" -> SettingsR.string.settings_dev_export_session_log_cd
+    "settings_dev_open_bug_reports_cd" -> SettingsR.string.settings_dev_open_bug_reports_cd
+    "settings_dev_open_mcp_cd" -> SettingsR.string.settings_dev_open_mcp_cd
+    "settings_dev_open_offline_grid_cd" -> SettingsR.string.settings_dev_open_offline_grid_cd
+    "settings_dev_open_telemetry_console_cd" -> SettingsR.string.settings_dev_open_telemetry_console_cd
+    "settings_developer_badge_3d_hud_off" -> SettingsR.string.settings_developer_badge_3d_hud_off
+    "settings_developer_badge_3d_hud_on" -> SettingsR.string.settings_developer_badge_3d_hud_on
+    "settings_developer_badge_file_log_export_off" -> SettingsR.string.settings_developer_badge_file_log_export_off
+    "settings_developer_badge_file_log_export_on" -> SettingsR.string.settings_developer_badge_file_log_export_on
     "settings_developer_badge_keypad_forced_off" -> R.string.settings_developer_badge_keypad_forced_off
     "settings_developer_badge_keypad_hardware_on" -> R.string.settings_developer_badge_keypad_hardware_on
     "settings_developer_badge_keypad_preview_off" -> R.string.settings_developer_badge_keypad_preview_off
     "settings_developer_badge_keypad_preview_on" -> R.string.settings_developer_badge_keypad_preview_on
-    "settings_developer_badge_perf_overlay_off" -> R.string.settings_developer_badge_perf_overlay_off
-    "settings_developer_badge_perf_overlay_on" -> R.string.settings_developer_badge_perf_overlay_on
+    "settings_developer_badge_perf_overlay_off" -> SettingsR.string.settings_developer_badge_perf_overlay_off
+    "settings_developer_badge_perf_overlay_on" -> SettingsR.string.settings_developer_badge_perf_overlay_on
     "settings_developer_settings_changes_apply_immediately_across_the" -> R.string.settings_developer_settings_changes_apply_immediately_across_the
     "settings_developer_settings_configured_render_profile" -> R.string.settings_developer_settings_configured_render_profile
     "settings_developer_settings_dynres_eco_preload_queued_ready" -> R.string.settings_developer_settings_dynres_eco_preload_queued_ready
@@ -1174,13 +1181,13 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_developer_settings_open_full_bug_reports_filamat" -> R.string.settings_developer_settings_open_full_bug_reports_filamat
     "settings_developer_settings_tip_while_in_the_3d" -> R.string.settings_developer_settings_tip_while_in_the_3d
     "settings_developer_settings_v_sync_draw_m_objs" -> R.string.settings_developer_settings_v_sync_draw_m_objs
-    "settings_diagnostics_panel_title" -> R.string.settings_diagnostics_panel_title
-    "settings_display_accessibility_panel_title" -> R.string.settings_display_accessibility_panel_title
+    "settings_diagnostics_panel_title" -> SettingsR.string.settings_diagnostics_panel_title
+    "settings_display_accessibility_panel_title" -> SettingsR.string.settings_display_accessibility_panel_title
     "settings_display_accessibility_subtitle_default" -> R.string.settings_display_accessibility_subtitle_default
     "settings_dyslexia_reading_mode_preview_label" -> R.string.settings_dyslexia_reading_mode_preview_label
     "settings_dyslexia_reading_mode_preview_sample" -> R.string.settings_dyslexia_reading_mode_preview_sample
-    "settings_dyslexia_reading_mode_summary_off" -> R.string.settings_dyslexia_reading_mode_summary_off
-    "settings_dyslexia_reading_mode_summary_on" -> R.string.settings_dyslexia_reading_mode_summary_on
+    "settings_dyslexia_reading_mode_summary_off" -> SettingsR.string.settings_dyslexia_reading_mode_summary_off
+    "settings_dyslexia_reading_mode_summary_on" -> SettingsR.string.settings_dyslexia_reading_mode_summary_on
     "settings_dyslexia_reading_mode_title" -> R.string.settings_dyslexia_reading_mode_title
     "settings_enable_rlva_title" -> R.string.settings_enable_rlva_title
     "settings_estate_admin_terrain_apply" -> R.string.settings_estate_admin_terrain_apply
@@ -1188,15 +1195,15 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_estate_admin_terrain_bake_confirm_action" -> R.string.settings_estate_admin_terrain_bake_confirm_action
     "settings_estate_admin_terrain_bake_confirm_message" -> R.string.settings_estate_admin_terrain_bake_confirm_message
     "settings_estate_admin_terrain_bake_confirm_title" -> R.string.settings_estate_admin_terrain_bake_confirm_title
-    "settings_estate_admin_terrain_corner_ne" -> R.string.settings_estate_admin_terrain_corner_ne
-    "settings_estate_admin_terrain_corner_nw" -> R.string.settings_estate_admin_terrain_corner_nw
-    "settings_estate_admin_terrain_corner_se" -> R.string.settings_estate_admin_terrain_corner_se
-    "settings_estate_admin_terrain_corner_sw" -> R.string.settings_estate_admin_terrain_corner_sw
+    "settings_estate_admin_terrain_corner_ne" -> BuildStudioR.string.settings_estate_admin_terrain_corner_ne
+    "settings_estate_admin_terrain_corner_nw" -> BuildStudioR.string.settings_estate_admin_terrain_corner_nw
+    "settings_estate_admin_terrain_corner_se" -> BuildStudioR.string.settings_estate_admin_terrain_corner_se
+    "settings_estate_admin_terrain_corner_sw" -> BuildStudioR.string.settings_estate_admin_terrain_corner_sw
     "settings_estate_admin_terrain_download_raw" -> R.string.settings_estate_admin_terrain_download_raw
     "settings_estate_admin_terrain_edit_slot_cd" -> R.string.settings_estate_admin_terrain_edit_slot_cd
     "settings_estate_admin_terrain_elevation_ranges" -> R.string.settings_estate_admin_terrain_elevation_ranges
-    "settings_estate_admin_terrain_error_read_selected_file" -> R.string.settings_estate_admin_terrain_error_read_selected_file
-    "settings_estate_admin_terrain_error_write_selected_file" -> R.string.settings_estate_admin_terrain_error_write_selected_file
+    "settings_estate_admin_terrain_error_read_selected_file" -> BuildStudioR.string.settings_estate_admin_terrain_error_read_selected_file
+    "settings_estate_admin_terrain_error_write_selected_file" -> BuildStudioR.string.settings_estate_admin_terrain_error_write_selected_file
     "settings_estate_admin_terrain_ground_surfaces" -> R.string.settings_estate_admin_terrain_ground_surfaces
     "settings_estate_admin_terrain_lower_limit" -> R.string.settings_estate_admin_terrain_lower_limit
     "settings_estate_admin_terrain_material_picker_empty" -> R.string.settings_estate_admin_terrain_material_picker_empty
@@ -1207,21 +1214,21 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_estate_admin_terrain_pbr_unavailable" -> R.string.settings_estate_admin_terrain_pbr_unavailable
     "settings_estate_admin_terrain_raise_limit" -> R.string.settings_estate_admin_terrain_raise_limit
     "settings_estate_admin_terrain_range_m" -> R.string.settings_estate_admin_terrain_range_m
-    "settings_estate_admin_terrain_slot_1" -> R.string.settings_estate_admin_terrain_slot_1
-    "settings_estate_admin_terrain_slot_2" -> R.string.settings_estate_admin_terrain_slot_2
-    "settings_estate_admin_terrain_slot_3" -> R.string.settings_estate_admin_terrain_slot_3
-    "settings_estate_admin_terrain_slot_4" -> R.string.settings_estate_admin_terrain_slot_4
+    "settings_estate_admin_terrain_slot_1" -> BuildStudioR.string.settings_estate_admin_terrain_slot_1
+    "settings_estate_admin_terrain_slot_2" -> BuildStudioR.string.settings_estate_admin_terrain_slot_2
+    "settings_estate_admin_terrain_slot_3" -> BuildStudioR.string.settings_estate_admin_terrain_slot_3
+    "settings_estate_admin_terrain_slot_4" -> BuildStudioR.string.settings_estate_admin_terrain_slot_4
     "settings_estate_admin_terrain_slot_count" -> R.string.settings_estate_admin_terrain_slot_count
     "settings_estate_admin_terrain_start_m" -> R.string.settings_estate_admin_terrain_start_m
-    "settings_estate_admin_terrain_status_applied" -> R.string.settings_estate_admin_terrain_status_applied
-    "settings_estate_admin_terrain_status_baked" -> R.string.settings_estate_admin_terrain_status_baked
-    "settings_estate_admin_terrain_status_download_failed" -> R.string.settings_estate_admin_terrain_status_download_failed
-    "settings_estate_admin_terrain_status_downloaded" -> R.string.settings_estate_admin_terrain_status_downloaded
-    "settings_estate_admin_terrain_status_downloading" -> R.string.settings_estate_admin_terrain_status_downloading
-    "settings_estate_admin_terrain_status_pbr_failed" -> R.string.settings_estate_admin_terrain_status_pbr_failed
-    "settings_estate_admin_terrain_status_upload_failed" -> R.string.settings_estate_admin_terrain_status_upload_failed
-    "settings_estate_admin_terrain_status_uploaded" -> R.string.settings_estate_admin_terrain_status_uploaded
-    "settings_estate_admin_terrain_status_uploading" -> R.string.settings_estate_admin_terrain_status_uploading
+    "settings_estate_admin_terrain_status_applied" -> BuildStudioR.string.settings_estate_admin_terrain_status_applied
+    "settings_estate_admin_terrain_status_baked" -> BuildStudioR.string.settings_estate_admin_terrain_status_baked
+    "settings_estate_admin_terrain_status_download_failed" -> BuildStudioR.string.settings_estate_admin_terrain_status_download_failed
+    "settings_estate_admin_terrain_status_downloaded" -> BuildStudioR.string.settings_estate_admin_terrain_status_downloaded
+    "settings_estate_admin_terrain_status_downloading" -> BuildStudioR.string.settings_estate_admin_terrain_status_downloading
+    "settings_estate_admin_terrain_status_pbr_failed" -> BuildStudioR.string.settings_estate_admin_terrain_status_pbr_failed
+    "settings_estate_admin_terrain_status_upload_failed" -> BuildStudioR.string.settings_estate_admin_terrain_status_upload_failed
+    "settings_estate_admin_terrain_status_uploaded" -> BuildStudioR.string.settings_estate_admin_terrain_status_uploaded
+    "settings_estate_admin_terrain_status_uploading" -> BuildStudioR.string.settings_estate_admin_terrain_status_uploading
     "settings_estate_admin_terrain_texture_picker_title" -> R.string.settings_estate_admin_terrain_texture_picker_title
     "settings_estate_admin_terrain_upload_confirm_action" -> R.string.settings_estate_admin_terrain_upload_confirm_action
     "settings_estate_admin_terrain_upload_confirm_message" -> R.string.settings_estate_admin_terrain_upload_confirm_message
@@ -1235,72 +1242,72 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_estate_admin_terrain_uv_transform" -> R.string.settings_estate_admin_terrain_uv_transform
     "settings_estate_admin_terrain_water_and_limits" -> R.string.settings_estate_admin_terrain_water_and_limits
     "settings_estate_admin_terrain_water_height" -> R.string.settings_estate_admin_terrain_water_height
-    "settings_estate_admin_terrain_xfer_download_init_timeout" -> R.string.settings_estate_admin_terrain_xfer_download_init_timeout
-    "settings_estate_admin_terrain_xfer_download_packet_timeout" -> R.string.settings_estate_admin_terrain_xfer_download_packet_timeout
-    "settings_estate_admin_terrain_xfer_download_size_exceeded" -> R.string.settings_estate_admin_terrain_xfer_download_size_exceeded
-    "settings_estate_admin_terrain_xfer_session_disconnected" -> R.string.settings_estate_admin_terrain_xfer_session_disconnected
-    "settings_estate_admin_terrain_xfer_simulator_aborted_download" -> R.string.settings_estate_admin_terrain_xfer_simulator_aborted_download
-    "settings_estate_admin_terrain_xfer_simulator_aborted_upload" -> R.string.settings_estate_admin_terrain_xfer_simulator_aborted_upload
+    "settings_estate_admin_terrain_xfer_download_init_timeout" -> UiComponentsR.string.settings_estate_admin_terrain_xfer_download_init_timeout
+    "settings_estate_admin_terrain_xfer_download_packet_timeout" -> UiComponentsR.string.settings_estate_admin_terrain_xfer_download_packet_timeout
+    "settings_estate_admin_terrain_xfer_download_size_exceeded" -> UiComponentsR.string.settings_estate_admin_terrain_xfer_download_size_exceeded
+    "settings_estate_admin_terrain_xfer_session_disconnected" -> UiComponentsR.string.settings_estate_admin_terrain_xfer_session_disconnected
+    "settings_estate_admin_terrain_xfer_simulator_aborted_download" -> UiComponentsR.string.settings_estate_admin_terrain_xfer_simulator_aborted_download
+    "settings_estate_admin_terrain_xfer_simulator_aborted_upload" -> UiComponentsR.string.settings_estate_admin_terrain_xfer_simulator_aborted_upload
     else -> 0
 }
 
 internal fun resolveStringResChunk13(name: String): Int = when (name) {
-    "settings_estate_admin_terrain_xfer_truncated_header_packet" -> R.string.settings_estate_admin_terrain_xfer_truncated_header_packet
-    "settings_estate_admin_terrain_xfer_upload_packet_stalled" -> R.string.settings_estate_admin_terrain_xfer_upload_packet_stalled
-    "settings_estate_admin_terrain_xfer_upload_timeout" -> R.string.settings_estate_admin_terrain_xfer_upload_timeout
-    "settings_estate_pathfinding_error_agent_state_load_failed" -> R.string.settings_estate_pathfinding_error_agent_state_load_failed
-    "settings_estate_pathfinding_error_capability_unavailable" -> R.string.settings_estate_pathfinding_error_capability_unavailable
-    "settings_estate_pathfinding_error_http" -> R.string.settings_estate_pathfinding_error_http
-    "settings_estate_pathfinding_error_invalid_linkset_use_type" -> R.string.settings_estate_pathfinding_error_invalid_linkset_use_type
-    "settings_estate_pathfinding_error_linkset_update_failed" -> R.string.settings_estate_pathfinding_error_linkset_update_failed
-    "settings_estate_pathfinding_error_navmesh_status_load_failed" -> R.string.settings_estate_pathfinding_error_navmesh_status_load_failed
-    "settings_estate_pathfinding_error_permission_denied_navmesh" -> R.string.settings_estate_pathfinding_error_permission_denied_navmesh
-    "settings_estate_pathfinding_error_permission_denied_terrain" -> R.string.settings_estate_pathfinding_error_permission_denied_terrain
-    "settings_estate_pathfinding_error_rebake_failed" -> R.string.settings_estate_pathfinding_error_rebake_failed
-    "settings_estate_pathfinding_error_refresh_failed" -> R.string.settings_estate_pathfinding_error_refresh_failed
-    "settings_estate_pathfinding_error_terrain_walkability_update_failed" -> R.string.settings_estate_pathfinding_error_terrain_walkability_update_failed
-    "settings_estate_pathfinding_error_unavailable_in_region" -> R.string.settings_estate_pathfinding_error_unavailable_in_region
-    "settings_estate_pathfinding_linkset_update_failed" -> R.string.settings_estate_pathfinding_linkset_update_failed
-    "settings_estate_pathfinding_type_dynamic_obstacle" -> R.string.settings_estate_pathfinding_type_dynamic_obstacle
-    "settings_estate_pathfinding_type_dynamic_phantom" -> R.string.settings_estate_pathfinding_type_dynamic_phantom
-    "settings_estate_pathfinding_type_exclusion_volume" -> R.string.settings_estate_pathfinding_type_exclusion_volume
-    "settings_estate_pathfinding_type_material_volume" -> R.string.settings_estate_pathfinding_type_material_volume
-    "settings_estate_pathfinding_type_static_obstacle" -> R.string.settings_estate_pathfinding_type_static_obstacle
-    "settings_estate_pathfinding_type_walkable" -> R.string.settings_estate_pathfinding_type_walkable
-    "settings_gamepad_rumble_summary_off" -> R.string.settings_gamepad_rumble_summary_off
-    "settings_gamepad_rumble_summary_on" -> R.string.settings_gamepad_rumble_summary_on
+    "settings_estate_admin_terrain_xfer_truncated_header_packet" -> UiComponentsR.string.settings_estate_admin_terrain_xfer_truncated_header_packet
+    "settings_estate_admin_terrain_xfer_upload_packet_stalled" -> UiComponentsR.string.settings_estate_admin_terrain_xfer_upload_packet_stalled
+    "settings_estate_admin_terrain_xfer_upload_timeout" -> UiComponentsR.string.settings_estate_admin_terrain_xfer_upload_timeout
+    "settings_estate_pathfinding_error_agent_state_load_failed" -> UiComponentsR.string.settings_estate_pathfinding_error_agent_state_load_failed
+    "settings_estate_pathfinding_error_capability_unavailable" -> UiComponentsR.string.settings_estate_pathfinding_error_capability_unavailable
+    "settings_estate_pathfinding_error_http" -> UiComponentsR.string.settings_estate_pathfinding_error_http
+    "settings_estate_pathfinding_error_invalid_linkset_use_type" -> UiComponentsR.string.settings_estate_pathfinding_error_invalid_linkset_use_type
+    "settings_estate_pathfinding_error_linkset_update_failed" -> UiComponentsR.string.settings_estate_pathfinding_error_linkset_update_failed
+    "settings_estate_pathfinding_error_navmesh_status_load_failed" -> UiComponentsR.string.settings_estate_pathfinding_error_navmesh_status_load_failed
+    "settings_estate_pathfinding_error_permission_denied_navmesh" -> UiComponentsR.string.settings_estate_pathfinding_error_permission_denied_navmesh
+    "settings_estate_pathfinding_error_permission_denied_terrain" -> UiComponentsR.string.settings_estate_pathfinding_error_permission_denied_terrain
+    "settings_estate_pathfinding_error_rebake_failed" -> UiComponentsR.string.settings_estate_pathfinding_error_rebake_failed
+    "settings_estate_pathfinding_error_refresh_failed" -> UiComponentsR.string.settings_estate_pathfinding_error_refresh_failed
+    "settings_estate_pathfinding_error_terrain_walkability_update_failed" -> UiComponentsR.string.settings_estate_pathfinding_error_terrain_walkability_update_failed
+    "settings_estate_pathfinding_error_unavailable_in_region" -> UiComponentsR.string.settings_estate_pathfinding_error_unavailable_in_region
+    "settings_estate_pathfinding_linkset_update_failed" -> UiComponentsR.string.settings_estate_pathfinding_linkset_update_failed
+    "settings_estate_pathfinding_type_dynamic_obstacle" -> WorldToolsR.string.settings_estate_pathfinding_type_dynamic_obstacle
+    "settings_estate_pathfinding_type_dynamic_phantom" -> WorldToolsR.string.settings_estate_pathfinding_type_dynamic_phantom
+    "settings_estate_pathfinding_type_exclusion_volume" -> WorldToolsR.string.settings_estate_pathfinding_type_exclusion_volume
+    "settings_estate_pathfinding_type_material_volume" -> WorldToolsR.string.settings_estate_pathfinding_type_material_volume
+    "settings_estate_pathfinding_type_static_obstacle" -> WorldToolsR.string.settings_estate_pathfinding_type_static_obstacle
+    "settings_estate_pathfinding_type_walkable" -> WorldToolsR.string.settings_estate_pathfinding_type_walkable
+    "settings_gamepad_rumble_summary_off" -> SettingsR.string.settings_gamepad_rumble_summary_off
+    "settings_gamepad_rumble_summary_on" -> SettingsR.string.settings_gamepad_rumble_summary_on
     "settings_gamepad_rumble_title" -> R.string.settings_gamepad_rumble_title
-    "settings_graphics_aa_summary" -> R.string.settings_graphics_aa_summary
-    "settings_graphics_aa_summary_battery_saver" -> R.string.settings_graphics_aa_summary_battery_saver
-    "settings_graphics_aa_summary_constrained" -> R.string.settings_graphics_aa_summary_constrained
-    "settings_graphics_aa_summary_gles" -> R.string.settings_graphics_aa_summary_gles
-    "settings_graphics_aa_summary_thermal" -> R.string.settings_graphics_aa_summary_thermal
+    "settings_graphics_aa_summary" -> UiComponentsR.string.settings_graphics_aa_summary
+    "settings_graphics_aa_summary_battery_saver" -> UiComponentsR.string.settings_graphics_aa_summary_battery_saver
+    "settings_graphics_aa_summary_constrained" -> UiComponentsR.string.settings_graphics_aa_summary_constrained
+    "settings_graphics_aa_summary_gles" -> UiComponentsR.string.settings_graphics_aa_summary_gles
+    "settings_graphics_aa_summary_thermal" -> UiComponentsR.string.settings_graphics_aa_summary_thermal
     "settings_graphics_aa_title" -> R.string.settings_graphics_aa_title
-    "settings_graphics_adaptive_exposure_summary_battery_saver" -> R.string.settings_graphics_adaptive_exposure_summary_battery_saver
-    "settings_graphics_adaptive_exposure_summary_constrained" -> R.string.settings_graphics_adaptive_exposure_summary_constrained
-    "settings_graphics_adaptive_exposure_summary_es2" -> R.string.settings_graphics_adaptive_exposure_summary_es2
-    "settings_graphics_adaptive_exposure_summary_off" -> R.string.settings_graphics_adaptive_exposure_summary_off
-    "settings_graphics_adaptive_exposure_summary_on" -> R.string.settings_graphics_adaptive_exposure_summary_on
-    "settings_graphics_adaptive_exposure_summary_thermal" -> R.string.settings_graphics_adaptive_exposure_summary_thermal
+    "settings_graphics_adaptive_exposure_summary_battery_saver" -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_battery_saver
+    "settings_graphics_adaptive_exposure_summary_constrained" -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_constrained
+    "settings_graphics_adaptive_exposure_summary_es2" -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_es2
+    "settings_graphics_adaptive_exposure_summary_off" -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_off
+    "settings_graphics_adaptive_exposure_summary_on" -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_on
+    "settings_graphics_adaptive_exposure_summary_thermal" -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_thermal
     "settings_graphics_adaptive_exposure_title" -> R.string.settings_graphics_adaptive_exposure_title
-    "settings_graphics_anisotropy_off" -> R.string.settings_graphics_anisotropy_off
-    "settings_graphics_anisotropy_summary" -> R.string.settings_graphics_anisotropy_summary
-    "settings_graphics_anisotropy_title" -> R.string.settings_graphics_anisotropy_title
+    "settings_graphics_anisotropy_off" -> WorldToolsR.string.settings_graphics_anisotropy_off
+    "settings_graphics_anisotropy_summary" -> WorldToolsR.string.settings_graphics_anisotropy_summary
+    "settings_graphics_anisotropy_title" -> WorldToolsR.string.settings_graphics_anisotropy_title
     "settings_graphics_atmospheric_sky" -> R.string.settings_graphics_atmospheric_sky
-    "settings_graphics_atmospheric_sky_summary_active" -> R.string.settings_graphics_atmospheric_sky_summary_active
-    "settings_graphics_atmospheric_sky_summary_off" -> R.string.settings_graphics_atmospheric_sky_summary_off
+    "settings_graphics_atmospheric_sky_summary_active" -> WorldToolsR.string.settings_graphics_atmospheric_sky_summary_active
+    "settings_graphics_atmospheric_sky_summary_off" -> WorldToolsR.string.settings_graphics_atmospheric_sky_summary_off
     "settings_graphics_avatar_differs_from_tier" -> R.string.settings_graphics_avatar_differs_from_tier
-    "settings_graphics_avatar_draw_distance_label" -> R.string.settings_graphics_avatar_draw_distance_label
+    "settings_graphics_avatar_draw_distance_label" -> WorldToolsR.string.settings_graphics_avatar_draw_distance_label
     "settings_graphics_avatar_draw_distance_match_world" -> R.string.settings_graphics_avatar_draw_distance_match_world
     "settings_graphics_avatar_draw_distance_summary" -> R.string.settings_graphics_avatar_draw_distance_summary
     "settings_graphics_avatar_draw_distance_summary_ceiling" -> R.string.settings_graphics_avatar_draw_distance_summary_ceiling
     "settings_graphics_avatar_draw_distance_tick_range" -> R.string.settings_graphics_avatar_draw_distance_tick_range
-    "settings_graphics_avatar_lod_label" -> R.string.settings_graphics_avatar_lod_label
+    "settings_graphics_avatar_lod_label" -> WorldToolsR.string.settings_graphics_avatar_lod_label
     "settings_graphics_avatar_lod_match_world" -> R.string.settings_graphics_avatar_lod_match_world
     "settings_graphics_avatar_lod_summary" -> R.string.settings_graphics_avatar_lod_summary
     "settings_graphics_avatar_lod_summary_ceiling" -> R.string.settings_graphics_avatar_lod_summary_ceiling
     "settings_graphics_avatar_lod_tick_range" -> R.string.settings_graphics_avatar_lod_tick_range
-    "settings_graphics_avatar_pbr_mode_label" -> R.string.settings_graphics_avatar_pbr_mode_label
+    "settings_graphics_avatar_pbr_mode_label" -> WorldToolsR.string.settings_graphics_avatar_pbr_mode_label
     "settings_graphics_avatar_pbr_mode_summary" -> R.string.settings_graphics_avatar_pbr_mode_summary
     "settings_graphics_avatar_pbr_mode_summary_ceiling" -> R.string.settings_graphics_avatar_pbr_mode_summary_ceiling
     "settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2" -> R.string.settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2
@@ -1342,18 +1349,18 @@ internal fun resolveStringResChunk13(name: String): Int = when (name) {
     "settings_graphics_battery_saver_summary_off" -> R.string.settings_graphics_battery_saver_summary_off
     "settings_graphics_battery_saver_summary_os_saver" -> R.string.settings_graphics_battery_saver_summary_os_saver
     "settings_graphics_bloom_strength_label" -> R.string.settings_graphics_bloom_strength_label
-    "settings_graphics_bloom_strength_summary_battery_saver" -> R.string.settings_graphics_bloom_strength_summary_battery_saver
-    "settings_graphics_bloom_strength_summary_constrained" -> R.string.settings_graphics_bloom_strength_summary_constrained
-    "settings_graphics_bloom_strength_summary_needs_glow" -> R.string.settings_graphics_bloom_strength_summary_needs_glow
-    "settings_graphics_bloom_strength_summary_on" -> R.string.settings_graphics_bloom_strength_summary_on
-    "settings_graphics_bloom_strength_summary_thermal" -> R.string.settings_graphics_bloom_strength_summary_thermal
-    "settings_graphics_bounce_light_off" -> R.string.settings_graphics_bounce_light_off
-    "settings_graphics_bounce_light_strong" -> R.string.settings_graphics_bounce_light_strong
-    "settings_graphics_bounce_light_summary" -> R.string.settings_graphics_bounce_light_summary
-    "settings_graphics_bounce_light_tint" -> R.string.settings_graphics_bounce_light_tint
-    "settings_graphics_bounce_light_title" -> R.string.settings_graphics_bounce_light_title
+    "settings_graphics_bloom_strength_summary_battery_saver" -> UiComponentsR.string.settings_graphics_bloom_strength_summary_battery_saver
+    "settings_graphics_bloom_strength_summary_constrained" -> UiComponentsR.string.settings_graphics_bloom_strength_summary_constrained
+    "settings_graphics_bloom_strength_summary_needs_glow" -> UiComponentsR.string.settings_graphics_bloom_strength_summary_needs_glow
+    "settings_graphics_bloom_strength_summary_on" -> UiComponentsR.string.settings_graphics_bloom_strength_summary_on
+    "settings_graphics_bloom_strength_summary_thermal" -> UiComponentsR.string.settings_graphics_bloom_strength_summary_thermal
+    "settings_graphics_bounce_light_off" -> WorldToolsR.string.settings_graphics_bounce_light_off
+    "settings_graphics_bounce_light_strong" -> WorldToolsR.string.settings_graphics_bounce_light_strong
+    "settings_graphics_bounce_light_summary" -> WorldToolsR.string.settings_graphics_bounce_light_summary
+    "settings_graphics_bounce_light_tint" -> WorldToolsR.string.settings_graphics_bounce_light_tint
+    "settings_graphics_bounce_light_title" -> WorldToolsR.string.settings_graphics_bounce_light_title
     "settings_graphics_delete_preset_cd" -> R.string.settings_graphics_delete_preset_cd
-    "settings_graphics_draw_distance_label" -> R.string.settings_graphics_draw_distance_label
+    "settings_graphics_draw_distance_label" -> WorldToolsR.string.settings_graphics_draw_distance_label
     "settings_graphics_draw_distance_summary" -> R.string.settings_graphics_draw_distance_summary
     "settings_graphics_dynamic_res_scaling" -> R.string.settings_graphics_dynamic_res_scaling
     "settings_graphics_dynamic_res_summary_battery_saver" -> R.string.settings_graphics_dynamic_res_summary_battery_saver
@@ -1361,39 +1368,39 @@ internal fun resolveStringResChunk13(name: String): Int = when (name) {
     "settings_graphics_dynamic_res_summary_off" -> R.string.settings_graphics_dynamic_res_summary_off
     "settings_graphics_dynamic_res_summary_on" -> R.string.settings_graphics_dynamic_res_summary_on
     "settings_graphics_dynamic_res_summary_thermal" -> R.string.settings_graphics_dynamic_res_summary_thermal
-    "settings_graphics_effects_budget_high" -> R.string.settings_graphics_effects_budget_high
-    "settings_graphics_effects_budget_low" -> R.string.settings_graphics_effects_budget_low
-    "settings_graphics_effects_budget_medium" -> R.string.settings_graphics_effects_budget_medium
-    "settings_graphics_effects_budget_summary" -> R.string.settings_graphics_effects_budget_summary
-    "settings_graphics_effects_budget_title" -> R.string.settings_graphics_effects_budget_title
-    "settings_graphics_effects_budget_ultra" -> R.string.settings_graphics_effects_budget_ultra
+    "settings_graphics_effects_budget_high" -> SettingsR.string.settings_graphics_effects_budget_high
+    "settings_graphics_effects_budget_low" -> SettingsR.string.settings_graphics_effects_budget_low
+    "settings_graphics_effects_budget_medium" -> SettingsR.string.settings_graphics_effects_budget_medium
+    "settings_graphics_effects_budget_summary" -> WorldToolsR.string.settings_graphics_effects_budget_summary
+    "settings_graphics_effects_budget_title" -> WorldToolsR.string.settings_graphics_effects_budget_title
+    "settings_graphics_effects_budget_ultra" -> SettingsR.string.settings_graphics_effects_budget_ultra
     "settings_graphics_fog_density_label" -> R.string.settings_graphics_fog_density_label
     "settings_graphics_fog_density_summary" -> R.string.settings_graphics_fog_density_summary
     "settings_graphics_fps_value" -> R.string.settings_graphics_fps_value
     "settings_graphics_game_mode_badge" -> R.string.settings_graphics_game_mode_badge
-    "settings_graphics_game_mode_battery" -> R.string.settings_graphics_game_mode_battery
-    "settings_graphics_game_mode_custom" -> R.string.settings_graphics_game_mode_custom
-    "settings_graphics_game_mode_performance" -> R.string.settings_graphics_game_mode_performance
-    "settings_graphics_game_mode_standard" -> R.string.settings_graphics_game_mode_standard
-    "settings_graphics_glow_bloom" -> R.string.settings_graphics_glow_bloom
-    "settings_graphics_glow_summary_battery_saver" -> R.string.settings_graphics_glow_summary_battery_saver
-    "settings_graphics_glow_summary_constrained" -> R.string.settings_graphics_glow_summary_constrained
-    "settings_graphics_glow_summary_off" -> R.string.settings_graphics_glow_summary_off
-    "settings_graphics_glow_summary_on" -> R.string.settings_graphics_glow_summary_on
-    "settings_graphics_glow_summary_thermal" -> R.string.settings_graphics_glow_summary_thermal
+    "settings_graphics_game_mode_battery" -> SettingsR.string.settings_graphics_game_mode_battery
+    "settings_graphics_game_mode_custom" -> SettingsR.string.settings_graphics_game_mode_custom
+    "settings_graphics_game_mode_performance" -> SettingsR.string.settings_graphics_game_mode_performance
+    "settings_graphics_game_mode_standard" -> SettingsR.string.settings_graphics_game_mode_standard
+    "settings_graphics_glow_bloom" -> WorldToolsR.string.settings_graphics_glow_bloom
+    "settings_graphics_glow_summary_battery_saver" -> UiComponentsR.string.settings_graphics_glow_summary_battery_saver
+    "settings_graphics_glow_summary_constrained" -> UiComponentsR.string.settings_graphics_glow_summary_constrained
+    "settings_graphics_glow_summary_off" -> UiComponentsR.string.settings_graphics_glow_summary_off
+    "settings_graphics_glow_summary_on" -> UiComponentsR.string.settings_graphics_glow_summary_on
+    "settings_graphics_glow_summary_thermal" -> UiComponentsR.string.settings_graphics_glow_summary_thermal
     "settings_graphics_god_rays" -> R.string.settings_graphics_god_rays
     "settings_graphics_god_rays_intensity_label" -> R.string.settings_graphics_god_rays_intensity_label
-    "settings_graphics_god_rays_summary" -> R.string.settings_graphics_god_rays_summary
-    "settings_graphics_god_rays_summary_battery_saver" -> R.string.settings_graphics_god_rays_summary_battery_saver
-    "settings_graphics_god_rays_summary_constrained" -> R.string.settings_graphics_god_rays_summary_constrained
-    "settings_graphics_god_rays_summary_thermal" -> R.string.settings_graphics_god_rays_summary_thermal
-    "settings_graphics_governor_priority_balanced" -> R.string.settings_graphics_governor_priority_balanced
-    "settings_graphics_governor_priority_protect_avatars" -> R.string.settings_graphics_governor_priority_protect_avatars
-    "settings_graphics_governor_priority_protect_world" -> R.string.settings_graphics_governor_priority_protect_world
-    "settings_graphics_governor_priority_summary_balanced" -> R.string.settings_graphics_governor_priority_summary_balanced
-    "settings_graphics_governor_priority_summary_protect_avatars" -> R.string.settings_graphics_governor_priority_summary_protect_avatars
-    "settings_graphics_governor_priority_summary_protect_world" -> R.string.settings_graphics_governor_priority_summary_protect_world
-    "settings_graphics_governor_priority_title" -> R.string.settings_graphics_governor_priority_title
+    "settings_graphics_god_rays_summary" -> UiComponentsR.string.settings_graphics_god_rays_summary
+    "settings_graphics_god_rays_summary_battery_saver" -> UiComponentsR.string.settings_graphics_god_rays_summary_battery_saver
+    "settings_graphics_god_rays_summary_constrained" -> UiComponentsR.string.settings_graphics_god_rays_summary_constrained
+    "settings_graphics_god_rays_summary_thermal" -> UiComponentsR.string.settings_graphics_god_rays_summary_thermal
+    "settings_graphics_governor_priority_balanced" -> UiComponentsR.string.settings_graphics_governor_priority_balanced
+    "settings_graphics_governor_priority_protect_avatars" -> UiComponentsR.string.settings_graphics_governor_priority_protect_avatars
+    "settings_graphics_governor_priority_protect_world" -> UiComponentsR.string.settings_graphics_governor_priority_protect_world
+    "settings_graphics_governor_priority_summary_balanced" -> UiComponentsR.string.settings_graphics_governor_priority_summary_balanced
+    "settings_graphics_governor_priority_summary_protect_avatars" -> UiComponentsR.string.settings_graphics_governor_priority_summary_protect_avatars
+    "settings_graphics_governor_priority_summary_protect_world" -> UiComponentsR.string.settings_graphics_governor_priority_summary_protect_world
+    "settings_graphics_governor_priority_title" -> WorldToolsR.string.settings_graphics_governor_priority_title
     "settings_graphics_hw_bone_skinning" -> R.string.settings_graphics_hw_bone_skinning
     "settings_graphics_hw_bone_skinning_summary_active" -> R.string.settings_graphics_hw_bone_skinning_summary_active
     "settings_graphics_hw_bone_skinning_summary_off" -> R.string.settings_graphics_hw_bone_skinning_summary_off
@@ -1409,19 +1416,19 @@ internal fun resolveStringResChunk13(name: String): Int = when (name) {
     "settings_graphics_max_arc_label" -> R.string.settings_graphics_max_arc_label
     "settings_graphics_max_arc_summary" -> R.string.settings_graphics_max_arc_summary
     "settings_graphics_max_attachments_per_avatar_auto" -> R.string.settings_graphics_max_attachments_per_avatar_auto
-    "settings_graphics_max_attachments_per_avatar_label" -> R.string.settings_graphics_max_attachments_per_avatar_label
+    "settings_graphics_max_attachments_per_avatar_label" -> WorldToolsR.string.settings_graphics_max_attachments_per_avatar_label
     "settings_graphics_max_attachments_per_avatar_summary" -> R.string.settings_graphics_max_attachments_per_avatar_summary
     "settings_graphics_max_attachments_per_avatar_summary_ceiling" -> R.string.settings_graphics_max_attachments_per_avatar_summary_ceiling
     "settings_graphics_max_attachments_per_avatar_tick_auto" -> R.string.settings_graphics_max_attachments_per_avatar_tick_auto
     "settings_graphics_max_attachments_per_avatar_tick_range" -> R.string.settings_graphics_max_attachments_per_avatar_tick_range
     "settings_graphics_max_attachments_per_avatar_unlimited" -> R.string.settings_graphics_max_attachments_per_avatar_unlimited
     "settings_graphics_max_non_impostor_avatars_auto" -> R.string.settings_graphics_max_non_impostor_avatars_auto
-    "settings_graphics_max_non_impostor_avatars_label" -> R.string.settings_graphics_max_non_impostor_avatars_label
+    "settings_graphics_max_non_impostor_avatars_label" -> WorldToolsR.string.settings_graphics_max_non_impostor_avatars_label
     "settings_graphics_max_non_impostor_avatars_summary" -> R.string.settings_graphics_max_non_impostor_avatars_summary
     "settings_graphics_max_non_impostor_avatars_summary_ceiling" -> R.string.settings_graphics_max_non_impostor_avatars_summary_ceiling
     "settings_graphics_max_non_impostor_avatars_tick_auto" -> R.string.settings_graphics_max_non_impostor_avatars_tick_auto
     "settings_graphics_max_non_impostor_avatars_tick_range" -> R.string.settings_graphics_max_non_impostor_avatars_tick_range
-    "settings_graphics_max_non_impostor_avatars_unlimited" -> R.string.settings_graphics_max_non_impostor_avatars_unlimited
+    "settings_graphics_max_non_impostor_avatars_unlimited" -> WorldToolsR.string.settings_graphics_max_non_impostor_avatars_unlimited
     "settings_graphics_max_objects_label" -> R.string.settings_graphics_max_objects_label
     "settings_graphics_max_objects_summary" -> R.string.settings_graphics_max_objects_summary
     "settings_graphics_max_texture_res_summary" -> R.string.settings_graphics_max_texture_res_summary
@@ -1434,7 +1441,7 @@ internal fun resolveStringResChunk13(name: String): Int = when (name) {
     "settings_graphics_openxr_stereo_summary_constrained" -> R.string.settings_graphics_openxr_stereo_summary_constrained
     "settings_graphics_openxr_stereo_summary_off" -> R.string.settings_graphics_openxr_stereo_summary_off
     "settings_graphics_openxr_stereo_summary_thermal" -> R.string.settings_graphics_openxr_stereo_summary_thermal
-    "settings_graphics_panel_title" -> R.string.settings_graphics_panel_title
+    "settings_graphics_panel_title" -> SettingsR.string.settings_graphics_panel_title
     "settings_graphics_pbr_materials_summary_off" -> R.string.settings_graphics_pbr_materials_summary_off
     "settings_graphics_pbr_materials_summary_on" -> R.string.settings_graphics_pbr_materials_summary_on
     "settings_graphics_pbr_materials_summary_vulkan_below_1_2" -> R.string.settings_graphics_pbr_materials_summary_vulkan_below_1_2
@@ -1452,7 +1459,7 @@ internal fun resolveStringResChunk13(name: String): Int = when (name) {
     "settings_graphics_predictive_preload_summary_constrained" -> R.string.settings_graphics_predictive_preload_summary_constrained
     "settings_graphics_predictive_preload_summary_off" -> R.string.settings_graphics_predictive_preload_summary_off
     "settings_graphics_predictive_preload_summary_thermal" -> R.string.settings_graphics_predictive_preload_summary_thermal
-    "settings_graphics_preserve_avatar_summary_off" -> R.string.settings_graphics_preserve_avatar_summary_off
-    "settings_graphics_preserve_avatar_summary_on" -> R.string.settings_graphics_preserve_avatar_summary_on
+    "settings_graphics_preserve_avatar_summary_off" -> SettingsR.string.settings_graphics_preserve_avatar_summary_off
+    "settings_graphics_preserve_avatar_summary_on" -> SettingsR.string.settings_graphics_preserve_avatar_summary_on
     else -> 0
 }

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -179,7 +181,7 @@ private fun LslScriptEditorDialogContent(
     val scope = rememberCoroutineScope()
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val rlvaAllowsEdit = if (objectId != null) {
@@ -695,7 +697,7 @@ private fun LslScriptEditorDialogContent(
                                 if (dispatched) {
                                     running = next
                                 } else {
-                                    statusText = context.getString(R.string.core_notice_rlva_edit_restricted)
+                                    statusText = context.getString(ViewerHostR.string.core_notice_rlva_edit_restricted)
                                     statusIsError = true
                                 }
                             }

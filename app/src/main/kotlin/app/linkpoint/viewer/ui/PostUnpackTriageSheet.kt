@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -153,8 +155,9 @@ internal fun PostUnpackTriageSheet(
     val allTrashIds = remember(selectedTrashItemIds, trashSourceBox, plan.sourceBox) {
         buildSet {
             addAll(selectedTrashItemIds)
-            if (trashSourceBox && plan.sourceBox != null) {
-                add(plan.sourceBox.id)
+            val sourceBox = plan.sourceBox
+            if (trashSourceBox && sourceBox != null) {
+                add(sourceBox.id)
             }
         }
     }
@@ -221,7 +224,7 @@ internal fun PostUnpackTriageSheet(
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(R.string.action_close),
+                            contentDescription = stringResource(UiComponentsR.string.action_close),
                             tint = contentCs.onSurfaceVariant,
                         )
                     }
@@ -449,7 +452,7 @@ internal fun PostUnpackTriageSheet(
                                 variant = ThemedButtonVariant.OUTLINED,
                                 modifier = buttonModifier.testTag("post_unpack_triage_cancel"),
                             ) {
-                                Text(stringResource(R.string.action_cancel))
+                                Text(stringResource(UiComponentsR.string.action_cancel))
                             }
                         },
                         secondaryAction = { buttonModifier ->
@@ -476,10 +479,10 @@ internal fun PostUnpackTriageSheet(
                                                 result.hasChanges || result.failedCount == 0 -> onCompleted(result)
 
                                                 result.folderMoveFailed && result.failureDetails.isEmpty() ->
-                                                    errorMessage = context.getString(R.string.core_notice_inv_move_folder_failed)
+                                                    errorMessage = context.getString(UiComponentsR.string.core_notice_inv_move_folder_failed)
 
                                                 else -> errorMessage = result.failureDetails.joinToString("\n").ifBlank {
-                                                    context.getString(R.string.world_action_error_request_failed)
+                                                    context.getString(ViewerHostR.string.world_action_error_request_failed)
                                                 }
                                             }
                                         } catch (err: CancellationException) {
@@ -488,7 +491,7 @@ internal fun PostUnpackTriageSheet(
                                             errorMessage = err.toUserFacingError(
                                                 context,
                                                 fallbackMessage = context.getString(
-                                                    R.string.world_action_error_request_failed,
+                                                    ViewerHostR.string.world_action_error_request_failed,
                                                 ),
                                             )
                                         } finally {

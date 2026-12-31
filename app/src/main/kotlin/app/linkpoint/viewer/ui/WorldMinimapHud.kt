@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -73,8 +75,8 @@ internal fun BoxScope.WorldMinimapHud(
     val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
-    val minimapMaskedResidentName = stringResource(R.string.world_minimap_masked_resident_name)
-    val minimapResidentFallback = stringResource(R.string.world_minimap_resident_fallback)
+    val minimapMaskedResidentName = stringResource(SocialR.string.world_minimap_masked_resident_name)
+    val minimapResidentFallback = stringResource(UiComponentsR.string.world_minimap_resident_fallback)
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
     val avatarMarkColors by host.avatarMarkColors.collectAsStateWithLifecycle()
     val parcelOverlaySnapshot by host.session.parcelOverlaySnapshot.collectAsStateWithLifecycle()
@@ -99,7 +101,7 @@ internal fun BoxScope.WorldMinimapHud(
         host.recenterMiniMap()
     }
     val miniMapWaypointLabel = stringResource(R.string.world_minimap_waypoint_label)
-    val residentFallbackLabel = stringResource(R.string.world_minimap_resident_fallback)
+    val residentFallbackLabel = stringResource(UiComponentsR.string.world_minimap_resident_fallback)
     val trackedAvatarId = miniMapState.trackedAvatarId
     val trackedAvatar = remember(nearbyAvatars, trackedAvatarId) {
         trackedAvatarId?.let { id -> nearbyAvatars.firstOrNull { it.id == id } }

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
@@ -22,7 +23,6 @@ import app.linkpoint.core.scene.GLOW_DEFAULT
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.MemoryBudgetProfile
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.resolveDetectedTierLabelRes
 import app.linkpoint.viewer.world.AntiAliasingMode
@@ -823,10 +823,10 @@ class DeviceTierPrefsAndProbeTest {
 
     @Test
     fun `GraphicsSettings tier label and recommended preset derive consistently from canonical DeviceTier`() {
-        assertEquals(R.string.settings_graphics_tier_low_ram, resolveDetectedTierLabelRes(DeviceTier.CONSTRAINED, isLowRamDevice = true))
-        assertEquals(R.string.settings_graphics_tier_budget, resolveDetectedTierLabelRes(DeviceTier.CONSTRAINED, isLowRamDevice = false))
-        assertEquals(R.string.settings_graphics_tier_mid_range, resolveDetectedTierLabelRes(DeviceTier.STANDARD, isLowRamDevice = false))
-        assertEquals(R.string.settings_graphics_tier_high_end, resolveDetectedTierLabelRes(DeviceTier.HIGH_END, isLowRamDevice = false))
+        assertEquals(UiComponentsR.string.settings_graphics_tier_low_ram, resolveDetectedTierLabelRes(DeviceTier.CONSTRAINED, isLowRamDevice = true))
+        assertEquals(UiComponentsR.string.settings_graphics_tier_budget, resolveDetectedTierLabelRes(DeviceTier.CONSTRAINED, isLowRamDevice = false))
+        assertEquals(UiComponentsR.string.settings_graphics_tier_mid_range, resolveDetectedTierLabelRes(DeviceTier.STANDARD, isLowRamDevice = false))
+        assertEquals(UiComponentsR.string.settings_graphics_tier_high_end, resolveDetectedTierLabelRes(DeviceTier.HIGH_END, isLowRamDevice = false))
 
         assertEquals(GraphicsPreset.LOW, GraphicsPreset.byKey(DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED).recommendedGraphicsPresetKey))
         assertEquals(GraphicsPreset.MID, GraphicsPreset.byKey(DeviceTierDefaults.forTier(DeviceTier.STANDARD).recommendedGraphicsPresetKey))

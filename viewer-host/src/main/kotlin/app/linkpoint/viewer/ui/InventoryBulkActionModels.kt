@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.annotation.StringRes
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import java.util.UUID
 
 /**
@@ -26,20 +26,20 @@ enum class BulkPermissionAssetCategory(
     @param:StringRes val labelResId: Int,
     val assetTypes: Set<Int>,
 ) {
-    ANIMATIONS(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_BULK_PERMISSIONS_ASSET_ANIMATIONS), setOf(InventoryActionLogic.ASSET_ANIMATION)),
-    BODY_PARTS(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_BULK_PERMISSIONS_ASSET_BODY_PARTS), setOf(InventoryActionLogic.ASSET_BODY_PART)),
-    CLOTHING(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_BULK_PERMISSIONS_ASSET_CLOTHING), setOf(InventoryActionLogic.ASSET_CLOTHING)),
-    GESTURES(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_BULK_PERMISSIONS_ASSET_GESTURES), setOf(InventoryActionLogic.ASSET_GESTURE)),
-    NOTECARDS(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_BULK_PERMISSIONS_ASSET_NOTECARDS), setOf(InventoryActionLogic.ASSET_NOTECARD)),
+    ANIMATIONS(ViewerHostR.string.inventory_bulk_permissions_asset_animations, setOf(InventoryActionLogic.ASSET_ANIMATION)),
+    BODY_PARTS(ViewerHostR.string.inventory_bulk_permissions_asset_body_parts, setOf(InventoryActionLogic.ASSET_BODY_PART)),
+    CLOTHING(ViewerHostR.string.inventory_bulk_permissions_asset_clothing, setOf(InventoryActionLogic.ASSET_CLOTHING)),
+    GESTURES(ViewerHostR.string.inventory_bulk_permissions_asset_gestures, setOf(InventoryActionLogic.ASSET_GESTURE)),
+    NOTECARDS(ViewerHostR.string.inventory_bulk_permissions_asset_notecards, setOf(InventoryActionLogic.ASSET_NOTECARD)),
     OBJECTS(
-        ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_BULK_PERMISSIONS_ASSET_OBJECTS),
+        ViewerHostR.string.inventory_bulk_permissions_asset_objects,
         setOf(InventoryActionLogic.ASSET_OBJECT, InventoryActionLogic.ASSET_MESH),
     ),
-    SCRIPTS(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_BULK_PERMISSIONS_ASSET_SCRIPTS), setOf(InventoryActionLogic.ASSET_SCRIPT)),
-    SOUNDS(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_BULK_PERMISSIONS_ASSET_SOUNDS), setOf(InventoryActionLogic.ASSET_SOUND)),
-    TEXTURES(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_BULK_PERMISSIONS_ASSET_TEXTURES), setOf(InventoryActionLogic.ASSET_TEXTURE)),
-    SETTINGS(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_BULK_PERMISSIONS_ASSET_SETTINGS), setOf(InventoryActionLogic.ASSET_SETTINGS)),
-    MATERIALS(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_BULK_PERMISSIONS_ASSET_MATERIALS), setOf(InventoryActionLogic.ASSET_MATERIAL)),
+    SCRIPTS(ViewerHostR.string.inventory_bulk_permissions_asset_scripts, setOf(InventoryActionLogic.ASSET_SCRIPT)),
+    SOUNDS(ViewerHostR.string.inventory_bulk_permissions_asset_sounds, setOf(InventoryActionLogic.ASSET_SOUND)),
+    TEXTURES(ViewerHostR.string.inventory_bulk_permissions_asset_textures, setOf(InventoryActionLogic.ASSET_TEXTURE)),
+    SETTINGS(ViewerHostR.string.inventory_bulk_permissions_asset_settings, setOf(InventoryActionLogic.ASSET_SETTINGS)),
+    MATERIALS(ViewerHostR.string.inventory_bulk_permissions_asset_materials, setOf(InventoryActionLogic.ASSET_MATERIAL)),
 }
 
 /**

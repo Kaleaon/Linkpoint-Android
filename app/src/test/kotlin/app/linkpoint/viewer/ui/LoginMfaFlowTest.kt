@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.SharedPreferences
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.AccountKey
@@ -246,7 +247,7 @@ class LoginMfaFlowTest {
             mfaInput = "",
         )
         assertEquals(
-            LoginSubmitBlocker(app.linkpoint.viewer.R.string.shell_login_blocker_enter_name_and_password),
+            LoginSubmitBlocker(UiStateR.string.shell_login_blocker_enter_name_and_password),
             missingBoth,
         )
 
@@ -262,7 +263,7 @@ class LoginMfaFlowTest {
             mfaInput = "",
         )
         assertEquals(
-            LoginSubmitBlocker(app.linkpoint.viewer.R.string.shell_login_blocker_enter_password),
+            LoginSubmitBlocker(UiStateR.string.shell_login_blocker_enter_password),
             missingPass,
         )
 
@@ -278,7 +279,7 @@ class LoginMfaFlowTest {
             mfaInput = "",
         )
         assertEquals(
-            LoginSubmitBlocker(app.linkpoint.viewer.R.string.shell_login_blocker_invalid_start_location),
+            LoginSubmitBlocker(UiStateR.string.shell_login_blocker_invalid_start_location),
             invalidStart,
         )
 
@@ -294,7 +295,7 @@ class LoginMfaFlowTest {
             mfaInput = "",
         )
         assertEquals(
-            LoginSubmitBlocker(app.linkpoint.viewer.R.string.shell_login_blocker_enter_mfa_code),
+            LoginSubmitBlocker(UiStateR.string.shell_login_blocker_enter_mfa_code),
             missingMfa,
         )
 
@@ -311,7 +312,7 @@ class LoginMfaFlowTest {
             requiresTos = LoginMfaUiLogic.requiresTermsAcceptance(Grid.AGNI.key),
         )
         assertEquals(
-            LoginSubmitBlocker(app.linkpoint.viewer.R.string.shell_login_blocker_accept_grid_tos, Grid.AGNI.label),
+            LoginSubmitBlocker(UiStateR.string.shell_login_blocker_accept_grid_tos, Grid.AGNI.label),
             missingTos,
         )
 

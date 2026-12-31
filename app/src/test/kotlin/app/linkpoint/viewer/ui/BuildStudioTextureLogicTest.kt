@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.InventoryFolder
@@ -199,15 +200,15 @@ class BuildStudioTextureLogicTest {
         assertEquals(listOf(0), BuildStudioTextureLogic.resolveTargetFaces(-1, faceCount = 1))
         assertEquals(listOf(5), BuildStudioTextureLogic.resolveTargetFaces(7, faceCount = 6))
         assertEquals(
-            UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_build_studio_all_faces_count, 6, 6),
+            UiText.PluralResource(ViewerHostR.plurals.world_build_studio_all_faces_count, 6, 6),
             BuildStudioTextureLogic.formatTargetFaceLabel(-1, faceCount = 6),
         )
         assertEquals(
-            UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_build_studio_all_faces_count, 1, 1),
+            UiText.PluralResource(ViewerHostR.plurals.world_build_studio_all_faces_count, 1, 1),
             BuildStudioTextureLogic.formatTargetFaceLabel(-1, faceCount = 1),
         )
         assertEquals(
-            UiText.StringResource(app.linkpoint.viewer.R.string.world_build_studio_face_indexed, 3),
+            UiText.StringResource(ViewerHostR.string.world_build_studio_face_indexed, 3),
             BuildStudioTextureLogic.formatTargetFaceLabel(3, faceCount = 6),
         )
     }

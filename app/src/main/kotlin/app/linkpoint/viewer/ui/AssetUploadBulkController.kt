@@ -2,6 +2,7 @@
 
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -458,13 +459,13 @@ internal class BulkUploadController(
                             }
                         },
                         currentBalanceProvider = { host.session.balance.value ?: balanceLinden },
-                        defaultFailureMessage = ctx.getString(R.string.upload_failed_generic),
+                        defaultFailureMessage = ctx.getString(UiComponentsR.string.upload_failed_generic),
                         missingPayloadMessage = ctx.getString(R.string.upload_bulk_error_spool_missing),
                         missingQuoteMessage = ctx.getString(R.string.upload_bulk_error_quote_missing),
                         feeIncreasedMessage = ctx.getString(R.string.upload_bulk_error_fee_increased),
                         insufficientBalanceMessage = ctx.getString(R.string.upload_bulk_error_insufficient_balance),
                         maxConcurrency = maxConcurrency,
-                        failureMessage = { it.toUserFacingError(ctx, R.string.upload_failed_generic) },
+                        failureMessage = { it.toUserFacingError(ctx, UiComponentsR.string.upload_failed_generic) },
                         quoteChangedMessage = ctx.getString(R.string.commerce_upload_cta_get_fee_quote_first),
                         onItemUpdated = { itemId, newStatus, updatedQuote, assetId, errMsg ->
                             queue = queue.map { entry ->

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -46,7 +47,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -234,7 +234,7 @@ fun CameraColorEyedropperDialog(
                     sessionHandle = null
                     cameraError = err.toUserFacingError(
                         context = ctx,
-                        fallbackResId = ViewerResourceBridge.stringResByName("upload_camera_unavailable", "Camera preview unavailable on this device."),
+                        fallbackResId = BuildStudioR.string.upload_camera_unavailable,
                         logTag = "CameraTextureCapture",
                     )
                 },
@@ -452,9 +452,9 @@ fun CameraColorEyedropperDialog(
                         Text(
                             stringResource(
                                 if (isFrozen) {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_camera_eyedropper_unfreeze", "Resume Live")
+                                    BuildStudioR.string.world_build_studio_camera_eyedropper_unfreeze
                                 } else {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_camera_eyedropper_freeze", "Lock Frame")
+                                    BuildStudioR.string.world_build_studio_camera_eyedropper_freeze
                                 },
                             ),
                         )

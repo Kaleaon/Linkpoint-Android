@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -879,10 +880,10 @@ object LauncherShortcutPublisher {
             favoriteLandmarks = favoriteLandmarks,
             maxTotalShortcuts = effectiveCap,
             formatSwitchAccountLongLabel = { resident, gridLabel ->
-                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_SWITCH_ACCOUNT_LONG), resident, gridLabel)
+                localized.getString(ViewerHostR.string.shortcut_switch_account_long, resident, gridLabel)
             },
             formatTeleportLandmarkLongLabel = { landmarkName ->
-                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_TELEPORT_LANDMARK_LONG), landmarkName)
+                localized.getString(ViewerHostR.string.shortcut_teleport_landmark_long, landmarkName)
             },
         )
         val shortcuts = specs.map { spec -> buildShortcutInfo(context, spec) }
@@ -965,14 +966,14 @@ object LauncherShortcutPublisher {
                 savedAccounts = savedAccounts,
                 formatSwitchAccountLongLabel = { resident, gridLabel ->
                     localized.getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_SWITCH_ACCOUNT_LONG),
+                        ViewerHostR.string.shortcut_switch_account_long,
                         resident,
                         gridLabel,
                     )
                 },
                 formatTeleportLandmarkLongLabel = { landmarkName ->
                     localized.getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_TELEPORT_LANDMARK_LONG),
+                        ViewerHostR.string.shortcut_teleport_landmark_long,
                         landmarkName,
                     )
                 },
@@ -981,7 +982,7 @@ object LauncherShortcutPublisher {
                 },
                 formatRunRoutineLongLabel = { routineName ->
                     localized.getString(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_RUN_ROUTINE_LONG),
+                        ViewerHostR.string.shortcut_run_routine_long,
                         routineName,
                     )
                 },
@@ -1035,16 +1036,16 @@ object LauncherShortcutPublisher {
         val specs = LauncherShortcutPlanner.planAssistantShortcuts(
             favoriteLandmarks = favoriteLandmarks,
             routines = routines,
-            muteVoiceShortLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_MUTE_VOICE_SHORT)),
-            muteVoiceLongLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_MUTE_VOICE_LONG)),
-            onlineFriendsShortLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_ONLINE_FRIENDS_SHORT)),
-            onlineFriendsLongLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_ONLINE_FRIENDS_LONG)),
+            muteVoiceShortLabel = localized.getString(ViewerHostR.string.shortcut_mute_voice_short),
+            muteVoiceLongLabel = localized.getString(ViewerHostR.string.shortcut_mute_voice_long),
+            onlineFriendsShortLabel = localized.getString(ViewerHostR.string.shortcut_online_friends_short),
+            onlineFriendsLongLabel = localized.getString(ViewerHostR.string.shortcut_online_friends_long),
             resolveRoutineDisplayName = { routine -> LocalizedQuickRoutines.localizedName(localized, routine) },
             formatRunRoutineLongLabel = { routineName ->
-                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_RUN_ROUTINE_LONG), routineName)
+                localized.getString(ViewerHostR.string.shortcut_run_routine_long, routineName)
             },
             formatTeleportLandmarkLongLabel = { landmarkName ->
-                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_TELEPORT_LANDMARK_LONG), landmarkName)
+                localized.getString(ViewerHostR.string.shortcut_teleport_landmark_long, landmarkName)
             },
         )
         val desiredIds = specs.mapTo(LinkedHashSet()) { it.id }
@@ -1155,7 +1156,7 @@ object LauncherShortcutPublisher {
             routine = routine,
             displayNameOverride = localizedRoutineName,
             formatLongLabel = { routineName ->
-                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_RUN_ROUTINE_LONG), routineName)
+                localized.getString(ViewerHostR.string.shortcut_run_routine_long, routineName)
             },
         ) ?: return false
         val launchIntent = LauncherShortcutPlanner.buildRunRoutineIntent(

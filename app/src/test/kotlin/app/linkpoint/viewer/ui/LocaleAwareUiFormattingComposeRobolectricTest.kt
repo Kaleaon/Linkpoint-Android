@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,7 +24,6 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.lsl.LslPreprocessorConfig
 import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.core.model.AvatarClassifiedDetail
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -145,7 +146,7 @@ class LocaleAwareUiFormattingComposeRobolectricTest {
             flags = 0,
             priceForListing = 1250,
         )
-        val priceTemplate = app.getString(R.string.commerce_grid_search_linden_price)
+        val priceTemplate = app.getString(SocialR.string.commerce_grid_search_linden_price)
         val arabicLocale = Locale.forLanguageTag("ar")
         val expectedUsSubtitle = "Gallery Plaza · Ahern · ${LocaleFormatters.formatLinden(1250, template = priceTemplate, locale = Locale.US)}"
         val expectedDeSubtitle = "Gallery Plaza · Ahern · ${LocaleFormatters.formatLinden(1250, template = priceTemplate, locale = Locale.GERMANY)}"
@@ -191,7 +192,7 @@ class LocaleAwareUiFormattingComposeRobolectricTest {
     @Test
     fun soundScreenSpokenReadoutRateFormatsUsingActiveComposeLocaleAndTemplate() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val rateTemplate = app.getString(R.string.settings_controls_unit_multiplier)
+        val rateTemplate = app.getString(WorldToolsR.string.settings_controls_unit_multiplier)
         val arabicLocale = Locale.forLanguageTag("ar-EG")
         val expectedUsRate = LocaleFormatters.formatMultiplier(1.25f, template = rateTemplate, locale = Locale.US)
         val expectedDeRate = LocaleFormatters.formatMultiplier(1.25f, template = rateTemplate, locale = Locale.GERMANY)

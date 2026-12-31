@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.os.Build
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.cache.GridCacheKey
@@ -30,8 +31,6 @@ import app.linkpoint.viewer.data.tosAccepted
 import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.handoff.LocalHandoffReleaseResult
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.net.CoilImageHttpGuard
 import app.linkpoint.viewer.security.LoginCredentialCodec
 import app.linkpoint.viewer.security.LoginCredentialPolicy
@@ -180,7 +179,7 @@ internal fun ViewerHost.loginImpl(
     // The built-in On-device Local Region is hosted locally on this device and has no external ToS.
     if (!isLocalGrid && !tosAccepted) {
         loginUi.value = LoginUi.Failed(
-            message = loginFailureMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.LOGIN_FAILED_TOS_REQUIRED), grid.label),
+            message = loginFailureMessage(ViewerHostR.string.login_failed_tos_required, grid.label),
             code = "terms",
             typedReason = LoginFailureReason.TermsOfServiceNotAccepted(grid.label),
         )
@@ -246,10 +245,10 @@ internal fun ViewerHost.loginImpl(
                         serviceRunning = LocalGridService.activeInstance != null,
                     ),
                     backgroundStartMessage =
-                    localRegionStartMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.LOGIN_LOCAL_REGION_BACKGROUND_START)),
+                    localRegionStartMessage(ViewerHostR.string.login_local_region_background_start),
                     startTimeoutMessage = { seconds ->
                         localRegionStartQuantityMessage(
-                            ViewerHostBridge.pluralRes(ViewerHostPluralKey.LOGIN_LOCAL_REGION_START_TIMEOUT),
+                            ViewerHostR.plurals.login_local_region_start_timeout,
                             seconds.toInt(),
                             seconds,
                         )
@@ -470,7 +469,7 @@ internal fun ViewerHost.loginImpl(
             }
         } catch (e: IllegalArgumentException) {
             loginUi.value = LoginUi.Failed(
-                message = e.message ?: loginFailureMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.LOGIN_FAILED_CHECK_DETAILS)),
+                message = e.message ?: loginFailureMessage(ViewerHostR.string.login_failed_check_details),
                 typedReason = LoginFailureReason.InvalidInput,
             )
             if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
@@ -487,9 +486,9 @@ internal fun ViewerHost.loginImpl(
         } catch (e: Exception) {
             val detail =
                 e.message ?: e::class.simpleName
-                    ?: loginFailureMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.LOGIN_FAILED_UNKNOWN_ERROR))
+                    ?: loginFailureMessage(ViewerHostR.string.login_failed_unknown_error)
             loginUi.value = LoginUi.Failed(
-                message = loginFailureMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.LOGIN_FAILED_COULD_NOT_CONNECT), detail),
+                message = loginFailureMessage(ViewerHostR.string.login_failed_could_not_connect, detail),
                 typedReason = LoginFailureReason.ConnectionError(detail),
             )
             if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {

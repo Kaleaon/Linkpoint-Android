@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
@@ -104,7 +106,7 @@ class ContactsScreenComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val contactsLabel = app.getString(R.string.social_people_hub_tab_contacts)
+            val contactsLabel = app.getString(ViewerHostR.string.social_people_hub_tab_contacts)
             val _ = composeRule
                 .onNode(hasText("$contactsLabel (1)"))
                 .assertIsDisplayed()
@@ -384,7 +386,7 @@ class ContactsScreenComposeRobolectricTest {
             // Verify Edit action opens ContactEditor and saves
             val _ = composeRule.onNodeWithTag("contact_edit_${aria.id}").performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.shell_login_cancel)).performClick()
+            val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_login_cancel)).performClick()
             composeRule.waitForIdle()
 
             // Verify Delete removes contact and Undo restores it
@@ -392,7 +394,7 @@ class ContactsScreenComposeRobolectricTest {
             composeRule.waitForIdle()
             assertTrue(app.host.contacts.value.none { it.id == aria.id })
 
-            val _ = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action)).performClick()
+            val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_undo_action)).performClick()
             composeRule.waitForIdle()
             assertTrue(app.host.contacts.value.any { it.id == aria.id })
         } finally {

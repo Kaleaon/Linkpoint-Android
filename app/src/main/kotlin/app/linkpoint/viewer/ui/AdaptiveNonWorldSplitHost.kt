@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -578,8 +580,8 @@ internal fun NonWorldSplitHost(
                 .audioClickable(role = Role.Button, sound = railToggleSound) { onToggleSidePaneVisible() }
                 .linkpointExpandableState(
                     expanded = sidePaneVisible,
-                    expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                    collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                    expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded),
+                    collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed),
                 )
                 .testTag("non_world_side_pane_toggle"),
             contentAlignment = Alignment.Center,
@@ -686,8 +688,8 @@ internal fun NonWorldSplitHost(
                 .audioClickable(role = Role.Button, sound = barToggleSound) { onToggleSidePaneVisible() }
                 .linkpointExpandableState(
                     expanded = sidePaneVisible,
-                    expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                    collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                    expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded),
+                    collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed),
                 )
                 .testTag("non_world_side_pane_toggle"),
             contentAlignment = Alignment.Center,
@@ -896,7 +898,7 @@ internal fun SidePaneCollapseButton(
     ThemedIconButton(
         onClick = onCollapse,
         sound = UiInteractionSound.DRAWER_CLOSE,
-        stateDescription = stringResource(R.string.a11y_state_expanded),
+        stateDescription = stringResource(UiComponentsR.string.a11y_state_expanded),
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .testTag("non_world_side_pane_toggle"),
@@ -973,36 +975,36 @@ internal fun NonWorldDetailSidePane(
             LocaleFormatters.formatInteger(nearby.size),
         )
     } else {
-        stringResource(R.string.social_rlva_flag_nearby_hidden)
+        stringResource(UiComponentsR.string.social_rlva_flag_nearby_hidden)
     }
 
     val (panelTitle, panelSubtitle, summaryLine) = when (destination) {
         NavDestination.CHAT -> Triple(
-            stringResource(R.string.tab_chat),
+            stringResource(UiStateR.string.tab_chat),
             region?.name ?: "—",
             nearbySummary,
         )
 
         NavDestination.INVENTORY -> Triple(
-            stringResource(R.string.tab_inventory),
+            stringResource(UiStateR.string.tab_inventory),
             host.activeAccountLabel(),
             region?.name ?: "—",
         )
 
         NavDestination.RADAR -> Triple(
-            stringResource(R.string.tab_radar),
+            stringResource(UiStateR.string.tab_radar),
             region?.name ?: "—",
             nearbySummary,
         )
 
         NavDestination.MAP -> Triple(
-            stringResource(R.string.tab_map),
+            stringResource(UiStateR.string.tab_map),
             region?.name ?: "—",
             nearbySummary,
         )
 
         NavDestination.OUTFITS -> Triple(
-            stringResource(R.string.tab_outfits),
+            stringResource(UiStateR.string.tab_outfits),
             host.activeAccountLabel(),
             region?.name ?: "—",
         )
@@ -1014,7 +1016,7 @@ internal fun NonWorldDetailSidePane(
         )
 
         NavDestination.PARCEL -> Triple(
-            stringResource(R.string.tab_parcel),
+            stringResource(UiStateR.string.tab_parcel),
             parcel?.name?.ifBlank { "—" } ?: "—",
             "${parcel?.areaSqm ?: 0} m²",
         )
@@ -1026,7 +1028,7 @@ internal fun NonWorldDetailSidePane(
         )
 
         NavDestination.MUTE_LIST -> Triple(
-            stringResource(R.string.tab_mute_list),
+            stringResource(UiStateR.string.tab_mute_list),
             "${mutes.size}",
             region?.name ?: "—",
         )
@@ -1259,8 +1261,8 @@ internal fun PersistentRadarMapPane(
     }
     val effectiveMode = if (paneMode in allowedModes) paneMode else allowedModes.first()
 
-    val radarLabel = stringResource(R.string.tab_radar)
-    val mapLabel = stringResource(R.string.tab_map)
+    val radarLabel = stringResource(UiStateR.string.tab_radar)
+    val mapLabel = stringResource(UiStateR.string.tab_map)
     val locale = Locale.getDefault()
     val headerTitle = when (effectiveMode) {
         PersistentSidePaneMode.BOTH -> "${radarLabel.uppercase(locale)} · ${mapLabel.uppercase(locale)}"
@@ -1275,7 +1277,7 @@ internal fun PersistentRadarMapPane(
             inChatCount,
         )
     } else {
-        stringResource(R.string.social_rlva_flag_nearby_hidden)
+        stringResource(UiComponentsR.string.social_rlva_flag_nearby_hidden)
     }
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current

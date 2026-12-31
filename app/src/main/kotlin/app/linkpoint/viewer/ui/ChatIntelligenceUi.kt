@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -140,7 +143,7 @@ internal fun ChatCatchUpDigestCard(
                         ThemedIconButton(
                             onClick = onToggleExpanded,
                             stateDescription = stringResource(
-                                if (expanded) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
+                                if (expanded) UiComponentsR.string.a11y_state_expanded else UiComponentsR.string.a11y_state_collapsed,
                             ),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -241,7 +244,7 @@ private fun DigestInteractiveBadgesSection(
                     label = {
                         Text(
                             text = pluralStringResource(
-                                R.plurals.chat_ai_digest_mentions_badge,
+                                ViewerHostR.plurals.chat_ai_digest_mentions_badge,
                                 ready.digest.mentions.size,
                                 ready.digest.mentions.size,
                             ),
@@ -260,7 +263,7 @@ private fun DigestInteractiveBadgesSection(
                     label = {
                         Text(
                             text = pluralStringResource(
-                                R.plurals.chat_ai_digest_slurls_badge,
+                                ViewerHostR.plurals.chat_ai_digest_slurls_badge,
                                 ready.digest.slurls.size,
                                 ready.digest.slurls.size,
                             ),
@@ -391,7 +394,7 @@ private fun activeComposeLocale(): Locale {
 @Composable
 private fun formatDigestBullet(bullet: ChatDigestBullet): String {
     val locale = activeComposeLocale()
-    val residentFallback = stringResource(R.string.chat_ai_resident_fallback)
+    val residentFallback = stringResource(ViewerHostR.string.chat_ai_resident_fallback)
     fun isolatedSender(name: String?): String = name
         ?.takeIf { it.isNotBlank() }
         ?.let { LocaleFormatters.isolateBidi(it, locale) }
@@ -399,32 +402,32 @@ private fun formatDigestBullet(bullet: ChatDigestBullet): String {
 
     return when (bullet) {
         is ChatDigestBullet.Mention -> stringResource(
-            R.string.chat_ai_digest_bullet_mention,
+            ViewerHostR.string.chat_ai_digest_bullet_mention,
             isolatedSender(bullet.senderName),
             LocaleFormatters.isolateBidi(bullet.snippet, locale),
         )
 
         is ChatDigestBullet.TeleportWithRegion -> stringResource(
-            R.string.chat_ai_digest_bullet_teleport_region,
+            ViewerHostR.string.chat_ai_digest_bullet_teleport_region,
             isolatedSender(bullet.senderName),
             LocaleFormatters.isolateBidi(bullet.regionHint, locale),
             LocaleFormatters.isolateBidi(bullet.snippet, locale),
         )
 
         is ChatDigestBullet.Teleport -> stringResource(
-            R.string.chat_ai_digest_bullet_teleport,
+            ViewerHostR.string.chat_ai_digest_bullet_teleport,
             isolatedSender(bullet.senderName),
             LocaleFormatters.isolateBidi(bullet.snippet, locale),
         )
 
         is ChatDigestBullet.Question -> stringResource(
-            R.string.chat_ai_digest_bullet_question,
+            ViewerHostR.string.chat_ai_digest_bullet_question,
             isolatedSender(bullet.senderName),
             LocaleFormatters.isolateBidi(bullet.snippet, locale),
         )
 
         is ChatDigestBullet.SpeakerTurn -> stringResource(
-            R.string.chat_ai_digest_bullet_speaker_turn,
+            ViewerHostR.string.chat_ai_digest_bullet_speaker_turn,
             isolatedSender(bullet.senderName),
             LocaleFormatters.isolateBidi(bullet.snippet, locale),
         )
@@ -439,9 +442,9 @@ private fun formatDigestMention(mention: ChatDigestMention): String {
     val sender = mention.senderName
         ?.takeIf { it.isNotBlank() }
         ?.let { LocaleFormatters.isolateBidi(it, locale) }
-        ?: stringResource(R.string.chat_ai_resident_fallback)
+        ?: stringResource(ViewerHostR.string.chat_ai_resident_fallback)
     return stringResource(
-        R.string.chat_ai_digest_bullet_speaker_turn,
+        ViewerHostR.string.chat_ai_digest_bullet_speaker_turn,
         sender,
         LocaleFormatters.isolateBidi(mention.snippet, locale),
     )
@@ -545,7 +548,7 @@ internal fun ChatIntelligenceSettingsPanel(
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, presetGroup, cs, lp)
 
     ThemedToolPanel(
-        title = stringResource(R.string.settings_chat_ai_title),
+        title = stringResource(SettingsR.string.settings_chat_ai_title),
         subtitle = capabilityLabel,
         accentColor = panelAccent,
         collapsible = collapsible,
@@ -776,7 +779,7 @@ private fun PausedAiThreadsSection(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("settings_chat_ai_clear_optouts_cancel"),
                 ) {
-                    Text(text = stringResource(R.string.action_cancel))
+                    Text(text = stringResource(UiComponentsR.string.action_cancel))
                 }
             },
             modifier = Modifier.testTag("settings_chat_ai_clear_optouts_dialog"),
@@ -1017,7 +1020,7 @@ internal fun ImSmartReplyBanner(
     val threadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(peerId.toString())
     val digestMessages = androidx.compose.runtime.remember(lines) { lines.toDigestMessages() }
     val queueFullMsg = stringResource(R.string.chat_queue_full_error)
-    val rlvaImRestrictedMsg = stringResource(R.string.core_notice_rlva_im_restricted)
+    val rlvaImRestrictedMsg = stringResource(UiComponentsR.string.core_notice_rlva_im_restricted)
     ChatThreadSmartReplyStrip(
         host = host,
         threadKey = threadKey,
@@ -1076,7 +1079,7 @@ internal fun GroupSmartReplyBanner(
     val threadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.groupThreadKey(groupId.toString())
     val digestMessages = androidx.compose.runtime.remember(lines) { lines.toDigestMessages() }
     val queueFullMsg = stringResource(R.string.chat_queue_full_error)
-    val rlvaImRestrictedMsg = stringResource(R.string.core_notice_rlva_im_restricted)
+    val rlvaImRestrictedMsg = stringResource(UiComponentsR.string.core_notice_rlva_im_restricted)
     ChatThreadSmartReplyStrip(
         host = host,
         threadKey = threadKey,

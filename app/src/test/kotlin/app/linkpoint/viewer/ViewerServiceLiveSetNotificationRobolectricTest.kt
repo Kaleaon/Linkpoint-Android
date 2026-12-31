@@ -1,5 +1,7 @@
 package app.linkpoint.viewer
 
+import android.app.Application
+
 import android.app.Notification
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -21,7 +23,7 @@ class ViewerServiceLiveSetNotificationRobolectricTest {
 
     @Test
     fun `createSessionNotification formats structured live set tips and track in French locale without leaking location`() {
-        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val context = ApplicationProvider.getApplicationContext<Application>()
         val tipsNotification = ViewerService.createSessionNotification(
             context = context,
             statusText = null,
@@ -59,7 +61,7 @@ class ViewerServiceLiveSetNotificationRobolectricTest {
 
     @Test
     fun `LocaleRefreshCoordinator refresh re-localizes cached live set notification state`() {
-        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val context = ApplicationProvider.getApplicationContext<Application>()
         val postedTexts = mutableListOf<String>()
         val service = object : ViewerService() {
             init {

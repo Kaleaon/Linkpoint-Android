@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -722,7 +723,7 @@ fun ThemedInlineStatusText(
 /**
  * Shared accessible dropdown selector wrapping a clickable [Surface] and [DropdownMenu] with
  * `Role.Button`, explicit field [label] and [selectedValue] semantics, localized expanded/collapsed
- * `stateDescription` (`ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded")` / `ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed")`, WCAG 2.2
+ * `stateDescription` (`UiComponentsR.string.a11y_state_expanded` / `UiComponentsR.string.a11y_state_collapsed`, WCAG 2.2
  * SC 4.1.2, Technique G10), `48.dp` minimum height, and
  * [Modifier.linkpointFocusRingIndicator] (WCAG 2.2 SC 2.4.7, Techniques G195 & C40).
  */
@@ -822,8 +823,8 @@ fun ThemedDropdownSelector(
 
 /**
  * Accessible >= 48.dp expandable disclosure row that merges descendant semantics, exposes
- * localized expanded/collapsed `stateDescription` (`ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded")` /
- * `ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed")`), semantic [role], optional [onClickLabel], and a theme-aligned
+ * localized expanded/collapsed `stateDescription` (`UiComponentsR.string.a11y_state_expanded` /
+ * `UiComponentsR.string.a11y_state_collapsed`), semantic [role], optional [onClickLabel], and a theme-aligned
  * focus ring indicator (WCAG 2.2 SC 4.1.2, SC 1.3.1, SC 2.4.7, SC 2.5.8).
  */
 @Composable

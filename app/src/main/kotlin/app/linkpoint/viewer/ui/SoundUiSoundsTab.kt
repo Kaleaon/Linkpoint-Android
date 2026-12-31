@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -137,7 +139,7 @@ internal fun UiSoundEffect.labelRes(): Int = when (this) {
     UiSoundEffect.RADAR_ALERT -> R.string.sound_ui_event_radar_alert
     UiSoundEffect.ALERT -> R.string.sound_ui_event_alert
     UiSoundEffect.KEYWORD_ALERT -> R.string.sound_ui_event_keyword_alert
-    UiSoundEffect.HEALTH_REDUCTION -> R.string.world_combat_damage_alert_sound_label
+    UiSoundEffect.HEALTH_REDUCTION -> WorldToolsR.string.world_combat_damage_alert_sound_label
 }
 
 @StringRes
@@ -649,7 +651,7 @@ internal fun UiSoundInventoryPickerDialog(
                 onClick = onDismiss,
                 variant = ThemedButtonVariant.TEXT,
             ) {
-                Text(stringResource(R.string.action_close))
+                Text(stringResource(UiComponentsR.string.action_close))
             }
         },
         content = {
@@ -883,7 +885,7 @@ internal fun SpatialAndRadarControlsSection(
 ) {
     val density = LocalLinkpointDensity.current
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
-    val multiplierTemplate = stringResource(R.string.settings_controls_unit_multiplier)
+    val multiplierTemplate = stringResource(WorldToolsR.string.settings_controls_unit_multiplier)
     val spatialStatusSummary =
         when {
             !spatialStatus.supportedByOs -> stringResource(R.string.world_sound_spatial_status_unsupported)

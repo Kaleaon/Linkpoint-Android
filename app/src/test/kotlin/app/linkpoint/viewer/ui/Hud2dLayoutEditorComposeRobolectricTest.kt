@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
@@ -165,7 +168,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
             .assertContentDescriptionEquals(
                 context.getString(
                     R.string.hud_layout_preview_cd,
-                    context.getString(R.string.hud_layout_orientation_landscape),
+                    context.getString(SettingsR.string.hud_layout_orientation_landscape),
                     5,
                     settingsWithCustomCluster.globalScalePercent,
                     settingsWithCustomCluster.horizontalPaddingPercent,
@@ -222,8 +225,8 @@ class Hud2dLayoutEditorComposeRobolectricTest {
             .assertIsEnabled()
             .assertTextEquals(
                 context.getString(
-                    R.string.hud_layout_edit_2d_reset_button,
-                    context.getString(R.string.hud_layout_orientation_landscape),
+                    UiComponentsR.string.hud_layout_edit_2d_reset_button,
+                    context.getString(SettingsR.string.hud_layout_orientation_landscape),
                 ),
             )
             .assertWidthIsAtLeast(48.dp)
@@ -2562,10 +2565,10 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, committedPositions.size)
         assertEquals(0 to 0, committedPositions.last().cellIndices())
-        val perfLabel = context.getString(R.string.hud_layout_cluster_perf_lag)
+        val perfLabel = context.getString(UiComponentsR.string.hud_layout_cluster_perf_lag)
         val statusNode = composeRule.onNodeWithTag("world_hud_2d_nudge_status_${Hud2dClusterId.PERF_LAG.key}")
         val _ = statusNode.assertContentDescriptionEquals(
-            context.getString(R.string.hud_layout_edit_2d_nudge_moved, perfLabel, 0, 0),
+            context.getString(UiStateR.string.hud_layout_edit_2d_nudge_moved, perfLabel, 0, 0),
         )
 
         // 2. D-pad Left at column 0 does NOT commit and announces blocked-left feedback.
@@ -2577,7 +2580,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("Blocked nudge must not invoke onCommitPosition", 1, committedPositions.size)
         val _ = statusNode.assertContentDescriptionEquals(
-            context.getString(R.string.hud_layout_edit_2d_nudge_blocked_left, perfLabel),
+            context.getString(UiStateR.string.hud_layout_edit_2d_nudge_blocked_left, perfLabel),
         )
     }
 

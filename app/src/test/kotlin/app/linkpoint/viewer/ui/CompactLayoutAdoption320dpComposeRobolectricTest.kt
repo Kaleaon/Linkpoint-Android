@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -41,7 +43,6 @@ import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.viewer.CompanionAltState
 import app.linkpoint.viewer.CompanionInboxItem
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.RoleplayPersona
 import app.linkpoint.viewer.data.SavedAccountProfile
@@ -241,7 +242,7 @@ class CompactLayoutAdoption320dpComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val sheetTitleNode = composeRule
-            .onNodeWithText(app.getString(R.string.roleplay_persona_studio_title))
+            .onNodeWithText(app.getString(SocialR.string.roleplay_persona_studio_title))
             .assertIsDisplayed()
             .fetchSemanticsNode()
         assertNotNull(
@@ -254,10 +255,10 @@ class CompactLayoutAdoption320dpComposeRobolectricTest {
 
         // All four PersonaEditorForm section labels expose Heading semantics.
         val sectionHeadingResIds = listOf(
-            R.string.roleplay_persona_outfit_section,
-            R.string.roleplay_persona_ao_section,
-            R.string.roleplay_persona_range_section,
-            R.string.roleplay_persona_ooc_style_section,
+            SocialR.string.roleplay_persona_outfit_section,
+            SocialR.string.roleplay_persona_ao_section,
+            SocialR.string.roleplay_persona_range_section,
+            SocialR.string.roleplay_persona_ooc_style_section,
         )
         for (resId in sectionHeadingResIds) {
             val label = app.getString(resId)
@@ -313,7 +314,7 @@ class CompactLayoutAdoption320dpComposeRobolectricTest {
         )
 
         // Saving with empty name attaches field Error semantics, assertive alert, and renders error once.
-        val nameRequiredMsg = app.getString(R.string.roleplay_persona_error_name_required)
+        val nameRequiredMsg = app.getString(SocialR.string.roleplay_persona_error_name_required)
         val _ = composeRule.onNodeWithTag("persona_editor_save").performScrollTo().performClick()
         composeRule.waitForIdle()
 
@@ -337,7 +338,7 @@ class CompactLayoutAdoption320dpComposeRobolectricTest {
         val _ = composeRule.onAllNodesWithText(nameRequiredMsg).assertCountEquals(1)
 
         // Saving with invalid titler channel ("0") attaches field Error semantics and assertive alert.
-        val channelErrorMsg = app.getString(R.string.roleplay_persona_error_titler_channel)
+        val channelErrorMsg = app.getString(SocialR.string.roleplay_persona_error_titler_channel)
         composeRule.onNodeWithTag("persona_editor_name").performScrollTo().performTextInput("Captain Lyra")
         composeRule.onNodeWithTag("persona_editor_titler_channel").performScrollTo().performTextInput("0")
         val _ = composeRule.onNodeWithTag("persona_editor_save").performScrollTo().performClick()
@@ -412,7 +413,7 @@ class CompactLayoutAdoption320dpComposeRobolectricTest {
         )
 
         // Invalid custom dice expression sets field Error semantics and renders the error text only once.
-        val invalidDiceMsg = app.getString(R.string.world_chat_error_usage_roll)
+        val invalidDiceMsg = app.getString(UiComponentsR.string.world_chat_error_usage_roll)
         composeRule.onNodeWithTag("roleplay_dice_custom_input").performTextClearance()
         composeRule.onNodeWithTag("roleplay_dice_custom_input").performTextInput("not-dice")
         val _ = composeRule.onNodeWithTag("roleplay_dice_custom_roll").performClick()

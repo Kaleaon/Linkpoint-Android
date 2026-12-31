@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -184,8 +186,8 @@ class LslScriptEditorPreprocessorRobolectricTest {
         val locales = listOf(Locale.GERMAN, Locale.JAPANESE)
         for (locale in locales) {
             val ctx = localizedContext(locale)
-            val errPrefix = ctx.getString(R.string.world_lsl_preproc_severity_error)
-            val warnPrefix = ctx.getString(R.string.world_lsl_preproc_severity_warning)
+            val errPrefix = ctx.getString(UiComponentsR.string.world_lsl_preproc_severity_error)
+            val warnPrefix = ctx.getString(UiComponentsR.string.world_lsl_preproc_severity_warning)
 
             for ((idx, code) in LslPreprocessorDiagnosticCode.entries.withIndex()) {
                 val severity = if (code == LslPreprocessorDiagnosticCode.WARNING_DIRECTIVE) {
@@ -294,8 +296,8 @@ class LslScriptEditorPreprocessorRobolectricTest {
             LslPreprocessorConfig(enabled = true)
         }
         val jaContext = localizedContext(Locale.JAPANESE)
-        val expectedSeverity = jaContext.getString(R.string.world_lsl_preproc_severity_error)
-        val expectedMessage = jaContext.getString(R.string.world_lsl_preproc_diag_invalid_define_directive)
+        val expectedSeverity = jaContext.getString(UiComponentsR.string.world_lsl_preproc_severity_error)
+        val expectedMessage = jaContext.getString(UiComponentsR.string.world_lsl_preproc_diag_invalid_define_directive)
 
         composeRule.setContent {
             val registryOwner = requireNotNull(LocalActivityResultRegistryOwner.current)
@@ -390,14 +392,14 @@ class LslScriptEditorPreprocessorRobolectricTest {
                 }.getOrDefault(false)
             }
 
-            val jaMessage = jaContext.getString(R.string.world_lsl_preproc_diag_invalid_define_directive)
+            val jaMessage = jaContext.getString(UiComponentsR.string.world_lsl_preproc_diag_invalid_define_directive)
             val _ = composeRule.onNodeWithTag("lsl_compile_error_row_0").assertTextContains(jaMessage, substring = true)
 
             // Runtime locale switch reformats existing structured diagnostics without re-running preprocessor.
             activeContext = esContext
             composeRule.waitForIdle()
 
-            val esMessage = esContext.getString(R.string.world_lsl_preproc_diag_invalid_define_directive)
+            val esMessage = esContext.getString(UiComponentsR.string.world_lsl_preproc_diag_invalid_define_directive)
             val _ = composeRule.onNodeWithTag("lsl_compile_error_row_0").assertTextContains(esMessage, substring = true)
         } finally {
             setSessionConnectionState(app, ConnectionState.DISCONNECTED)
@@ -493,7 +495,7 @@ class LslScriptEditorPreprocessorRobolectricTest {
             assertEquals(folderA.toString(), app.host.lslPreprocessorConfig.value.localIncludeFolderUri)
             assertTrue(app.host.hasPersistedLslIncludeFolderPermission(folderA.toString()))
             assertFalse(app.host.hasPersistedLslIncludeFolderPermission(folderB.toString()))
-            val expectedNotice = app.getString(R.string.settings_lsl_preproc_local_folder_persist_failed)
+            val expectedNotice = app.getString(SettingsR.string.settings_lsl_preproc_local_folder_persist_failed)
             val _ = composeRule.onNodeWithTag("settings_lsl_preproc_folder_notice")
                 .assertIsDisplayed()
                 .assertTextContains(expectedNotice)

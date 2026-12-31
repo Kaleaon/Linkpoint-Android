@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -1631,45 +1632,45 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
             val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_inventory).uppercase()),
+                listOf(app.getString(UiStateR.string.tab_inventory).uppercase()),
                 inventoryNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(
-                listOf(app.getString(R.string.tab_inventory)),
+                listOf(app.getString(UiStateR.string.tab_inventory)),
                 inventoryNode.config.getOrNull(SemanticsProperties.ContentDescription),
             )
 
             val muteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_mute_list).uppercase()),
+                listOf(app.getString(UiStateR.string.tab_mute_list).uppercase()),
                 muteNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(
-                listOf(app.getString(R.string.tab_mute_list)),
+                listOf(app.getString(UiStateR.string.tab_mute_list)),
                 muteNode.config.getOrNull(SemanticsProperties.ContentDescription),
             )
 
             val transactionsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.TRANSACTIONS.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_transactions).uppercase()),
+                listOf(app.getString(UiStateR.string.tab_transactions).uppercase()),
                 transactionsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(
-                listOf(app.getString(R.string.tab_transactions)),
+                listOf(app.getString(UiStateR.string.tab_transactions)),
                 transactionsNode.config.getOrNull(SemanticsProperties.ContentDescription),
             )
 
             // Non-abbreviated rail labels ("3D World", "Friends") must keep their spoken clarity.
             val worldNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_world_rail).uppercase()),
+                listOf(app.getString(UiStateR.string.tab_world_rail).uppercase()),
                 worldNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertNull(worldNode.config.getOrNull(SemanticsProperties.ContentDescription))
 
             val friendsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_friends).uppercase()),
+                listOf(app.getString(UiStateR.string.tab_friends).uppercase()),
                 friendsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertNull(friendsNode.config.getOrNull(SemanticsProperties.ContentDescription))
@@ -1688,7 +1689,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             val badgedInventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
             assertEquals(
                 listOf(
-                    app.getString(R.string.tab_inventory),
+                    app.getString(UiStateR.string.tab_inventory),
                     app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 3, 3),
                 ),
                 badgedInventoryNode.config.getOrNull(SemanticsProperties.ContentDescription),
@@ -1697,7 +1698,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             val badgedMuteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
             assertEquals(
                 listOf(
-                    app.getString(R.string.tab_mute_list),
+                    app.getString(UiStateR.string.tab_mute_list),
                     app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 1, 1),
                 ),
                 badgedMuteNode.config.getOrNull(SemanticsProperties.ContentDescription),
@@ -1706,7 +1707,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             val badgedTransactionsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.TRANSACTIONS.testTagKey}").fetchSemanticsNode()
             assertEquals(
                 listOf(
-                    app.getString(R.string.tab_transactions),
+                    app.getString(UiStateR.string.tab_transactions),
                     app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 5, 5),
                 ),
                 badgedTransactionsNode.config.getOrNull(SemanticsProperties.ContentDescription),
@@ -1805,7 +1806,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
         val inventoryTag = "nav_tab_${NavDestination.INVENTORY.testTagKey}"
         val inventoryNode = composeRule.onNodeWithTag(inventoryTag)
         assertEquals(
-            listOf(app.getString(R.string.tab_inventory).uppercase()),
+            listOf(app.getString(UiStateR.string.tab_inventory).uppercase()),
             inventoryNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)?.map { it.text },
         )
 
@@ -1899,11 +1900,11 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
         val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
         assertEquals(
-            listOf(app.getString(R.string.tab_inventory).uppercase()),
+            listOf(app.getString(UiStateR.string.tab_inventory).uppercase()),
             inventoryNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
         )
         assertEquals(
-            listOf(app.getString(R.string.tab_inventory)),
+            listOf(app.getString(UiStateR.string.tab_inventory)),
             inventoryNode.config.getOrNull(SemanticsProperties.ContentDescription),
         )
 

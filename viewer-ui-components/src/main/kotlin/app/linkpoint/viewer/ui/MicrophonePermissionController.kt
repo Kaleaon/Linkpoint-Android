@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -29,7 +30,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -80,14 +80,14 @@ fun microphoneRecoveryConfig(
 ): RuntimePermissionRecoveryConfig = RuntimePermissionRecoveryConfig(
     icon = LinkpointIcons.Media.VoiceMicOff,
     titleRes = when (reason) {
-        MicrophonePermissionReason.VOICE -> ViewerResourceBridge.stringResByName("mic_permission_recovery_voice_title", "Microphone access for voice")
-        MicrophonePermissionReason.DICTATION -> ViewerResourceBridge.stringResByName("mic_permission_recovery_dictation_title", "Microphone access for dictation")
-        MicrophonePermissionReason.SOUND_UPLOAD -> ViewerResourceBridge.stringResByName("mic_permission_recovery_sound_upload_title", "Microphone access for sound recording")
+        MicrophonePermissionReason.VOICE -> UiComponentsR.string.mic_permission_recovery_voice_title
+        MicrophonePermissionReason.DICTATION -> UiComponentsR.string.mic_permission_recovery_dictation_title
+        MicrophonePermissionReason.SOUND_UPLOAD -> UiComponentsR.string.mic_permission_recovery_sound_upload_title
     },
     bodyRes = when (reason) {
-        MicrophonePermissionReason.VOICE -> ViewerResourceBridge.stringResByName("mic_permission_recovery_voice_body", "Microphone permission is turned off. Open Android Settings to allow microphone access so you can speak in voice chat and calls.")
-        MicrophonePermissionReason.DICTATION -> ViewerResourceBridge.stringResByName("mic_permission_recovery_dictation_body", "Microphone permission is turned off. Open Android Settings to allow microphone access so you can dictate chat messages.")
-        MicrophonePermissionReason.SOUND_UPLOAD -> ViewerResourceBridge.stringResByName("mic_permission_recovery_sound_upload_body", "Microphone permission is turned off. Open Android Settings to allow microphone access so you can record sound clips for upload.")
+        MicrophonePermissionReason.VOICE -> UiComponentsR.string.mic_permission_recovery_voice_body
+        MicrophonePermissionReason.DICTATION -> UiComponentsR.string.mic_permission_recovery_dictation_body
+        MicrophonePermissionReason.SOUND_UPLOAD -> UiComponentsR.string.mic_permission_recovery_sound_upload_body
     },
     dialogTag = "mic_permission_recovery_dialog",
     openSettingsTag = "mic_permission_open_settings_button",
@@ -99,22 +99,22 @@ fun cameraRecoveryConfig(
 ): RuntimePermissionRecoveryConfig = RuntimePermissionRecoveryConfig(
     icon = LinkpointIcons.Media.VideoOff,
     titleRes = when (reason) {
-        CameraPermissionReason.TEXTURE_CAPTURE -> ViewerResourceBridge.stringResByName("camera_permission_recovery_texture_title", "Camera access for texture capture")
-        CameraPermissionReason.POSE_CAPTURE -> ViewerResourceBridge.stringResByName("camera_permission_recovery_pose_title", "Camera access for pose capture")
-        CameraPermissionReason.CAMERA_PASSTHROUGH -> ViewerResourceBridge.stringResByName("camera_permission_recovery_passthrough_title", "Camera access for Camera Passthrough")
-        CameraPermissionReason.LIVE_FACE_PUPPETEERING -> ViewerResourceBridge.stringResByName("camera_permission_recovery_live_face_title", "Camera access for live face puppeteering")
-        CameraPermissionReason.EEP_LIGHTING_MATCH -> ViewerResourceBridge.stringResByName("camera_permission_recovery_eep_lighting_title", "Camera access for EEP lighting match")
-        CameraPermissionReason.COLOR_EYEDROPPER -> ViewerResourceBridge.stringResByName("camera_permission_recovery_color_eyedropper_title", "Camera access for color eyedropper")
-        CameraPermissionReason.AR_SPATIAL_INSPECTOR -> ViewerResourceBridge.stringResByName("camera_permission_recovery_ar_inspector_title", "Camera access for AR Spatial Inspector")
+        CameraPermissionReason.TEXTURE_CAPTURE -> UiComponentsR.string.camera_permission_recovery_texture_title
+        CameraPermissionReason.POSE_CAPTURE -> UiComponentsR.string.camera_permission_recovery_pose_title
+        CameraPermissionReason.CAMERA_PASSTHROUGH -> UiComponentsR.string.camera_permission_recovery_passthrough_title
+        CameraPermissionReason.LIVE_FACE_PUPPETEERING -> UiComponentsR.string.camera_permission_recovery_live_face_title
+        CameraPermissionReason.EEP_LIGHTING_MATCH -> UiComponentsR.string.camera_permission_recovery_eep_lighting_title
+        CameraPermissionReason.COLOR_EYEDROPPER -> UiComponentsR.string.camera_permission_recovery_color_eyedropper_title
+        CameraPermissionReason.AR_SPATIAL_INSPECTOR -> UiComponentsR.string.camera_permission_recovery_ar_inspector_title
     },
     bodyRes = when (reason) {
-        CameraPermissionReason.TEXTURE_CAPTURE -> ViewerResourceBridge.stringResByName("camera_permission_recovery_texture_body", "Camera permission is turned off. Open Android Settings to allow camera access so you can capture texture photos.")
-        CameraPermissionReason.POSE_CAPTURE -> ViewerResourceBridge.stringResByName("camera_permission_recovery_pose_body", "Camera permission is turned off. Open Android Settings to allow camera access so you can capture live body poses and facial expressions.")
-        CameraPermissionReason.CAMERA_PASSTHROUGH -> ViewerResourceBridge.stringResByName("camera_permission_recovery_passthrough_body", "Camera permission is turned off. Open Android Settings to allow camera access so you can use Camera Passthrough in Phototools.")
-        CameraPermissionReason.LIVE_FACE_PUPPETEERING -> ViewerResourceBridge.stringResByName("camera_permission_recovery_live_face_body", "Camera permission is turned off. Open Android Settings to allow camera access so you can stream live facial expressions to your avatar.")
-        CameraPermissionReason.EEP_LIGHTING_MATCH -> ViewerResourceBridge.stringResByName("camera_permission_recovery_eep_lighting_body", "Camera permission is turned off. Open Android Settings to allow camera access so you can sample real-world lighting for your EEP sky.")
-        CameraPermissionReason.COLOR_EYEDROPPER -> ViewerResourceBridge.stringResByName("camera_permission_recovery_color_eyedropper_body", "Camera permission is turned off. Open Android Settings to allow camera access so you can sample live colors with the camera eyedropper.")
-        CameraPermissionReason.AR_SPATIAL_INSPECTOR -> ViewerResourceBridge.stringResByName("camera_permission_recovery_ar_inspector_body", "Camera permission is turned off. Open Android Settings to allow camera access so you can place and inspect objects in AR.")
+        CameraPermissionReason.TEXTURE_CAPTURE -> UiComponentsR.string.camera_permission_recovery_texture_body
+        CameraPermissionReason.POSE_CAPTURE -> UiComponentsR.string.camera_permission_recovery_pose_body
+        CameraPermissionReason.CAMERA_PASSTHROUGH -> UiComponentsR.string.camera_permission_recovery_passthrough_body
+        CameraPermissionReason.LIVE_FACE_PUPPETEERING -> UiComponentsR.string.camera_permission_recovery_live_face_body
+        CameraPermissionReason.EEP_LIGHTING_MATCH -> UiComponentsR.string.camera_permission_recovery_eep_lighting_body
+        CameraPermissionReason.COLOR_EYEDROPPER -> UiComponentsR.string.camera_permission_recovery_color_eyedropper_body
+        CameraPermissionReason.AR_SPATIAL_INSPECTOR -> UiComponentsR.string.camera_permission_recovery_ar_inspector_body
     },
     dialogTag = "camera_permission_recovery_dialog",
     openSettingsTag = "camera_permission_open_settings_button",

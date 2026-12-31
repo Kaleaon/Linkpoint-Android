@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -28,7 +29,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -203,9 +203,9 @@ fun SecurityBiometricSettingsPanel(
             title = viewerStringResource("settings_security_biometric_account_title", "Biometric Saved-Account Unlock"),
             summary = stringResource(
                 if (savedAccountUnlockEnabled) {
-                    ViewerResourceBridge.stringResByName("settings_security_biometric_account_summary_on", "Active — fingerprint, face, or device credential confirmation is required before auto-filling or signing into saved accounts")
+                    SettingsR.string.settings_security_biometric_account_summary_on
                 } else {
-                    ViewerResourceBridge.stringResByName("settings_security_biometric_account_summary_off", "Off — saved accounts auto-fill and switch without biometric confirmation")
+                    SettingsR.string.settings_security_biometric_account_summary_off
                 },
             ),
             checked = savedAccountUnlockEnabled,
@@ -217,9 +217,9 @@ fun SecurityBiometricSettingsPanel(
             title = viewerStringResource("settings_privacy_system_search_title", "System search indexing"),
             summary = stringResource(
                 if (systemSearchIndexingEnabled) {
-                    ViewerResourceBridge.stringResByName("settings_privacy_system_search_summary_on", "Index saved landmarks, friends, and outfits for Android system search. Chat messages and credentials are never indexed.")
+                    SettingsR.string.settings_privacy_system_search_summary_on
                 } else {
-                    ViewerResourceBridge.stringResByName("settings_privacy_system_search_summary_off", "Off. All indexed landmarks, friends, and outfits are cleared from Android system search.")
+                    SettingsR.string.settings_privacy_system_search_summary_off
                 },
             ),
             checked = systemSearchIndexingEnabled,

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
@@ -19,7 +20,6 @@ import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -80,7 +80,7 @@ fun BuildStudioCreateTab(
                 enabled = canRez,
                 onClick = {
                     if (backend.rezPrim(preset, onError = { onStatus(it, true) })) {
-                        onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_rezzed_preset", "Rezzed %1\$s 2m ahead"), presetLabel), false)
+                        onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_rezzed_preset, presetLabel), false)
                     }
                 },
                 modifier =
@@ -156,9 +156,9 @@ fun BuildStudioCreateTab(
                 onStatus(
                     resources.getString(
                         if (next) {
-                            ViewerResourceBridge.stringResByName("world_build_studio_status_multi_select_on", "Multi-select on: tap prims in viewport (last tapped is root)")
+                            BuildStudioR.string.world_build_studio_status_multi_select_on
                         } else {
-                            ViewerResourceBridge.stringResByName("world_build_studio_status_multi_select_off", "Multi-select off")
+                            BuildStudioR.string.world_build_studio_status_multi_select_off
                         },
                     ),
                     false,
@@ -176,9 +176,9 @@ fun BuildStudioCreateTab(
                 onStatus(
                     resources.getString(
                         if (next) {
-                            ViewerResourceBridge.stringResByName("world_build_studio_status_box_select_on", "Box Select active — drag across viewport to select")
+                            BuildStudioR.string.world_build_studio_status_box_select_on
                         } else {
-                            ViewerResourceBridge.stringResByName("world_build_studio_status_box_select_off", "Box Select off")
+                            BuildStudioR.string.world_build_studio_status_box_select_off
                         },
                     ),
                     false,
@@ -250,7 +250,7 @@ fun BuildStudioCreateTab(
                         onLinkSelected()
                         onStatus(
                             resources.getQuantityString(
-                                ViewerResourceBridge.pluralResByName("world_build_studio_linked_prims", "Linked %1\$d prim (root #%2\$d)", "Linked %1\$d prims (root #%2\$d)"),
+                                BuildStudioR.plurals.world_build_studio_linked_prims,
                                 effectiveSelectedIds.size,
                                 effectiveSelectedIds.size,
                                 rootLocalId ?: 0L,
@@ -268,7 +268,7 @@ fun BuildStudioCreateTab(
                 icon = LinkpointIcons.Action.Refresh,
                 onClick = {
                     onClearMultiSelect()
-                    onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_cleared_multi_select", "Cleared multi-select")), false)
+                    onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_cleared_multi_select), false)
                 },
                 modifier =
                 Modifier
@@ -308,9 +308,9 @@ fun BuildStudioCreateTab(
                     onStatus(
                         resources.getString(
                             if (next) {
-                                ViewerResourceBridge.stringResByName("world_build_studio_status_copy_selection_on", "Copy Selection active — tap a surface to rez copies")
+                                BuildStudioR.string.world_build_studio_status_copy_selection_on
                             } else {
-                                ViewerResourceBridge.stringResByName("world_build_studio_status_copy_selection_off", "Copy Selection off")
+                                BuildStudioR.string.world_build_studio_status_copy_selection_off
                             },
                         ),
                         false,
@@ -325,7 +325,7 @@ fun BuildStudioCreateTab(
                 onClick = {
                     val targetIds = effectiveSelectedIds.ifEmpty { listOf(selectedObject.localId) }
                     if (backend.duplicateObjects(targetIds, onError = { onStatus(it, true) })) {
-                        onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_duplicated_object", "Duplicated object")), false)
+                        onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_duplicated_object), false)
                     }
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_duplicate"),
@@ -336,7 +336,7 @@ fun BuildStudioCreateTab(
                 enabled = isConnected && rlvaAllowsEdit,
                 onClick = {
                     if (backend.delinkObjects(listOf(selectedObject.localId), onError = { onStatus(it, true) })) {
-                        onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_delink_requested", "Delink requested")), false)
+                        onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_delink_requested), false)
                     }
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delink"),

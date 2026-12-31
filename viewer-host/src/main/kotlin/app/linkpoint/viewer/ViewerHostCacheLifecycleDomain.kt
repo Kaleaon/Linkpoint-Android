@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CacheLocationChangeResult
 import app.linkpoint.core.cache.CacheOverview
@@ -9,7 +10,6 @@ import app.linkpoint.core.net.ProxyReachabilityTester
 import app.linkpoint.core.net.ProxyTestResult
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import kotlinx.coroutines.Dispatchers
@@ -135,12 +135,12 @@ internal class ViewerHostCacheLifecycleDomainImpl(
     internal fun cacheBucketLabel(bucket: CacheBucket): String = with(host) {
         cacheOperationMessage(
             when (bucket) {
-                CacheBucket.SOUNDS -> ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_CACHE_BUCKET_SOUNDS)
-                CacheBucket.TEXTURES -> ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_CACHE_BUCKET_TEXTURES)
-                CacheBucket.MESHES_ASSETS -> ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_CACHE_BUCKET_MESHES_ASSETS)
-                CacheBucket.GLTF_ASSETS -> ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_CACHE_BUCKET_GLTF_ASSETS)
-                CacheBucket.DOWNLOADS -> ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_CACHE_BUCKET_DOWNLOADS)
-                CacheBucket.STREAMING -> ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_CACHE_BUCKET_STREAMING)
+                CacheBucket.SOUNDS -> ViewerHostR.string.enum_cache_bucket_sounds
+                CacheBucket.TEXTURES -> ViewerHostR.string.enum_cache_bucket_textures
+                CacheBucket.MESHES_ASSETS -> ViewerHostR.string.enum_cache_bucket_meshes_assets
+                CacheBucket.GLTF_ASSETS -> ViewerHostR.string.enum_cache_bucket_gltf_assets
+                CacheBucket.DOWNLOADS -> ViewerHostR.string.enum_cache_bucket_downloads
+                CacheBucket.STREAMING -> ViewerHostR.string.enum_cache_bucket_streaming
             },
         )
     }

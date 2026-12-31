@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.media3.common.PlaybackException
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
@@ -411,7 +413,7 @@ class SharedMediaSheetLogicTest {
         assertTrue("WorldActionSheet must expose Media chip", actionSheetSrc.contains("world_action_media"))
         assertTrue("WorldActionSheet must expose active URL badge", actionSheetSrc.contains("world_action_media_url_badge"))
         assertTrue("ObjectDetailsSummary must list Media Face", actionSheetSrc.contains("DetailRow(stringResource(R.string.world_shared_media_detail_face)"))
-        assertTrue("ObjectDetailsSummary must list Media URL", actionSheetSrc.contains("DetailRow(stringResource(R.string.world_shared_media_url_label)"))
+        assertTrue("ObjectDetailsSummary must list Media URL", actionSheetSrc.contains("DetailRow(stringResource(WorldToolsR.string.world_shared_media_url_label)"))
         assertTrue("ObjectDetailsSummary must list Home URL", actionSheetSrc.contains("DetailRow(stringResource(R.string.world_shared_media_detail_home_url)"))
         assertTrue("ObjectDetailsSummary must list Media State", actionSheetSrc.contains("DetailRow(stringResource(R.string.world_shared_media_detail_state)"))
 
@@ -538,62 +540,62 @@ class SharedMediaSheetLogicTest {
         val auth403 = SharedMediaRecovery.classifyPlaybackError(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, 403)
         assertEquals(SharedMediaStatusKind.FATAL_CANVAS_RECOVERY, auth403.kind)
         assertEquals(SharedMediaRecoveryTarget.EXOPLAYER_RECREATE, auth403.recoveryTarget)
-        assertEquals(R.string.world_shared_media_error_video_http_auth, auth403.message.resId)
+        assertEquals(WorldToolsR.string.world_shared_media_error_video_http_auth, auth403.message.resId)
         assertEquals(listOf(403), auth403.message.formatArgs)
         assertTrue(auth403.isFatalCanvas && auth403.isRetryable && auth403.isError)
 
         val notFound404 = SharedMediaRecovery.classifyPlaybackError(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, 404)
-        assertEquals(R.string.world_shared_media_error_video_http_not_found, notFound404.message.resId)
+        assertEquals(WorldToolsR.string.world_shared_media_error_video_http_not_found, notFound404.message.resId)
         assertEquals(listOf(404), notFound404.message.formatArgs)
 
         val server503 = SharedMediaRecovery.classifyPlaybackError(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, 503)
-        assertEquals(R.string.world_shared_media_error_video_http_server, server503.message.resId)
+        assertEquals(WorldToolsR.string.world_shared_media_error_video_http_server, server503.message.resId)
         assertEquals(listOf(503), server503.message.formatArgs)
 
         val other429 = SharedMediaRecovery.classifyPlaybackError(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, 429)
-        assertEquals(R.string.world_shared_media_error_video_http_other, other429.message.resId)
+        assertEquals(WorldToolsR.string.world_shared_media_error_video_http_other, other429.message.resId)
         assertEquals(listOf(429), other429.message.formatArgs)
 
         val timeout = SharedMediaRecovery.classifyPlaybackError(
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
             null,
         )
-        assertEquals(R.string.world_shared_media_error_video_timeout, timeout.message.resId)
+        assertEquals(WorldToolsR.string.world_shared_media_error_video_timeout, timeout.message.resId)
 
         val network = SharedMediaRecovery.classifyPlaybackError(
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
             null,
         )
-        assertEquals(R.string.world_shared_media_error_video_network, network.message.resId)
+        assertEquals(WorldToolsR.string.world_shared_media_error_video_network, network.message.resId)
 
         val unsupported = SharedMediaRecovery.classifyPlaybackError(
             PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
             null,
         )
-        assertEquals(R.string.world_shared_media_error_video_unsupported_format, unsupported.message.resId)
+        assertEquals(WorldToolsR.string.world_shared_media_error_video_unsupported_format, unsupported.message.resId)
 
         val generic = SharedMediaRecovery.classifyPlaybackError(PlaybackException.ERROR_CODE_UNSPECIFIED, null)
-        assertEquals(R.string.world_shared_media_error_video_generic, generic.message.resId)
+        assertEquals(WorldToolsR.string.world_shared_media_error_video_generic, generic.message.resId)
     }
 
     @Test
     fun touchBlockedNoticeKeepsUnknownDistanceDistinctFromZero() {
         val known = SharedMediaRecovery.touchBlockedNotice(2.5f)
-        assertEquals(R.string.world_shared_media_error_touch_rlva, known.message.resId)
+        assertEquals(WorldToolsR.string.world_shared_media_error_touch_rlva, known.message.resId)
         assertEquals(listOf<Any>(2.5f), known.message.formatArgs)
         assertEquals(SharedMediaStatusKind.POLICY_NOTICE, known.kind)
         assertFalse(known.isRetryable)
 
         // A genuinely known zero limit is still shown as zero.
         val zero = SharedMediaRecovery.touchBlockedNotice(0f)
-        assertEquals(R.string.world_shared_media_error_touch_rlva, zero.message.resId)
+        assertEquals(WorldToolsR.string.world_shared_media_error_touch_rlva, zero.message.resId)
         assertEquals(listOf<Any>(0f), zero.message.formatArgs)
 
         // Unknown / unusable limits never render as a fabricated 0 m.
         for (unknown in listOf<Float?>(null, Float.NaN, Float.POSITIVE_INFINITY, -1f)) {
             val notice = SharedMediaRecovery.touchBlockedNotice(unknown)
             assertEquals(
-                R.string.world_shared_media_error_touch_rlva_unknown_distance,
+                UiStateR.string.world_shared_media_error_touch_rlva_unknown_distance,
                 notice.message.resId,
             )
             assertTrue(notice.message.formatArgs.isEmpty())
@@ -777,7 +779,7 @@ class SharedMediaSheetLogicTest {
             null,
         )
         assertEquals(SharedMediaStatusKind.POLICY_NOTICE, status.kind)
-        assertEquals(R.string.world_shared_media_error_video_cleartext_blocked, status.message.resId)
+        assertEquals(WorldToolsR.string.world_shared_media_error_video_cleartext_blocked, status.message.resId)
         assertNull(status.recoveryTarget)
         assertTrue(status.isError)
         assertFalse("Cleartext policy denials must not offer Retry", status.isRetryable)

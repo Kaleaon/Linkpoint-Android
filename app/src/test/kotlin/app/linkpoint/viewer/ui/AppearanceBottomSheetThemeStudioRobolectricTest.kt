@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.settings.R as SettingsR
 import android.provider.Settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -663,11 +664,11 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("settings_appearance_launcher_card").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_appearance_crt_badge").assertDoesNotExist()
-        composeRule.onNodeWithText(app.getString(R.string.settings_appearance_badge_crt_on), substring = true).assertDoesNotExist()
-        composeRule.onNodeWithText(app.getString(R.string.settings_appearance_badge_crt_off), substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(SettingsR.string.settings_appearance_badge_crt_on), substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(SettingsR.string.settings_appearance_badge_crt_off), substring = true).assertDoesNotExist()
         composeRule.onNodeWithText(app.getString(R.string.settings_appearance_crt_on), substring = true).assertDoesNotExist()
         composeRule.onNodeWithText(app.getString(R.string.settings_appearance_crt_off), substring = true).assertDoesNotExist()
-        composeRule.onNodeWithText(app.getString(R.string.settings_appearance_badge_crt_paused), substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(SettingsR.string.settings_appearance_badge_crt_paused), substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -685,7 +686,7 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val pausedLabel = app.getString(R.string.settings_appearance_badge_crt_paused)
+        val pausedLabel = app.getString(SettingsR.string.settings_appearance_badge_crt_paused)
         val _ = composeRule.onNodeWithText(pausedLabel).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("· $pausedLabel", substring = true).assertIsDisplayed()
     }
@@ -1250,9 +1251,9 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val crtOn = app.getString(R.string.settings_appearance_badge_crt_on)
-            val crtOff = app.getString(R.string.settings_appearance_badge_crt_off)
-            val crtPaused = app.getString(R.string.settings_appearance_badge_crt_paused)
+            val crtOn = app.getString(SettingsR.string.settings_appearance_badge_crt_on)
+            val crtOff = app.getString(SettingsR.string.settings_appearance_badge_crt_off)
+            val crtPaused = app.getString(SettingsR.string.settings_appearance_badge_crt_paused)
 
             val _ = composeRule.onNodeWithText(crtOn).assertIsDisplayed()
             val _ = composeRule.onNodeWithText("· $crtOn", substring = true).assertIsDisplayed()
@@ -1344,9 +1345,9 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val crtOn = app.getString(R.string.settings_appearance_badge_crt_on)
-            val crtOff = app.getString(R.string.settings_appearance_badge_crt_off)
-            val crtPaused = app.getString(R.string.settings_appearance_badge_crt_paused)
+            val crtOn = app.getString(SettingsR.string.settings_appearance_badge_crt_on)
+            val crtOff = app.getString(SettingsR.string.settings_appearance_badge_crt_off)
+            val crtPaused = app.getString(SettingsR.string.settings_appearance_badge_crt_paused)
 
             // Enabled CRT with no pauses shows CRT ON
             val _ = composeRule.onNodeWithText(crtOn).assertIsDisplayed()
@@ -1436,7 +1437,7 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
                 .performScrollToNode(hasTestTag("appearance_crt_scanlines_switch"))
             composeRule.waitForIdle()
 
-            val accessibilityNote = app.getString(R.string.settings_appearance_crt_accessibility_paused_note)
+            val accessibilityNote = app.getString(SettingsR.string.settings_appearance_crt_accessibility_paused_note)
 
             // Normal mode with active CRT shows no paused note
             composeRule.onNodeWithTag("appearance_crt_paused_note").assertDoesNotExist()

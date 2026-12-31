@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -17,7 +18,6 @@ import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.RlvaRestriction
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -118,7 +118,7 @@ class BuildStudioRlvaEditComposeRobolectricTest {
         val objId = UUID.fromString("22222222-2222-4222-8222-222222222224")
         val controllerId = UUID.fromString("33333333-3333-4333-8333-333333333335")
         val selected = configureConnectedSession(app.host.session, selfId, objId)
-        val expectedBanner = app.getString(R.string.core_notice_rlva_edit_restricted)
+        val expectedBanner = app.getString(ViewerHostR.string.core_notice_rlva_edit_restricted)
 
         app.host.setRlvaEnabled(true)
 

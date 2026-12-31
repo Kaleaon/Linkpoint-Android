@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -17,7 +18,6 @@ import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
 import java.io.IOException
@@ -663,8 +663,8 @@ enum class PbrPreviewChannel(
     val tagSuffix: String,
     val labelRes: Int,
 ) {
-    BASE_COLOR(tagSuffix = "base_color", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.UPLOAD_PBR_CHANNEL_BASE_COLOR)),
-    NORMAL(tagSuffix = "normal", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.UPLOAD_PBR_CHANNEL_NORMAL)),
-    ROUGHNESS(tagSuffix = "roughness", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.UPLOAD_PBR_CHANNEL_ROUGHNESS)),
-    OCCLUSION(tagSuffix = "occlusion", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.UPLOAD_PBR_CHANNEL_OCCLUSION)),
+    BASE_COLOR(tagSuffix = "base_color", labelRes = ViewerHostR.string.upload_pbr_channel_base_color),
+    NORMAL(tagSuffix = "normal", labelRes = ViewerHostR.string.upload_pbr_channel_normal),
+    ROUGHNESS(tagSuffix = "roughness", labelRes = ViewerHostR.string.upload_pbr_channel_roughness),
+    OCCLUSION(tagSuffix = "occlusion", labelRes = ViewerHostR.string.upload_pbr_channel_occlusion),
 }

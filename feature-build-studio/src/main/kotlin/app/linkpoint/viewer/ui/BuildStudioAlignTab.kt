@@ -1,13 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.res.Resources
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 fun executeBuildStudioAlign(
     backend: BuildMutationBackend,
     resources: Resources,
@@ -39,7 +39,7 @@ fun executeBuildStudioAlign(
             onReject()
             onStatus(
                 resources.getQuantityString(
-                    ViewerResourceBridge.pluralRes(ViewerHostPluralKey.WORLD_BUILD_ALIGN_ALL_LOCKED),
+                    BuildStudioR.plurals.world_build_align_all_locked,
                     result.skippedLockedCount,
                     result.skippedLockedCount,
                 ),
@@ -48,14 +48,14 @@ fun executeBuildStudioAlign(
         } else if (result.skippedLockedCount > 0) {
             onStatus(
                 resources.getQuantityString(
-                    ViewerResourceBridge.pluralRes(ViewerHostPluralKey.WORLD_BUILD_ALIGN_ALREADY_ALIGNED_WITH_SKIPPED),
+                    BuildStudioR.plurals.world_build_align_already_aligned_with_skipped,
                     result.skippedLockedCount,
                     result.skippedLockedCount,
                 ),
                 false,
             )
         } else {
-            onStatus(resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_ALIGN_ALREADY_ALIGNED)), false)
+            onStatus(resources.getString(BuildStudioR.string.world_build_align_already_aligned), false)
         }
         return
     }
@@ -109,9 +109,9 @@ fun replayBuildStudioBatchHistory(
     ) {
         onApplied(targetPositions)
         val pluralRes = if (isRedo) {
-            ViewerResourceBridge.pluralRes(ViewerHostPluralKey.WORLD_BUILD_ALIGN_REDO_APPLIED)
+            BuildStudioR.plurals.world_build_align_redo_applied
         } else {
-            ViewerResourceBridge.pluralRes(ViewerHostPluralKey.WORLD_BUILD_ALIGN_UNDO_APPLIED)
+            BuildStudioR.plurals.world_build_align_undo_applied
         }
         onStatus(resources.getQuantityString(pluralRes, updates.size, updates.size), false)
     } else {
@@ -149,18 +149,18 @@ fun resolveBuildUndoRedoUiState(
     val preferBatchCreationUndo = canUndoBatchCreation && (activeTab == BuildStudioTab.ARRAY || (!canUndoBatch && !canUndoBuild))
     val preferBatchUndo = !preferBatchCreationUndo && canUndoBatch && (activeTab == BuildStudioTab.ALIGN || lastEditWasBatch || !canUndoBuild)
     val preferBatchRedo = canRedoBatch && (activeTab == BuildStudioTab.ALIGN || lastEditWasBatch || !canRedoBuild)
-    val alignLabel = resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_ALIGN_EDIT_KIND))
-    val arrayLabel = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_tab_array", "Array"))
+    val alignLabel = resources.getString(UiStateR.string.world_build_align_edit_kind)
+    val arrayLabel = resources.getString(BuildStudioR.string.world_build_studio_tab_array)
     val undoContentDesc = when {
-        preferBatchCreationUndo -> resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_UNDO_KIND_CD), arrayLabel)
-        preferBatchUndo -> resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_UNDO_KIND_CD), alignLabel)
-        nextUndoKindLabel != null -> resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_UNDO_KIND_CD), nextUndoKindLabel)
-        else -> resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_UNDO_ACTION))
+        preferBatchCreationUndo -> resources.getString(BuildStudioR.string.world_build_undo_kind_cd, arrayLabel)
+        preferBatchUndo -> resources.getString(BuildStudioR.string.world_build_undo_kind_cd, alignLabel)
+        nextUndoKindLabel != null -> resources.getString(BuildStudioR.string.world_build_undo_kind_cd, nextUndoKindLabel)
+        else -> resources.getString(UiComponentsR.string.shell_undo_action)
     }
     val redoContentDesc = when {
-        preferBatchRedo -> resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_REDO_KIND_CD), alignLabel)
-        nextRedoKindLabel != null -> resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_REDO_KIND_CD), nextRedoKindLabel)
-        else -> resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_REDO_ACTION))
+        preferBatchRedo -> resources.getString(BuildStudioR.string.world_build_redo_kind_cd, alignLabel)
+        nextRedoKindLabel != null -> resources.getString(BuildStudioR.string.world_build_redo_kind_cd, nextRedoKindLabel)
+        else -> resources.getString(UiStateR.string.shell_redo_action)
     }
     return BuildUndoRedoUiState(
         canUndo = canUndoBatchCreation || canUndoBatch || (hasSelectedObject && canUndoBuild),
