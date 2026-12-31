@@ -3412,6 +3412,7 @@
     <string name="theme_studio_error_unable_open_selected">選択したファイルを開けませんでした。</string>
     <string name="theme_studio_error_unable_read_file">ファイルを読み込めませんでした。</string>
     <string name="theme_studio_error_unsupported_version">未対応のテーマバージョンです: %1$s。バージョン %2$d のみ対応しています。</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint はコントラストを保護するため描画色を自動調整します。</string>
     <string name="theme_studio_low_contrast_title">低コントラスト</string>
     <string name="theme_studio_name_label">テーマ名</string>
     <string name="theme_studio_name_placeholder">マイ Linkpoint テーマ</string>

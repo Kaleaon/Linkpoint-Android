@@ -3503,6 +3503,7 @@
     <string name="theme_studio_error_unable_open_selected">Unable to open selected file.</string>
     <string name="theme_studio_error_unable_read_file">Unable to read file.</string>
     <string name="theme_studio_error_unsupported_version">Unsupported theme version: %1$s. Only version %2$d is supported.</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint adjusts rendered colors to protect contrast.</string>
     <string name="theme_studio_low_contrast_title">Low contrast</string>
     <string name="theme_studio_name_label">Theme name</string>
     <string name="theme_studio_name_placeholder">My Linkpoint theme</string>

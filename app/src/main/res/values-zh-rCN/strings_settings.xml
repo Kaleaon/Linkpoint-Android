@@ -3412,6 +3412,7 @@
     <string name="theme_studio_error_unable_open_selected">无法打开所选文件。</string>
     <string name="theme_studio_error_unable_read_file">无法读取文件。</string>
     <string name="theme_studio_error_unsupported_version">不支持的主题版本：%1$s。仅支持版本 %2$d。</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint 会自动调整渲染颜色以保护对比度。</string>
     <string name="theme_studio_low_contrast_title">对比度偏低</string>
     <string name="theme_studio_name_label">主题名称</string>
     <string name="theme_studio_name_placeholder">我的 Linkpoint 主题</string>

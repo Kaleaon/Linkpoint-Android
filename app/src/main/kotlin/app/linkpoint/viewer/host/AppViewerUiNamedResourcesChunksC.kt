@@ -1439,6 +1439,7 @@ internal fun resolveStringResChunk20(name: String): Int = when (name) {
     "theme_studio_error_unable_open_selected" -> R.string.theme_studio_error_unable_open_selected
     "theme_studio_error_unable_read_file" -> R.string.theme_studio_error_unable_read_file
     "theme_studio_error_unsupported_version" -> R.string.theme_studio_error_unsupported_version
+    "theme_studio_low_contrast_adjusted_note" -> R.string.theme_studio_low_contrast_adjusted_note
     "theme_studio_low_contrast_title" -> R.string.theme_studio_low_contrast_title
     "theme_studio_name_label" -> R.string.theme_studio_name_label
     "theme_studio_name_placeholder" -> R.string.theme_studio_name_placeholder
