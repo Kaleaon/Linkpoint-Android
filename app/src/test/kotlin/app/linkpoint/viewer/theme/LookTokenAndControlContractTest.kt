@@ -2733,13 +2733,25 @@ class LookTokenAndControlContractTest {
             val resolved = LookResolver.resolve(pack, scheme, extra)
 
             val defaultCard = resolveThemedBorderSpec(resolved)
-            val expectedDefaultWidth = if (resolved.usesRetroBevelChrome()) 0.dp else resolved.controlBorderWidth
+            val suppressByDefault = resolved.usesRetroBevelChrome() ||
+                (pack.look.card == CardStyle.TONAL && !resolved.highContrast)
+            val expectedDefaultWidth = if (suppressByDefault) 0.dp else resolved.controlBorderWidth
             assertEquals("${pack.key} default border width", expectedDefaultWidth, defaultCard.width)
             assertEquals("${pack.key} default border color", resolved.controlBorder, defaultCard.color)
             assertEquals("${pack.key} default card shape", resolved.cardShape, defaultCard.shape)
             if (resolved.usesRetroBevelChrome()) {
                 val optInCard = resolveThemedBorderSpec(resolved, allowOnRetroBevel = true)
                 assertEquals("${pack.key} allowOnRetroBevel border width", resolved.controlBorderWidth, optInCard.width)
+            }
+            if (pack.look.card == CardStyle.TONAL) {
+                val optInCard = resolveThemedBorderSpec(resolved, allowOnTonal = true)
+                assertEquals("${pack.key} allowOnTonal border width", resolved.controlBorderWidth, optInCard.width)
+
+                val hcScheme = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, pack)
+                val hcResolved = LookResolver.resolve(pack, hcScheme, hcExtra, highContrast = true)
+                val hcDefaultCard = resolveThemedBorderSpec(hcResolved)
+                assertEquals("${pack.key} high-contrast border width", hcResolved.controlBorderWidth, hcDefaultCard.width)
             }
 
             assertEquals("${pack.key} tile shape", resolved.tileShape, resolveThemedBorderSpec(resolved, role = ThemedSurfaceRole.TILE).shape)
@@ -2758,7 +2770,7 @@ class LookTokenAndControlContractTest {
                 width = 2.dp,
                 shape = CircleShape,
             )
-            val expectedOverrideWidth = if (resolved.usesRetroBevelChrome()) 0.dp else 2.dp
+            val expectedOverrideWidth = if (suppressByDefault) 0.dp else 2.dp
             assertEquals(expectedOverrideWidth, overridden.width)
             assertEquals(overrideColor, overridden.color)
             assertEquals(CircleShape, overridden.shape)
@@ -2769,6 +2781,16 @@ class LookTokenAndControlContractTest {
                     width = 2.dp,
                     shape = CircleShape,
                     allowOnRetroBevel = true,
+                )
+                assertEquals(2.dp, optInOverridden.width)
+            }
+            if (pack.look.card == CardStyle.TONAL) {
+                val optInOverridden = resolveThemedBorderSpec(
+                    look = resolved,
+                    color = overrideColor,
+                    width = 2.dp,
+                    shape = CircleShape,
+                    allowOnTonal = true,
                 )
                 assertEquals(2.dp, optInOverridden.width)
             }
@@ -9665,15 +9687,56 @@ class LookTokenAndControlContractTest {
         assertEquals(RoundedCornerShape(8.dp), pspXmbTaskbar.buttonShape)
         assertEquals(RoundedCornerShape(8.dp), pspXmbTaskbar.quickChatShape)
 
-        // TERMINAL_BAR and LCARS_ELBOW join FLAT, RULE, and EDITORIAL in omitting the redundant ThemedHorizontalDivider
+        // TERMINAL_BAR, LCARS_ELBOW, and STARGATE_TACTICAL join FLAT, RULE, and EDITORIAL in omitting the redundant ThemedHorizontalDivider
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.TERMINAL_BAR))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.FLAT))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.RULE))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.EDITORIAL))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.LCARS_ELBOW))
+        assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.STARGATE_TACTICAL))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.STANDARD))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.GLASS))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.GEOMETRIC_STEPPED))
+
+        val stargateScheme = buildLinkpointColorScheme(Palettes.byKey("stargate_atlantis"), LayoutPacks.STARGATE)
+        val stargateActive = LookResolver.resolveFloaterChrome(
+            layout = LayoutPacks.STARGATE,
+            colorScheme = stargateScheme,
+            isActive = true,
+            isShaded = false,
+            highContrast = false,
+        )
+        val stargateInactive = LookResolver.resolveFloaterChrome(
+            layout = LayoutPacks.STARGATE,
+            colorScheme = stargateScheme,
+            isActive = false,
+            isShaded = false,
+            highContrast = false,
+        )
+        val stargateActiveHc = LookResolver.resolveFloaterChrome(
+            layout = LayoutPacks.STARGATE,
+            colorScheme = stargateScheme,
+            isActive = true,
+            isShaded = false,
+            highContrast = true,
+        )
+        val defaultExpanded = LookResolver.resolveFloaterChrome(
+            layout = LayoutPacks.DEFAULT,
+            colorScheme = buildLinkpointColorScheme(Palettes.byKey("classic"), LayoutPacks.DEFAULT),
+            isActive = true,
+            isShaded = false,
+        )
+
+        val activeGeom = requireNotNull(app.linkpoint.viewer.ui.resolveStargateHeaderRuleGeometry(stargateActive, shaded = false, highContrast = false))
+        val inactiveGeom = requireNotNull(app.linkpoint.viewer.ui.resolveStargateHeaderRuleGeometry(stargateInactive, shaded = false, highContrast = false))
+        val activeHcGeom = requireNotNull(app.linkpoint.viewer.ui.resolveStargateHeaderRuleGeometry(stargateActiveHc, shaded = false, highContrast = true))
+        assertTrue(activeGeom.dividerStrokeWidth > inactiveGeom.dividerStrokeWidth)
+        assertTrue(activeGeom.chevronStripHeight > inactiveGeom.chevronStripHeight)
+        assertTrue(activeHcGeom.dividerStrokeWidth > activeGeom.dividerStrokeWidth)
+        assertTrue(activeHcGeom.chevronStripHeight > activeGeom.chevronStripHeight)
+        assertTrue(activeGeom.activeChevronIndex > inactiveGeom.activeChevronIndex)
+        assertEquals(null, app.linkpoint.viewer.ui.resolveStargateHeaderRuleGeometry(stargateActive, shaded = true, highContrast = false))
+        assertEquals(null, app.linkpoint.viewer.ui.resolveStargateHeaderRuleGeometry(defaultExpanded, shaded = false, highContrast = false))
     }
 
     @Test

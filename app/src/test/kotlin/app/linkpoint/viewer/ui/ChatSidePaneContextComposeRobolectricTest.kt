@@ -78,6 +78,12 @@ class ChatSidePaneContextComposeRobolectricTest {
         (field.get(session) as MutableStateFlow<T>).value = value
     }
 
+    private fun setSessionAgentId(session: ViewerSession, agentId: UUID?) {
+        val field = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        field.isAccessible = true
+        field.set(session, agentId)
+    }
+
     @Test
     fun nonWorldSplitHost_defaultsToCollapsedOnWideBookAndTabletopViewports() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -314,14 +320,18 @@ class ChatSidePaneContextComposeRobolectricTest {
             assertTrue(sidePaneVisible)
             assertTrue(selectionState.isSplitDetailPaneActive)
             val _ = composeRule.onNodeWithTag("detail_inspector_chat").assertIsDisplayed()
+            val _ = composeRule
+                .onNodeWithText(app.getString(R.string.split_detail_chat_thread_context_title))
+                .assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("detail_chat_context_card").assertIsDisplayed()
             val _ = composeRule.onAllNodesWithText("Da Boom").onFirst().assertIsDisplayed()
             val _ = composeRule.onAllNodesWithText("Nyx Vaher").onFirst().assertIsDisplayed()
             composeRule.onNodeWithText("Local transcript message should not be duplicated").assertDoesNotExist()
+            composeRule.onNodeWithTag("detail_chat_action_teleport").assertDoesNotExist()
             composeRule.onNodeWithTag("detail_chat_reply_input").assertDoesNotExist()
             composeRule.onNodeWithTag("detail_chat_reply_send").assertDoesNotExist()
 
-            // Switch to IM thread -> shows peer presence and Profile/Mute quick actions.
+            // Switch to IM thread -> shows peer presence and Profile/Mute/Teleport quick actions.
             composeRule.runOnUiThread {
                 selectionState.selectChatThread(ChatDetailSelection.Im(peerId, "Nyx Vaher"))
             }
@@ -330,6 +340,13 @@ class ChatSidePaneContextComposeRobolectricTest {
             val _ = composeRule.onNodeWithText(app.getString(R.string.presence_status_online)).assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("detail_chat_action_profile").assertHeightIsAtLeast(48.dp)
             val _ = composeRule.onNodeWithTag("detail_chat_action_mute").assertHeightIsAtLeast(48.dp)
+            val _ = composeRule
+                .onNodeWithTag("detail_chat_action_teleport")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .assertTextContains(app.getString(R.string.shell_root_teleport))
             composeRule.onNodeWithTag("detail_chat_reply_input").assertDoesNotExist()
 
             // Switch to Conference thread -> shows participant summary without duplicating messages.
@@ -809,6 +826,146 @@ class ChatSidePaneContextComposeRobolectricTest {
             setSessionFlow(session, "_groupSessionRosters", emptyMap<UUID, Map<UUID, GroupSessionParticipant>>())
             setSessionFlow(session, "_groupChat", emptyMap<UUID, List<GroupChatEntry>>())
             setSessionFlow(session, "_conferenceChat", emptyMap<UUID, List<ConferenceChatEntry>>())
+        }
+    }
+
+    @Test
+    fun chatDetailInspector_imTeleportActionGatesStateLaunchesDialogDismissesOnSwitchAndSurfacesRlvaOrError() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val session = host.session
+        val selfId = UUID.fromString("00000000-0000-4000-8000-00000000dd01")
+        val peerId = UUID.fromString("00000000-0000-4000-8000-00000000dd02")
+        val rlvaRestrictedError = app.getString(UiComponentsR.string.core_notice_rlva_teleport_lure_restricted)
+        val fallbackOfferError = app.getString(R.string.social_profile_error_send_tp_offer)
+        val prevRlvaEnabled = session.rlva.enabled
+
+        setSessionAgentId(session, selfId)
+        setSessionFlow(session, "_state", ConnectionState.DISCONNECTED)
+        setSessionFlow(
+            session,
+            "_friends",
+            listOf(
+                Friend(
+                    id = peerId,
+                    name = "Nyx Vaher",
+                    online = true,
+                    rightsGiven = 0,
+                    rightsHas = 0,
+                ),
+            ),
+        )
+
+        val selectionState = NonWorldSplitSelectionState().apply {
+            selectChatThread(ChatDetailSelection.Im(peerId, "Nyx Vaher"))
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = host,
+                        destination = NavDestination.CHAT,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = true,
+                        onToggleSidePaneVisible = {},
+                        selectionState = selectionState,
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("chat_primary_content")) {
+                            Text("Primary Chat")
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Expanded Chat side pane shows Thread Context heading.
+            val _ = composeRule
+                .onNodeWithText(app.getString(R.string.split_detail_chat_thread_context_title))
+                .assertIsDisplayed()
+
+            // Disconnected state disables Teleport action.
+            val _ = composeRule
+                .onNodeWithTag("detail_chat_action_teleport")
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+
+            // Connected state with selfId as peer disables Teleport action.
+            setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            composeRule.runOnUiThread {
+                selectionState.selectChatThread(ChatDetailSelection.Im(selfId, "Self Resident"))
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule
+                .onNodeWithTag("detail_chat_action_teleport")
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+
+            // Connected state with another peer enables 48dp Teleport action and opens HostTeleportMessageDialog.
+            composeRule.runOnUiThread {
+                selectionState.selectChatThread(ChatDetailSelection.Im(peerId, "Nyx Vaher"))
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule
+                .onNodeWithTag("detail_chat_action_teleport")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("teleport_message_dialog").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("teleport_message_recipient").assertTextContains("Nyx Vaher", substring = true)
+
+            // Switching threads dismisses any open teleport dialog and hides Teleport on Local chat.
+            composeRule.runOnUiThread {
+                selectionState.selectChatThread(ChatDetailSelection.Local)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("teleport_message_dialog").assertDoesNotExist()
+            composeRule.onNodeWithTag("detail_chat_action_teleport").assertDoesNotExist()
+
+            // Confirming while RLVa @showloc is restricted surfaces localized RLVa restriction banner.
+            session.rlva.enabled = true
+            val _ = session.rlva.processCommand(UUID.randomUUID(), "Collar", "@showloc=n")
+            composeRule.runOnUiThread {
+                selectionState.selectChatThread(ChatDetailSelection.Im(peerId, "Nyx Vaher"))
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_chat_action_teleport").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("teleport_message_confirm_btn").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("teleport_message_dialog").assertDoesNotExist()
+            val _ = composeRule
+                .onNodeWithTag("detail_inspector_status_banner")
+                .assertIsDisplayed()
+                .assertTextContains(rlvaRestrictedError)
+
+            // Clearing RLVa and confirming without a live circuit surfaces localized fallback error banner.
+            session.rlva.clearAll()
+            val _ = composeRule.onNodeWithTag("detail_chat_action_teleport").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("teleport_message_confirm_btn").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("teleport_message_dialog").assertDoesNotExist()
+            val _ = composeRule
+                .onNodeWithTag("detail_inspector_status_banner")
+                .assertIsDisplayed()
+                .assertTextContains(fallbackOfferError)
+        } finally {
+            session.rlva.clearAll()
+            session.rlva.enabled = prevRlvaEnabled
+            setSessionAgentId(session, null)
+            setSessionFlow(session, "_state", ConnectionState.DISCONNECTED)
+            setSessionFlow(session, "_friends", emptyList<Friend>())
         }
     }
 }

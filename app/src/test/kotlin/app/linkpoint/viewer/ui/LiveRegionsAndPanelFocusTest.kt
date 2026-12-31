@@ -32,23 +32,10 @@ class LiveRegionsAndPanelFocusTest {
         if (file.name == "WorldScreen.kt") {
             return readUiPackageSource()
         }
+        if (file.name == "GlesWorldRenderer.kt") {
+            return KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world.gles")
+        }
         val files = when (file.name) {
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
             "SettingsScreen.kt" -> listOf(
                 file,
                 File(file.parentFile, "SettingsLocalRegionPanel.kt"),

@@ -7894,7 +7894,10 @@ class AppearanceBakingPipelineTest {
                     ),
                 )
                 val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "initial wearables bake finished") {
-                    !it.isActive && sim.appearancePackets.isNotEmpty()
+                    !it.isActive
+                }
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial wearables AgentSetAppearance packet") {
+                    sim.appearancePackets.isNotEmpty()
                 }
                 session.clearAppearanceSyncStatus()
                 sharedTextureFetches.set(0)

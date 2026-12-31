@@ -383,8 +383,8 @@ class WinampClassicShellRobolectricTest {
         composeRule.runOnUiThread { host.toggleMasterMute() }
         composeRule.waitForIdle()
 
-        // Switch to non-retro pack and verify flat border is preserved without retro bevels.
-        activePackKey = "firestorm"
+        // Switch to non-retro, non-tonal pack and verify flat border is preserved without retro bevels.
+        activePackKey = "polished"
         composeRule.waitForIdle()
 
         val flatSoundModifiers = composeRule

@@ -9,10 +9,18 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.MiniMapState
@@ -38,6 +46,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import android.graphics.Canvas as AndroidCanvas
+import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -547,6 +556,87 @@ class WorldMinimapRadarChromeTest {
                 bmp.recycle()
             }
         }
+    }
+
+    @Test
+    fun cyberpunkMinimapCrosshairStrokeScalesByDensityAndClampsTo2DpInHighContrast() {
+        val palette = Palettes.byKey("vaporwave")
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK)
+        val standardTokens = resolveMinimapRadarChromeTokens(
+            navChrome = NavChrome.CYBERPUNK,
+            colorScheme = cs,
+            extra = extra,
+            highContrast = false,
+        )
+        val highContrastTokens = resolveMinimapRadarChromeTokens(
+            navChrome = NavChrome.CYBERPUNK,
+            colorScheme = cs,
+            extra = extra,
+            highContrast = true,
+        )
+
+        assertEquals(1.dp, standardTokens.cyberpunkCrosshairStrokeWidth)
+        assertEquals(2.dp, highContrastTokens.cyberpunkCrosshairStrokeWidth)
+
+        fun measureCrosshairBandPx(
+            tokens: MinimapRadarChromeTokens,
+            density: Float,
+        ): Int {
+            val sizePx = 120
+            val image = ImageBitmap(sizePx, sizePx)
+            val canvas = ComposeCanvas(image)
+            CanvasDrawScope().draw(
+                density = Density(density),
+                layoutDirection = LayoutDirection.Ltr,
+                canvas = canvas,
+                size = Size(sizePx.toFloat(), sizePx.toFloat()),
+            ) {
+                drawMinimapRadarChrome(
+                    tokens = tokens,
+                    primary = cs.primary,
+                    secondary = cs.secondary,
+                    trackOutline = extra.trackOutline,
+                    reticleHalo = extra.reticleHalo,
+                    specularHighlight = extra.specularHighlight,
+                    radarSurfaceColor = cs.surfaceContainerLow,
+                )
+            }
+            val bitmap = image.asAndroidBitmap()
+            val sampleX = sizePx / 4
+            var nonTransparent = 0
+            for (y in 0 until sizePx) {
+                if ((bitmap.getPixel(sampleX, y) ushr 24) != 0) {
+                    nonTransparent++
+                }
+            }
+            assertTrue(
+                "Expected visible crosshair pixels at x=$sampleX (density=$density)",
+                nonTransparent > 0,
+            )
+            if (tokens.cyberpunkCrosshairStrokeWidth.value * density >= 2f) {
+                val centerColor = bitmap.getPixel(sampleX, sizePx / 2)
+                assertEquals(
+                    "Expected center pixel to match Cyberpunk crosshair color at density=$density",
+                    requireNotNull(tokens.cyberpunkRadarColors).crosshair.toArgb(),
+                    centerColor,
+                )
+            }
+            return nonTransparent
+        }
+
+        val standard1x = measureCrosshairBandPx(standardTokens, density = 1f)
+        val standard3x = measureCrosshairBandPx(standardTokens, density = 3f)
+        val highContrast3x = measureCrosshairBandPx(highContrastTokens, density = 3f)
+
+        assertTrue(
+            "Expected Cyberpunk crosshair to scale with display density (1x=$standard1x, 3x=$standard3x)",
+            standard3x > standard1x,
+        )
+        assertTrue(
+            "Expected Cyberpunk crosshair to thicken in High Contrast mode (standard3x=$standard3x, hc3x=$highContrast3x)",
+            highContrast3x > standard3x,
+        )
     }
 
     @Test

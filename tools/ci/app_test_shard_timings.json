@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "source": "app/build/test-results/testDebugUnitTest",
-  "classCount": 1126,
-  "totalSeconds": 3442.445,
+  "classCount": 1127,
+  "totalSeconds": 3443.877,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -13,6 +13,7 @@
     "app/linkpoint/viewer/BenchmarkIntentHandlingTest": 3.49,
     "app/linkpoint/viewer/BoundedBitmapDecoderTest": 1.39,
     "app/linkpoint/viewer/BoxUnpackCoordinatorTest": 0.91,
+    "app/linkpoint/viewer/BrutalistBorderlessSurfaceGuardrailTest": 1.432,
     "app/linkpoint/viewer/BubbleChatActivityHostResolutionTest": 2.9,
     "app/linkpoint/viewer/BugReportKeyManifestBuildTest": 0.055,
     "app/linkpoint/viewer/BuildLogicPluginAdoptionGuardrailTest": 0.13,

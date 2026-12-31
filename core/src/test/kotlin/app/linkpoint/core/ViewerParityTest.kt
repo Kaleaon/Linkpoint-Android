@@ -1049,7 +1049,12 @@ class ViewerParityTest {
                 val mediaJobsField = ViewerSession::class.java.getDeclaredField("mediaFetchJobs").apply { isAccessible = true }
 
                 @Suppress("UNCHECKED_CAST")
-                val inFlightMediaJobs = (mediaJobsField.get(session) as Map<UUID, kotlinx.coroutines.Job>).values.toList()
+                val inFlightMediaJobs = buildList {
+                    val iterator = (mediaJobsField.get(session) as Map<UUID, kotlinx.coroutines.Job>).values.iterator()
+                    while (iterator.hasNext()) {
+                        add(iterator.next())
+                    }
+                }
                 inFlightMediaJobs.forEach { it.join() }
                 assertTrue("Expected all media impls to be initialized", mediaObjectIds.all { session.mediaImplFor(it, 0) != null })
 
