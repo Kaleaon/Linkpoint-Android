@@ -755,6 +755,9 @@
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">Вкл. — 3D-разрешение снижено (50%–72%) и частота кадров ограничена 30 FPS для экономии заряда</string>
     <string name="settings_graphics_battery_saver_summary_off">Выкл. — снижает 3D-разрешение и ограничивает кадры до 30 FPS для экономии батареи</string>
     <string name="settings_graphics_bloom_strength_label">Сила свечения Bloom</string>
+    <string name="settings_graphics_confirm_delete_preset_action">Удалить</string>
+    <string name="settings_graphics_confirm_delete_preset_message">Безвозвратно удаляет сохранённый графический пресет «%1$s».</string>
+    <string name="settings_graphics_confirm_delete_preset_title">Удалить графический пресет?</string>
     <string name="settings_graphics_delete_preset_cd">Удалить сохранённый пресет %1$s</string>
     <string name="settings_graphics_draw_distance_summary">Горизонт видимости примов, мешей и резидентов (32–512 м, стандарт SL)</string>
     <string name="settings_graphics_dynamic_res_scaling">Динамическое масштабирование разрешения</string>

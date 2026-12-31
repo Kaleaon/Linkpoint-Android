@@ -2111,6 +2111,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_shared_media_state_playing">In riproduzione</string>
     <string name="world_shared_media_state_stopped">Interrotto</string>
     <string name="world_shared_media_url_placeholder">Inserisci URL media</string>
+    <string name="world_sound_bookmark_confirm_delete_message">Rimuove definitivamente il segnalibro stream salvato \"%1$s\".</string>
+    <string name="world_sound_bookmark_confirm_delete_title">Eliminare il segnalibro stream?</string>
     <string name="world_sound_bookmark_dialog_add_title">Salva flusso</string>
     <string name="world_sound_bookmark_dialog_rename_title">Rinomina preferito</string>
     <string name="world_sound_bookmark_label_field">Nome del preferito</string>

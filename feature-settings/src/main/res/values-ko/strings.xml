@@ -755,6 +755,9 @@
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">켜짐 — 3D 해상도를 낮추고 (50%–72%) 30 FPS로 제한하여 모바일 배터리를 절약합니다</string>
     <string name="settings_graphics_battery_saver_summary_off">꺼짐 — 3D 렌더링 해상도를 줄이고 30 FPS로 제한해 전력 효율을 높입니다</string>
     <string name="settings_graphics_bloom_strength_label">블룸 발광 강도</string>
+    <string name="settings_graphics_confirm_delete_preset_action">삭제</string>
+    <string name="settings_graphics_confirm_delete_preset_message">저장된 그래픽 프리셋 \"%1$s\"을(를) 영구적으로 삭제합니다.</string>
+    <string name="settings_graphics_confirm_delete_preset_title">그래픽 프리셋을 삭제할까요?</string>
     <string name="settings_graphics_delete_preset_cd">저장된 프리셋 %1$s 삭제</string>
     <string name="settings_graphics_draw_distance_summary">프림, 메시, 거주자의 가시 범위 (32m–512m, SL 표준)</string>
     <string name="settings_graphics_dynamic_res_scaling">동적 해상도 스케일링</string>

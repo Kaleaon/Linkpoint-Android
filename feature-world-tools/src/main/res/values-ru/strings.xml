@@ -2162,6 +2162,8 @@
     <string name="world_shared_media_state_playing">Воспроизведение</string>
     <string name="world_shared_media_state_stopped">Остановлено</string>
     <string name="world_shared_media_url_placeholder">Введите URL медиа</string>
+    <string name="world_sound_bookmark_confirm_delete_message">Безвозвратно удаляет сохранённую закладку потока «%1$s».</string>
+    <string name="world_sound_bookmark_confirm_delete_title">Удалить закладку потока?</string>
     <string name="world_sound_bookmark_dialog_add_title">Сохранить поток</string>
     <string name="world_sound_bookmark_dialog_rename_title">Переименовать закладку</string>
     <string name="world_sound_bookmark_label_field">Название закладки</string>

@@ -1878,6 +1878,12 @@
     <string name="world_phototools_camera_preset_name">カメラプリセット名</string>
     <string name="world_phototools_camera_roll">カメラロール</string>
     <string name="world_phototools_cinematic_look_studio">シネマティックルック&amp;スタジオ</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">保存済みカメラプリセット「%1$s」を完全に削除します。</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">カメラプリセットを削除しますか？</string>
+    <string name="world_phototools_confirm_delete_look_message">保存済みルック「%1$s」を完全に削除します。</string>
+    <string name="world_phototools_confirm_delete_look_title">保存済みルックを削除しますか？</string>
+    <string name="world_phototools_confirm_delete_rail_message">保存済みカメラレール「%1$s」を完全に削除します。</string>
+    <string name="world_phototools_confirm_delete_rail_title">カメラレールを削除しますか？</string>
     <string name="world_phototools_contrast_label">コントラスト</string>
     <string name="world_phototools_delete_look">ルックを削除</string>
     <string name="world_phototools_delete_preset">プリセットを削除</string>
@@ -1906,6 +1912,7 @@
     <string name="world_phototools_lightning_activity">避雷活動</string>
     <string name="world_phototools_look_name">ルック名</string>
     <string name="world_phototools_midtones">ミッドトーン</string>
+    <string name="world_phototools_overwrite_bookmark_undo">カメラプリセット「%1$s」を更新しました</string>
     <string name="world_phototools_overwrite_preset">プリセットを上書き</string>
     <string name="world_phototools_panel_subtitle">EEP照明 · カメラリグ · 2Dおよび360°撮影</string>
     <string name="world_phototools_panel_title">フォトツールスタジオ</string>
@@ -1932,7 +1939,9 @@
     <string name="world_phototools_quality_thermal_note">熱保護が有効な間、SSAO、TAA、SSR は一時停止します。</string>
     <string name="world_phototools_reset_cam">リセットカム</string>
     <string name="world_phototools_reset_cam_feedback">カメラを標準フレーミングにリセットしました（FOV 60°、ロール 0°）。</string>
+    <string name="world_phototools_reset_cam_undo">カメラを標準フレーミングにリセットしました</string>
     <string name="world_phototools_reset_look">リセットルック</string>
+    <string name="world_phototools_reset_look_undo">ルックをデフォルトにリセットしました</string>
     <string name="world_phototools_saturation_label">彩度</string>
     <string name="world_phototools_save_look">ルックを保存</string>
     <string name="world_phototools_save_preset">プリセットを保存</string>

@@ -755,6 +755,9 @@
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">Ativo — resolução 3D reduzida (escala 50%–72%) e taxa limitada a 30 FPS para prolongar a bateria</string>
     <string name="settings_graphics_battery_saver_summary_off">Desativado — reduz a resolução 3D e limita os quadros a 30 FPS para economizar bateria</string>
     <string name="settings_graphics_bloom_strength_label">Intensidade do brilho Bloom</string>
+    <string name="settings_graphics_confirm_delete_preset_action">Excluir</string>
+    <string name="settings_graphics_confirm_delete_preset_message">Remove permanentemente a predefinição gráfica salva \"%1$s\".</string>
+    <string name="settings_graphics_confirm_delete_preset_title">Excluir predefinição gráfica?</string>
     <string name="settings_graphics_delete_preset_cd">Excluir predefinição salva %1$s</string>
     <string name="settings_graphics_draw_distance_summary">Horizonte de visibilidade para prims, malhas e residentes (32m–512m, padrão SL)</string>
     <string name="settings_graphics_dynamic_res_scaling">Escala dinâmica de resolução</string>

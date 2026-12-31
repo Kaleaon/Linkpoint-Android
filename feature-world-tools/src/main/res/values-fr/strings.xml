@@ -2111,6 +2111,8 @@
     <string name="world_shared_media_state_playing">Lecture en cours</string>
     <string name="world_shared_media_state_stopped">Arrêté</string>
     <string name="world_shared_media_url_placeholder">Saisir l\'URL du média</string>
+    <string name="world_sound_bookmark_confirm_delete_message">Supprime définitivement le favori de flux enregistré \"%1$s\".</string>
+    <string name="world_sound_bookmark_confirm_delete_title">Supprimer le favori de flux ?</string>
     <string name="world_sound_bookmark_dialog_add_title">Enregistrer le flux</string>
     <string name="world_sound_bookmark_dialog_rename_title">Renommer le favori</string>
     <string name="world_sound_bookmark_label_field">Nom du favori</string>

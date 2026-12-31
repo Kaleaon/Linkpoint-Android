@@ -2111,6 +2111,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_shared_media_state_playing">Reproduciendo</string>
     <string name="world_shared_media_state_stopped">Detenido</string>
     <string name="world_shared_media_url_placeholder">Introduce la URL de medios</string>
+    <string name="world_sound_bookmark_confirm_delete_message">Elimina permanentemente el marcador de transmisión guardado \"%1$s\".</string>
+    <string name="world_sound_bookmark_confirm_delete_title">¿Eliminar marcador de transmisión?</string>
     <string name="world_sound_bookmark_dialog_add_title">Guardar transmisión</string>
     <string name="world_sound_bookmark_dialog_rename_title">Renombrar marcador</string>
     <string name="world_sound_bookmark_label_field">Nombre del marcador</string>

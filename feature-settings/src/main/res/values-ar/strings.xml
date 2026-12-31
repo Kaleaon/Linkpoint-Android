@@ -755,6 +755,9 @@
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">نشط — تقليل دقة 3D (&#x2066;50%–72%&#x2069;) وتحديد الإطارات عند 30 إطاراً/ث لإطالة عمر البطارية</string>
     <string name="settings_graphics_battery_saver_summary_off">متوقف — يقلل دقة العرض 3D ويحدد الإطارات عند 30 إطاراً/ث لتوفير الطاقة</string>
     <string name="settings_graphics_bloom_strength_label">قوة توهج الإضاءة</string>
+    <string name="settings_graphics_confirm_delete_preset_action">حذف</string>
+    <string name="settings_graphics_confirm_delete_preset_message">يزيل نهائياً إعداد الرسومات المسبق المحفوظ \"%1$s\".</string>
+    <string name="settings_graphics_confirm_delete_preset_title">حذف إعداد الرسومات المسبق؟</string>
     <string name="settings_graphics_delete_preset_cd">حذف الإعداد المحفوظ %1$s</string>
     <string name="settings_graphics_draw_distance_summary">أفق الرؤية للأشكال والشبكات والمقيمين (&#x2066;32م–512م&#x2069;، معيار SL)</string>
     <string name="settings_graphics_dynamic_res_scaling">تحجيم الدقة الديناميكي</string>

@@ -755,6 +755,9 @@
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">Actif — résolution 3D réduite (échelle 50%–72%) et cadence limitée à 30 FPS pour préserver la batterie</string>
     <string name="settings_graphics_battery_saver_summary_off">Désactivé — réduit la résolution 3D et limite à 30 FPS pour économiser la batterie mobile</string>
     <string name="settings_graphics_bloom_strength_label">Intensité de la lueur Bloom</string>
+    <string name="settings_graphics_confirm_delete_preset_action">Supprimer</string>
+    <string name="settings_graphics_confirm_delete_preset_message">Supprime définitivement le préréglage graphique enregistré \"%1$s\".</string>
+    <string name="settings_graphics_confirm_delete_preset_title">Supprimer le préréglage graphique ?</string>
     <string name="settings_graphics_delete_preset_cd">Supprimer le préréglage enregistré %1$s</string>
     <string name="settings_graphics_draw_distance_summary">Horizon de visibilité des prims, maillages et résidents (32m–512m, standard SL)</string>
     <string name="settings_graphics_dynamic_res_scaling">Mise à l’échelle dynamique de la résolution</string>

@@ -755,6 +755,9 @@
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">Aktiv — 3D-Auflösung reduziert (Skalierung 50%–72%) und Bildrate auf 30 FPS begrenzt für längere Akkulaufzeit</string>
     <string name="settings_graphics_battery_saver_summary_off">Aus — senkt 3D-Renderauflösung und begrenzt Bildrate auf 30 FPS für mobile Energieeffizienz</string>
     <string name="settings_graphics_bloom_strength_label">Bloom-Leuchtstärke</string>
+    <string name="settings_graphics_confirm_delete_preset_action">Löschen</string>
+    <string name="settings_graphics_confirm_delete_preset_message">Entfernt dauerhaft das gespeicherte Grafik-Preset \"%1$s\".</string>
+    <string name="settings_graphics_confirm_delete_preset_title">Grafik-Preset löschen?</string>
     <string name="settings_graphics_delete_preset_cd">Gespeichertes Preset %1$s löschen</string>
     <string name="settings_graphics_draw_distance_summary">Sichtbarkeitshorizont für Prims, Meshes und Bewohner (32m–512m, SL-Standard)</string>
     <string name="settings_graphics_dynamic_res_scaling">Dynamische Auflösungsskalierung</string>

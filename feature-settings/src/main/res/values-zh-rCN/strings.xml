@@ -755,6 +755,9 @@
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">已开启 — 降低 3D 分辨率（50%–72%）并将帧率限制在 30 FPS 以延长续航</string>
     <string name="settings_graphics_battery_saver_summary_off">已关闭 — 降低 3D 渲染分辨率并将帧率限制为 30 FPS 以节省移动电量</string>
     <string name="settings_graphics_bloom_strength_label">泛光强度</string>
+    <string name="settings_graphics_confirm_delete_preset_action">删除</string>
+    <string name="settings_graphics_confirm_delete_preset_message">永久删除已保存的图形预设\"%1$s\"。</string>
+    <string name="settings_graphics_confirm_delete_preset_title">删除图形预设？</string>
     <string name="settings_graphics_delete_preset_cd">删除已保存的预设 %1$s</string>
     <string name="settings_graphics_draw_distance_summary">图元、网格与居民的可见距离（32m–512m，SL 标准）</string>
     <string name="settings_graphics_dynamic_res_scaling">动态分辨率缩放</string>

@@ -2009,6 +2009,8 @@
     <string name="world_shared_media_state_playing">正在播放</string>
     <string name="world_shared_media_state_stopped">已停止</string>
     <string name="world_shared_media_url_placeholder">输入媒体 URL</string>
+    <string name="world_sound_bookmark_confirm_delete_message">永久删除已保存的音频流书签\"%1$s\"。</string>
+    <string name="world_sound_bookmark_confirm_delete_title">删除音频流书签？</string>
     <string name="world_sound_bookmark_dialog_add_title">收藏音频流</string>
     <string name="world_sound_bookmark_dialog_rename_title">重命名收藏</string>
     <string name="world_sound_bookmark_label_field">收藏名称</string>
