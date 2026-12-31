@@ -617,13 +617,13 @@ private fun LagMeterCauseSection(
     val headingColor = tintedColors?.textTint ?: ColorContrast.ensureMinContrast(
         fg = cs.onSurfaceVariant,
         bg = effectiveBg,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = resolvedLook.textFloor,
     )
     val iconTint = tintedColors?.iconTint ?: accentColor
     val bodyTextColor = ColorContrast.ensureMinContrast(
         fg = cs.onSurface,
         bg = effectiveBg,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = resolvedLook.textFloor,
     )
 
     val regionLabel = regionName?.takeIf { it.isNotBlank() }

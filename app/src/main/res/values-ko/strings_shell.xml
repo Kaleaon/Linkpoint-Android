@@ -1891,7 +1891,7 @@
     <string name="shell_notification_center_destination_host">대상 호스트: %1$s</string>
     <string name="shell_notification_center_dismiss">닫기</string>
     <string name="shell_notification_center_do_not_disturb">을 얻지 말라</string>
-    <string name="shell_notification_center_from">부터: %1$s</string>
+    <string name="shell_notification_center_from">보낸 사람: %1$s</string>
     <string name="shell_notification_center_grant">주요 특징</string>
     <string name="shell_notification_center_join_chat">채팅 참여</string>
     <string name="shell_notification_center_join_group">그룹 가입</string>

@@ -1,3 +1,0 @@
-voice_controls_sheet|overlay_catalog_foldable_book_600dp|horizontal_overflow|node#1 (child='voice_master_audio_mute', ancestor='voice_controls_sheet')
-voice_controls_sheet|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='tool_panel_chrome_header'
-voice_controls_sheet|overlay_catalog_foldable_tabletop_600dp|vertical_clipping|node#1 (child='voice_master_audio_mute', ancestor='voice_controls_sheet')
