@@ -17,6 +17,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -1875,7 +1876,7 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
         var useLight by mutableStateOf(true)
         var activePack by mutableStateOf<LayoutPack>(LayoutPacks.SKEUOMORPH)
         var highContrast by mutableStateOf(true)
-        var sliderValue by mutableStateOf(0.5f)
+        var sliderValue by mutableFloatStateOf(0.5f)
         var textValue by mutableStateOf("High contrast")
 
         fun hasNonZeroShadow(modifiers: List<ModifierInfo>): Boolean = modifiers.any { info ->

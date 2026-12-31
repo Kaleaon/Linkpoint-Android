@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -246,7 +247,7 @@ class BuildStudioAndSettingsChipSemanticsRobolectricTest {
             ownerMask = ObjectPermissionsLogic.PERM_ALL,
             nextOwnerMask = ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_COPY,
         )
-        var faceIdx by mutableStateOf(-1)
+        var faceIdx by mutableIntStateOf(-1)
         var livePreview by mutableStateOf(true)
         var uvTransform by mutableStateOf(UvTransformState())
 

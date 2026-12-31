@@ -2317,7 +2317,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="split_detail_inventory_trash_confirm_body">Déplacer « %1$s » vers la corbeille ?</string>
     <string name="split_detail_inventory_trash_failed">Impossible de déplacer « %1$s » vers la corbeille</string>
     <string name="split_detail_inventory_trashed_notice">« %1$s » déplacé vers la corbeille</string>
-    <string name="split_detail_inventory_wear_failed">Impossible de porter « %1$s »</string>
     <string name="split_detail_label_area">Surface</string>
     <string name="split_detail_label_balance">Solde</string>
     <string name="split_detail_label_blocked_objects">Objets</string>
