@@ -351,7 +351,14 @@ class GlesPbrColorSpaceTest {
 
         val skyEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.SKY, useEs3 = true).fragmentSource
         assertTrue(skyEs3.contains("uniform float uLinearOutput;"))
-        assertTrue(skyEs3.contains("srgbToLinear(uCloudTint.rgb)"))
+        assertTrue(skyEs3.contains("srgbToLinear(sunTex.rgb)"))
+        assertTrue(skyEs3.contains("if (uLinearOutput < 0.5)"))
+        assertTrue(skyEs3.contains("toneMapSky(col)"))
+
+        val skyCloudsEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.SKY_CLOUDS, useEs3 = true).fragmentSource
+        assertTrue(skyCloudsEs3.contains("uniform float uLinearOutput;"))
+        assertTrue(skyCloudsEs3.contains("if (uLinearOutput < 0.5)"))
+        assertTrue(skyCloudsEs3.contains("toneMapSky(color)"))
 
         val precipEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WEATHER_PRECIP, useEs3 = true).fragmentSource
         assertTrue(precipEs3.contains("uniform float uLinearOutput;"))
@@ -368,6 +375,7 @@ class GlesPbrColorSpaceTest {
 
         for (id in listOf(
             GlesShaderProgramId.SKY,
+            GlesShaderProgramId.SKY_CLOUDS,
             GlesShaderProgramId.TERRAIN,
             GlesShaderProgramId.WATER,
             GlesShaderProgramId.PARTICLE,

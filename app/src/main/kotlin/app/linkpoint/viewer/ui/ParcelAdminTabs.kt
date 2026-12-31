@@ -54,6 +54,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.CapacitySegmentedMeter
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -62,7 +63,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
-import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -205,14 +205,16 @@ internal fun ParcelAdminScreenState.GeneralTabContent(
                     color = contentCs.onSurfaceVariant,
                 )
             }
-            ThemedLinearTrack(
-                progress = primFraction,
-                fillColor = if (primFraction >= 0.90f) contentCs.error else contentCs.primary,
+            val hasPrimCounts = p.totalPrims != null && p.maxPrims != null && (p.maxPrims ?: 0) > 0
+            CapacitySegmentedMeter(
+                ratio = if (hasPrimCounts) primFraction else null,
+                segments = 24,
+                isLive = hasPrimCounts,
+                height = 10.dp,
                 contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
                 modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(8.dp)
                     .testTag("parcel_prim_usage_meter"),
             )
             ThemedFlowActionRow(

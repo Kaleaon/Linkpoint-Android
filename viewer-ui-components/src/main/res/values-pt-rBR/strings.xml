@@ -1694,6 +1694,7 @@
     <string name="inventory_hygiene_badge_keep">Manter</string>
     <string name="inventory_hygiene_badge_no_copy_protected">Sem cópia · Protegido</string>
     <string name="inventory_hygiene_badge_worn_protected">Vestido · Protegido</string>
+    <string name="inventory_hygiene_batch_limit_notice">Mostrando os %1$d principais de %2$d — limpe este lote para exibir os resultados restantes.</string>
     <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
     <string name="inventory_hygiene_bloat_empty">Ainda não há pastas pessoais com itens para classificar.</string>
     <string name="inventory_hygiene_bloat_rank">#%1$d</string>

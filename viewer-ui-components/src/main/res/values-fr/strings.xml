@@ -1694,6 +1694,7 @@
     <string name="inventory_hygiene_badge_keep">Conserver</string>
     <string name="inventory_hygiene_badge_no_copy_protected">Non copiable · Protégé</string>
     <string name="inventory_hygiene_badge_worn_protected">Porté · Protégé</string>
+    <string name="inventory_hygiene_batch_limit_notice">Affichage des %1$d premiers sur %2$d — nettoyez ce lot pour afficher les résultats restants.</string>
     <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
     <string name="inventory_hygiene_bloat_empty">Aucun dossier personnel rempli à classer pour le moment.</string>
     <string name="inventory_hygiene_bloat_rank">#%1$d</string>

@@ -140,6 +140,49 @@ class CheckCanonicalWorkloadWorkflowsTest(unittest.TestCase):
                 errors,
             )
 
+    def test_detects_allow_missing_metrics_in_opensim_workload_refresh(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            _copy_fixture_repo(root)
+            wf = root / ".github/workflows/opensim-workload-baseline-refresh.yml"
+            text = wf.read_text(encoding="utf-8").replace(
+                "--no-fail-on-regression",
+                "--no-fail-on-regression \\\n            --allow-missing-metrics",
+                1,
+            )
+            wf.write_text(text, encoding="utf-8")
+
+            errors = guardrail.check_repo(root)
+            self.assertTrue(
+                any(
+                    "opensim-workload-baseline-refresh.yml" in err
+                    and "--allow-missing-metrics" in err
+                    for err in errors
+                ),
+                errors,
+            )
+
+    def test_detects_missing_fail_closed_candidate_validation_in_opensim_workload_refresh(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            _copy_fixture_repo(root)
+            wf = root / ".github/workflows/opensim-workload-baseline-refresh.yml"
+            text = wf.read_text(encoding="utf-8").replace(
+                "promote_device_baselines.py",
+                "other_script.py",
+            )
+            wf.write_text(text, encoding="utf-8")
+
+            errors = guardrail.check_repo(root)
+            self.assertTrue(
+                any(
+                    "opensim-workload-baseline-refresh.yml" in err
+                    and "promote_device_baselines.py" in err
+                    for err in errors
+                ),
+                errors,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

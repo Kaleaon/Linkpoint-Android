@@ -307,13 +307,16 @@ internal fun ViewerSession.applyDeviceTierImpl(newTier: DeviceTier, syncLocalMes
     seenOfflineImKeys.updateMaxEntries(defaults.seenOfflineImKeysCap)
     confirmedMissingInventoryItemIdsBacking.updateMaxEntries(defaults.confirmedMissingInventoryItemIdsCap)
 
+    var droppedTierFrames: MutableList<MediaFrameEvent>? = null
     synchronized(mediaFrameQueueLock) {
         effectiveMaxMediaFrameQueueBytes = defaults.mediaFrameQueueMaxBytes.coerceAtLeast(1L)
         while (mediaFrameQueue.isNotEmpty() && mediaFrameQueueBytes > effectiveMaxMediaFrameQueueBytes) {
             val dropped = mediaFrameQueue.removeFirst()
             mediaFrameQueueBytes = (mediaFrameQueueBytes - dropped.frame.rgba.size.toLong()).coerceAtLeast(0L)
+            val _ = (droppedTierFrames ?: ArrayList<MediaFrameEvent>().also { droppedTierFrames = it }).add(dropped)
         }
     }
+    droppedTierFrames?.forEach { it.frame.release() }
 
     trimServerDmHistoryToCaps(defaults)
     worldRegions.updateBudget(defaults.resolveNeighborStorageBudget(batterySaverEnabled = batterySaverEnabled))
@@ -516,40 +519,21 @@ internal fun ViewerSession.updateTypingSettingsImpl(
  * lock-guarded state.
  */
 internal fun ViewerSession.updateTypingSettingsImpl(settings: OutgoingTypingSettings) {
-    var sendStopLocalChat = false
-    var typingStateChanged = false
-    var animToStop: Pair<UUID, Boolean>? = null
     var imPeersToStop: List<UUID> = emptyList()
     synchronized(outgoingTypingLock) {
         typingSettingsBacking = settings
-        if (!settings.sendLocalTypingIndicators && localTypingIndicatorSent) {
-            localTypingIndicatorSent = false
-            updateTypingAgentStateLocked(false)
-            sendStopLocalChat = true
-            typingStateChanged = true
-        }
-        if (!settings.playTypingAnimation) {
-            activeTypingAnimationId?.let { prevAnim ->
-                activeTypingAnimationId = null
-                animToStop = prevAnim to false
-            }
-        }
         if (!settings.sendImTypingIndicators && outgoingImTypingPeers.isNotEmpty()) {
             imPeersToStop = outgoingImTypingPeers.toList()
             outgoingImTypingPeers.clear()
         }
     }
+    if (!settings.sendLocalTypingIndicators || !settings.playTypingAnimation) {
+        stopOutgoingLocalTyping(
+            stopIndicator = !settings.sendLocalTypingIndicators,
+            stopAnimation = !settings.playTypingAnimation,
+        )
+    }
     val c = circuit ?: return
-    if (sendStopLocalChat && rlva.canSendChat(0)) {
-        c.send(Messages.chatFromViewer(agentId, sessionId, "", ChatType.STOP_TYPING, 0))
-    }
-    animToStop?.let { anim ->
-        localAnimationTracker.recordUpdate(anim.first, anim.second)
-        c.send(Messages.agentAnimations(agentId, sessionId, listOf(anim)))
-    }
-    if (typingStateChanged) {
-        sendAgentUpdate()
-    }
     if (imPeersToStop.isNotEmpty()) {
         val fromName = login?.fullName
         if (fromName != null) {
@@ -841,6 +825,8 @@ internal fun ViewerSession.resetPresenceState() {
 }
 
 internal fun ViewerSession.resetSessionState() {
+    val originBeforeReset = inventoryOriginScope ?: snapshotCurrentOriginScope()
+    inventoryOriginScope = null
     resetEnvironmentState()
     _viewerTime.value = null
     cancelProfileWaits()
@@ -862,7 +848,7 @@ internal fun ViewerSession.resetSessionState() {
     resetPresenceState()
     val snapshotBeforeReset = _inventory.value
     if (snapshotBeforeReset.folders.isNotEmpty() || snapshotBeforeReset.items.isNotEmpty()) {
-        onBeforeInventoryReset?.invoke(snapshotBeforeReset)
+        onBeforeInventoryReset?.invoke(InventoryResetSnapshot(snapshotBeforeReset, originBeforeReset))
     }
     updateInventoryState { _, index ->
         index.clear()
@@ -1406,9 +1392,21 @@ internal fun ViewerSession.voiceModerationContextImpl(): app.linkpoint.core.voic
 }
 
 internal fun ViewerSession.clearMediaFrameQueue() {
-    synchronized(mediaFrameQueueLock) {
-        mediaFrameQueue.clear()
-        mediaFrameQueueBytes = 0L
+    val cleared = synchronized(mediaFrameQueueLock) {
+        if (mediaFrameQueue.isEmpty()) {
+            mediaFrameQueueBytes = 0L
+            emptyList()
+        } else {
+            val out = ArrayList<MediaFrameEvent>(mediaFrameQueue.size)
+            while (mediaFrameQueue.isNotEmpty()) {
+                val _ = out.add(mediaFrameQueue.removeFirst())
+            }
+            mediaFrameQueueBytes = 0L
+            out
+        }
+    }
+    for (event in cleared) {
+        event.frame.release()
     }
 }
 
@@ -1421,9 +1419,15 @@ internal fun ViewerSession.clearMediaFrameQueue() {
  * is not loading or playing.
  */
 internal fun ViewerSession.submitMediaFrameImpl(objectId: UUID, faceIndex: Int, frame: MediaFrame): Boolean {
-    if (!frame.isValid) return false
+    if (!frame.isValid) {
+        frame.release()
+        return false
+    }
     val frameBytes = frame.rgba.size.toLong()
-    if (frameBytes > effectiveMaxMediaFrameQueueBytes) return false
+    if (frameBytes > effectiveMaxMediaFrameQueueBytes) {
+        frame.release()
+        return false
+    }
     val key = objectId to faceIndex
     var accepted = false
     var changed = false
@@ -1440,19 +1444,33 @@ internal fun ViewerSession.submitMediaFrameImpl(objectId: UUID, faceIndex: Int, 
         }
     }
     if (changed) bumpMediaImplRevision()
-    if (!accepted) return false
+    if (!accepted) {
+        frame.release()
+        return false
+    }
+    var droppedFrames: MutableList<MediaFrameEvent>? = null
+    var rejectedForBudget = false
     synchronized(mediaFrameQueueLock) {
         val currentBudget = effectiveMaxMediaFrameQueueBytes
-        if (frameBytes > currentBudget) return false
-        while (mediaFrameQueue.size >= MAX_MEDIA_FRAMES_QUEUED ||
-            (mediaFrameQueue.isNotEmpty() && mediaFrameQueueBytes + frameBytes > currentBudget)
-        ) {
-            val dropped = mediaFrameQueue.removeFirst()
-            mediaFrameQueueBytes = (mediaFrameQueueBytes - dropped.frame.rgba.size.toLong()).coerceAtLeast(0L)
+        if (frameBytes > currentBudget) {
+            rejectedForBudget = true
+        } else {
+            while (mediaFrameQueue.size >= MAX_MEDIA_FRAMES_QUEUED ||
+                (mediaFrameQueue.isNotEmpty() && mediaFrameQueueBytes + frameBytes > currentBudget)
+            ) {
+                val dropped = mediaFrameQueue.removeFirst()
+                mediaFrameQueueBytes = (mediaFrameQueueBytes - dropped.frame.rgba.size.toLong()).coerceAtLeast(0L)
+                val _ = (droppedFrames ?: ArrayList<MediaFrameEvent>().also { droppedFrames = it }).add(dropped)
+            }
+            mediaFrameQueue.addLast(MediaFrameEvent(objectId, faceIndex, frame))
+            mediaFrameQueueBytes += frameBytes
         }
-        mediaFrameQueue.addLast(MediaFrameEvent(objectId, faceIndex, frame))
-        mediaFrameQueueBytes += frameBytes
     }
+    if (rejectedForBudget) {
+        frame.release()
+        return false
+    }
+    droppedFrames?.forEach { it.frame.release() }
     return true
 }
 

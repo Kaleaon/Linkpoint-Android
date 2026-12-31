@@ -19,7 +19,8 @@ import org.junit.Test
  * Guardrail tests for [app.linkpoint.viewer.ui.components.ThemedViewportOverlay] and
  * [ThemedSurfaceRole.VIEWPORT_OVERLAY]:
  *
- * 1. Verifies that all nine migrated floating 3D overlays resolve non-null contrast-clamped
+ * 1. Verifies that all migrated floating 3D overlays (HUD pills, banners, modal drawers,
+ *    tablet dialogs, map sheets, and camera trackpad) resolve non-null contrast-clamped
  *    1dp borders in Metro standard mode and 2dp borders meeting the high-contrast chrome floor
  *    in Metro high-contrast mode across canonical palettes.
  * 2. Verifies that Metro flat border suppression for non-floating `CARD` and `TILE` surfaces
@@ -144,6 +145,42 @@ class ViewportOverlayBorderGuardrailTest {
                 containerColor = bannerSurface,
                 borderColor = cs.error,
             ),
+            // 11. MaterialEditorDialog bounded tablet modal
+            OverlayStyleCase(
+                name = "MaterialEditorDialog.boundedTabletModal",
+                containerColor = cs.background,
+                borderColor = null,
+            ),
+            // 12. PlacesDrawerModalOverlay slide-over drawer
+            OverlayStyleCase(
+                name = "PlacesDrawerModalOverlay.drawer",
+                containerColor = look.panelSurface,
+                borderColor = null,
+            ),
+            // 13. NotificationCenterUi slide-over drawer
+            OverlayStyleCase(
+                name = "NotificationCenterUi.drawer",
+                containerColor = look.panelSurface,
+                borderColor = null,
+            ),
+            // 14. WardrobeHygieneDrawer modal drawer
+            OverlayStyleCase(
+                name = "WardrobeHygieneDrawer.drawer",
+                containerColor = look.panelSurface,
+                borderColor = null,
+            ),
+            // 15. MapInspectorUi floating World Map inspector sheet
+            OverlayStyleCase(
+                name = "MapInspectorUi.sheet",
+                containerColor = cs.surfaceContainerLow,
+                borderColor = null,
+            ),
+            // 16. WorldTouchCockpitTrackpad camera orbit trackpad
+            OverlayStyleCase(
+                name = "WorldTouchCockpitTrackpad.cameraTrackpad",
+                containerColor = cs.surfaceContainerLow,
+                borderColor = null,
+            ),
         )
     }
 
@@ -249,6 +286,115 @@ class ViewportOverlayBorderGuardrailTest {
             "Metro high-contrast viewport overlay border guardrail failed:\n${failures.joinToString("\n")}",
             failures.isEmpty(),
         )
+    }
+
+    @Test
+    fun migratedModalOverlaysPreserveEdgeToEdgeBorderlessAndOpaquePanelFillsInMetro() {
+        val pack = LayoutPacks.METRO
+        for (highContrast in listOf(false, true)) {
+            val expectedWidth = if (highContrast) 2.dp else 1.dp
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, scheme = cs, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+
+                // MaterialEditorDialog: bounded tablet modal gets Metro overlay border; full-screen phone stays borderless.
+                val boundedMaterialEditor = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    containerColor = cs.background,
+                    useDefaultBorder = true,
+                    allowBorderlessInBrutalist = false,
+                    allowSurfaceTreatment = false,
+                )
+                assertEquals(
+                    "${palette.key} hc=$highContrast MaterialEditorDialog bounded modal must preserve cs.background",
+                    cs.background,
+                    boundedMaterialEditor.containerColor,
+                )
+                assertEquals(
+                    "${palette.key} hc=$highContrast MaterialEditorDialog bounded modal must get $expectedWidth border",
+                    expectedWidth,
+                    boundedMaterialEditor.border?.width,
+                )
+
+                val fullScreenMaterialEditor = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    containerColor = cs.background,
+                    useDefaultBorder = false,
+                    allowBorderlessInBrutalist = true,
+                    allowSurfaceTreatment = false,
+                )
+                assertNull(
+                    "${palette.key} hc=$highContrast MaterialEditorDialog full-screen phone mode must stay borderless",
+                    fullScreenMaterialEditor.border,
+                )
+
+                // PlacesDrawerModalOverlay: docked slide-over drawer gets Metro overlay border; full-width stays borderless.
+                val dockedPlacesDrawer = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    containerColor = look.panelSurface,
+                    useDefaultBorder = true,
+                )
+                assertEquals(
+                    "${palette.key} hc=$highContrast PlacesDrawerModalOverlay must preserve opaque look.panelSurface",
+                    look.panelSurface,
+                    dockedPlacesDrawer.containerColor,
+                )
+                assertEquals(
+                    "${palette.key} hc=$highContrast PlacesDrawerModalOverlay docked mode must get $expectedWidth border",
+                    expectedWidth,
+                    dockedPlacesDrawer.border?.width,
+                )
+
+                val fullWidthPlacesDrawer = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    containerColor = look.panelSurface,
+                    useDefaultBorder = false,
+                )
+                assertNull(
+                    "${palette.key} hc=$highContrast PlacesDrawerModalOverlay full-width mode must stay borderless",
+                    fullWidthPlacesDrawer.border,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun nonMetroLayoutPacksKeepIdenticalBorderForViewportOverlayAndPanel() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL.filter { it.look.card != CardStyle.FLAT }) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, scheme = cs, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+
+                val panelStyle = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = ThemedSurfaceRole.PANEL,
+                    containerColor = look.panelSurface,
+                )
+                val overlayStyle = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    containerColor = look.panelSurface,
+                )
+                assertEquals(
+                    "${pack.key} hc=$highContrast VIEWPORT_OVERLAY must match PANEL border on non-Metro packs",
+                    panelStyle.border,
+                    overlayStyle.border,
+                )
+            }
+        }
     }
 
     @Test

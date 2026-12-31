@@ -19,8 +19,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.HudToolbarActionIds
 import app.linkpoint.viewer.data.HudToolbarDisplayMode
 import app.linkpoint.viewer.data.HudToolbarDockEdge
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -46,10 +48,12 @@ fun HudToolbarCatalogChip(
     onOpenToolbarButtons: () -> Unit,
     onSelectDisplayMode: (HudToolbarDisplayMode) -> Unit,
     modifier: Modifier = Modifier,
+    contentDescriptionOverride: String? = null,
+    stateDescription: String? = null,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val label = stringResource(spec.labelRes)
-    val contentDesc = stringResource(spec.contentDescriptionRes)
+    val contentDesc = contentDescriptionOverride ?: stringResource(spec.contentDescriptionRes)
     val longPressLabel = stringResource(FeatureWorldToolsR.string.hud_toolbar_long_press_hint)
     val showLabel = displayMode == HudToolbarDisplayMode.ICONS_AND_LABELS
 
@@ -64,6 +68,7 @@ fun HudToolbarCatalogChip(
             selected = active,
             enabled = enabled,
             contentDescription = contentDesc,
+            stateDescription = stateDescription,
             recessed = recessed,
             allowHairlineTab = false,
             modifier = modifier
@@ -108,11 +113,22 @@ fun WorldHudSideToolbarDockRail(
     onSelectDisplayMode: (HudToolbarDisplayMode) -> Unit,
     modifier: Modifier = Modifier,
     sideToolbarScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    movementActionState: HudMovementActionState? = null,
 ) {
     val specs = remember(buttonIds) {
         buttonIds.mapNotNull { HudToolbarActionCatalog.findById(it) }
     }
-    if (specs.isEmpty()) return
+    val visibleSpecs = specs.filter { spec ->
+        !(spec.id == HudToolbarActionIds.CORE_FLY && movementActionState != null && !movementActionState.flyVisible)
+    }
+    if (visibleSpecs.isEmpty()) return
+
+    val rlvaLockedState = stringResource(ViewerResourceBridge.stringResByName("world_rlva_locked_state", "Locked by RLVa"))
+    val postureExpandedState = stringResource(ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded"))
+    val postureCollapsedState = stringResource(ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed"))
+    val flyParcelRestrictedCd = stringResource(
+        ViewerResourceBridge.stringResByName("world_fly_parcel_restricted_cd", "Fly (parcel restricts flying)"),
+    )
 
     val baseSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
     val scaledMetrics = computeWorldSideToolbarScaledMetrics(
@@ -136,19 +152,37 @@ fun WorldHudSideToolbarDockRail(
         horizontalAlignment = horizontalAlignment,
         verticalArrangement = Arrangement.spacedBy(scaledMetrics.itemSpacingDp),
     ) {
-        for (spec in specs) {
+        for (spec in visibleSpecs) {
+            val actionEnabled = when (spec.id) {
+                HudToolbarActionIds.CORE_POSTURE -> enabled && (movementActionState?.postureEnabled ?: true)
+                HudToolbarActionIds.CORE_SIT -> enabled && (movementActionState?.sitEnabled ?: true)
+                HudToolbarActionIds.CORE_FLY -> enabled && (movementActionState?.flyEnabled ?: true)
+                else -> enabled
+            }
+            val actionStateDescription = when (spec.id) {
+                HudToolbarActionIds.CORE_POSTURE -> if (activeIndicators.postureExpanded) postureExpandedState else postureCollapsedState
+                HudToolbarActionIds.CORE_SIT -> if (movementActionState?.sitRlvaLocked == true) rlvaLockedState else null
+                HudToolbarActionIds.CORE_FLY -> if (movementActionState?.flyRlvaLocked == true) rlvaLockedState else null
+                else -> null
+            }
+            val actionContentDescription = when (spec.id) {
+                HudToolbarActionIds.CORE_FLY -> if (movementActionState?.parcelAllowsFly == false) flyParcelRestrictedCd else null
+                else -> null
+            }
             HudToolbarCatalogChip(
                 spec = spec,
                 edge = edge,
                 displayMode = scaledMetrics.effectiveDisplayMode,
                 active = HudToolbarActionCatalog.isActionActive(spec.id, activeIndicators),
-                enabled = enabled,
+                enabled = actionEnabled,
                 recessed = recessed,
                 minHeight = scaledMetrics.chipMinHeightDp,
                 onClick = { onDispatchAction(spec.id) },
                 onRemoveButton = { onRemoveButton(spec.id) },
                 onOpenToolbarButtons = onOpenToolbarButtons,
                 onSelectDisplayMode = onSelectDisplayMode,
+                contentDescriptionOverride = actionContentDescription,
+                stateDescription = actionStateDescription,
             )
         }
     }

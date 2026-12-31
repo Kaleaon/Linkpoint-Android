@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -91,8 +92,8 @@ fun resolveSegmentedMeterState(
         }
 
         else -> when {
-            criticalThreshold != null && clamped > criticalThreshold -> SegmentedMeterTone.CRITICAL
-            warnThreshold != null && clamped > warnThreshold -> SegmentedMeterTone.WARNING
+            criticalThreshold != null && clamped >= criticalThreshold -> SegmentedMeterTone.CRITICAL
+            warnThreshold != null && clamped >= warnThreshold -> SegmentedMeterTone.WARNING
             else -> SegmentedMeterTone.NOMINAL
         }
     }
@@ -224,6 +225,7 @@ fun SegmentedMeter(
     height: Dp = 8.dp,
     segmentGap: Dp = 2.dp,
     contentDescription: String? = null,
+    stateDescription: String? = null,
 ) {
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
@@ -263,6 +265,9 @@ fun SegmentedMeter(
                 progressBarRangeInfo = rangeInfo
                 if (contentDescription != null) {
                     this.contentDescription = contentDescription
+                }
+                if (!stateDescription.isNullOrBlank()) {
+                    this.stateDescription = stateDescription
                 }
             },
     ) {
@@ -340,4 +345,75 @@ fun SegmentedMeter(
             }
         }
     }
+}
+
+const val CAPACITY_METER_WARN_THRESHOLD = 0.7f
+const val CAPACITY_METER_CRITICAL_THRESHOLD = 0.9f
+
+/**
+ * Pure, JVM-testable state resolver for [CapacitySegmentedMeter], mapping a `0f..1f` capacity
+ * utilization ratio with lower-is-better thresholds (`0.7f` warning, `0.9f` critical) and C.17
+ * muted state when [isLive] is `false` or [ratio] is `null`/non-finite.
+ */
+fun resolveCapacitySegmentedMeterState(
+    ratio: Float?,
+    segments: Int = 24,
+    isLive: Boolean = true,
+    warnThreshold: Float = CAPACITY_METER_WARN_THRESHOLD,
+    criticalThreshold: Float = CAPACITY_METER_CRITICAL_THRESHOLD,
+): SegmentedMeterState = resolveSegmentedMeterState(
+    value = ratio,
+    min = 0f,
+    max = 1f,
+    segments = segments,
+    isLive = isLive,
+    higherIsBetter = false,
+    warnThreshold = warnThreshold,
+    criticalThreshold = criticalThreshold,
+)
+
+/**
+ * Capacity-oriented wrapper around [SegmentedMeter] for `0f..1f` utilization ratios (parcel prims,
+ * cache budgets, per-bucket and per-grid quotas). Uses `higherIsBetter = false` with 70% warning
+ * and 90% critical thresholds, and renders in muted neutral when [ratio] is `null` or [isLive] is
+ * `false`.
+ */
+@Composable
+fun CapacitySegmentedMeter(
+    ratio: Float?,
+    modifier: Modifier = Modifier,
+    segments: Int = 24,
+    isLive: Boolean = true,
+    warnThreshold: Float = CAPACITY_METER_WARN_THRESHOLD,
+    criticalThreshold: Float = CAPACITY_METER_CRITICAL_THRESHOLD,
+    nominalColor: Color = MaterialTheme.colorScheme.primary,
+    warnColor: Color = LocalLinkpoint.current.warn,
+    errorColor: Color = MaterialTheme.colorScheme.error,
+    mutedColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    inactiveColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    height: Dp = 8.dp,
+    segmentGap: Dp = 2.dp,
+    contentDescription: String? = null,
+    stateDescription: String? = null,
+) {
+    SegmentedMeter(
+        value = ratio,
+        modifier = modifier,
+        min = 0f,
+        max = 1f,
+        segments = segments,
+        isLive = isLive,
+        higherIsBetter = false,
+        warnThreshold = warnThreshold,
+        criticalThreshold = criticalThreshold,
+        nominalColor = nominalColor,
+        warnColor = warnColor,
+        errorColor = errorColor,
+        mutedColor = mutedColor,
+        inactiveColor = inactiveColor,
+        height = height,
+        segmentGap = segmentGap,
+        contentDescription = contentDescription,
+        stateDescription = stateDescription,
+    )
 }

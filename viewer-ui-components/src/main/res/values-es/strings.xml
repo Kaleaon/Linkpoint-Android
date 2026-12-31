@@ -1694,6 +1694,7 @@
     <string name="inventory_hygiene_badge_keep">Conservar</string>
     <string name="inventory_hygiene_badge_no_copy_protected">Sin copia · Protegido</string>
     <string name="inventory_hygiene_badge_worn_protected">Puesto · Protegido</string>
+    <string name="inventory_hygiene_batch_limit_notice">Mostrando los primeros %1$d de %2$d — limpia este lote para mostrar los resultados restantes.</string>
     <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
     <string name="inventory_hygiene_bloat_empty">Aún no hay carpetas personales con elementos para clasificar.</string>
     <string name="inventory_hygiene_bloat_rank">#%1$d</string>
