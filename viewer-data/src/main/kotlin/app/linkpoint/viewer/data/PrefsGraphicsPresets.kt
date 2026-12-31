@@ -486,6 +486,45 @@ var Prefs.disableCameraConstraints: Boolean
     get() = sp.getBoolean("disable_camera_constraints", false)
     set(v) = editPrefs { putBoolean("disable_camera_constraints", v) }
 
+/** Flycam linear flight speed in meters per second (clamped to FlycamState bounds). */
+var Prefs.flycamSpeedMetersPerSec: Float
+    get() = sp.getFloat("flycam_speed_mps", app.linkpoint.core.scene.FlycamState.DEFAULT_SPEED_METERS_PER_SEC)
+        .coerceIn(
+            app.linkpoint.core.scene.FlycamState.MIN_SPEED_METERS_PER_SEC,
+            app.linkpoint.core.scene.FlycamState.MAX_SPEED_METERS_PER_SEC,
+        )
+    set(v) = editPrefs {
+        putFloat(
+            "flycam_speed_mps",
+            v.coerceIn(
+                app.linkpoint.core.scene.FlycamState.MIN_SPEED_METERS_PER_SEC,
+                app.linkpoint.core.scene.FlycamState.MAX_SPEED_METERS_PER_SEC,
+            ),
+        )
+    }
+
+/** Flycam velocity damping / feathering in [0.0, 1.0]. */
+var Prefs.flycamFeathering: Float
+    get() = sp.getFloat("flycam_feathering", app.linkpoint.core.scene.FlycamState.DEFAULT_FEATHERING)
+        .coerceIn(
+            app.linkpoint.core.scene.FlycamState.MIN_FEATHERING,
+            app.linkpoint.core.scene.FlycamState.MAX_FEATHERING,
+        )
+    set(v) = editPrefs {
+        putFloat(
+            "flycam_feathering",
+            v.coerceIn(
+                app.linkpoint.core.scene.FlycamState.MIN_FEATHERING,
+                app.linkpoint.core.scene.FlycamState.MAX_FEATHERING,
+            ),
+        )
+    }
+
+/** When true, Flycam smoothly levels camera roll back toward 0° when no roll input is active. */
+var Prefs.flycamAutoLeveling: Boolean
+    get() = sp.getBoolean("flycam_auto_leveling", true)
+    set(v) = editPrefs { putBoolean("flycam_auto_leveling", v) }
+
 /** Serialized editable keyboard & game controller InputConfig. */
 var Prefs.inputConfigRaw: String?
     get() = sp.getString("input_config_v1", null)

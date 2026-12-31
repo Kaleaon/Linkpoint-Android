@@ -3848,4 +3848,102 @@ class ThemedControlStatesComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, clicks)
     }
+
+    @Test
+    fun aquaSelectedGelFallbackChipsMeetHighContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val macAquaLayout = LayoutPacks.byKey("mac_aqua")
+        val failures = mutableListOf<String>()
+        var checkedPalettes = 0
+
+        composeRule.setContent {
+            for (palette in Palettes.ALL) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = macAquaLayout,
+                    highContrastOverride = true,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    val lp = LocalLinkpoint.current
+                    val tokens = ThemedControlStateTokens.resolve(
+                        look = look,
+                        colorScheme = cs,
+                        highContrast = LocalHighContrastEnabled.current,
+                    )
+                    val aquaGel = resolveMacAquaButtonGelStyle(
+                        containerColor = look.chipActiveContainer,
+                        primary = cs.primary,
+                        scrim = cs.scrim,
+                        specularHighlight = lp.specularHighlight,
+                        policy = app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy.from(look, glassEnabled = true),
+                        foreground = look.chipActiveContent,
+                        alternateForeground = cs.onSurface,
+                        pressed = false,
+                        cornerRadius = 999.dp,
+                    )
+                    val filterColors = resolveThemedFilterChipColors(
+                        selected = true,
+                        look = look,
+                        colorScheme = cs,
+                        useAquaSelectedGel = true,
+                        aquaSelectedGelBase = aquaGel.base,
+                        aquaSelectedGelContentColor = null,
+                    )
+                    val assistColors = resolveThemedAssistChipColors(
+                        look = look,
+                        colorScheme = cs,
+                        active = true,
+                        useAquaSelectedGel = true,
+                        aquaSelectedGelBase = aquaGel.base,
+                        aquaSelectedGelContentColor = null,
+                    )
+                    val base = aquaGel.base.copy(alpha = 1f)
+                    val expectedSelectedContent = ColorContrast.bestOnColor(
+                        container = base,
+                        preferred = look.chipActiveContent,
+                        alternate = cs.onSurface,
+                        minRatio = ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                    )
+                    val expectedFilterColors = FilterChipDefaults.filterChipColors(
+                        containerColor = look.chipInactiveContainer,
+                        labelColor = look.chipInactiveContent,
+                        iconColor = look.chipInactiveContent,
+                        disabledContainerColor = tokens.chipDisabledContainerColor,
+                        disabledLabelColor = tokens.chipDisabledSelectedContentColor,
+                        disabledLeadingIconColor = tokens.chipDisabledSelectedContentColor,
+                        disabledTrailingIconColor = tokens.chipDisabledSelectedContentColor,
+                        selectedContainerColor = Color.Transparent,
+                        disabledSelectedContainerColor = tokens.chipDisabledSelectedContainerColor,
+                        selectedLabelColor = expectedSelectedContent,
+                        selectedLeadingIconColor = expectedSelectedContent,
+                    )
+                    if (filterColors != expectedFilterColors) {
+                        failures += "${palette.key} filterChip did not resolve High Contrast Aqua fallback color"
+                    }
+                    val filterLabelRatio = ColorContrast.contrastRatio(expectedSelectedContent, base)
+                    val assistLabelRatio = ColorContrast.contrastRatio(assistColors.labelColor, base)
+                    val assistIconRatio = ColorContrast.contrastRatio(assistColors.leadingIconContentColor, base)
+
+                    if (filterLabelRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT) {
+                        failures += "${palette.key} filterChip label=${"%.2f".format(filterLabelRatio)}:1 (< 7.0)"
+                    }
+                    if (assistLabelRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT) {
+                        failures += "${palette.key} assistChip label=${"%.2f".format(assistLabelRatio)}:1 (< 7.0)"
+                    }
+                    if (assistIconRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT) {
+                        failures += "${palette.key} assistChip icon=${"%.2f".format(assistIconRatio)}:1 (< 7.0)"
+                    }
+                    checkedPalettes++
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(64, checkedPalettes)
+        assertTrue(
+            "Aqua selected-gel fallback High Contrast violations (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
 }

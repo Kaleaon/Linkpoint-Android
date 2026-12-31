@@ -50,6 +50,7 @@ import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
@@ -610,6 +611,7 @@ fun TeleportModalSheetContent(
                                 error = errColor,
                                 outlineVariant = contentCs.outlineVariant,
                                 brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+                                highContrast = LocalHighContrastEnabled.current || look.highContrast,
                             )
                             Row(
                                 modifier = Modifier
