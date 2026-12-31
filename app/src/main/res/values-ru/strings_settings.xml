@@ -875,6 +875,7 @@
     <string name="settings_mcp_control_center_approval_timeout_summary">Время ожидания подтверждения действия агента до безопасной отмены. Активные запросы можно продлевать на 45 с до 10 раз.</string>
     <string name="settings_mcp_control_center_approval_timeout_title">Таймаут запроса подтверждения</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">Bearer-токен (Android Keystore)</string>
+    <string name="settings_mcp_control_center_bearer_token_hidden_cd">Токен Bearer скрыт</string>
     <string name="settings_mcp_control_center_bearer_token_rotated_notice">Токен Bearer обновлён</string>
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Токен Bearer</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">JSON клиента MCP</string>
@@ -900,6 +901,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">Быстрые профили прав</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">Снова включить сервер MCP</string>
     <string name="settings_mcp_control_center_relay_registration_token">Токен регистрации ретранслятора (WSS)</string>
+    <string name="settings_mcp_control_center_relay_token_hidden_cd">Токен регистрации реле скрыт</string>
     <string name="settings_mcp_control_center_relay_token_rotated_notice">Токен регистрации реле обновлён</string>
     <string name="settings_mcp_control_center_relay_token_separation_note">Отправляется только при wss://-рукопожатии ретранслятора. Отделён от локального MCP Bearer-токена, проверяемого в каждом клиентском пакете.</string>
     <string name="settings_mcp_control_center_rotate_relay_token">Обновить токен ретранслятора</string>
