@@ -658,6 +658,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Audio espacial con seguimiento de cabeza activado para auriculares compatibles</string>
     <string name="settings_audio_voice_master_note">Controla el audio del mundo, la música y los medios de parcela.</string>
     <string name="settings_audio_voice_master_volume_label">Volumen maestro</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Silenciar el audio 3D del mundo, la música y los medios de parcela al cambiar de app</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Silenciar audio al minimizar</string>
     <string name="settings_audio_voice_open_mixer_button">Abrir mezclador de sonido en vivo</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Abrir sonidos de interfaz y vistas previas</string>
     <string name="settings_audio_voice_open_voice_button">Abrir mezclador de voz y enrutamiento</string>
@@ -1280,6 +1282,8 @@
     <string name="settings_controller_stick_deflection_right">derecha %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">arriba %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, tecla alternativa de %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">Mantén Saltar en el suelo para empezar a volar, o mantén Agacharse al volar para aterrizar</string>
+    <string name="settings_controls_automatic_fly_title">Mantener saltar o agacharse para volar</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Asignado</string>
     <string name="settings_controls_binding_pad_none">Mando —</string>
@@ -1330,6 +1334,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · Mando %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Háptica táctil activa · Controles SL %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Háptica táctil desactivada · Controles SL %1$s</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Pulsa dos veces y mantén Adelante en el teclado o mando para esprintar temporalmente</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Doble toque y mantener para correr</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">Usar la cabina dividida en dos paneles en pantallas de 1440dp o más</string>

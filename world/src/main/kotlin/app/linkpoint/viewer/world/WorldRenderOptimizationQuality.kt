@@ -344,6 +344,19 @@ internal fun WorldRenderOptimization.resolveEffectiveDrawDistanceMetersImpl(
     return (clampedUser * safeScale).coerceAtLeast(floor)
 }
 
+internal fun WorldRenderOptimization.resolveFrustumFarDistanceMetersImpl(
+    effectiveWorldDrawDistanceMeters: Float,
+    effectiveAvatarDrawDistanceMeters: Float?,
+    marginMeters: Float = 0f,
+): Float {
+    val baseFar = if (effectiveAvatarDrawDistanceMeters != null && effectiveAvatarDrawDistanceMeters.isFinite() && effectiveAvatarDrawDistanceMeters >= 0f) {
+        maxOf(effectiveWorldDrawDistanceMeters, effectiveAvatarDrawDistanceMeters)
+    } else {
+        effectiveWorldDrawDistanceMeters
+    }
+    return baseFar + marginMeters
+}
+
 internal fun WorldRenderOptimization.resolveEffectiveMaxDrawnObjectsImpl(
     userMaxDrawnObjects: Int,
     drawnObjectsScale: Float,
