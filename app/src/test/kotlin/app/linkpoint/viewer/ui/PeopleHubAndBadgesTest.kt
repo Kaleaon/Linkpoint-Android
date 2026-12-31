@@ -168,7 +168,7 @@ class PeopleHubAndBadgesTest {
             "ui/ShellChromePrimitives.kt",
             "ui/ShellTabLabelsAndBadges.kt",
             "ui/ShellMetroCompactChrome.kt",
-        ).joinToString("\n") { File(uiDir(), it).readText() }
+        ).joinToString("\n") { KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/$it") }
         assertTrue("fun ShellBadgedTabIcon" in shellChromeSrc)
         assertTrue("LinkpointBadge(" in shellChromeSrc)
         assertTrue("state.badgeCount(dest)" in designPacksSrc)

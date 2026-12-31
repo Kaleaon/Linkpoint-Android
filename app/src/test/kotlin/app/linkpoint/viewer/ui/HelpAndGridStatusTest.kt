@@ -14,7 +14,13 @@ import org.junit.Test
  */
 class HelpAndGridStatusTest {
 
-    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = try {
+        KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
+    } catch (e: IllegalStateException) {
+        // Symbol may have moved to a sibling module in the modularity extraction.
+        if (symbolName == null) throw e
+        KotlinPackageSourceLookup.readSymbolSourceAcrossModules(packageName, symbolName)
+    }
 
     @Test
     fun systemInfoFormatterFormatsConnectedSessionWithoutPii() {
