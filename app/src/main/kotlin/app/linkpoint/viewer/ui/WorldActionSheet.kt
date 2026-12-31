@@ -154,24 +154,26 @@ fun WorldActionSheet(
             obj
         }
     val showWorldInventoryActions = canPerformWorldObjectInventoryActions(obj, attachRoot)
-    val buyHit =
+    val buyRootHit =
         if (!hit.isAvatar) {
             resolveLinksetRootHit(session.scene, hit, liveObj)
         } else {
             hit
         }
-    val buyProps =
+    val buyTarget =
         if (!hit.isAvatar) {
-            resolveEffectiveBuyProps(
-                buyHit = buyHit,
-                tappedLocalId = obj.localId,
+            resolveEffectiveBuyTarget(
+                tappedHit = hit,
+                rootHit = buyRootHit,
                 tappedProps = props,
                 propsMap = propsMap,
                 session = session,
             )
         } else {
-            null
+            ResolvedBuyTarget(hit = hit, props = null)
         }
+    val buyHit = buyTarget.hit
+    val buyProps = buyTarget.props
 
     LaunchedEffect(obj.localId, targetId, worldActionRoot.localId, worldActionRoot.fullId, hit.isAvatar, isConnected) {
         if (!isConnected) return@LaunchedEffect
