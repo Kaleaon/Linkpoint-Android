@@ -973,6 +973,77 @@ object LookResolver {
         highContrast = highContrast,
     )
 
+    private val DAYLIGHT_FALLBACK_WINDOW_SHADOW: DesktopShadowSpec = DesktopShadowSpec(
+        enabled = true,
+        offsetX = 0.dp,
+        offsetY = 10.dp,
+        blurRadius = 26.dp,
+        color = Color(0x33000000),
+    )
+
+    private val DAYLIGHT_FALLBACK_DROPDOWN_SHADOW: DesktopShadowSpec = DesktopShadowSpec(
+        enabled = true,
+        offsetX = 0.dp,
+        offsetY = 8.dp,
+        blurRadius = 20.dp,
+        color = Color(0x2E000000),
+    )
+
+    private fun resolveElevatedDesktopShadowSlot(
+        packShadow: DesktopShadowSpec,
+        defaultShadow: DesktopShadowSpec,
+        paletteShadow: DesktopShadowSpec?,
+        isLight: Boolean,
+        lightFallback: DesktopShadowSpec? = null,
+    ): DesktopShadowSpec {
+        if (packShadow != defaultShadow) return packShadow
+        if (paletteShadow != null && paletteShadow.enabled && paletteShadow.blurRadius > 0.dp) {
+            return paletteShadow
+        }
+        return if (isLight && lightFallback != null) lightFallback else packShadow
+    }
+
+    private fun mergePaletteDesktopShadows(
+        layout: LayoutPack,
+        base: DesktopAdaptation,
+        paletteDesktopAdaptation: DesktopAdaptation?,
+        isLight: Boolean,
+    ): DesktopAdaptation {
+        if (overlayShadowPolicyFor(layout) != ShadowPolicy.ELEVATED) return base
+        val mergedWindowShadow = resolveElevatedDesktopShadowSlot(
+            packShadow = base.windowChrome.shadow,
+            defaultShadow = DesktopAdaptation.DEFAULT.windowChrome.shadow,
+            paletteShadow = paletteDesktopAdaptation?.windowChrome?.shadow,
+            isLight = isLight,
+            lightFallback = DAYLIGHT_FALLBACK_WINDOW_SHADOW,
+        )
+        val mergedDropdownShadow = resolveElevatedDesktopShadowSlot(
+            packShadow = base.menuBar.dropdownShadow,
+            defaultShadow = DesktopAdaptation.DEFAULT.menuBar.dropdownShadow,
+            paletteShadow = paletteDesktopAdaptation?.menuBar?.dropdownShadow,
+            isLight = isLight,
+            lightFallback = DAYLIGHT_FALLBACK_DROPDOWN_SHADOW,
+        )
+        val mergedCameraHudShadow = resolveElevatedDesktopShadowSlot(
+            packShadow = base.cameraHud.shadow,
+            defaultShadow = DesktopAdaptation.DEFAULT.cameraHud.shadow,
+            paletteShadow = paletteDesktopAdaptation?.cameraHud?.shadow,
+            isLight = isLight,
+        )
+        if (
+            mergedWindowShadow == base.windowChrome.shadow &&
+            mergedDropdownShadow == base.menuBar.dropdownShadow &&
+            mergedCameraHudShadow == base.cameraHud.shadow
+        ) {
+            return base
+        }
+        return base.copy(
+            windowChrome = base.windowChrome.copy(shadow = mergedWindowShadow),
+            menuBar = base.menuBar.copy(dropdownShadow = mergedDropdownShadow),
+            cameraHud = base.cameraHud.copy(shadow = mergedCameraHudShadow),
+        )
+    }
+
     fun resolve(
         layout: LayoutPack,
         colorScheme: ColorScheme,
@@ -984,16 +1055,21 @@ object LookResolver {
     ): ResolvedLook {
         val textFloor = ColorContrast.textFloor(highContrast)
         val chromeFloor = ColorContrast.chromeFloor(highContrast)
-        val rawDesktopAdaptation = if (
-            layout.desktopAdaptation != DesktopAdaptation.DEFAULT ||
-            isPressEditorialLayout(layout) ||
+        val strictlyIsolatedLayout = isPressEditorialLayout(layout) ||
             isSwissGridLayout(layout) ||
             isBrutalistLayout(layout) ||
             isCyberpunkLayout(layout)
-        ) {
-            layout.desktopAdaptation
-        } else {
-            paletteDesktopAdaptation ?: layout.desktopAdaptation
+        val rawDesktopAdaptation = when {
+            strictlyIsolatedLayout -> layout.desktopAdaptation
+
+            layout.desktopAdaptation != DesktopAdaptation.DEFAULT -> mergePaletteDesktopShadows(
+                layout = layout,
+                base = layout.desktopAdaptation,
+                paletteDesktopAdaptation = paletteDesktopAdaptation,
+                isLight = extra.isLight,
+            )
+
+            else -> paletteDesktopAdaptation ?: layout.desktopAdaptation
         }
         val resolvedDesktopAdaptation = if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
             rawDesktopAdaptation
@@ -1185,7 +1261,11 @@ object LookResolver {
         } else {
             ColorContrast.bestOnColor(tonalBtnBg, colorScheme.onSecondaryContainer, colorScheme.onSurface, textFloor)
         }
-        val rawOutlinedBtnBorder = if (look.card == CardStyle.CAP || look.card == CardStyle.CHAMFER) {
+        val rawOutlinedBtnBorder = if (
+            look.card == CardStyle.CAP ||
+            look.card == CardStyle.CHAMFER ||
+            chromeProfile == ChromeProfile.TERMINAL_CRT
+        ) {
             colorScheme.primary
         } else {
             colorScheme.outline

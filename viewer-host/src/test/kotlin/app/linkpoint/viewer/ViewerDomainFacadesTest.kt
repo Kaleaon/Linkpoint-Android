@@ -67,8 +67,15 @@ class ViewerDomainFacadesTest {
         val pelvisOffset = BonePositionOffset(x = 0.1f, y = 0.2f, z = 0.3f)
         facade.setAvatarPoseBonePosition("mPelvis", pelvisOffset)
         assertEquals(
-            BonePositionOffset(x = 0.05f, y = 0.05f, z = 0.05f),
+            BonePositionOffset(x = 0.1f, y = 0.2f, z = 0.3f),
             facade.avatarPoseState.value.positions["mPelvis"],
+        )
+
+        val jawOffset = BonePositionOffset(x = 0.1f, y = 0.2f, z = 0.3f)
+        facade.setAvatarPoseBonePosition("mFaceJaw", jawOffset)
+        assertEquals(
+            BonePositionOffset(x = 0.05f, y = 0.05f, z = 0.05f),
+            facade.avatarPoseState.value.positions["mFaceJaw"],
         )
 
         facade.saveCurrentPosePreset("Studio Pose")

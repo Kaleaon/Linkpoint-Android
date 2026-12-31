@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +29,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -62,14 +61,18 @@ import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.core.tools.SecondLifeTime
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.ParcelVenueUiState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.clockDisplayMode
+import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.masterMuted
 import app.linkpoint.viewer.data.scriptDebugClearOnClose
 import app.linkpoint.viewer.land.LandQuotaAlert
+import app.linkpoint.viewer.setClockDisplayMode
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -86,12 +89,40 @@ import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
+import kotlinx.coroutines.delay
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import androidx.compose.ui.semantics.testTag as semanticsTestTag
 
 private val WORLD_TOOLS_MENU_ICON = LinkpointIcons.Nav.TilesGrid
 private val WORLD_RELEASE_KEYS_ICON = LinkpointIcons.System.Unlocked
+private val WORLD_HUD_CLOCK_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+
+/** Injectable clock for the World HUD live SLT clock chip so tests can drive deterministic time. */
+internal val LocalWorldHudClock = staticCompositionLocalOf<Clock> { Clock.systemDefaultZone() }
+
+internal fun formatWorldHudClockChipLabel(
+    instant: Instant,
+    clockDisplayMode: ClockDisplayMode,
+    localZone: ZoneId = ZoneId.systemDefault(),
+): String {
+    val sltFormatted = instant.atZone(SecondLifeTime.ZONE).format(WORLD_HUD_CLOCK_FORMATTER)
+    return when (clockDisplayMode) {
+        ClockDisplayMode.LOCAL,
+        ClockDisplayMode.SLT,
+        -> "$sltFormatted SLT"
+
+        ClockDisplayMode.BOTH -> {
+            val localFormatted = instant.atZone(localZone).format(WORLD_HUD_CLOCK_FORMATTER)
+            "$sltFormatted SLT / $localFormatted"
+        }
+    }
+}
 
 internal fun shouldShowVenueProfileHudChip(
     venueProfileState: ParcelVenueUiState,
@@ -170,6 +201,15 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
 ) {
     val cs = MaterialTheme.colorScheme
     val venueProfileState by host.parcelVenueProfileState.collectAsStateWithLifecycle()
+    val clockDisplayMode by host.clockDisplayMode.collectAsStateWithLifecycle()
+    val hudClock = LocalWorldHudClock.current
+    var clockNow by remember(hudClock) { mutableStateOf(hudClock.instant()) }
+    LaunchedEffect(hudClock) {
+        while (true) {
+            clockNow = hudClock.instant()
+            delay(SecondLifeTime.millisUntilNextMinute(hudClock))
+        }
+    }
     with(metrics) {
         val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
             complexityXRayEnabled || objectBudgetXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
@@ -221,6 +261,30 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     ),
                 )
             }
+        }
+        val renderSltClockChip: @Composable () -> Unit = {
+            val sltTimeText = clockNow.atZone(SecondLifeTime.ZONE).format(WORLD_HUD_CLOCK_FORMATTER)
+            val localTimeText = clockNow.atZone(hudClock.zone).format(WORLD_HUD_CLOCK_FORMATTER)
+            val clockLabel = formatWorldHudClockChipLabel(
+                instant = clockNow,
+                clockDisplayMode = clockDisplayMode,
+                localZone = hudClock.zone,
+            )
+            val clockCd = stringResource(R.string.world_hud_slt_clock_cd, sltTimeText, localTimeText)
+            ThemedHudChip(
+                label = clockLabel,
+                checked = clockDisplayMode != ClockDisplayMode.LOCAL,
+                accent = cs.primary,
+                playInteractionSound = false,
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    host.setClockDisplayMode(clockDisplayMode.next())
+                },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
+                    .semantics { contentDescription = clockCd }
+                    .testTag(DefaultTopEssentialsChip.SLT_CLOCK.testTag),
+            )
         }
         val chipsContent: @Composable () -> Unit = {
             if (!isTabletViewport && audioSettings.masterMuted) {
@@ -290,7 +354,14 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                 .testTag("world_tools_menu_chip"),
                         )
                     }
+
+                    DefaultTopEssentialsChip.SLT_CLOCK -> {
+                        renderSltClockChip()
+                    }
                 }
+            }
+            if (!isTabletViewport && clockDisplayMode != ClockDisplayMode.LOCAL) {
+                renderSltClockChip()
             }
             if (shouldShowVenueProfileHudChip(venueProfileState, activeTool)) {
                 val venueActive = activeTool == ActiveWorldTool.VENUE_PROFILE ||
@@ -1063,6 +1134,27 @@ internal fun WorldScreenState.WorldHudTopOverlay(
 
                                 else -> perfLagLayout.maxHeightDp
                             }
+                            val mobileHealthState = if (perfMonitorEnabled) {
+                                val trafficSnapshot by host.meteredTrafficSnapshot.collectAsStateWithLifecycle()
+                                val thermalState by host.thermalPresetState.collectAsStateWithLifecycle()
+                                val savedPreset by host.cellularDataSaverPreset.collectAsStateWithLifecycle()
+                                val effectivePreset by host.effectiveCellularDataSaverPreset.collectAsStateWithLifecycle()
+                                val thermalAutoEnabled by host.cellularThermalCoordinationEnabled.collectAsStateWithLifecycle()
+                                val topSubsystem = trafficSnapshot.breakdown.topSubsystem
+                                MobileHealthOverlayState(
+                                    thermalHealthLevel = thermalState.healthLevel,
+                                    thermalStepDownActive = thermalState.thermalStepDownActive,
+                                    effectivePreset = effectivePreset,
+                                    savedPreset = savedPreset,
+                                    thermalCoordinationEnabled = thermalAutoEnabled,
+                                    topSubsystem = topSubsystem,
+                                    topSubsystemBytes = topSubsystem?.let { trafficSnapshot.breakdown.bytesFor(it) } ?: 0L,
+                                    hourlyForecastMbPerHour = trafficSnapshot.forecast.mbPerHour,
+                                    meteredSessionBytes = trafficSnapshot.sessionBytes,
+                                )
+                            } else {
+                                null
+                            }
                             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                 WorldStatsAndPerformanceOverlay(
                                     perfMonitorEnabled = perfMonitorEnabled,
@@ -1087,6 +1179,9 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     maxOverlayHeight = effectiveMaxHeightDp,
                                     telemetryVerbosity = telemetryVerbosity,
                                     onOpenTextureConsole = { showTextureConsoleSheet = true },
+                                    mobileHealthState = mobileHealthState,
+                                    onSelectDataSaverPreset = host::setCellularDataSaverPreset,
+                                    onToggleThermalCoordination = host::setCellularThermalCoordinationEnabled,
                                 )
                             }
                             if (showTextureConsoleSheet) {
@@ -1369,7 +1464,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     .testTag("world_one_handed_swap_button"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.SwapHoriz,
+                                    imageVector = LinkpointIcons.Action.SwapHorizontal,
                                     contentDescription = null,
                                 )
                             }

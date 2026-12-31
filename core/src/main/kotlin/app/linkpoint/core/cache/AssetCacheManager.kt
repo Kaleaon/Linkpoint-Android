@@ -3,6 +3,7 @@ package app.linkpoint.core.cache
 import java.io.File
 import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToLong
 
 /**
@@ -102,6 +103,7 @@ class AssetCacheManager(
     internal var lastPurgeReason: PurgeReason = PurgeReason.NONE
     internal var gridTopologyGeneration: Long = 0L
     internal var cachedInactiveGridSummary: InactiveGridSummary? = null
+    internal val mutationGeneration: AtomicLong = AtomicLong(0L)
 
     @Volatile
     internal var diskPressureState: Boolean = false
@@ -114,6 +116,9 @@ class AssetCacheManager(
 
     @Volatile
     internal var beforeCollectInactiveUnitsHook: (() -> Unit)? = null
+
+    @Volatile
+    internal var onCollectInactiveFileHook: ((gridKey: String, file: File) -> Unit)? = null
 
     @Volatile
     internal var deleteTreeAction: (File) -> Boolean = { it.deleteRecursively() }
@@ -262,6 +267,8 @@ class AssetCacheManager(
      */
     fun switchGrid(gridKey: String): Boolean {
         val nextKey = GridCacheKey.sanitize(gridKey)
+        if (synchronized(lock) { activeGridKey == nextKey }) return false
+        val _ = mutationGeneration.incrementAndGet()
         synchronized(mutationLock) {
             val nextDir = synchronized(lock) {
                 if (activeGridKey == nextKey) return false
@@ -370,6 +377,9 @@ class AssetCacheManager(
         onTargetPrepared: () -> Unit = {},
         onBeforeDeleteOldRoot: (nextGridRoot: File) -> Unit = {},
     ): CacheLocationChangeResult {
+        if (synchronized(lock) { baseRootDir.absolutePath != newRootDir.absolutePath }) {
+            val _ = mutationGeneration.incrementAndGet()
+        }
         synchronized(mutationLock) {
             val (samePath, activeKeySnapshot) = synchronized(lock) {
                 if (baseRootDir.absolutePath == newRootDir.absolutePath) {
@@ -444,6 +454,7 @@ class AssetCacheManager(
     fun bucketLimitBytes(bucket: CacheBucket): Long = synchronized(lock) { bucketLimitBytesLocked(bucket) }
 
     fun clearBucket(bucket: CacheBucket) {
+        val _ = mutationGeneration.incrementAndGet()
         synchronized(mutationLock) {
             val errors = mutableListOf<String>()
             for (cache in diskCachesFor(bucket)) {
@@ -468,6 +479,7 @@ class AssetCacheManager(
 
     /** Clear all cache buckets for the currently active grid only, leaving other grids intact. */
     fun clearAll() {
+        val _ = mutationGeneration.incrementAndGet()
         synchronized(mutationLock) {
             clearActiveGridBucketsOffLock()
         }
@@ -476,6 +488,7 @@ class AssetCacheManager(
     /** Clear cached files for a specific [gridKey] without affecting other grids. */
     fun clearGrid(gridKey: String) {
         val targetKey = GridCacheKey.sanitize(gridKey)
+        val _ = mutationGeneration.incrementAndGet()
         synchronized(mutationLock) {
             val inactiveTargetDir = synchronized(lock) {
                 if (targetKey == activeGridKey) null else gridDirectoryLocked(targetKey)
@@ -506,6 +519,7 @@ class AssetCacheManager(
      * `<baseRoot>/grids/`, and remove any legacy un-namespaced bucket directories under `<baseRoot>`.
      */
     fun clearAllGrids() {
+        val _ = mutationGeneration.incrementAndGet()
         synchronized(mutationLock) {
             val errors = mutableListOf<String>()
             try {
@@ -540,6 +554,7 @@ class AssetCacheManager(
 
     /** Remove any legacy un-namespaced bucket directories directly under `<baseRoot>`. */
     fun cleanupLegacyUnnamespacedCaches() {
+        val _ = mutationGeneration.incrementAndGet()
         synchronized(mutationLock) {
             val baseRoot = synchronized(lock) { baseRootDir }
             val _ = cleanupLegacyUnnamespacedOffLock(baseRoot)

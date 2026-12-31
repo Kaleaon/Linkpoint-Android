@@ -61,6 +61,7 @@ fun UriParcelInspectorDialog(host: ViewerHost) {
                 subtitle = "$simDisplayName (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()}) · ${info.maturityLabel}",
                 accentColor = cs.primary,
                 onDismissRequest = host::dismissParcelInspector,
+                enableReaderTypographyToggle = true,
                 modifier = Modifier.testTag("uri_parcel_inspector_dialog"),
             ) {
                 val contentCs = MaterialTheme.colorScheme

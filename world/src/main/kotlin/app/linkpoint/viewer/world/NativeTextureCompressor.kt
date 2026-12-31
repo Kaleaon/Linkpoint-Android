@@ -6,8 +6,8 @@ import app.linkpoint.core.image.TextureUsage
 
 /**
  * JNI bridge to `liblinkpoint_texcomp.so` providing fast C++17 / ARM NEON block compression
- * for ASTC 4x4, ETC2 EAC RGBA8, and ETC2 RGB8 mip chains, plus usage-aware sRGB and
- * renormalized tangent-space normal mip generation on background decode workers.
+ * for ASTC 4x4, ASTC 6x6, ASTC 8x8, ETC2 EAC RGBA8, and ETC2 RGB8 mip chains, plus usage-aware
+ * sRGB and renormalized tangent-space normal mip generation on background decode workers.
  *
  * Gracefully degrades to unavailable on host JVM unit tests where native Android `.so`
  * libraries are not loaded.

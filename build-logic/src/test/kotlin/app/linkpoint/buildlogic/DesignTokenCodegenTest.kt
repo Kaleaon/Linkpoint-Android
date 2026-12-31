@@ -178,4 +178,24 @@ class DesignTokenCodegenTest {
                 densityAndBevelKt.contains("const val SUNKEN_DARK_TOP_ARC: Float = 0.4f"),
         )
     }
+
+    @Test
+    fun renderEmitsCanonicalMotionTokensFromSchemaV7Snapshot() {
+        val snapshot = File("../app/src/main/design-tokens/canonical-tokens.json")
+        assertTrue("Expected canonical-tokens.json at ${snapshot.absolutePath}", snapshot.isFile)
+
+        val generated = DesignTokenCodegen.render(snapshot)
+        val motionKt = requireNotNull(generated["GeneratedCanonicalMotionTokens.kt"])
+        assertTrue(motionKt.contains("object CanonicalMotionTokens"))
+        assertTrue(motionKt.contains("const val STANDARD_SETTLE_DURATION_MS: Int = 280"))
+        assertTrue(motionKt.contains("const val STANDARD_PRESS_DURATION_MS: Int = 120"))
+        assertTrue(motionKt.contains("const val STANDARD_REFLOW_DURATION_MS: Int = 200"))
+        assertTrue(motionKt.contains("const val STANDARD_TOGGLE_SLIDE_DURATION_MS: Int = 180"))
+        assertTrue(motionKt.contains("const val EXPRESSIVE_SETTLE_DURATION_MS: Int = 340"))
+        assertTrue(motionKt.contains("const val EXPRESSIVE_SPRING_DAMPING_RATIO: Float = 0.75f"))
+        assertTrue(motionKt.contains("const val EXPRESSIVE_SPRING_STIFFNESS: Float = 400.0f"))
+        assertTrue(motionKt.contains("const val REDUCED_SETTLE_DURATION_MS: Int = 0"))
+        assertTrue(motionKt.contains("const val REDUCED_POLICY_OVERLAY_MODE: String = \"CROSSFADE\""))
+        assertTrue(motionKt.contains("const val REDUCED_POLICY_OVERLAY_DURATION_MS: Int = 150"))
+    }
 }

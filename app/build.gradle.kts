@@ -1037,6 +1037,10 @@ val generatedLayoutPacksKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
     )
+val generatedMotionTokensKt =
+    isolated.rootProject.projectDirectory.file(
+        "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalMotionTokens.kt",
+    )
 val generatedPalettesKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt",
@@ -1068,6 +1072,7 @@ val generateDesignTokens =
             snapshotFile.set(canonicalTokensSnapshot)
             iconRegistryFile.set(iconRegistrySnapshot)
             layoutPacksOutputFile.set(generatedLayoutPacksKt)
+            motionTokensOutputFile.set(generatedMotionTokensKt)
             palettesOutputFile.set(generatedPalettesKt)
             paletteShardsOutputDir.set(generatedPaletteShardsDir)
             iconsOutputFile.set(generatedIconsKt)
@@ -1089,6 +1094,10 @@ if (!isImportBuild) {
         iconRegistryFile.set(iconRegistrySnapshot)
         screenCatalogFile.set(screenCatalogSnapshot)
         navigationTaxonomyFile.set(navigationTaxonomySnapshot)
+        upstreamDesignRepoDir.set(providers.gradleProperty("linkpoint.upstreamDesignRepoDir"))
+        verifyUpstreamRemote.set(
+            providers.gradleProperty("linkpoint.verifyUpstreamRemote").map { it.equals("true", ignoreCase = true) },
+        )
         resultFile.set(layout.buildDirectory.file("reports/skin-contracts-verifier-test.txt"))
     }
 }

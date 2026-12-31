@@ -1494,6 +1494,15 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
             assetId = uploadedAssetId,
             name = cleanName,
         )
+        val savedItemIds = if (wearableType.allowsMultipleLayers) {
+            if (shouldReplaceExisting) {
+                setOfNotNull(itemId, existingInSlot?.itemId, newItem.id)
+            } else {
+                setOf(newItem.id)
+            }
+        } else {
+            emptySet()
+        }
         val preSyncWearables = WearableLayerOrderPlanner.planReplacement(
             currentWearables = wornWearables.value,
             slot = wearableType,
@@ -1538,12 +1547,14 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
             throw e
         } catch (e: Exception) {
             markTerminalState()
+            clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 failureReason = AppearanceSyncFailureReason.SaveWearableFailed(
                     isCopy = true,
                     detail = e.message?.takeIf { it.isNotBlank() },
                 ),
                 retryable = true,
+                persisted = true,
             )
             throw e
         } finally {
@@ -1569,15 +1580,6 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
         if (syncState is AppearanceSyncState.Succeeded ||
             (syncState is AppearanceSyncState.Failed && syncState.persisted)
         ) {
-            val savedItemIds = if (wearableType.allowsMultipleLayers) {
-                if (shouldReplaceExisting) {
-                    setOfNotNull(itemId, existingInSlot?.itemId, newItem.id)
-                } else {
-                    setOf(newItem.id)
-                }
-            } else {
-                emptySet()
-            }
             clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
         }
         system("Saved copy \"$cleanName\" and equipped it")
