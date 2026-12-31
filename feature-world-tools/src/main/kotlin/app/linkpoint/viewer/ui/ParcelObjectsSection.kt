@@ -17,8 +17,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,12 +33,16 @@ import app.linkpoint.core.model.ParcelObjectOwner
 import app.linkpoint.core.model.ParcelReturnType
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.borderStroke
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.CapacitySegmentedMeter
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -80,11 +87,13 @@ fun ParcelObjectsSection(
     activeHighlight: ParcelObjectHighlightState? = null,
     onToggleHighlightOwner: (ParcelObjectOwner) -> Unit = {},
     onHighlightSelected: () -> Unit = {},
+    onShowOwner: () -> Unit = {},
     onShowOthers: () -> Unit = {},
     onShowGroup: () -> Unit = {},
     onClearHighlight: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val primFraction = computePrimUsageFraction(parcel.totalPrims, parcel.maxPrims)
 
     ThemedSurface(
@@ -128,6 +137,89 @@ fun ParcelObjectsSection(
                 contentDescription = stringResource(ViewerResourceBridge.stringResByName("parcel_prim_usage_meter_cd")),
                 modifier = Modifier.fillMaxWidth().testTag("parcel_objects_prim_usage_meter"),
             )
+        }
+    }
+
+    if (activeHighlight != null) {
+        val bannerLabel = activeHighlight.label.trim()
+        val bannerPrimCount = activeHighlight.primCount
+        val bannerObjectCount = activeHighlight.objectCount
+        val bannerSummary = when {
+            bannerLabel.isNotEmpty() && bannerPrimCount != null && bannerPrimCount > 0 -> pluralStringResource(
+                ViewerResourceBridge.pluralResByName("world_parcel_highlight_banner_label_prims"),
+                bannerPrimCount,
+                LocaleFormatters.isolateBidi(bannerLabel),
+                bannerPrimCount,
+            )
+
+            bannerLabel.isNotEmpty() && bannerObjectCount > 0 -> pluralStringResource(
+                ViewerResourceBridge.pluralResByName("world_parcel_highlight_banner_label_objects"),
+                bannerObjectCount,
+                LocaleFormatters.isolateBidi(bannerLabel),
+                bannerObjectCount,
+            )
+
+            bannerLabel.isNotEmpty() -> stringResource(
+                ViewerResourceBridge.stringResByName("world_parcel_highlight_banner_label_only"),
+                LocaleFormatters.isolateBidi(bannerLabel),
+            )
+
+            else -> pluralStringResource(
+                ViewerResourceBridge.pluralResByName("world_parcel_highlight_banner_default"),
+                bannerObjectCount,
+                bannerObjectCount,
+            )
+        }
+        val clearCd = stringResource(ViewerResourceBridge.stringResByName("world_parcel_highlight_banner_clear_cd"))
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
+            border = look.borderStroke(color = cs.primary),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .testTag("parcel_objects_highlight_banner"),
+        ) {
+            val bannerCs = MaterialTheme.colorScheme
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = LocalLinkpointDensity.current.cardPadding,
+                        vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.VisibilityOn,
+                    contentDescription = null,
+                    tint = bannerCs.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = bannerSummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = bannerCs.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                ThemedButton(
+                    onClick = onClearHighlight,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics { contentDescription = clearCd }
+                        .testTag("parcel_objects_highlight_clear"),
+                ) {
+                    Text(
+                        text = stringResource(ViewerResourceBridge.stringResByName("world_parcel_highlight_banner_clear")),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 
@@ -344,12 +436,56 @@ fun ParcelObjectsSection(
     }
 
     ThemedHorizontalDivider()
-    val isOthersHighlighted = activeHighlight?.returnType == ParcelReturnType.OTHER
+    ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_category_actions_title))
+    val isOwnerCategoryHighlighted = activeHighlight?.returnType == ParcelReturnType.OWNER
     val isGroupHighlighted = activeHighlight?.returnType == ParcelReturnType.GROUP
+    val isOthersHighlighted = activeHighlight?.returnType == ParcelReturnType.OTHER
     AdaptiveActionButtonGroup(
         modifier = Modifier.fillMaxWidth(),
         horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
     ) { itemModifier ->
+        ThemedButton(
+            onClick = {
+                if (isOwnerCategoryHighlighted) {
+                    onClearHighlight()
+                } else {
+                    onShowOwner()
+                }
+            },
+            enabled = canManage,
+            modifier =
+            itemModifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_show_owner"),
+            variant = if (isOwnerCategoryHighlighted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+        ) {
+            Text(
+                text = stringResource(FeatureWorldToolsR.string.settings_parcel_admin_show_owner_category),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        ThemedButton(
+            onClick = {
+                if (isGroupHighlighted) {
+                    onClearHighlight()
+                } else {
+                    onShowGroup()
+                }
+            },
+            enabled = canManage,
+            modifier =
+            itemModifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_show_group"),
+            variant = if (isGroupHighlighted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+        ) {
+            Text(
+                text = stringResource(ViewerResourceBridge.stringResByName("settings_parcel_admin_show_group")),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         ThemedButton(
             onClick = {
                 if (isOthersHighlighted) {
@@ -371,6 +507,11 @@ fun ParcelObjectsSection(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+    AdaptiveActionButtonGroup(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+    ) { itemModifier ->
         ThemedButton(
             onClick = onRequestReturnOthers,
             enabled = canManage,
@@ -382,32 +523,6 @@ fun ParcelObjectsSection(
         ) {
             Text(
                 text = stringResource(ViewerResourceBridge.stringResByName("settings_parcel_admin_return_others")),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-    AdaptiveActionButtonGroup(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-    ) { itemModifier ->
-        ThemedButton(
-            onClick = {
-                if (isGroupHighlighted) {
-                    onClearHighlight()
-                } else {
-                    onShowGroup()
-                }
-            },
-            enabled = canManage,
-            modifier =
-            itemModifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("parcel_show_group"),
-            variant = if (isGroupHighlighted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
-        ) {
-            Text(
-                text = stringResource(ViewerResourceBridge.stringResByName("settings_parcel_admin_show_group")),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

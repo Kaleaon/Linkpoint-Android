@@ -335,3 +335,84 @@ fun DrawScope.drawVoiceBubbleMicrophoneGlyph(
         cap = StrokeCap.Round,
     )
 }
+
+/**
+ * Draws the compact leading spatial voice indicator inside an avatar nameplate pill:
+ * - Speaking (`voiceSpeaking == true` and `band >= 1`): colored dot + 1 to 3 concentric curved
+ *   sound-wave arcs scaled by discrete amplitude band.
+ * - Muted (`voiceMuted == true`): neutral dot with a diagonal slash.
+ * - Idle voice-enabled: compact neutral dot.
+ */
+fun DrawScope.drawNameplateVoiceIndicator(
+    topLeft: Offset,
+    widthPx: Float,
+    heightPx: Float,
+    voiceSpeaking: Boolean,
+    voiceMuted: Boolean,
+    voiceBand: Int,
+    color: Color,
+) {
+    if (widthPx <= 0f || heightPx <= 0f) return
+    val centerY = topLeft.y + heightPx * 0.5f
+    val strokePx = (heightPx * 0.11f).coerceAtLeast(1.3f)
+
+    if (voiceMuted) {
+        val centerX = topLeft.x + widthPx * 0.5f
+        val dotRadius = (minOf(widthPx, heightPx) * 0.26f).coerceAtLeast(2.2f)
+        drawCircle(
+            color = color.copy(alpha = color.alpha * 0.72f),
+            radius = dotRadius,
+            center = Offset(centerX, centerY),
+        )
+        val slashHalf = minOf(widthPx, heightPx) * 0.36f
+        drawLine(
+            color = color,
+            start = Offset(centerX - slashHalf, centerY + slashHalf),
+            end = Offset(centerX + slashHalf, centerY - slashHalf),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+        )
+        return
+    }
+
+    if (!voiceSpeaking || voiceBand <= 0) {
+        val centerX = topLeft.x + widthPx * 0.5f
+        val dotRadius = (minOf(widthPx, heightPx) * 0.28f).coerceAtLeast(2.2f)
+        drawCircle(
+            color = color.copy(alpha = color.alpha * 0.75f),
+            radius = dotRadius,
+            center = Offset(centerX, centerY),
+        )
+        return
+    }
+
+    val dotRadius = (heightPx * 0.28f).coerceAtLeast(2.5f)
+    val dotCenterX = topLeft.x + dotRadius
+    drawCircle(
+        color = color,
+        radius = dotRadius,
+        center = Offset(dotCenterX, centerY),
+    )
+
+    val arcCount = voiceBand.coerceIn(1, 3)
+    val arcOriginX = dotCenterX + dotRadius * 0.35f
+    val maxArcRadius = (topLeft.x + widthPx - strokePx * 0.5f - arcOriginX).coerceAtLeast(dotRadius)
+    val step = maxArcRadius / 3f
+    for (arcIndex in 1..arcCount) {
+        val radius = step * arcIndex
+        val arcAlpha = when (arcIndex) {
+            1 -> color.alpha
+            2 -> color.alpha * 0.88f
+            else -> color.alpha * 0.76f
+        }
+        drawArc(
+            color = color.copy(alpha = arcAlpha),
+            startAngle = -42f,
+            sweepAngle = 84f,
+            useCenter = false,
+            topLeft = Offset(arcOriginX - radius, centerY - radius),
+            size = Size(radius * 2f, radius * 2f),
+            style = Stroke(width = strokePx, cap = StrokeCap.Round),
+        )
+    }
+}

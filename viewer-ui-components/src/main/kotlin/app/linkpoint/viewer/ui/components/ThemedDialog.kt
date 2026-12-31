@@ -87,6 +87,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.SyncDialogWindowDimBehind
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.LocalKeypadMode
@@ -1643,10 +1644,15 @@ fun ThemedDialog(
                                     .fillMaxWidth()
                                     .weight(1f, fill = fillMaxHeight),
                             ) {
-                                val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
+                                val baseMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
                                     compactMinBodyHeight = compactMinBodyHeight,
                                     compactBodyHeaderReserve = compactBodyHeaderReserve,
                                 )
+                                val effectiveMinBodyHeight = if (scrollableBody) {
+                                    baseMinBodyHeight
+                                } else {
+                                    baseMinBodyHeight * currentEffectiveFontScale().coerceAtLeast(1f)
+                                }
                                 val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
                                 val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
                                 val hasBoundedHeight = constraints.hasBoundedHeight

@@ -134,7 +134,7 @@ fun VoiceCockpitPill(
     val channelActionState by host.voiceActionCoordinator.channelState.collectAsStateWithLifecycle()
     val channelBusy = channelActionState.isBusy
     val voiceState by voice.state.collectAsStateWithLifecycle()
-    val participants by voice.participants.collectAsStateWithLifecycle()
+    val activeSpeakers by voice.activeSpeakerCount.collectAsStateWithLifecycle()
     val micMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
     val audioFocusSuspended by voice.audioFocusSuspended.collectAsStateWithLifecycle()
     val listenOnly by voice.listenOnly.collectAsStateWithLifecycle()
@@ -196,7 +196,6 @@ fun VoiceCockpitPill(
         },
     )
 
-    val activeSpeakers = participants.values.count { it.speaking }
     val channelError = (channelActionState.feedback as? AsyncActionFeedback.Error)?.message
     val label = when {
         channelBusy -> stringResource(ViewerResourceBridge.stringResByName("social_voice_pill_joining", "Joining…"))

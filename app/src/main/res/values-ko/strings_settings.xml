@@ -1013,6 +1013,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">%1$s의 3D 강조 표시 해제</string>
     <string name="settings_parcel_admin_highlight_group_label">그룹</string>
     <string name="settings_parcel_admin_highlight_others_label">기타</string>
+    <string name="settings_parcel_admin_highlight_owner_label">소유자</string>
     <string name="settings_parcel_admin_highlight_selected">선택 항목 강조 (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="other">소유자 %1$d명</item>

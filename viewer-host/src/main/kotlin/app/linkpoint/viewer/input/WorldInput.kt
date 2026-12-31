@@ -283,7 +283,7 @@ class WorldInputController(
 ) : TextInputFocusController {
     companion object {
         const val HARDWARE_ACTIVE_TIMEOUT_MS: Long = 10_000L
-        private const val FALLBACK_GAMEPAD_DEVICE_KEY: Int = 0
+        private const val FALLBACK_INPUT_DEVICE_KEY: Int = 0
         private const val ANALOG_TRIGGER_PRESS_THRESHOLD: Float = 0.55f
         private const val ANALOG_TRIGGER_RELEASE_THRESHOLD: Float = 0.40f
 
@@ -537,13 +537,15 @@ class WorldInputController(
     @Volatile var captureGamepadOnly: Boolean = false
 
     private sealed interface HeldInputSource {
-        data class Keyboard(val chord: KeyChord) : HeldInputSource
+        val deviceKey: Int
 
-        data class Gamepad(val deviceKey: Int, val buttonCode: Int) : HeldInputSource
+        data class Keyboard(override val deviceKey: Int, val chord: KeyChord) : HeldInputSource
+
+        data class Gamepad(override val deviceKey: Int, val buttonCode: Int) : HeldInputSource
     }
 
     private val heldSources = HashMap<WorldAction, MutableSet<HeldInputSource>>()
-    private val activeGestureHotkeyCodes = HashSet<Int>()
+    private val activeGestureHotkeyCodes = HashMap<Int, MutableSet<Int>>()
     private val digitalPadButtonsSeen = HashMap<Int, MutableSet<Int>>()
     private val gamepadStates = HashMap<Int, PerDeviceGamepadState>()
     private val analogTriggerCapabilities = HashMap<Int, AnalogTriggerCapability>()
@@ -637,8 +639,15 @@ class WorldInputController(
             if (!isRecentHardware(clockMs())) {
                 cancelHardwareExpiry()
             }
-            analogTriggerCapabilities.clear()
-            clearHeld()
+            if (removedDeviceId == null) {
+                analogTriggerCapabilities.clear()
+                clearHeld()
+            } else {
+                clearDeviceState(
+                    deviceKey = inputDeviceKey(removedDeviceId),
+                    clearAllGamepads = true,
+                )
+            }
             return
         }
         if (removedDeviceId == null) {
@@ -660,17 +669,26 @@ class WorldInputController(
                 _activeGamepadDeviceId.value = null
             }
         }
-        clearDeviceState(digitalPadDeviceKey(removedDeviceId))
+        clearDeviceState(inputDeviceKey(removedDeviceId))
     }
 
-    private fun clearDeviceState(deviceKey: Int) {
-        val _ = gamepadStates.remove(deviceKey)
-        val _ = digitalPadButtonsSeen.remove(deviceKey)
-        val _ = analogTriggerCapabilities.remove(deviceKey)
+    private fun clearDeviceState(deviceKey: Int, clearAllGamepads: Boolean = false) {
+        if (clearAllGamepads) {
+            gamepadStates.clear()
+            digitalPadButtonsSeen.clear()
+            analogTriggerCapabilities.clear()
+        } else {
+            val _ = gamepadStates.remove(deviceKey)
+            val _ = digitalPadButtonsSeen.remove(deviceKey)
+            val _ = analogTriggerCapabilities.remove(deviceKey)
+        }
+        val _ = activeGestureHotkeyCodes.remove(deviceKey)
         val iterator = heldSources.entries.iterator()
         while (iterator.hasNext()) {
             val (_, sources) = iterator.next()
-            val _ = sources.removeAll { source -> source is HeldInputSource.Gamepad && source.deviceKey == deviceKey }
+            val _ = sources.removeAll { source ->
+                source.deviceKey == deviceKey || (clearAllGamepads && source is HeldInputSource.Gamepad)
+            }
             if (sources.isEmpty()) {
                 iterator.remove()
             }
@@ -742,11 +760,7 @@ class WorldInputController(
         val keyCode = event.keyCode
         val device = event.device
         val isGamepadKey = isGamepadKeyEvent(keyCode, event.source, device?.sources ?: 0)
-        val physicalGamepadId = if (isGamepadKey && event.deviceId > 0 && device?.isVirtual != true) {
-            event.deviceId
-        } else {
-            null
-        }
+        val physicalId = physicalDeviceId(event.deviceId, device)
         return handleKeyEvent(
             keyCode = keyCode,
             action = event.action,
@@ -755,7 +769,8 @@ class WorldInputController(
             ctrl = event.isCtrlPressed,
             alt = event.isAltPressed,
             isGamepad = isGamepadKey,
-            gamepadDeviceId = physicalGamepadId,
+            gamepadDeviceId = if (isGamepadKey) physicalId else null,
+            keyboardDeviceId = if (!isGamepadKey) physicalId else null,
         )
     }
 
@@ -821,7 +836,8 @@ class WorldInputController(
         onTriggered: (ActiveGesture) -> Unit,
     ): Boolean {
         val keyCode = event.keyCode
-        if (isGamepadKeyEvent(keyCode, event.source, event.device?.sources ?: 0)) return false
+        val device = event.device
+        if (isGamepadKeyEvent(keyCode, event.source, device?.sources ?: 0)) return false
         return dispatchGestureHotkeyDirect(
             keyCode = keyCode,
             action = event.action,
@@ -831,6 +847,7 @@ class WorldInputController(
             alt = event.isAltPressed,
             activeGestures = activeGestures,
             onTriggered = onTriggered,
+            keyboardDeviceId = physicalDeviceId(event.deviceId, device),
         )
     }
 
@@ -844,6 +861,7 @@ class WorldInputController(
         alt: Boolean = false,
         activeGestures: List<ActiveGesture>,
         onTriggered: (ActiveGesture) -> Unit,
+        keyboardDeviceId: Int? = null,
     ): Boolean {
         if (captureListener != null) return false
         if (!canControlWorld()) return false
@@ -860,13 +878,14 @@ class WorldInputController(
             alt = alt,
             activeGestures = activeGestures,
         )
+        val deviceKey = inputDeviceKey(keyboardDeviceId)
         return when (action) {
             KeyEvent.ACTION_DOWN -> {
                 if (matched == null) {
-                    repeatCount > 0 && keyCode in activeGestureHotkeyCodes
+                    repeatCount > 0 && activeGestureHotkeyCodes[deviceKey]?.contains(keyCode) == true
                 } else {
                     if (repeatCount == 0) {
-                        val _ = activeGestureHotkeyCodes.add(keyCode)
+                        val _ = activeGestureHotkeyCodes.getOrPut(deviceKey) { HashSet() }.add(keyCode)
                         lastKeyboardHardwareMs = clockMs()
                         _activeInputModality.value = InputModality.KEYBOARD
                         refreshHardwareActive()
@@ -878,7 +897,11 @@ class WorldInputController(
             }
 
             KeyEvent.ACTION_UP -> {
-                val wasTracked = activeGestureHotkeyCodes.remove(keyCode)
+                val trackedSet = activeGestureHotkeyCodes[deviceKey]
+                val wasTracked = trackedSet?.remove(keyCode) == true
+                if (trackedSet != null && trackedSet.isEmpty()) {
+                    val _ = activeGestureHotkeyCodes.remove(deviceKey)
+                }
                 if (wasTracked || matched != null) {
                     lastKeyboardHardwareMs = clockMs()
                     _activeInputModality.value = InputModality.KEYBOARD
@@ -1056,7 +1079,7 @@ class WorldInputController(
             )
         }
 
-        val deviceKey = digitalPadDeviceKey(gamepadDeviceId)
+        val deviceKey = inputDeviceKey(gamepadDeviceId)
         val state = gamepadState(deviceKey)
         val prevHatLeft = state.hatLeftHeld
         val prevHatRight = state.hatRightHeld
@@ -1148,7 +1171,7 @@ class WorldInputController(
         val clampedLt = normalizeTriggerAxis(lt)
         val clampedRt = normalizeTriggerAxis(rt)
         applyAnalogAxesForDevice(
-            deviceKey = FALLBACK_GAMEPAD_DEVICE_KEY,
+            deviceKey = FALLBACK_INPUT_DEVICE_KEY,
             lx = lx,
             ly = ly,
             rx = rx,
@@ -1192,7 +1215,9 @@ class WorldInputController(
 
     private fun normalizeTriggerAxis(value: Float): Float = if (value.isFinite() && value > 0f) value else 0f
 
-    private fun digitalPadDeviceKey(gamepadDeviceId: Int?): Int = gamepadDeviceId?.takeIf { it > 0 } ?: FALLBACK_GAMEPAD_DEVICE_KEY
+    private fun physicalDeviceId(deviceId: Int, device: InputDevice?): Int? = if (deviceId > 0 && device?.isVirtual != true) deviceId else null
+
+    private fun inputDeviceKey(deviceId: Int?): Int = deviceId?.takeIf { it > 0 } ?: FALLBACK_INPUT_DEVICE_KEY
 
     private fun gamepadState(deviceKey: Int): PerDeviceGamepadState = gamepadStates.getOrPut(deviceKey) { PerDeviceGamepadState() }
 
@@ -1201,7 +1226,7 @@ class WorldInputController(
         hasLeftAnalog: Boolean,
         hasRightAnalog: Boolean,
     ) {
-        val capability = analogTriggerCapabilities.getOrPut(digitalPadDeviceKey(gamepadDeviceId)) { AnalogTriggerCapability() }
+        val capability = analogTriggerCapabilities.getOrPut(inputDeviceKey(gamepadDeviceId)) { AnalogTriggerCapability() }
         if (hasLeftAnalog) capability.hasLeftAnalog = true
         if (hasRightAnalog) capability.hasRightAnalog = true
     }
@@ -1251,6 +1276,7 @@ class WorldInputController(
         isGamepad: Boolean = false,
         gamepadDeviceId: Int? = null,
         repeatCount: Int = 0,
+        keyboardDeviceId: Int? = null,
     ): Boolean = handleKeyEvent(
         keyCode = keyCode,
         action = if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
@@ -1260,6 +1286,7 @@ class WorldInputController(
         alt = alt,
         isGamepad = isGamepad || isGamepadButtonCode(keyCode),
         gamepadDeviceId = gamepadDeviceId,
+        keyboardDeviceId = keyboardDeviceId,
     )
 
     private fun updateLiveButtonState(
@@ -1270,7 +1297,7 @@ class WorldInputController(
         canTrackHeldButton: Boolean,
     ) {
         if (!fromVirtualHatOrTrigger) {
-            val deviceKey = digitalPadDeviceKey(gamepadDeviceId)
+            val deviceKey = inputDeviceKey(gamepadDeviceId)
             val _ = digitalPadButtonsSeen.getOrPut(deviceKey) { HashSet() }.add(keyCode)
             if (action == KeyEvent.ACTION_DOWN) {
                 if (canTrackHeldButton) {
@@ -1309,8 +1336,10 @@ class WorldInputController(
         isGamepad: Boolean,
         fromVirtualHatOrTrigger: Boolean = false,
         gamepadDeviceId: Int? = null,
+        keyboardDeviceId: Int? = null,
     ): Boolean {
-        val gamepadDeviceKey = if (isGamepad) digitalPadDeviceKey(gamepadDeviceId) else FALLBACK_GAMEPAD_DEVICE_KEY
+        val gamepadDeviceKey = if (isGamepad) inputDeviceKey(gamepadDeviceId) else FALLBACK_INPUT_DEVICE_KEY
+        val keyboardDeviceKey = if (!isGamepad) inputDeviceKey(keyboardDeviceId) else FALLBACK_INPUT_DEVICE_KEY
         if (isGamepad) {
             if (gamepadDeviceId != null && gamepadDeviceId > 0) {
                 _activeGamepadDeviceId.value = gamepadDeviceId
@@ -1412,13 +1441,13 @@ class WorldInputController(
                 }
                 // If a holdable key lifted while a chord was held under different modifiers,
                 // release any held keyboard source bound to this physical key.
-                if (action == KeyEvent.ACTION_UP && releaseAllHoldingKey(keyCode, shift, ctrl, alt)) {
+                if (action == KeyEvent.ACTION_UP && releaseAllHoldingKey(keyCode, keyboardDeviceKey, shift, ctrl, alt)) {
                     return true
                 }
                 return false
             }
             matchedAction = matchedKeyboard.first
-            heldSource = HeldInputSource.Keyboard(matchedKeyboard.second)
+            heldSource = HeldInputSource.Keyboard(keyboardDeviceKey, matchedKeyboard.second)
         }
 
         val nowMs = clockMs()
@@ -1467,7 +1496,7 @@ class WorldInputController(
             KeyEvent.ACTION_UP -> {
                 if (matchedAction.isHold) {
                     val removed = removeHeldSource(matchedAction, heldSource)
-                    val releasedOthers = if (!isGamepad) releaseAllHoldingKey(keyCode, shift, ctrl, alt) else false
+                    val releasedOthers = if (!isGamepad) releaseAllHoldingKey(keyCode, keyboardDeviceKey, shift, ctrl, alt) else false
                     if (removed && !releasedOthers) {
                         recomputeAxes()
                         axesRecomputed = true
@@ -1476,7 +1505,7 @@ class WorldInputController(
                     }
                 } else if (!isGamepad) {
                     // Release any other hold source sharing this physical key when modifiers changed
-                    axesRecomputed = releaseAllHoldingKey(keyCode, shift, ctrl, alt)
+                    axesRecomputed = releaseAllHoldingKey(keyCode, keyboardDeviceKey, shift, ctrl, alt)
                 }
             }
         }
@@ -1525,6 +1554,7 @@ class WorldInputController(
             val (heldAction, sources) = iterator.next()
             val removed = sources.removeAll { source ->
                 source is HeldInputSource.Keyboard &&
+                    source.deviceKey == keepSource.deviceKey &&
                     source.chord.keyCode == keyCode &&
                     (heldAction != keepAction || source != keepSource)
             }
@@ -1581,7 +1611,7 @@ class WorldInputController(
 
             if (replacement != null) {
                 val nextAction = replacement.first
-                val nextSource = HeldInputSource.Keyboard(replacement.second)
+                val nextSource = HeldInputSource.Keyboard(currentSource.deviceKey, replacement.second)
                 if (nextAction != currentAction || nextSource != currentSource) {
                     val _ = removeHeldSource(currentAction, currentSource)
                     val _ = addHeldSource(nextAction, nextSource)
@@ -1608,6 +1638,7 @@ class WorldInputController(
 
     private fun releaseAllHoldingKey(
         keyCode: Int,
+        deviceKey: Int,
         shift: Boolean = false,
         ctrl: Boolean = false,
         alt: Boolean = false,
@@ -1621,7 +1652,7 @@ class WorldInputController(
             val (_, sources) = iterator.next()
             val removed = sources.removeAll { source ->
                 source is HeldInputSource.Keyboard && (
-                    source.chord.keyCode == keyCode ||
+                    (source.deviceKey == deviceKey && source.chord.keyCode == keyCode) ||
                         (releasedShift && source.chord.shift) ||
                         (releasedCtrl && source.chord.ctrl) ||
                         (releasedAlt && source.chord.alt)

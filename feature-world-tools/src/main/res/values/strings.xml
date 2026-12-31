@@ -1090,6 +1090,7 @@
     <string name="settings_land_experiences_unsupported_title">Experiences not supported here</string>
     <string name="settings_parcel_admin_auto_return_apply">Apply</string>
     <string name="settings_parcel_admin_auto_return_label">Auto-Return Minutes (0 = off)</string>
+    <string name="settings_parcel_admin_category_actions_title">Highlight &amp; Return by Category</string>
     <string name="settings_parcel_admin_no_object_owners">No objects reported on this parcel yet.</string>
     <string name="settings_parcel_admin_no_object_owners_title">No parcel objects</string>
     <string name="settings_parcel_admin_object_owners_title">Object Owners</string>
@@ -1097,6 +1098,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">Group · Prims: %1$d</string>
     <string name="settings_parcel_admin_refresh_owners">Refresh</string>
     <string name="settings_parcel_admin_return_selected">Return Selected (%1$d)</string>
+    <string name="settings_parcel_admin_show_owner_category">Show Owner</string>
     <string name="settings_parcel_bounds_area">Selected area: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">Selected area: —</string>
     <string name="settings_sound_music_stream_summary">Media3 engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS &amp; .pls/.m3u</string>
@@ -2005,6 +2007,19 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_perf_overlay_asset_sculpt_evictions" translatable="false">Sculpt: %1$s · VRAM evict: %2$s (%3$sMB)</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s q · %2$s act · %3$s GPU (%4$sMB) · %5$s fail</string>
     <string name="world_perf_overlay_hide_cd">Hide Performance Monitor Overlay</string>
+    <string name="world_perf_overlay_mobile_health_data">Top data: %1$s · %2$s</string>
+    <string name="world_perf_overlay_mobile_health_preset_balanced">Balanced</string>
+    <string name="world_perf_overlay_mobile_health_preset_strict">Strict</string>
+    <string name="world_perf_overlay_mobile_health_preset_ultra">Ultra</string>
+    <string name="world_perf_overlay_mobile_health_thermal">Thermal: %1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_off">Thermal Auto: Off</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_on">Thermal Auto: On</string>
+    <string name="world_perf_overlay_mobile_health_thermal_cool">Cool</string>
+    <string name="world_perf_overlay_mobile_health_thermal_critical">Critical</string>
+    <string name="world_perf_overlay_mobile_health_thermal_hot">Hot</string>
+    <string name="world_perf_overlay_mobile_health_thermal_stepdown">Thermal step-down: %1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_warm">Warm</string>
+    <string name="world_perf_overlay_mobile_health_title">Mobile health</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (avg %3$s, max %4$s)</string>
     <string name="world_perf_overlay_network_eq_idle" translatable="false">EQ idle timeouts: %1$s</string>
     <string name="world_perf_overlay_network_http" translatable="false">HTTP assets: ↓%1$s kbps · %2$s MB</string>

@@ -1055,6 +1055,29 @@ class MeshFetcher(
         _maxInflatedBytes = tier.meshMaxInflatedBytes.coerceAtLeast(1)
     }
 
+    /**
+     * Applies a runtime download/decode concurrency ceiling (e.g. under Cellular Data Saver or
+     * thermal step-down) without mutating cached budgets or cancelling in-flight requests.
+     */
+    fun updateRuntimeConcurrencyLimits(
+        maxConcurrent: Int,
+        maxDecodeConcurrent: Int,
+        maxPriorityConcurrent: Int = (maxConcurrent / 2).coerceAtLeast(1),
+        maxPriorityDecodeConcurrent: Int = minOf(maxDecodeConcurrent, this.maxPriorityDecodeConcurrent).coerceAtLeast(1),
+    ) {
+        val safeMaxConcurrent = maxConcurrent.coerceAtLeast(1)
+        val safeMaxDecode = maxDecodeConcurrent.coerceAtLeast(1)
+        downloads.updateLimits(
+            maxConcurrent = safeMaxConcurrent,
+            maxPriorityConcurrent = maxPriorityConcurrent.coerceIn(1, safeMaxConcurrent),
+            maxResponseBytes = this.maxResponseBytes,
+        )
+        decodeGate.updateLimit(
+            newLimit = safeMaxDecode,
+            newReservedHighPriorityPermits = maxPriorityDecodeConcurrent.coerceIn(1, safeMaxDecode),
+        )
+    }
+
     /** Update raw byte, decoded entry/byte, and physics entry/byte ceilings and immediately evict excess completed meshes. */
     fun updateCacheLimits(
         maxRawCacheBytes: Long,
