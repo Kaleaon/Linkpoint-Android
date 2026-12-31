@@ -84,6 +84,7 @@ fun ThemedArtDecoRuleHeader(
                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = eyebrowTracking),
                 fontWeight = FontWeight.Bold,
                 color = colors.eyebrow,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier

@@ -685,6 +685,15 @@ class SkinControlProfileComposeRobolectricTest {
             subtitleBounds.bottom <= bottomBounds.top + 0.5.dp,
         )
 
+        val eyebrowResults = mutableListOf<TextLayoutResult>()
+        val _ = eyebrow
+            .fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(eyebrowResults)
+        assertEquals(1, eyebrowResults.size)
+        assertEquals(TextAlign.Center, eyebrowResults.single().layoutInput.style.textAlign)
+
         val subtitleResults = mutableListOf<TextLayoutResult>()
         val _ = subtitle
             .fetchSemanticsNode()
@@ -772,6 +781,7 @@ class SkinControlProfileComposeRobolectricTest {
                 assertEquals("$ctx eyebrow must stay on one line", 1, eyebrowLayout.lineCount)
                 assertFalse("$ctx eyebrow '$expectedEyebrow' must not overflow", eyebrowLayout.hasVisualOverflow)
                 assertFalse("$ctx eyebrow '$expectedEyebrow' must not ellipsize", eyebrowLayout.isLineEllipsized(0))
+                assertEquals("$ctx eyebrow must be centered", TextAlign.Center, eyebrowLayout.layoutInput.style.textAlign)
                 assertTrue(
                     "$ctx eyebrow tracking must be capped at <= ${LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING}sp (got ${eyebrowLayout.layoutInput.style.letterSpacing})",
                     eyebrowLayout.layoutInput.style.letterSpacing.value <= LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING + 0.01f,
