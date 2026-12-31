@@ -719,3 +719,61 @@ fun computeVoiceBubbleStackedTop(
     return (desiredBottom - pointerHeightPx - bubbleHeightPx)
         .coerceIn(minTopPx, maxTopPx.coerceAtLeast(minTopPx))
 }
+
+/** WCAG-checked theme tokens for avatar nameplate voice speaking and muted indicators. */
+data class ProjectedVoiceIndicatorColors(
+    val okColor: Color,
+    val warnColor: Color,
+    val errorColor: Color,
+    val mutedColor: Color,
+) {
+    /** Selects the active speaking indicator/border color for a discrete [band] (`1..4`). */
+    fun colorForBand(band: Int): Color = when {
+        band >= 4 -> errorColor
+        band == 3 -> warnColor
+        band >= 1 -> okColor
+        else -> mutedColor
+    }
+}
+
+/**
+ * Resolves WCAG-checked voice indicator colors (`LocalLinkpoint.current.ok`,
+ * `LocalLinkpoint.current.warn`, `MaterialTheme.colorScheme.error`, and muted neutral
+ * `onSurfaceVariant`) against the nameplate pill fill and worst-case 3D scene bleed-through.
+ */
+fun resolveProjectedVoiceIndicatorColors(
+    colorScheme: ColorScheme,
+    extraColors: LinkpointColors,
+    pillFill: Color,
+    look: ResolvedLook,
+    aeroHighlight: Color? = null,
+    frostedEnvelope: List<Color> = emptyList(),
+): ProjectedVoiceIndicatorColors {
+    val backgrounds = resolveProjectedOverlayBackdropEnvelope(
+        fillColor = pillFill,
+        aeroHighlight = aeroHighlight,
+        overrideEnvelope = frostedEnvelope,
+    )
+    return ProjectedVoiceIndicatorColors(
+        okColor = resolveProjectedOverlayBorderColor(
+            rawBorder = extraColors.ok,
+            backgrounds = backgrounds,
+            minRatio = look.chromeFloor,
+        ),
+        warnColor = resolveProjectedOverlayBorderColor(
+            rawBorder = extraColors.warn,
+            backgrounds = backgrounds,
+            minRatio = look.chromeFloor,
+        ),
+        errorColor = resolveProjectedOverlayBorderColor(
+            rawBorder = colorScheme.error,
+            backgrounds = backgrounds,
+            minRatio = look.chromeFloor,
+        ),
+        mutedColor = resolveProjectedOverlayBorderColor(
+            rawBorder = colorScheme.onSurfaceVariant,
+            backgrounds = backgrounds,
+            minRatio = look.chromeFloor,
+        ),
+    )
+}

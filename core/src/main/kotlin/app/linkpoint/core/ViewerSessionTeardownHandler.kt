@@ -145,6 +145,9 @@ internal suspend fun ViewerSession.teardown(
         _capabilities.value = emptyMap()
         _capabilitiesSettled.value = false
         _accountMaturity.value = AccountMaturityState()
+        userInfoReplyWait?.cancel()
+        userInfoReplyWait = null
+        _userInfo.value = UserInfoState()
         resetInventoryRepository()
         cancelPendingUdpFolderFetches()
         _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()

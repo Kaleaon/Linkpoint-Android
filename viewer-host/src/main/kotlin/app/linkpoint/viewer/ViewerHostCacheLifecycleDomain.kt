@@ -24,6 +24,9 @@ import kotlinx.coroutines.withContext
 interface ViewerHostCacheLifecycleDomain {
     val cellularDataBudgetMb: MutableStateFlow<Int>
     val cellularBudgetWarningActive: StateFlow<Boolean>
+    val cellularHourlyDataBudgetMb: MutableStateFlow<Int>
+    val cellularHourlyBudgetWarningActive: StateFlow<Boolean>
+    val cellularThermalCoordinationEnabled: MutableStateFlow<Boolean>
     val proxyConfig: StateFlow<ProxyConfig>
     fun updateProxyConfig(config: ProxyConfig): ProxyConfig
     suspend fun applyProxyConfig(config: ProxyConfig): ProxyApplyResult
@@ -54,6 +57,8 @@ interface ViewerHostCacheLifecycleDomain {
     fun setMaxBandwidthKbps(kbps: Int)
     fun setCellularDataSaverMode(mode: CellularDataSaverMode)
     fun setCellularDataBudgetMb(budgetMb: Int)
+    fun setCellularHourlyDataBudgetMb(budgetMb: Int)
+    fun setCellularThermalCoordinationEnabled(enabled: Boolean)
     fun refreshMeteredTrafficSample()
 }
 
@@ -86,6 +91,18 @@ internal class ViewerHostCacheLifecycleDomainImpl(
 
     /** True when [meteredSessionBytes] meets or exceeds the configured [cellularDataBudgetMb] limit. */
     override val cellularBudgetWarningActive: StateFlow<Boolean> = _cellularBudgetWarningActive.asStateFlow()
+
+    /** Optional hourly metered burn-rate target in MB/hr (`0` disables hourly target warnings). */
+    override val cellularHourlyDataBudgetMb = MutableStateFlow(prefs.cellularHourlyDataBudgetMb)
+
+    internal val _cellularHourlyBudgetWarningActive = MutableStateFlow(false)
+
+    /** True when the rolling hourly burn rate meets or exceeds [cellularHourlyDataBudgetMb]. */
+    override val cellularHourlyBudgetWarningActive: StateFlow<Boolean> =
+        _cellularHourlyBudgetWarningActive.asStateFlow()
+
+    /** Opt-in thermal-linked preset step-down under sustained thermal pressure or GPU overload. */
+    override val cellularThermalCoordinationEnabled = MutableStateFlow(prefs.cellularThermalCoordinationEnabled)
 
     internal val _proxyConfig = MutableStateFlow(prefs.loadProxyConfig())
 
@@ -305,21 +322,54 @@ internal class ViewerHostCacheLifecycleDomainImpl(
             val clamped = CellularDataSaverPolicy.clampBudgetMb(budgetMb)
             prefs.cellularDataBudgetMb = clamped
             cellularDataBudgetMb.value = clamped
+            val snapshot = meteredTrafficTracker.recomputeForecast(
+                sessionBudgetMb = clamped,
+                hourlyBudgetMb = cellularHourlyDataBudgetMb.value,
+            )
             _cellularBudgetWarningActive.value = CellularDataSaverPolicy.isBudgetExceeded(
-                meteredSessionBytes = meteredTrafficTracker.meteredSessionBytes.value,
+                meteredSessionBytes = snapshot.sessionBytes,
                 budgetMb = clamped,
             )
+            _cellularHourlyBudgetWarningActive.value = snapshot.forecast.projectedHourlyExceedsTarget
         }
     }
 
-    /** Samples Android UID [TrafficStats] counters on demand (e.g. when Settings opens). */
+    override fun setCellularHourlyDataBudgetMb(budgetMb: Int) {
+        with(host) {
+            val clamped = CellularDataSaverPolicy.clampHourlyBudgetMb(budgetMb)
+            prefs.cellularHourlyDataBudgetMb = clamped
+            cellularHourlyDataBudgetMb.value = clamped
+            val snapshot = meteredTrafficTracker.recomputeForecast(
+                sessionBudgetMb = cellularDataBudgetMb.value,
+                hourlyBudgetMb = clamped,
+            )
+            _cellularHourlyBudgetWarningActive.value = snapshot.forecast.projectedHourlyExceedsTarget
+        }
+    }
+
+    override fun setCellularThermalCoordinationEnabled(enabled: Boolean) {
+        with(host) {
+            prefs.cellularThermalCoordinationEnabled = enabled
+            cellularThermalCoordinationEnabled.value = enabled
+            syncCellularDataSaverRuntime()
+        }
+    }
+
+    /** Samples Android UID [TrafficStats] and subsystem counters on demand (e.g. when Settings opens). */
     override fun refreshMeteredTrafficSample() {
         with(host) {
-            val bytes = meteredTrafficTracker.sample(isMeteredNow = networkMonitor.isMetered.value)
+            voiceEngine.refreshTransportStats()
+            val bytes = meteredTrafficTracker.sample(
+                isMeteredNow = networkMonitor.isMetered.value,
+                sessionBudgetMb = cellularDataBudgetMb.value,
+                hourlyBudgetMb = cellularHourlyDataBudgetMb.value,
+            )
             _cellularBudgetWarningActive.value = CellularDataSaverPolicy.isBudgetExceeded(
                 meteredSessionBytes = bytes,
                 budgetMb = cellularDataBudgetMb.value,
             )
+            _cellularHourlyBudgetWarningActive.value =
+                meteredTrafficTracker.meteredTrafficSnapshot.value.forecast.projectedHourlyExceedsTarget
         }
     }
 }

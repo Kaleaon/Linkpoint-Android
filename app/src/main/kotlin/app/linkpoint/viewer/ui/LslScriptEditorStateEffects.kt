@@ -31,6 +31,8 @@ import app.linkpoint.core.script.ScriptOfflineLinter
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.ScriptCompileOutcome
+import app.linkpoint.viewer.data.ScriptRevisionKind
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -270,6 +272,7 @@ internal fun LslScriptLoadAndAnalysisEffects(
     onRunningChange: (Boolean) -> Unit,
     onScriptTargetChange: (ScriptTarget) -> Unit,
     onBaselineFingerprintChange: (String) -> Unit,
+    onBaselineSourceChange: (String) -> Unit = {},
     onEditorValueChange: (TextFieldValue) -> Unit,
     onHistoryMutated: () -> Unit,
     onHasLoadedSourceChange: (Boolean) -> Unit,
@@ -376,6 +379,7 @@ internal fun LslScriptLoadAndAnalysisEffects(
                 val starter = LslScriptEditorLogic.defaultSourceFor(scriptTarget)
                 updateSource(starter)
                 onBaselineFingerprintChange(LslScriptEditorLogic.sourceFingerprint(starter))
+                onBaselineSourceChange(starter)
                 onEditorValueChange(TextFieldValue(starter))
                 editHistory.clear()
                 onHistoryMutated()
@@ -424,6 +428,7 @@ internal fun LslScriptLoadAndAnalysisEffects(
                     }
                     updateSource(text)
                     onBaselineFingerprintChange(LslScriptEditorLogic.sourceFingerprint(text))
+                    onBaselineSourceChange(text)
                     onEditorValueChange(TextFieldValue(text))
                     editHistory.clear()
                     onHistoryMutated()
@@ -438,8 +443,11 @@ internal fun LslScriptLoadAndAnalysisEffects(
                     val detail = if (isRlvaBlocked) {
                         context.getString(R.string.core_notice_rlva_viewscript_restricted)
                     } else {
-                        err.message?.takeIf { it.isNotBlank() }
-                            ?: context.getString(R.string.world_lsl_script_editor_load_error_fallback)
+                        err.toUserFacingError(
+                            context,
+                            fallbackResId = R.string.world_lsl_script_editor_load_error_fallback,
+                            logTag = "LslScriptEditorStateEffects",
+                        )
                     }
                     onHasLoadedSourceChange(false)
                     onLoadErrorChange(detail)
@@ -710,10 +718,13 @@ internal suspend fun executeLslSimulatorSave(
     disconnectedMsg: String,
     onCompileResults: (errors: List<String>, preprocessorDiagnostics: List<LslPreprocessorDiagnostic>) -> Unit,
     onBaselineFingerprintChange: (String) -> Unit,
+    onBaselineSourceChange: (String) -> Unit = {},
+    recordRevision: (suspend (source: String, kind: ScriptRevisionKind, outcome: ScriptCompileOutcome, errorCount: Int) -> Unit)? = null,
     onStatusChange: (text: String?, isError: Boolean) -> Unit,
     onSavingFinished: () -> Unit,
 ) {
     try {
+        recordRevision?.invoke(sourceToSave, ScriptRevisionKind.PRE_SAVE, ScriptCompileOutcome.NONE, 0)
         val selectedExperienceId = experienceController.state.effectiveExperienceId
         val res = if (objectId != null) {
             host.session.saveTaskScript(
@@ -740,6 +751,8 @@ internal suspend fun executeLslSimulatorSave(
         onCompileResults(res.errors, res.preprocessorDiagnostics)
         if (res.compiled) {
             onBaselineFingerprintChange(LslScriptEditorLogic.sourceFingerprint(sourceToSave))
+            onBaselineSourceChange(sourceToSave)
+            recordRevision?.invoke(sourceToSave, ScriptRevisionKind.POST_COMPILE, ScriptCompileOutcome.SUCCESS, 0)
             if (objectId != null && experienceController.state.capabilitiesAvailable) {
                 experienceController.onMarkSaved(selectedExperienceId)
             }
@@ -762,6 +775,7 @@ internal suspend fun executeLslSimulatorSave(
             } else {
                 res.errors.size
             }
+            recordRevision?.invoke(sourceToSave, ScriptRevisionKind.POST_COMPILE, ScriptCompileOutcome.FAILURE, errorCount)
             onStatusChange(
                 context.resources.getQuantityString(
                     R.plurals.world_lsl_script_editor_status_compile_failed,
@@ -783,8 +797,11 @@ internal suspend fun executeLslSimulatorSave(
                     disconnectedMsg
 
                 else ->
-                    err.message?.takeIf { it.isNotBlank() }
-                        ?: context.getString(R.string.world_lsl_script_editor_status_save_failed)
+                    err.toUserFacingError(
+                        context,
+                        fallbackResId = R.string.world_lsl_script_editor_status_save_failed,
+                        logTag = "LslScriptEditorStateEffects",
+                    )
             },
             true,
         )
