@@ -28,10 +28,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,7 +81,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.rememberMovableHeaderSlot
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
+import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -413,8 +416,15 @@ internal fun OfflineTravelJournalTab(
         }
     }
 
-    val movableControlsContent = rememberMovableHeaderSlot(transitionKey = useUnifiedScroll) {
-        controlsContent()
+    val latestControlsContent by rememberUpdatedState(controlsContent)
+    val controlsFocusController = rememberMovableFocusController(useUnifiedScroll)
+    val currentControlsFocusController = rememberUpdatedState(controlsFocusController)
+    val movableControlsContent = remember {
+        movableContentOf {
+            Box(modifier = Modifier.movableFocusPreserving(currentControlsFocusController.value)) {
+                latestControlsContent()
+            }
+        }
     }
 
     if (useUnifiedScroll) {

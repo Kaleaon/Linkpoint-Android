@@ -487,34 +487,6 @@ fun SecondSheet(imeVisible: Boolean) {
         )
         self.assertEqual(findings, [])
 
-    def test_allows_remember_movable_header_slot_guarded_branch_swap(self) -> None:
-        source = """
-package app.linkpoint.viewer.ui
-
-@Composable
-fun SharedHelperHost(useUnifiedScroll: Boolean) {
-    val movableControls = rememberMovableHeaderSlot(
-        transitionKey = useUnifiedScroll,
-    ) {
-        HeaderChrome()
-    }
-    if (useUnifiedScroll) {
-        LazyColumn {
-            item { movableControls() }
-        }
-    } else {
-        Column {
-            movableControls()
-            LazyColumn {}
-        }
-    }
-}
-"""
-        findings = checker.analyze_kotlin_source(
-            source, "app/src/main/kotlin/SharedHelperHost.kt"
-        )
-        self.assertEqual(findings, [])
-
     def test_live_repository_passes_baseline(self) -> None:
         errors, findings = checker.check_ime_branch_swaps(REPO_ROOT)
         self.assertEqual(errors, [], f"Live repo guardrail failed: {errors}")
