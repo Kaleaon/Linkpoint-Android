@@ -2,12 +2,21 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.WaterRippleTierConfig
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesWaterRippleField
 import app.linkpoint.viewer.world.gles.GlesWaterRippleGlOps
 import app.linkpoint.viewer.world.gles.resolveGlesWaterRippleConfig
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -58,33 +67,36 @@ class GlesWaterRippleAndShadowTest {
             WaterRippleTierConfig.STANDARD,
             resolveGlesWaterRippleConfig(
                 deviceTier = DeviceTier.STANDARD,
-                presetLevel = 2,
+                presetLevel = 0,
                 batterySaverEnabled = false,
                 thermalThrottling = false,
                 appliedThermalTier = ThermalHeadroomTier.NORMAL,
                 budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                effectsBudgetTier = EffectsBudgetTier.MEDIUM,
             ),
         )
         assertEquals(
             WaterRippleTierConfig.HIGH,
             resolveGlesWaterRippleConfig(
                 deviceTier = DeviceTier.HIGH_END,
-                presetLevel = 4,
+                presetLevel = 0,
                 batterySaverEnabled = false,
                 thermalThrottling = false,
                 appliedThermalTier = ThermalHeadroomTier.NORMAL,
                 budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                effectsBudgetTier = EffectsBudgetTier.ULTRA,
             ),
         )
         assertEquals(
             WaterRippleTierConfig.STANDARD,
             resolveGlesWaterRippleConfig(
                 deviceTier = DeviceTier.HIGH_END,
-                presetLevel = 3,
+                presetLevel = 6,
                 batterySaverEnabled = false,
                 thermalThrottling = false,
                 appliedThermalTier = ThermalHeadroomTier.NORMAL,
                 budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                effectsBudgetTier = EffectsBudgetTier.MEDIUM,
             ),
         )
 
@@ -96,22 +108,16 @@ class GlesWaterRippleAndShadowTest {
                 thermalThrottling = false,
                 appliedThermalTier = ThermalHeadroomTier.NORMAL,
                 budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                effectsBudgetTier = EffectsBudgetTier.ULTRA,
             ),
-            "Low preset" to resolveGlesWaterRippleConfig(
+            "Low effects budget on high preset" to resolveGlesWaterRippleConfig(
                 deviceTier = DeviceTier.HIGH_END,
-                presetLevel = 0,
+                presetLevel = 6,
                 batterySaverEnabled = false,
                 thermalThrottling = false,
                 appliedThermalTier = ThermalHeadroomTier.NORMAL,
                 budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
-            ),
-            "Low-Mid preset" to resolveGlesWaterRippleConfig(
-                deviceTier = DeviceTier.HIGH_END,
-                presetLevel = 1,
-                batterySaverEnabled = false,
-                thermalThrottling = false,
-                appliedThermalTier = ThermalHeadroomTier.NORMAL,
-                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                effectsBudgetTier = EffectsBudgetTier.LOW,
             ),
             "Battery Saver" to resolveGlesWaterRippleConfig(
                 deviceTier = DeviceTier.HIGH_END,
@@ -120,6 +126,7 @@ class GlesWaterRippleAndShadowTest {
                 thermalThrottling = false,
                 appliedThermalTier = ThermalHeadroomTier.NORMAL,
                 budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                effectsBudgetTier = EffectsBudgetTier.ULTRA,
             ),
             "Power monitor thermal throttling" to resolveGlesWaterRippleConfig(
                 deviceTier = DeviceTier.HIGH_END,
@@ -333,5 +340,63 @@ class GlesWaterRippleAndShadowTest {
         assertTrue(es3.fragmentSource.contains("sunHalo = pow(max(dot(reflDir, lDir), 0.0), 24.0) * 0.35 * sunShadow;"))
         assertTrue(es3.fragmentSource.contains("uLightColor * (spec * shoreFade * sunShadow)"))
         assertTrue(es3.fragmentSource.contains("uLightColor * (spec * sunShadow)"))
+    }
+
+    @Test(timeout = 15_000L)
+    fun glesEnvironmentPassesAccountsForWaterRippleBytesAndReleasesOnConstrainedDowngrade() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fetcher = TextureFetcher(
+            http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            },
+            scope = scope,
+            capability = { null },
+        )
+        val cache = GlesTextureCache(fetcher = fetcher, isEs3 = true)
+        try {
+            val envPasses = GlesEnvironmentPasses(textures = cache, isEs3 = true)
+            val glOps = FakeRippleGlOps()
+            val injectedField = GlesWaterRippleField(glOps)
+            val fieldRef = GlesEnvironmentPasses::class.java.getDeclaredField("waterRippleField")
+            fieldRef.isAccessible = true
+            fieldRef.set(envPasses, injectedField)
+
+            val baselineBytes = envPasses.estimatedGpuTextureBytes
+            assertFalse(envPasses.hasAllocatedWaterRippleField)
+
+            val _ = injectedField.update(128f, 128f, 19.5f, 20f, 0.05f, WaterRippleTierConfig.HIGH)
+            val expectedRippleBytes = 64L * 64L * 4L
+            assertTrue(envPasses.hasAllocatedWaterRippleField)
+            assertEquals(baselineBytes + expectedRippleBytes, envPasses.estimatedGpuTextureBytes)
+
+            // Without a current GL context, updateDeviceTier must not issue glDeleteTextures.
+            envPasses.updateDeviceTier(DeviceTier.CONSTRAINED, hasCurrentGlContext = false)
+            assertTrue(envPasses.hasAllocatedWaterRippleField)
+            assertTrue(glOps.deletedTextureIds.isEmpty())
+
+            // With a current GL context, downgrading to CONSTRAINED destroys the ripple field immediately.
+            envPasses.updateDeviceTier(DeviceTier.CONSTRAINED, hasCurrentGlContext = true)
+            assertFalse(envPasses.hasAllocatedWaterRippleField)
+            assertEquals(0L, injectedField.allocatedBytes)
+            assertEquals(baselineBytes, envPasses.estimatedGpuTextureBytes)
+            assertEquals(listOf(100), glOps.deletedTextureIds)
+        } finally {
+            cache.destroy()
+            scope.cancel()
+        }
     }
 }

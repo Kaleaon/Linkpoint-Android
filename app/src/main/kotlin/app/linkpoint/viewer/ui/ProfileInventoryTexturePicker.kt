@@ -540,9 +540,9 @@ internal fun EditDisplayNameDialog(
         }
     }
 
-    val nextUpdateMs = currentAvatarName?.nextUpdateMs
-    val nextUpdateLabel = remember(nextUpdateMs) {
-        val ts = nextUpdateMs ?: return@remember null
+    val currentNextUpdateMs = currentAvatarName?.nextUpdateMs
+    val nextUpdateLabel = remember(currentNextUpdateMs) {
+        val ts = currentNextUpdateMs ?: return@remember null
         if (ts > System.currentTimeMillis()) {
             Instant.ofEpochMilli(ts)
                 .atZone(ZoneId.systemDefault())

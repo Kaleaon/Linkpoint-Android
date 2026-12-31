@@ -56,8 +56,8 @@ fun InventoryUnpackStatusBanner(
 
     val unconfirmedState = state as? UnpackProgressState.Unconfirmed
     val doneState = state as? UnpackProgressState.Done
-    var confirmDeleteUnpackedBox by remember(unconfirmedState) { mutableStateOf(false) }
     val doneDestFolderId = doneState?.destFolderId
+    var confirmDeleteUnpackedBox by remember(unconfirmedState) { mutableStateOf(false) }
     var showTriageSheet by remember(doneDestFolderId) { mutableStateOf(false) }
     var triageSheetOpenKey by remember(doneDestFolderId) { mutableIntStateOf(0) }
     var lastTriageResult by remember(doneDestFolderId) { mutableStateOf<TriageBatchExecutionResult?>(null) }

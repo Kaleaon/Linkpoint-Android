@@ -29,7 +29,11 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.RlvaSitReach
+import app.linkpoint.core.RlvaTouchReach
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.MuteEntry
+import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AttachmentPickResolver
 import app.linkpoint.core.scene.AttachmentPoint
@@ -37,6 +41,7 @@ import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.ObjectCostData
+import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.WorldBeacon
@@ -81,9 +86,7 @@ fun WorldActionSheet(
     onUnpackRezzedObject: (SimObject, String?) -> Unit = { target, name -> host.unpackRezzedObject(target, name) },
     onDismiss: () -> Unit,
 ) {
-    val ctx = LocalContext.current
     val session = host.session
-    val scope = rememberCoroutineScope()
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val isOutfitMutationBusy by session.isOutfitMutationBusy.collectAsStateWithLifecycle()
@@ -254,16 +257,17 @@ fun WorldActionSheet(
         particleOwnerId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
             ?: ownerName.takeUnless { it == "—" }.orEmpty()
 
-    val uiState = rememberWorldActionSheetUiState(
-        hit = hit,
-        initialTrackingUnpack = host.unpackProgress.value is UnpackProgressState.Working,
-    )
     val propsName = props?.name
     val propsDescription = props?.description
-    var editName by remember(hit, propsName) { mutableStateOf(propsName?.ifBlank { displayName } ?: displayName) }
-    var editDesc by remember(hit, propsDescription) { mutableStateOf(propsDescription.orEmpty()) }
     val unpackProgress by host.unpackProgress.collectAsStateWithLifecycle()
     val unpackRunning = unpackProgress is UnpackProgressState.Working
+    val uiState = rememberWorldActionSheetUiState(
+        hit = hit,
+        propsName = propsName,
+        propsDescription = propsDescription,
+        displayName = displayName,
+        initialTrackingUnpack = unpackRunning,
+    )
     LaunchedEffect(unpackProgress, uiState.trackingUnpack) {
         if (unpackProgress is UnpackProgressState.Working) {
             uiState.trackingUnpack = true
@@ -324,11 +328,9 @@ fun WorldActionSheet(
             }
 
             if (hit.isAvatar) {
-                WorldActionAvatarContent(
+                WorldActionAvatarSections(
                     host = host,
-                    session = session,
                     hit = hit,
-                    obj = obj,
                     targetId = targetId,
                     displayName = displayName,
                     isConnected = isConnected,
@@ -340,25 +342,23 @@ fun WorldActionSheet(
                     maxAvatarComplexity = maxAvatarComplexity,
                     commerceRlva = commerceRlva,
                     uiState = uiState,
-                    onFocusCamera = onFocusCamera,
-                    onInspectAttachments = onInspectAttachments,
                     onSelectPick = onSelectPick,
+                    onInspectAttachments = onInspectAttachments,
+                    onFocusCamera = onFocusCamera,
                     onDismiss = onDismiss,
                 )
             } else {
                 WorldActionObjectPrimarySection(
                     host = host,
-                    session = session,
                     hit = hit,
-                    obj = obj,
                     targetId = targetId,
+                    displayName = displayName,
                     ownerId = ownerId,
+                    ownerName = ownerName,
                     props = props,
                     buyProps = buyProps,
                     mediaFace = mediaFace,
                     mediaImpl = mediaImpl,
-                    displayName = displayName,
-                    ownerName = ownerName,
                     isConnected = isConnected,
                     isSeated = isSeated,
                     canSitTarget = canSitTarget,
@@ -370,26 +370,25 @@ fun WorldActionSheet(
                     sitTooFarByRlva = sitTooFarByRlva,
                     sitBlockedByUnsitRlva = sitBlockedByUnsitRlva,
                     sitBlockedByRlva = sitBlockedByRlva,
-                    commerceRlva = commerceRlva,
                     standBlockedMsg = standBlockedMsg,
-                    disconnectedMsg = disconnectedMsg,
                     touchedObjectMsg = touchedObjectMsg,
+                    disconnectedMsg = disconnectedMsg,
+                    commerceRlva = commerceRlva,
                     uiState = uiState,
-                    onFocusCamera = onFocusCamera,
+                    onSelectPick = onSelectPick,
                     onOpenSharedMedia = onOpenSharedMedia,
                     onScanSign = onScanSign,
-                    onSelectPick = onSelectPick,
+                    onFocusCamera = onFocusCamera,
                 )
+
                 WorldActionObjectBuildInventorySection(
                     host = host,
-                    session = session,
                     hit = hit,
-                    obj = obj,
-                    attachRoot = attachRoot,
-                    worldActionRoot = worldActionRoot,
-                    ownerId = ownerId,
                     props = props,
                     propsMap = propsMap,
+                    ownerId = ownerId,
+                    attachRoot = attachRoot,
+                    worldActionRoot = worldActionRoot,
                     displayName = displayName,
                     activeGroupId = activeGroupId,
                     isConnected = isConnected,
@@ -404,18 +403,17 @@ fun WorldActionSheet(
                     onUnpackRezzedObject = onUnpackRezzedObject,
                     onDismiss = onDismiss,
                 )
+
                 WorldActionObjectDangerModerationSection(
                     host = host,
-                    session = session,
                     hit = hit,
-                    obj = obj,
-                    attachRoot = attachRoot,
                     targetId = targetId,
                     ownerId = ownerId,
-                    particleOwnerId = particleOwnerId,
-                    displayName = displayName,
                     ownerName = ownerName,
+                    particleOwnerId = particleOwnerId,
                     particleOwnerName = particleOwnerName,
+                    attachRoot = attachRoot,
+                    displayName = displayName,
                     mutedIds = mutedIds,
                     muteList = muteList,
                     rlvaAllowsEdit = rlvaAllowsEdit,
@@ -424,22 +422,20 @@ fun WorldActionSheet(
                     uiState = uiState,
                     onDismiss = onDismiss,
                 )
+
                 WorldActionObjectDetailsSection(
                     host = host,
-                    session = session,
-                    scope = scope,
                     hit = hit,
-                    obj = obj,
                     liveObj = liveObj,
                     targetId = targetId,
-                    ownerId = ownerId,
-                    creatorId = creatorId,
                     props = props,
                     propsMap = propsMap,
                     knownNames = knownNames,
+                    ownerId = ownerId,
+                    ownerName = ownerName,
+                    creatorId = creatorId,
                     mediaFace = mediaFace,
                     mediaImpl = mediaImpl,
-                    ownerName = ownerName,
                     unnamedObjectLabel = unnamedObjectLabel,
                     isConnected = isConnected,
                     hasObjectCostCap = hasObjectCostCap,
@@ -449,158 +445,50 @@ fun WorldActionSheet(
                 )
             }
 
-            // Dedicated purchase preview modal
-            if (uiState.showBuyConfirm && buyProps != null && !hit.isAvatar && commerceRlva.canBuy) {
-                val buyDisplayName = if (buyHit.obj.localId == hit.obj.localId) {
-                    displayName
-                } else {
-                    resolveObjectDisplayName(buyHit.obj, buyProps, knownNames, fallbackLabel = unnamedObjectLabel)
-                }
-                ObjectBuySheet(
-                    host = host,
-                    hit = buyHit,
-                    props = buyProps,
-                    displayName = buyDisplayName,
-                    onDismiss = { uiState.showBuyConfirm = false },
-                    onPurchased = { msg ->
-                        uiState.statusMsg = msg
-                        uiState.showBuyConfirm = false
-                    },
-                )
-            }
-
-            if (uiState.showBackupObjectDialog && !hit.isAvatar) {
-                ObjectBackupExportDialog(
-                    session = session,
-                    targetLocalId = worldActionRoot.localId,
-                    fallbackName = displayName,
-                    onDismiss = { uiState.showBackupObjectDialog = false },
-                    onStatus = { msg, _ ->
-                        uiState.statusMsg = msg
-                    },
-                    deviceTierDefaults = host.prefs.deviceTierDefaults,
-                )
-            }
-
-            // Inline Delete confirmation drawer
-            if (uiState.showDeleteConfirm && !hit.isAvatar && showWorldInventoryActions) {
-                WorldActionInlineDeleteConfirmDrawer(
-                    session = session,
-                    worldActionRoot = worldActionRoot,
-                    displayName = displayName,
-                    rlvaAllowsEdit = rlvaAllowsEdit,
-                    disconnectedMsg = disconnectedMsg,
-                    onStatus = { uiState.statusMsg = it },
-                    onCancel = { uiState.showDeleteConfirm = false },
-                    onRequestPermanentDelete = { uiState.showPermanentDeleteDialog = true },
-                    onDismissSheet = onDismiss,
-                )
-            }
-
-            // Inline Object Name & Description edit section
-            if (uiState.showEdit && !hit.isAvatar) {
-                WorldActionInlineNameDescEditor(
-                    host = host,
-                    session = session,
-                    obj = obj,
-                    editName = editName,
-                    onEditNameChange = { editName = it },
-                    editDesc = editDesc,
-                    onEditDescChange = { editDesc = it },
-                    rlvaAllowsEdit = rlvaAllowsEdit,
-                    disconnectedMsg = disconnectedMsg,
-                    onStatus = { uiState.statusMsg = it },
-                    onSaved = { uiState.showEdit = false },
-                )
-            }
-
-            uiState.statusMsg?.let {
-                val isUnpackAlert = uiState.trackingUnpack && (
-                    it == (unpackProgress as? UnpackProgressState.Error)?.reason?.asString() ||
-                        it == (unpackProgress as? UnpackProgressState.Unconfirmed)?.reason?.asString() ||
-                        (
-                            (unpackProgress as? UnpackProgressState.Done)?.wearWarning != null &&
-                                it == worldActionUnpackStatusMessage(unpackProgress)?.asString()
-                            )
-                    )
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (isUnpackAlert) cs.error else cs.primary,
-                    modifier = Modifier.linkpointPoliteStatus().testTag("world_action_status"),
-                )
-            }
+            WorldActionSheetInlineDrawersAndStatus(
+                host = host,
+                hit = hit,
+                buyHit = buyHit,
+                buyProps = buyProps,
+                worldActionRoot = worldActionRoot,
+                knownNames = knownNames,
+                displayName = displayName,
+                unnamedObjectLabel = unnamedObjectLabel,
+                commerceRlva = commerceRlva,
+                rlvaAllowsEdit = rlvaAllowsEdit,
+                showWorldInventoryActions = showWorldInventoryActions,
+                disconnectedMsg = disconnectedMsg,
+                unpackProgress = unpackProgress,
+                uiState = uiState,
+                onDismiss = onDismiss,
+            )
         }
     }
 
-    WorldActionConfirmationDialogs(
-        session = session,
+    WorldActionSheetDialogs(
+        host = host,
+        hit = hit,
+        attachRoot = attachRoot,
         worldActionRoot = worldActionRoot,
-        isAvatar = hit.isAvatar,
-        showWorldInventoryActions = showWorldInventoryActions,
-        rlvaAllowsEdit = rlvaAllowsEdit,
-        isConnected = isConnected,
         displayName = displayName,
         disconnectedMsg = disconnectedMsg,
-        pendingFreezeTarget = uiState.pendingFreezeTarget,
-        onDismissFreezeTarget = { uiState.pendingFreezeTarget = null },
-        pendingEjectTarget = uiState.pendingEjectTarget,
-        onDismissEjectTarget = { uiState.pendingEjectTarget = null },
-        showPermanentDeleteDialog = uiState.showPermanentDeleteDialog,
-        onDismissPermanentDeleteDialog = { uiState.showPermanentDeleteDialog = false },
-        showReturnConfirmDialog = uiState.showReturnConfirmDialog,
-        onDismissReturnConfirmDialog = { uiState.showReturnConfirmDialog = false },
-        onStatus = { uiState.statusMsg = it },
-        onDismissSheet = onDismiss,
+        isConnected = isConnected,
+        isOutfitMutationBusy = isOutfitMutationBusy,
+        rlvaAllowsEdit = rlvaAllowsEdit,
+        rlvaAllowsRez = rlvaAllowsRez,
+        showWorldInventoryActions = showWorldInventoryActions,
+        selfAttachmentRevision = selfAttachmentRevision,
+        uiState = uiState,
+        onDismiss = onDismiss,
     )
-
-    if (uiState.showDropHudConfirm && attachRoot != null) {
-        val canConfirmDropHud = remember(
-            isConnected,
-            isOutfitMutationBusy,
-            rlvaAllowsRez,
-            attachRoot,
-            selfAttachmentRevision,
-        ) {
-            val selfLocalId = session.selfId?.let { session.scene.findByFullId(it)?.localId }
-            val liveAttachRoot = session.scene.get(attachRoot.localId)
-            isConnected &&
-                !isOutfitMutationBusy &&
-                rlvaAllowsRez &&
-                isLocalWornAttachment(liveAttachRoot, selfLocalId) &&
-                liveAttachRoot?.isTemporaryOnRez != true
-        }
-        DropHudConfirmDialog(
-            hudName = displayName,
-            confirmEnabled = canConfirmDropHud,
-            confirmTestTag = "world_action_drop_hud_confirm",
-            cancelTestTag = "world_action_drop_hud_cancel",
-            onConfirm = {
-                uiState.showDropHudConfirm = false
-                val result = session.dropWornObjectResult(attachRoot.localId)
-                uiState.statusMsg = InventoryActionLogic.formatOutfitActionResult(context, result) {
-                    context.getString(R.string.world_hud_status_drop_requested, displayName)
-                }
-            },
-            onDismiss = { uiState.showDropHudConfirm = false },
-        )
-    }
-
-    WorldActionDerenderConfirmDialog(
-        pendingDerenderPermTarget = uiState.pendingDerenderPermTarget,
-        displayName = displayName,
-        onConfirm = { derenderId, blacklistType ->
-            uiState.pendingDerenderPermTarget = null
-            if (host.derenderPermanent(derenderId, displayName, blacklistType)) onDismiss()
-        },
-        onDismiss = { uiState.pendingDerenderPermTarget = null },
-    )
-
-    WorldActionTeleportPromptHost(host, uiState.pendingTeleportPrompt, disconnectedMsg, { uiState.statusMsg = it }) { uiState.pendingTeleportPrompt = null }
 }
 
 @Stable
-private class WorldActionSheetUiState(initialTrackingUnpack: Boolean) {
+internal class WorldActionSheetUiState(
+    initialEditName: String,
+    initialEditDesc: String,
+    initialTrackingUnpack: Boolean,
+) {
     var showDetails by mutableStateOf(false)
     var showMoreActions by mutableStateOf(false)
     var showModeration by mutableStateOf(false)
@@ -617,23 +505,41 @@ private class WorldActionSheetUiState(initialTrackingUnpack: Boolean) {
     var showDropHudConfirm by mutableStateOf(false)
     var pendingDerenderPermTarget by mutableStateOf<Pair<UUID, AssetBlacklistType>?>(null)
     var showEdit by mutableStateOf(false)
+    var editName by mutableStateOf(initialEditName)
+    var editDesc by mutableStateOf(initialEditDesc)
     var pendingTeleportPrompt by mutableStateOf<PendingTeleportPrompt?>(null)
     var statusMsg by mutableStateOf<String?>(null)
     var trackingUnpack by mutableStateOf(initialTrackingUnpack)
 }
 
 @Composable
-private fun rememberWorldActionSheetUiState(
+internal fun rememberWorldActionSheetUiState(
     hit: PickHit,
+    propsName: String?,
+    propsDescription: String?,
+    displayName: String,
     initialTrackingUnpack: Boolean,
-): WorldActionSheetUiState = remember(hit) { WorldActionSheetUiState(initialTrackingUnpack) }
+): WorldActionSheetUiState {
+    val state = remember(hit) {
+        WorldActionSheetUiState(
+            initialEditName = propsName?.ifBlank { displayName } ?: displayName,
+            initialEditDesc = propsDescription.orEmpty(),
+            initialTrackingUnpack = initialTrackingUnpack,
+        )
+    }
+    LaunchedEffect(hit, propsName) {
+        state.editName = propsName?.ifBlank { displayName } ?: displayName
+    }
+    LaunchedEffect(hit, propsDescription) {
+        state.editDesc = propsDescription.orEmpty()
+    }
+    return state
+}
 
 @Composable
-private fun WorldActionAvatarContent(
+private fun WorldActionAvatarSections(
     host: ViewerHost,
-    session: app.linkpoint.core.session.SlSession,
     hit: PickHit,
-    obj: SimObject,
     targetId: UUID?,
     displayName: String,
     isConnected: Boolean,
@@ -645,13 +551,15 @@ private fun WorldActionAvatarContent(
     maxAvatarComplexity: Int,
     commerceRlva: WorldCommerceRlvaUiState,
     uiState: WorldActionSheetUiState,
-    onFocusCamera: (CameraFocusTarget) -> Unit,
-    onInspectAttachments: (UUID, Long, String) -> Unit,
     onSelectPick: ((PickHit) -> Unit)?,
+    onInspectAttachments: (UUID, Long, String) -> Unit,
+    onFocusCamera: (CameraFocusTarget) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val session = host.session
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val obj = hit.obj
     val pickedAttachmentHit = hit.sourceAttachmentHit
     if (pickedAttachmentHit != null && onSelectPick != null) {
         ThemedChip(
@@ -930,40 +838,40 @@ private fun WorldActionAvatarContent(
 @Composable
 private fun WorldActionObjectPrimarySection(
     host: ViewerHost,
-    session: app.linkpoint.core.session.SlSession,
     hit: PickHit,
-    obj: SimObject,
     targetId: UUID?,
-    ownerId: UUID?,
-    props: app.linkpoint.core.model.ObjectProperties?,
-    buyProps: app.linkpoint.core.model.ObjectProperties?,
-    mediaFace: app.linkpoint.core.scene.MediaEntry?,
-    mediaImpl: String?,
     displayName: String,
+    ownerId: UUID?,
     ownerName: String,
+    props: ObjectInspectInfo?,
+    buyProps: ObjectInspectInfo?,
+    mediaFace: SharedMediaLogic.ResolvedMediaFace?,
+    mediaImpl: ObjectMediaPlayback.MediaImplState?,
     isConnected: Boolean,
     isSeated: Boolean,
     canSitTarget: Boolean,
-    touchReach: app.linkpoint.core.session.RlvaTouchReachResult,
+    touchReach: RlvaTouchReach,
     touchBlockedByRlva: Boolean,
     unsitBlockedByRlva: Boolean,
-    sitReach: app.linkpoint.core.session.RlvaSitReachResult,
+    sitReach: RlvaSitReach,
     maxSitDist: Float?,
     sitTooFarByRlva: Boolean,
     sitBlockedByUnsitRlva: Boolean,
     sitBlockedByRlva: Boolean,
-    commerceRlva: WorldCommerceRlvaUiState,
     standBlockedMsg: String,
-    disconnectedMsg: String,
     touchedObjectMsg: String,
+    disconnectedMsg: String,
+    commerceRlva: WorldCommerceRlvaUiState,
     uiState: WorldActionSheetUiState,
-    onFocusCamera: (CameraFocusTarget) -> Unit,
+    onSelectPick: ((PickHit) -> Unit)?,
     onOpenSharedMedia: (PickHit, Int) -> Unit,
     onScanSign: (PickHit) -> Unit,
-    onSelectPick: ((PickHit) -> Unit)?,
+    onFocusCamera: (CameraFocusTarget) -> Unit,
 ) {
+    val session = host.session
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val obj = hit.obj
     val wearingAvatarHit = AttachmentPickResolver.toWearingAvatarHit(hit)
     if (wearingAvatarHit != null && onSelectPick != null) {
         ThemedChip(
@@ -1301,14 +1209,12 @@ private fun WorldActionObjectPrimarySection(
 @Composable
 private fun WorldActionObjectBuildInventorySection(
     host: ViewerHost,
-    session: app.linkpoint.core.session.SlSession,
     hit: PickHit,
-    obj: SimObject,
+    props: ObjectInspectInfo?,
+    propsMap: Map<UUID, ObjectInspectInfo>,
+    ownerId: UUID?,
     attachRoot: SimObject?,
     worldActionRoot: SimObject,
-    ownerId: UUID?,
-    props: app.linkpoint.core.model.ObjectProperties?,
-    propsMap: Map<UUID, app.linkpoint.core.model.ObjectProperties>,
     displayName: String,
     activeGroupId: UUID?,
     isConnected: Boolean,
@@ -1323,8 +1229,10 @@ private fun WorldActionObjectBuildInventorySection(
     onUnpackRezzedObject: (SimObject, String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val session = host.session
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val obj = hit.obj
     val selfAvatarLocalId = session.selfId?.let { session.scene.findByFullId(it)?.localId }
     val isWornAttachment = isLocalWornAttachment(attachRoot, selfAvatarLocalId)
     val isTempAttachment = attachRoot?.isTemporaryOnRez == true || obj.isTemporaryOnRez
@@ -1540,26 +1448,26 @@ private fun WorldActionObjectBuildInventorySection(
 @Composable
 private fun WorldActionObjectDangerModerationSection(
     host: ViewerHost,
-    session: app.linkpoint.core.session.SlSession,
     hit: PickHit,
-    obj: SimObject,
-    attachRoot: SimObject?,
     targetId: UUID?,
     ownerId: UUID?,
-    particleOwnerId: UUID?,
-    displayName: String,
     ownerName: String,
+    particleOwnerId: UUID?,
     particleOwnerName: String,
+    attachRoot: SimObject?,
+    displayName: String,
     mutedIds: Set<UUID>,
-    muteList: List<app.linkpoint.core.model.MuteEntry>,
+    muteList: List<MuteEntry>,
     rlvaAllowsEdit: Boolean,
     showWorldInventoryActions: Boolean,
     disconnectedMsg: String,
     uiState: WorldActionSheetUiState,
     onDismiss: () -> Unit,
 ) {
+    val session = host.session
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val obj = hit.obj
     val derenderRoot =
         attachRoot ?: session.scene.root(obj)?.takeUnless { it.isAvatar } ?: obj
     val derenderTargetId = derenderRoot.fullId ?: targetId
@@ -1731,20 +1639,17 @@ private fun WorldActionObjectDangerModerationSection(
 @Composable
 private fun WorldActionObjectDetailsSection(
     host: ViewerHost,
-    session: app.linkpoint.core.session.SlSession,
-    scope: kotlinx.coroutines.CoroutineScope,
     hit: PickHit,
-    obj: SimObject,
     liveObj: SimObject,
     targetId: UUID?,
-    ownerId: UUID?,
-    creatorId: UUID?,
-    props: app.linkpoint.core.model.ObjectProperties?,
-    propsMap: Map<UUID, app.linkpoint.core.model.ObjectProperties>,
+    props: ObjectInspectInfo?,
+    propsMap: Map<UUID, ObjectInspectInfo>,
     knownNames: Map<UUID, String>,
-    mediaFace: app.linkpoint.core.scene.MediaEntry?,
-    mediaImpl: String?,
+    ownerId: UUID?,
     ownerName: String,
+    creatorId: UUID?,
+    mediaFace: SharedMediaLogic.ResolvedMediaFace?,
+    mediaImpl: ObjectMediaPlayback.MediaImplState?,
     unnamedObjectLabel: String,
     isConnected: Boolean,
     hasObjectCostCap: Boolean,
@@ -1752,8 +1657,10 @@ private fun WorldActionObjectDetailsSection(
     onOpenBuildStudio: (PickHit, BuildStudioTab) -> Unit,
     onViewInAr: ((PickHit, String, Int?) -> Unit)?,
 ) {
+    val session = host.session
     val ctx = LocalContext.current
-    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val obj = hit.obj
     WorldActionAccordionSection(
         title = stringResource(R.string.world_action_section_details),
         icon = LinkpointIcons.Status.Info,
@@ -1790,11 +1697,11 @@ private fun WorldActionObjectDetailsSection(
             detailsCostState = ResourceLoadState.Loading
             scope.launch {
                 detailsCostState = try {
-                    session.requestObjectCostResult(targetId).toResourceLoadState(context)
+                    session.requestObjectCostResult(targetId).toResourceLoadState(ctx)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    ResourceLoadState.Error(e.toUserFacingError(context))
+                    ResourceLoadState.Error(e.toUserFacingError(ctx))
                 }
             }
         }
@@ -1810,11 +1717,11 @@ private fun WorldActionObjectDetailsSection(
             }
             detailsCostState = ResourceLoadState.Loading
             detailsCostState = try {
-                session.requestObjectCostResult(targetId).toResourceLoadState(context)
+                session.requestObjectCostResult(targetId).toResourceLoadState(ctx)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ResourceLoadState.Error(e.toUserFacingError(context))
+                ResourceLoadState.Error(e.toUserFacingError(ctx))
             }
         }
         val creatorName =
@@ -1882,4 +1789,195 @@ private fun WorldActionObjectDetailsSection(
             )
         }
     }
+}
+
+@Composable
+private fun WorldActionSheetInlineDrawersAndStatus(
+    host: ViewerHost,
+    hit: PickHit,
+    buyHit: PickHit,
+    buyProps: ObjectInspectInfo?,
+    worldActionRoot: SimObject,
+    knownNames: Map<UUID, String>,
+    displayName: String,
+    unnamedObjectLabel: String,
+    commerceRlva: WorldCommerceRlvaUiState,
+    rlvaAllowsEdit: Boolean,
+    showWorldInventoryActions: Boolean,
+    disconnectedMsg: String,
+    unpackProgress: UnpackProgressState,
+    uiState: WorldActionSheetUiState,
+    onDismiss: () -> Unit,
+) {
+    val session = host.session
+    val cs = MaterialTheme.colorScheme
+    val obj = hit.obj
+
+    // Dedicated purchase preview modal
+    if (uiState.showBuyConfirm && buyProps != null && !hit.isAvatar && commerceRlva.canBuy) {
+        val buyDisplayName = if (buyHit.obj.localId == hit.obj.localId) {
+            displayName
+        } else {
+            resolveObjectDisplayName(buyHit.obj, buyProps, knownNames, fallbackLabel = unnamedObjectLabel)
+        }
+        ObjectBuySheet(
+            host = host,
+            hit = buyHit,
+            props = buyProps,
+            displayName = buyDisplayName,
+            onDismiss = { uiState.showBuyConfirm = false },
+            onPurchased = { msg ->
+                uiState.statusMsg = msg
+                uiState.showBuyConfirm = false
+            },
+        )
+    }
+
+    if (uiState.showBackupObjectDialog && !hit.isAvatar) {
+        ObjectBackupExportDialog(
+            session = session,
+            targetLocalId = worldActionRoot.localId,
+            fallbackName = displayName,
+            onDismiss = { uiState.showBackupObjectDialog = false },
+            onStatus = { msg, _ ->
+                uiState.statusMsg = msg
+            },
+            deviceTierDefaults = host.prefs.deviceTierDefaults,
+        )
+    }
+
+    // Inline Delete confirmation drawer
+    if (uiState.showDeleteConfirm && !hit.isAvatar && showWorldInventoryActions) {
+        WorldActionInlineDeleteConfirmDrawer(
+            session = session,
+            worldActionRoot = worldActionRoot,
+            displayName = displayName,
+            rlvaAllowsEdit = rlvaAllowsEdit,
+            disconnectedMsg = disconnectedMsg,
+            onStatus = { uiState.statusMsg = it },
+            onCancel = { uiState.showDeleteConfirm = false },
+            onRequestPermanentDelete = { uiState.showPermanentDeleteDialog = true },
+            onDismissSheet = onDismiss,
+        )
+    }
+
+    // Inline Object Name & Description edit section
+    if (uiState.showEdit && !hit.isAvatar) {
+        WorldActionInlineNameDescEditor(
+            host = host,
+            session = session,
+            obj = obj,
+            editName = uiState.editName,
+            onEditNameChange = { uiState.editName = it },
+            editDesc = uiState.editDesc,
+            onEditDescChange = { uiState.editDesc = it },
+            rlvaAllowsEdit = rlvaAllowsEdit,
+            disconnectedMsg = disconnectedMsg,
+            onStatus = { uiState.statusMsg = it },
+            onSaved = { uiState.showEdit = false },
+        )
+    }
+
+    uiState.statusMsg?.let {
+        val isUnpackAlert = uiState.trackingUnpack && (
+            it == (unpackProgress as? UnpackProgressState.Error)?.reason?.asString() ||
+                it == (unpackProgress as? UnpackProgressState.Unconfirmed)?.reason?.asString() ||
+                (
+                    (unpackProgress as? UnpackProgressState.Done)?.wearWarning != null &&
+                        it == worldActionUnpackStatusMessage(unpackProgress)?.asString()
+                    )
+            )
+        Text(
+            text = it,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (isUnpackAlert) cs.error else cs.primary,
+            modifier = Modifier.linkpointPoliteStatus().testTag("world_action_status"),
+        )
+    }
+}
+
+@Composable
+private fun WorldActionSheetDialogs(
+    host: ViewerHost,
+    hit: PickHit,
+    attachRoot: SimObject?,
+    worldActionRoot: SimObject,
+    displayName: String,
+    disconnectedMsg: String,
+    isConnected: Boolean,
+    isOutfitMutationBusy: Boolean,
+    rlvaAllowsEdit: Boolean,
+    rlvaAllowsRez: Boolean,
+    showWorldInventoryActions: Boolean,
+    selfAttachmentRevision: Long,
+    uiState: WorldActionSheetUiState,
+    onDismiss: () -> Unit,
+) {
+    val session = host.session
+    val context = LocalContext.current
+
+    WorldActionConfirmationDialogs(
+        session = session,
+        worldActionRoot = worldActionRoot,
+        isAvatar = hit.isAvatar,
+        showWorldInventoryActions = showWorldInventoryActions,
+        rlvaAllowsEdit = rlvaAllowsEdit,
+        isConnected = isConnected,
+        displayName = displayName,
+        disconnectedMsg = disconnectedMsg,
+        pendingFreezeTarget = uiState.pendingFreezeTarget,
+        onDismissFreezeTarget = { uiState.pendingFreezeTarget = null },
+        pendingEjectTarget = uiState.pendingEjectTarget,
+        onDismissEjectTarget = { uiState.pendingEjectTarget = null },
+        showPermanentDeleteDialog = uiState.showPermanentDeleteDialog,
+        onDismissPermanentDeleteDialog = { uiState.showPermanentDeleteDialog = false },
+        showReturnConfirmDialog = uiState.showReturnConfirmDialog,
+        onDismissReturnConfirmDialog = { uiState.showReturnConfirmDialog = false },
+        onStatus = { uiState.statusMsg = it },
+        onDismissSheet = onDismiss,
+    )
+
+    if (uiState.showDropHudConfirm && attachRoot != null) {
+        val canConfirmDropHud = remember(
+            isConnected,
+            isOutfitMutationBusy,
+            rlvaAllowsRez,
+            attachRoot,
+            selfAttachmentRevision,
+        ) {
+            val selfLocalId = session.selfId?.let { session.scene.findByFullId(it)?.localId }
+            val liveAttachRoot = session.scene.get(attachRoot.localId)
+            isConnected &&
+                !isOutfitMutationBusy &&
+                rlvaAllowsRez &&
+                isLocalWornAttachment(liveAttachRoot, selfLocalId) &&
+                liveAttachRoot?.isTemporaryOnRez != true
+        }
+        DropHudConfirmDialog(
+            hudName = displayName,
+            confirmEnabled = canConfirmDropHud,
+            confirmTestTag = "world_action_drop_hud_confirm",
+            cancelTestTag = "world_action_drop_hud_cancel",
+            onConfirm = {
+                uiState.showDropHudConfirm = false
+                val result = session.dropWornObjectResult(attachRoot.localId)
+                uiState.statusMsg = InventoryActionLogic.formatOutfitActionResult(context, result) {
+                    context.getString(R.string.world_hud_status_drop_requested, displayName)
+                }
+            },
+            onDismiss = { uiState.showDropHudConfirm = false },
+        )
+    }
+
+    WorldActionDerenderConfirmDialog(
+        pendingDerenderPermTarget = uiState.pendingDerenderPermTarget,
+        displayName = displayName,
+        onConfirm = { derenderId, blacklistType ->
+            uiState.pendingDerenderPermTarget = null
+            if (host.derenderPermanent(derenderId, displayName, blacklistType)) onDismiss()
+        },
+        onDismiss = { uiState.pendingDerenderPermTarget = null },
+    )
+
+    WorldActionTeleportPromptHost(host, uiState.pendingTeleportPrompt, disconnectedMsg, { uiState.statusMsg = it }) { uiState.pendingTeleportPrompt = null }
 }

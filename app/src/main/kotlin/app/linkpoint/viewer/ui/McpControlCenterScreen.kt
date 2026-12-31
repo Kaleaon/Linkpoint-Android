@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpAuditDecision
 import app.linkpoint.core.mcp.McpCatalog
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpRelayProtocol
@@ -50,6 +51,7 @@ import app.linkpoint.core.tools.McpTransport
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.viewer.McpBridgeService
 import app.linkpoint.viewer.McpConnectionBlock
+import app.linkpoint.viewer.McpConnectionReadinessProblem
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -184,7 +186,7 @@ fun McpControlCenterScreen(
             McpKillSwitchCard(
                 killEngaged = killEngaged,
                 onResetKillSwitch = { host.resetMcpKillSwitch() },
-                onTriggerKillSwitch = { host.triggerMcpKillSwitch("Control Center") },
+                onTriggerKillSwitch = { host.triggerMcpKillSwitch(McpKillSwitchSource.CONTROL_CENTER) },
             )
         }
 
@@ -195,7 +197,7 @@ fun McpControlCenterScreen(
                     pending = pending.first(),
                     queueCount = pending.size,
                     onDecision = { id, choice -> host.resolveMcpApproval(id, choice) },
-                    onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
+                    onKillSwitch = { host.triggerMcpKillSwitch(McpKillSwitchSource.APPROVAL_CARD) },
                     onExtend = { id -> host.extendMcpApproval(id) },
                 )
             }
@@ -262,7 +264,10 @@ fun McpControlCenterScreen(
                                     }
 
                                     is McpRuntimeStatus.Failed -> {
-                                        stringResource(R.string.settings_mcp_control_center_status_failed, st.message)
+                                        stringResource(
+                                            R.string.settings_mcp_control_center_status_failed,
+                                            McpBridgeService.localizedFailureReason(context, st.reason),
+                                        )
                                     }
 
                                     McpRuntimeStatus.Stopped -> {
@@ -1016,103 +1021,72 @@ fun McpControlCenterScreen(
             }
         } else {
             items(auditLog.take(30), key = { it.id }) { entry ->
-                McpAuditLogEntryCard(entry = entry)
+                val toneColor =
+                    when (entry.decision) {
+                        McpAuditDecision.KILLED,
+                        McpAuditDecision.DENIED_BY_USER,
+                        McpAuditDecision.DENIED_BY_POLICY,
+                        -> cs.error
+
+                        McpAuditDecision.TIMED_OUT, McpAuditDecision.ERROR -> cs.tertiary
+
+                        else -> cs.primary
+                    }
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLowest,
+                    shape = look.cardShape,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val sheetCs = MaterialTheme.colorScheme
+                    Column(
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    ) {
+                        AdaptiveCompactEntityHeader(
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                            verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                            title = {
+                                val auditTime = LocaleFormatters.formatLocalizedTime(entry.timestampMs)
+                                Text(
+                                    text = "$auditTime · ${entry.event.localizedActionLabel()}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            },
+                            trailing = {
+                                Text(
+                                    text = stringResource(entry.decision.labelRes()),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = toneColor,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            },
+                        )
+                        Text(
+                            text = "${entry.actor.localizedLabel()} — ${entry.event.localizedSummary()}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = sheetCs.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
 
         item { Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing)) }
     }
 
-    McpControlCenterConfirmDialogs(
-        showRotateTokenConfirm = showRotateTokenConfirm,
-        onDismissRotateToken = { showRotateTokenConfirm = false },
-        onConfirmRotateToken = {
-            showRotateTokenConfirm = false
-            host.rotateMcpBearerToken()
-            copiedNotice = context.getString(R.string.settings_mcp_control_center_bearer_token_rotated_notice)
-        },
-        showClearAuditConfirm = showClearAuditConfirm,
-        auditLogSize = auditLog.size,
-        onDismissClearAudit = { showClearAuditConfirm = false },
-        onConfirmClearAudit = {
-            showClearAuditConfirm = false
-            host.clearMcpAuditLog()
-        },
-    )
-}
-
-@Composable
-private fun McpAuditLogEntryCard(entry: McpAuditEntry) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val toneColor =
-        when (entry.decision) {
-            McpAuditDecision.KILLED,
-            McpAuditDecision.DENIED_BY_USER,
-            McpAuditDecision.DENIED_BY_POLICY,
-            -> cs.error
-
-            McpAuditDecision.TIMED_OUT, McpAuditDecision.ERROR -> cs.tertiary
-
-            else -> cs.primary
-        }
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainerLowest,
-        shape = look.cardShape,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        val sheetCs = MaterialTheme.colorScheme
-        Column(
-            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-        ) {
-            AdaptiveCompactEntityHeader(
-                horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                title = {
-                    val auditTime = LocaleFormatters.formatLocalizedTime(entry.timestampMs)
-                    Text(
-                        text = "$auditTime · ${entry.action}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                },
-                trailing = {
-                    Text(
-                        text = stringResource(entry.decision.labelRes()),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = toneColor,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                },
-            )
-            Text(
-                text = "${entry.clientName} — ${entry.summary}",
-                style = MaterialTheme.typography.bodySmall,
-                color = sheetCs.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun McpControlCenterConfirmDialogs(
-    showRotateTokenConfirm: Boolean,
-    onDismissRotateToken: () -> Unit,
-    onConfirmRotateToken: () -> Unit,
-    showClearAuditConfirm: Boolean,
-    auditLogSize: Int,
-    onDismissClearAudit: () -> Unit,
-    onConfirmClearAudit: () -> Unit,
-) {
     if (showRotateTokenConfirm) {
         ConfirmDestructiveDialog(
             title = stringResource(R.string.settings_mcp_confirm_rotate_token_title),
             message = stringResource(R.string.settings_mcp_confirm_rotate_token_message),
             confirmLabel = stringResource(R.string.settings_mcp_control_center_rotate_token),
-            onConfirm = onConfirmRotateToken,
-            onDismiss = onDismissRotateToken,
+            onConfirm = {
+                showRotateTokenConfirm = false
+                host.rotateMcpBearerToken()
+                copiedNotice = context.getString(R.string.settings_mcp_control_center_bearer_token_rotated_notice)
+            },
+            onDismiss = { showRotateTokenConfirm = false },
             confirmTestTag = "mcp_rotate_token_confirm",
         )
     }
@@ -1123,12 +1097,15 @@ private fun McpControlCenterConfirmDialogs(
             message =
             pluralStringResource(
                 R.plurals.settings_mcp_confirm_clear_audit_message,
-                auditLogSize,
-                auditLogSize,
+                auditLog.size,
+                auditLog.size,
             ),
             confirmLabel = stringResource(R.string.settings_cache_settings_clear),
-            onConfirm = onConfirmClearAudit,
-            onDismiss = onDismissClearAudit,
+            onConfirm = {
+                showClearAuditConfirm = false
+                host.clearMcpAuditLog()
+            },
+            onDismiss = { showClearAuditConfirm = false },
             confirmTestTag = "mcp_clear_audit_confirm",
         )
     }
@@ -1428,15 +1405,15 @@ private fun McpCopyConnectionBlockButton(
     serverRunning: Boolean,
     onCopy: (String, String, Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
     val connectionBlockLabel =
         stringResource(R.string.settings_mcp_control_center_clipboard_label_connection_block)
     ThemedButton(
         onClick = {
-            // Internet first (Joe, Dec 18, 2026): when a relay URL is
-            // configured the block carries the relay's client address -
-            // reachable from anywhere, phone dials out, no PC/bridge -
-            // even before the relay scope is selected, with the scope
-            // step named as the NOT READY reason until it is.
+            // Internet first: when a relay URL is configured the block carries the relay's
+            // client address — reachable from anywhere, device dials out, no PC/bridge —
+            // even before the relay scope is selected, with the scope step named as the
+            // NOT READY reason until it is.
             val relayConfigured = relayUrlStored.isNotBlank() &&
                 !McpConnectionBlock.isPlaceholderEndpoint(relayUrlStored)
             onCopy(
@@ -1457,14 +1434,14 @@ private fun McpCopyConnectionBlockButton(
                     tlsFingerprintSha256 = tlsFingerprint,
                     serverRunning = serverRunning &&
                         (!relayConfigured || accessScope == McpAccessScope.INTERNET_RELAY),
-                    extraProblem = if (
+                    extraProblems = if (
                         relayConfigured && accessScope != McpAccessScope.INTERNET_RELAY
                     ) {
-                        "select the Internet WSS Relay scope in Linkpoint so " +
-                            "the phone connects out to this relay address"
+                        setOf(McpConnectionReadinessProblem.RELAY_SCOPE_NOT_SELECTED)
                     } else {
-                        null
+                        emptySet()
                     },
+                    strings = localizedMcpConnectionBlockStrings(context),
                 ),
                 true,
             )

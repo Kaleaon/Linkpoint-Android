@@ -266,6 +266,16 @@
     <string name="core_appearance_success_synced_to_grid">Apparence synchronisée avec la grille</string>
     <string name="core_appearance_upload_shape">Envoi de la forme vers la grille…</string>
     <string name="core_appearance_upload_wearable">Envoi de %1$s…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Test de personnage bloqué par des restrictions RLVa actives.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Test de personnage bloqué par RLVa : %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Test de personnage terminé : %1$s appliqué et apparence recalculée.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Test de personnage terminé : sauvegarde \"%2$s\" enregistrée, %1$s appliqué et apparence recalculée.</string>
+    <string name="core_avatar_health_character_test_failed">Échec du test de personnage sans remplacer votre tenue actuelle.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Échec du test de personnage : %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Réinitialisation vers l\'avatar féminin par défaut…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Réinitialisation vers l\'avatar masculin par défaut…</string>
+    <string name="core_avatar_health_character_test_missing_female">Impossible de trouver un avatar de départ féminin par défaut dans Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Impossible de trouver un avatar de départ masculin par défaut dans Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">Réinitialisation complète de l\'avatar terminée.</string>
     <string name="core_avatar_health_no_animation_selected">Aucune animation sélectionnée.</string>
     <string name="core_avatar_health_offline">Hors ligne — connectez-vous d\'abord à une région.</string>
@@ -2630,6 +2640,7 @@
         <item quantity="other">%1$d / %2$d étiquettes</item>
     </plurals>
     <string name="outfits_tag_editor_empty">Aucune étiquette pour le moment. Choisissez une catégorie et ajoutez-en une ci-dessus.</string>
+    <string name="outfits_tag_editor_facet_label">Catégorie d\'étiquette</string>
     <string name="outfits_tag_editor_placeholder">ex. Maitreya, EvoX, Addams, Décontracté</string>
     <string name="outfits_tag_editor_remove_cd">Supprimer l\'étiquette %1$s</string>
     <string name="outfits_tag_editor_title">Étiquettes pour %1$s</string>
@@ -2638,6 +2649,12 @@
     <string name="outfits_tag_facet_head">Tête</string>
     <string name="outfits_tag_facet_style">Thème</string>
     <string name="outfits_tag_filter_all">Toutes les étiquettes</string>
+    <string name="outfits_tag_filter_group_cd">Filtrer les tenues par étiquette</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="one">%1$d étiquette supplémentaire</item>
+        <item quantity="many">%1$d étiquettes supplémentaires</item>
+        <item quantity="other">%1$d étiquettes supplémentaires</item>
+    </plurals>
     <string name="outfits_update_in_place_fallback_success">Tenue active mise à jour</string>
     <string name="outfits_updating_folder_status">Mise à jour de %1$s…</string>
     <string name="pay_price_load_failed">La région n\'a pas déclaré d\'options de paye pour cet objet.</string>

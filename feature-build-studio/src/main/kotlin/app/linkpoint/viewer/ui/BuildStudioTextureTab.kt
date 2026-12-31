@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
@@ -13,35 +14,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.LocalTextureRegistry
-import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.scene.FaceAppearance
-import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
-import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
@@ -70,8 +56,7 @@ import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -121,255 +106,28 @@ fun BuildStudioTextureTab(
     resetRevision: Int = 0,
     onOpenSlottedAssetPicker: ((Int, String, OfflineAssetPickerSlot, (UUID, String) -> Unit) -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
     val scope = rememberCoroutineScope()
-    val canMutate = backend.canMutate
-    val canEditTexture = canMutate && canModifyObject
-    val hasRenderMaterialsCap = remember(capabilities) {
-        BuildStudioTextureLogic.hasRenderMaterialsCapability(capabilities)
-    }
-    val showMissingRenderMaterialsBanner = backend.isLiveSession && !hasRenderMaterialsCap
-    val canEditLegacyMaterial = canEditTexture && (!backend.isLiveSession || hasRenderMaterialsCap)
-    val resolvedTextureStore = materialEnv.localTextureStore
-    val studioLocalEntries = if (resolvedTextureStore != null) {
-        resolvedTextureStore.activeEntries.collectAsStateWithLifecycle().value
-    } else {
-        emptyList()
-    }
-    LaunchedEffect(resolvedTextureStore) {
-        (resolvedTextureStore as? StudioLocalAssetStore)?.ensureLoadedAsync()
-    }
-    val sessionEntriesFlow = materialEnv.sessionLocalTextureEntries
-    val sessionLocalEntries = if (sessionEntriesFlow != null) {
-        sessionEntriesFlow.collectAsStateWithLifecycle().value
-    } else {
-        emptyList()
-    }
-    val localTextureEntries = remember(studioLocalEntries, sessionLocalEntries, localTextureEntriesOverride) {
-        val merged = LinkedHashMap<UUID, app.linkpoint.core.image.LocalTextureEntry>(
-            studioLocalEntries.size + sessionLocalEntries.size + localTextureEntriesOverride.size,
-        )
-        for (entry in studioLocalEntries) merged[entry.id] = entry
-        for (entry in sessionLocalEntries) merged.putIfAbsent(entry.id, entry)
-        for (entry in localTextureEntriesOverride) merged.putIfAbsent(entry.id, entry)
-        merged.values.toList()
-    }
-    var showLocalTexturePicker by rememberSaveable { mutableStateOf(false) }
-    var sceneVersion by remember(selectedObject.localId) { mutableLongStateOf(backend.sceneVersion) }
-    LaunchedEffect(selectedObject.localId, isTextureTabActive) {
-        while (isTextureTabActive) {
-            val currentVersion = backend.sceneVersion
-            if (currentVersion != sceneVersion) {
-                sceneVersion = currentVersion
-            }
-            delay(250L)
-        }
-    }
-    val liveObject =
-        remember(selectedObject, sceneVersion) {
-            backend.getObject(selectedObject.localId) ?: selectedObject
-        }
-    val faceCount =
-        remember(
-            liveObject.localId,
-            liveObject.params,
-            liveObject.sculpt,
-            liveObject.materialIds,
-            liveObject.textures,
-            sceneVersion,
-            materialEnv,
-        ) {
-            val meshFaces =
-                liveObject.sculpt
-                    ?.takeIf { it.kind == SculptKind.MESH }
-                    ?.let { materialEnv.peekMeshFaceCount(it.assetId) }
-            liveObject.resolvedFaceCount(meshFaces)
-        }
-    val te = remember(extendedFields.textureSnapshot) {
-        extendedFields.textureSnapshot.toTextureEntry()
-    }
-    val currentOnFaceIndexChange by rememberUpdatedState(onFaceIndexChange)
-    var faceIdx by rememberSaveable(
-        liveObject.localId,
-        initialFaceIndex,
-    ) { mutableIntStateOf(initialFaceIndex) }
-    LaunchedEffect(liveObject.localId, faceCount) {
-        if (faceIdx >= faceCount) {
-            faceIdx = -1
-            currentOnFaceIndexChange(-1)
-        }
-    }
-    var textureMode by remember(liveObject.localId) { mutableStateOf(TextureEditMode.LEGACY) }
-    var legacyChannel by remember(liveObject.localId) { mutableStateOf(LegacyMaterialChannel.DIFFUSE) }
-    var legacyMaterialInFlight by remember(liveObject.localId) { mutableStateOf(false) }
-    val curFace =
-        remember(liveObject.localId, faceIdx, te) {
-            if (faceIdx < 0) te.default else te.face(faceIdx)
-        }
-    val curLegacyMaterial =
-        remember(
-            liveObject.localId,
-            faceIdx,
-            te,
-            sceneVersion,
-            extendedFields.legacyMaterialSnapshot,
-            materialEnv,
-        ) {
-            BuildStudioTextureLogic.resolveInspectionLegacyMaterial(
-                localMaterials = backend.scene.localLegacyMaterialsFor(liveObject.localId),
-                snapshotFaces = extendedFields.legacyMaterialSnapshot.faces,
-                te = te,
-                faceIdx = faceIdx,
-                legacyMaterialLookup = materialEnv::peekLegacyMaterial,
-            )
-        }
-    LaunchedEffect(curFace.materialId, materialEnv) {
-        val matId = curFace.materialId.takeUnless { it == FaceAppearance.NULL_ID } ?: return@LaunchedEffect
-        materialEnv.requestLegacyMaterial(matId)
-    }
-    val diffuseState = remember(faceIdx, liveObject.localId, historyRevision, resetRevision) {
-        BuildStudioDiffuseDraftState(curFace)
-    }
-    var showLegacyManualUuid by remember(faceIdx, liveObject.localId) { mutableStateOf(false) }
-    var livePreviewEnabled by remember(faceIdx, liveObject.localId) { mutableStateOf(true) }
-    var diffuseNumericExpanded by remember(faceIdx, liveObject.localId) { mutableStateOf(true) }
-
-    // ---- Legacy Blinn-Phong material state (RenderMaterials) ----
-    val legacyMatState = remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
-        BuildStudioLegacyMaterialDraftState(curLegacyMaterial)
-    }
-    var showNormManualUuid by remember(faceIdx, liveObject.localId) { mutableStateOf(false) }
-    var showSpecManualUuid by remember(faceIdx, liveObject.localId) { mutableStateOf(false) }
-    var hasBufferedMediaEdits by remember(liveObject.localId) { mutableStateOf(false) }
-    val hasBufferedLegacyEdits = hasBufferedLegacyTextureOrMaterialEdits(
-        baselineFace = curFace,
-        baselineMaterial = curLegacyMaterial,
-        texUuidStr = diffuseState.texUuidStr,
-        repU = diffuseState.repU,
-        repV = diffuseState.repV,
-        offU = diffuseState.offU,
-        offV = diffuseState.offV,
-        rotationDeg = diffuseState.rotationDeg,
-        glow = diffuseState.glow,
-        fullbright = diffuseState.fullbright,
-        texGen = diffuseState.texGen,
-        shininess = diffuseState.shininess,
-        bumpiness = diffuseState.bumpiness,
-        tintR = diffuseState.tintR,
-        tintG = diffuseState.tintG,
-        tintB = diffuseState.tintB,
-        alpha = diffuseState.alpha,
-        diffuseAlphaMode = legacyMatState.diffuseAlphaMode,
-        alphaMaskCutoff = legacyMatState.alphaMaskCutoff,
-        normMapUuidStr = legacyMatState.normMapUuidStr,
-        normRepU = legacyMatState.normRepU,
-        normRepV = legacyMatState.normRepV,
-        normOffU = legacyMatState.normOffU,
-        normOffV = legacyMatState.normOffV,
-        normRotDeg = legacyMatState.normRotDeg,
-        specMapUuidStr = legacyMatState.specMapUuidStr,
-        specRepU = legacyMatState.specRepU,
-        specRepV = legacyMatState.specRepV,
-        specOffU = legacyMatState.specOffU,
-        specOffV = legacyMatState.specOffV,
-        specRotDeg = legacyMatState.specRotDeg,
-        glossiness = legacyMatState.glossiness,
-        envIntensity = legacyMatState.envIntensity,
-        specR = legacyMatState.specR,
-        specG = legacyMatState.specG,
-        specB = legacyMatState.specB,
+    val state = rememberBuildStudioTextureTabState(
+        backend = backend,
+        selectedObject = selectedObject,
+        isTextureTabActive = isTextureTabActive,
+        initialFaceIndex = initialFaceIndex,
+        extendedFields = extendedFields,
+        historyRevision = historyRevision,
+        capabilities = capabilities,
+        canModifyObject = canModifyObject,
+        materialEnv = materialEnv,
+        localTextureEntriesOverride = localTextureEntriesOverride,
+        swatchSession = swatchSession,
+        onFaceIndexChange = onFaceIndexChange,
+        onBufferedEditsDirtyChange = onBufferedEditsDirtyChange,
+        onBufferedMediaDirtyChange = onBufferedMediaDirtyChange,
+        onRecordTextureEdit = onRecordTextureEdit,
+        onStatus = onStatus,
+        onSceneVersionRefresh = onSceneVersionRefresh,
+        resetRevision = resetRevision,
     )
-    val reportedTextureDirty = if (onBufferedMediaDirtyChange == null) {
-        hasBufferedLegacyEdits || hasBufferedMediaEdits
-    } else {
-        hasBufferedLegacyEdits
-    }
-    LaunchedEffect(reportedTextureDirty) {
-        onBufferedEditsDirtyChange(reportedTextureDirty)
-    }
-    DisposableEffect(liveObject.localId) {
-        onDispose {
-            onBufferedEditsDirtyChange(false)
-            onBufferedMediaDirtyChange?.invoke(false)
-        }
-    }
-    val currentOnRecordTextureEdit by rememberUpdatedState(onRecordTextureEdit)
-    LaunchedEffect(
-        diffuseState.livePreviewRevision,
-        livePreviewEnabled,
-        canEditTexture,
-        faceIdx,
-        liveObject.localId,
-        historyRevision,
-        resetRevision,
-    ) {
-        if (diffuseState.livePreviewRevision == 0 || !livePreviewEnabled || !canEditTexture) return@LaunchedEffect
-        delay(BuildStudioTextureLogic.UV_LIVE_PREVIEW_DEBOUNCE_MS)
-        val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(diffuseState.texUuidStr) ?: return@LaunchedEffect
-        val parsedRepU = LocaleFormatters.parseDecimalFloat(diffuseState.repU) ?: return@LaunchedEffect
-        val parsedRepV = LocaleFormatters.parseDecimalFloat(diffuseState.repV) ?: return@LaunchedEffect
-        val updatedTe = buildUpdatedLegacyTextureEntry(
-            te = te,
-            faceIdx = faceIdx,
-            curFace = curFace,
-            textureId = parsedTex,
-            color = floatArrayOf(diffuseState.tintR, diffuseState.tintG, diffuseState.tintB, diffuseState.alpha),
-            repeatU = parsedRepU,
-            repeatV = parsedRepV,
-            glow = diffuseState.glow,
-            offsetU = diffuseState.offU,
-            offsetV = diffuseState.offV,
-            rotationDeg = diffuseState.rotationDeg,
-            fullbright = diffuseState.fullbright,
-            bumpiness = diffuseState.bumpiness,
-            shininess = diffuseState.shininess,
-            texGen = diffuseState.texGen,
-        )
-        if (updatedTe != te) {
-            val ok = backend.updateObjectTextureEntry(liveObject.localId, updatedTe) { onStatus(it, true) }
-            if (ok) {
-                val nextSnap = BuildTextureSnapshot.from(updatedTe)
-                extendedFields.textureSnapshot = nextSnap
-                sceneVersion = backend.sceneVersion
-                onSceneVersionRefresh?.invoke()
-                if (!diffuseState.isDiffuseUvGestureActive) {
-                    val baseline = diffuseState.livePreviewBaselineSnapshot
-                    diffuseState.livePreviewBaselineSnapshot = null
-                    diffuseState.livePreviewCommittedDuringGesture = false
-                    if (baseline != null && baseline != nextSnap) {
-                        currentOnRecordTextureEdit(baseline, nextSnap)
-                    }
-                } else {
-                    diffuseState.livePreviewCommittedDuringGesture = true
-                }
-            }
-        }
-    }
-    LaunchedEffect(diffuseState.isDiffuseUvGestureActive) {
-        if (!diffuseState.isDiffuseUvGestureActive && diffuseState.livePreviewCommittedDuringGesture) {
-            val baseline = diffuseState.livePreviewBaselineSnapshot
-            val currentSnap = extendedFields.textureSnapshot
-            diffuseState.livePreviewBaselineSnapshot = null
-            diffuseState.livePreviewCommittedDuringGesture = false
-            if (baseline != null && baseline != currentSnap) {
-                currentOnRecordTextureEdit(baseline, currentSnap)
-            }
-        }
-    }
-    DisposableEffect(liveObject.localId, faceIdx, historyRevision, resetRevision) {
-        onDispose {
-            if (diffuseState.livePreviewCommittedDuringGesture) {
-                val baseline = diffuseState.livePreviewBaselineSnapshot
-                val currentSnap = extendedFields.textureSnapshot
-                diffuseState.livePreviewBaselineSnapshot = null
-                diffuseState.livePreviewCommittedDuringGesture = false
-                if (baseline != null && baseline != currentSnap) {
-                    currentOnRecordTextureEdit(baseline, currentSnap)
-                }
-            }
-        }
-    }
 
     if (!canModifyObject) {
         ThemedInlineStatusBanner(
@@ -382,12 +140,12 @@ fun BuildStudioTextureTab(
     }
 
     BuildStudioTargetFaceSelector(
-        faceIdx = faceIdx,
-        faceCount = faceCount,
+        faceIdx = state.faceIdx,
+        faceCount = state.faceCount,
         onFaceSelect = { nextFace ->
-            if (nextFace != faceIdx) {
+            if (nextFace != state.faceIdx) {
                 onGuardAction {
-                    faceIdx = nextFace
+                    state.faceIdx = nextFace
                     onFaceIndexChange(nextFace)
                 }
             }
@@ -395,108 +153,117 @@ fun BuildStudioTextureTab(
     )
 
     TextureModeToggle(
-        mode = textureMode,
+        mode = state.textureMode,
         onModeChange = { nextMode ->
-            if (nextMode != textureMode) {
-                onGuardAction { textureMode = nextMode }
+            if (nextMode != state.textureMode) {
+                onGuardAction { state.textureMode = nextMode }
             }
         },
     )
 
-    if (textureMode == TextureEditMode.LEGACY || textureMode == TextureEditMode.PBR) {
-        BuildStudioTextureSwatchSection(
-            backend = backend,
-            liveObject = liveObject,
-            curFace = curFace,
-            faceIdx = faceIdx,
-            faceCount = faceCount,
-            extendedFields = extendedFields,
-            capabilities = capabilities,
-            assetDisplayNames = assetDisplayNames,
-            canMutate = canMutate,
-            canModifyObject = canModifyObject,
-            readOnlyMsg = readOnlyMsg,
-            onStartFaceDropper = onStartFaceDropper,
-            onRecordTextureEdit = onRecordTextureEdit,
-            onRecordLegacyMaterialEdit = onRecordLegacyMaterialEdit,
-            onRecordPbrMaterialEdit = onRecordPbrMaterialEdit,
-            onStatus = onStatus,
-            onSceneVersionRefresh = {
-                sceneVersion = backend.sceneVersion
-                onSceneVersionRefresh?.invoke()
-            },
-            materialEnv = materialEnv,
-            swatchSession = swatchSession,
-        )
-    }
+    BuildStudioTextureSwatchSection(
+        state = state,
+        backend = backend,
+        extendedFields = extendedFields,
+        capabilities = capabilities,
+        assetDisplayNames = assetDisplayNames,
+        canModifyObject = canModifyObject,
+        readOnlyMsg = readOnlyMsg,
+        onStartFaceDropper = onStartFaceDropper,
+        onRecordTextureEdit = onRecordTextureEdit,
+        onRecordLegacyMaterialEdit = onRecordLegacyMaterialEdit,
+        onRecordPbrMaterialEdit = onRecordPbrMaterialEdit,
+        onStatus = onStatus,
+        materialEnv = materialEnv,
+        onSceneVersionRefresh = onSceneVersionRefresh,
+        swatchSession = swatchSession,
+        resources = resources,
+        scope = scope,
+    )
 
-    when (textureMode) {
+    when (state.textureMode) {
         TextureEditMode.LEGACY -> {
-            BuildStudioLegacyTextureSection(
-                backend = backend,
-                liveObject = liveObject,
-                effectiveSelectedIds = effectiveSelectedIds,
-                te = te,
-                curFace = curFace,
-                curLegacyMaterial = curLegacyMaterial,
-                faceIdx = faceIdx,
-                faceCount = faceCount,
-                extendedFields = extendedFields,
-                historyRevision = historyRevision,
+            BuildStudioLegacyCopyPasteRow(
+                state = state,
                 copiedFace = copiedFace,
                 onCopiedFaceChange = onCopiedFaceChange,
-                assetDisplayNames = assetDisplayNames,
-                localTextureEntries = localTextureEntries,
-                resolvedTextureStore = resolvedTextureStore,
-                canEditTexture = canEditTexture,
-                canEditLegacyMaterial = canEditLegacyMaterial,
-                showMissingRenderMaterialsBanner = showMissingRenderMaterialsBanner,
-                legacyChannel = legacyChannel,
-                onLegacyChannelChange = { legacyChannel = it },
-                legacyMaterialInFlight = legacyMaterialInFlight,
-                onLegacyMaterialInFlightChange = { legacyMaterialInFlight = it },
-                diffuseState = diffuseState,
-                legacyMatState = legacyMatState,
-                showLegacyManualUuid = showLegacyManualUuid,
-                onToggleLegacyManualUuid = { showLegacyManualUuid = !showLegacyManualUuid },
-                onForceShowLegacyManualUuid = { showLegacyManualUuid = true },
-                showNormManualUuid = showNormManualUuid,
-                onToggleNormManualUuid = { showNormManualUuid = !showNormManualUuid },
-                onForceShowNormManualUuid = { showNormManualUuid = true },
-                showSpecManualUuid = showSpecManualUuid,
-                onToggleSpecManualUuid = { showSpecManualUuid = !showSpecManualUuid },
-                onForceShowSpecManualUuid = { showSpecManualUuid = true },
-                livePreviewEnabled = livePreviewEnabled,
-                onLivePreviewEnabledChange = { livePreviewEnabled = it },
-                diffuseNumericExpanded = diffuseNumericExpanded,
-                onToggleDiffuseNumericExpanded = { diffuseNumericExpanded = !diffuseNumericExpanded },
-                onOpenLocalTexturePicker = { showLocalTexturePicker = true },
-                onOpenAssetPicker = onOpenAssetPicker,
-                onOpenSlottedAssetPicker = onOpenSlottedAssetPicker,
+                onStatus = onStatus,
+            )
+            LegacyMaterialChannelSelector(
+                selectedChannel = state.legacyChannel,
+                onSelectChannel = { state.legacyChannel = it },
+            )
+            if (state.showMissingRenderMaterialsBanner) {
+                BuildStudioLegacyMaterialCapabilityBanner()
+            }
+            when (state.legacyChannel) {
+                LegacyMaterialChannel.DIFFUSE -> {
+                    BuildStudioLegacyDiffuseChannelSection(
+                        state = state,
+                        backend = backend,
+                        effectiveSelectedIds = effectiveSelectedIds,
+                        extendedFields = extendedFields,
+                        assetDisplayNames = assetDisplayNames,
+                        onOpenAssetPicker = onOpenAssetPicker,
+                        onOpenSlottedAssetPicker = onOpenSlottedAssetPicker,
+                        onRecordTextureEdit = onRecordTextureEdit,
+                        onStatus = onStatus,
+                        onClose = onClose,
+                        materialEnv = materialEnv,
+                        colorSampler = colorSampler,
+                        onSceneVersionRefresh = onSceneVersionRefresh,
+                        resources = resources,
+                    )
+                }
+
+                LegacyMaterialChannel.BUMPINESS -> {
+                    BuildStudioLegacyBumpChannelSection(
+                        state = state,
+                        backend = backend,
+                        historyRevision = historyRevision,
+                        assetDisplayNames = assetDisplayNames,
+                        onOpenAssetPicker = onOpenAssetPicker,
+                        onOpenSlottedAssetPicker = onOpenSlottedAssetPicker,
+                        materialEnv = materialEnv,
+                    )
+                }
+
+                LegacyMaterialChannel.SHININESS -> {
+                    BuildStudioLegacySpecularChannelSection(
+                        state = state,
+                        backend = backend,
+                        assetDisplayNames = assetDisplayNames,
+                        onOpenAssetPicker = onOpenAssetPicker,
+                        onOpenSlottedAssetPicker = onOpenSlottedAssetPicker,
+                        materialEnv = materialEnv,
+                        colorSampler = colorSampler,
+                    )
+                }
+            }
+            BuildStudioLegacyApplyButton(
+                state = state,
+                backend = backend,
+                extendedFields = extendedFields,
                 onRecordTextureEdit = onRecordTextureEdit,
                 onRecordLegacyMaterialEdit = onRecordLegacyMaterialEdit,
-                onBufferedEditsDirtyChange = onBufferedEditsDirtyChange,
                 onStatus = onStatus,
-                onClose = onClose,
-                onSceneVersionRefresh = {
-                    sceneVersion = backend.sceneVersion
-                    onSceneVersionRefresh?.invoke()
-                },
-                materialEnv = materialEnv,
-                colorSampler = colorSampler,
+                onBufferedEditsDirtyChange = onBufferedEditsDirtyChange,
+                onSceneVersionRefresh = onSceneVersionRefresh,
+                resources = resources,
+                scope = scope,
             )
         }
 
         TextureEditMode.PBR -> {
             BuildStudioPbrSection(
                 backend = backend,
-                liveObject = liveObject,
-                faceIdx = faceIdx,
-                faceCount = faceCount,
-                sceneVersion = sceneVersion,
+                liveObject = state.liveObject,
+                faceIdx = state.faceIdx,
+                faceCount = state.faceCount,
+                sceneVersion = state.sceneVersion,
                 capabilities = capabilities,
                 assetDisplayNames = assetDisplayNames,
-                isConnected = canEditTexture,
+                isConnected = state.canEditTexture,
                 onOpenAssetPicker = onOpenAssetPicker,
                 onOpenSlottedAssetPicker = onOpenSlottedAssetPicker,
                 onRecordPbrMaterialEdit = { prevPbr, nextPbr ->
@@ -512,7 +279,7 @@ fun BuildStudioTextureTab(
                 },
                 onStatus = onStatus,
                 onSceneVersionRefresh = {
-                    sceneVersion = backend.sceneVersion
+                    state.sceneVersion = backend.sceneVersion
                     onSceneVersionRefresh?.invoke()
                 },
                 materialEnv = materialEnv,
@@ -524,10 +291,10 @@ fun BuildStudioTextureTab(
         TextureEditMode.MEDIA -> {
             BuildStudioMediaSection(
                 backend = backend,
-                liveObject = liveObject,
-                faceIdx = faceIdx,
-                faceCount = faceCount,
-                textureEntry = te,
+                liveObject = state.liveObject,
+                faceIdx = state.faceIdx,
+                faceCount = state.faceCount,
+                textureEntry = state.te,
                 capabilities = capabilities,
                 canModifyObject = canModifyObject,
                 readOnlyMsg = readOnlyMsg,
@@ -539,12 +306,12 @@ fun BuildStudioTextureTab(
                 },
                 onStatus = onStatus,
                 onSceneVersionRefresh = {
-                    sceneVersion = backend.sceneVersion
+                    state.sceneVersion = backend.sceneVersion
                     onSceneVersionRefresh?.invoke()
                 },
                 materialEnv = materialEnv,
                 onBufferedEditsDirtyChange = { dirty ->
-                    hasBufferedMediaEdits = dirty
+                    state.hasBufferedMediaEdits = dirty
                     onBufferedMediaDirtyChange?.invoke(dirty)
                 },
                 resetRevision = resetRevision,
@@ -552,406 +319,316 @@ fun BuildStudioTextureTab(
         }
     }
 
-    if (showLocalTexturePicker && resolvedTextureStore != null && materialEnv.canApplyLocalTexture) {
+    val resolvedTextureStore = state.resolvedTextureStore
+    if (state.showLocalTexturePicker && resolvedTextureStore != null && materialEnv.canApplyLocalTexture) {
         BuildStudioLocalTexturePickerHost(
             dependencies = materialEnv.localTexturePickerDependencies,
             textureStore = resolvedTextureStore,
-            liveObjectLocalId = liveObject.localId,
-            faceIdx = faceIdx,
+            liveObjectLocalId = state.liveObject.localId,
+            faceIdx = state.faceIdx,
             onApplyLocalTextureOverride = materialEnv::applyLocalTextureOverride,
             onApplied = { entry ->
-                diffuseState.texUuidStr = entry.id.toString()
-                diffuseState.pickedLegacyTexName = entry.displayName
-                diffuseState.legacyTexUuidError = null
-                sceneVersion = backend.sceneVersion
+                state.texUuidStr = entry.id.toString()
+                state.pickedLegacyTexName = entry.displayName
+                state.legacyTexUuidError = null
+                state.sceneVersion = backend.sceneVersion
                 onSceneVersionRefresh?.invoke()
-                showLocalTexturePicker = false
+                state.showLocalTexturePicker = false
             },
             onStatus = onStatus,
             onPromoteToUpload = if (materialEnv.supportsUploadPromotion) {
                 { localId ->
-                    showLocalTexturePicker = false
+                    state.showLocalTexturePicker = false
                     materialEnv.promoteLocalTextureToUpload(localId)
                     onClose()
                 }
             } else {
                 null
             },
-            onDismiss = { showLocalTexturePicker = false },
+            onDismiss = { state.showLocalTexturePicker = false },
         )
     }
 }
 
-@Stable
-private class BuildStudioDiffuseDraftState(initialFace: FaceAppearance) {
-    var texUuidStr by mutableStateOf(initialFace.textureId.toString())
-    var pickedLegacyTexName by mutableStateOf<String?>(null)
-    var legacyTexUuidError by mutableStateOf<String?>(null)
-    var repU by mutableStateOf(LocaleFormatters.formatDecimal(initialFace.repeatU, decimals = 2))
-    var repV by mutableStateOf(LocaleFormatters.formatDecimal(initialFace.repeatV, decimals = 2))
-    var repUError by mutableStateOf<String?>(null)
-    var repVError by mutableStateOf<String?>(null)
-    var offU by mutableFloatStateOf(initialFace.offsetU)
-    var offV by mutableFloatStateOf(initialFace.offsetV)
-    var rotationDeg by mutableFloatStateOf(BuildStudioTextureLogic.radiansToNormalizedDegrees(initialFace.rotation))
-    var isDiffuseUvGestureActive by mutableStateOf(false)
-    var livePreviewRevision by mutableIntStateOf(0)
-    var livePreviewBaselineSnapshot by mutableStateOf<BuildTextureSnapshot?>(null)
-    var livePreviewCommittedDuringGesture by mutableStateOf(false)
-    var glow by mutableFloatStateOf(initialFace.glow)
-    var fullbright by mutableStateOf(initialFace.fullbright)
-    var texGen by mutableIntStateOf(initialFace.texGen)
-    var shininess by mutableIntStateOf(initialFace.shininess)
-    var bumpiness by mutableIntStateOf(initialFace.bumpiness)
-    var tintR by mutableFloatStateOf(initialFace.color.getOrNull(0) ?: 1f)
-    var tintG by mutableFloatStateOf(initialFace.color.getOrNull(1) ?: 1f)
-    var tintB by mutableFloatStateOf(initialFace.color.getOrNull(2) ?: 1f)
-    var alpha by mutableFloatStateOf(initialFace.color.getOrNull(3) ?: 1f)
-
-    fun applyPastedFace(pasted: FaceAppearance) {
-        texUuidStr = pasted.textureId.toString()
-        pickedLegacyTexName = null
-        legacyTexUuidError = null
-        repU = LocaleFormatters.formatDecimal(pasted.repeatU, decimals = 2)
-        repV = LocaleFormatters.formatDecimal(pasted.repeatV, decimals = 2)
-        repUError = null
-        repVError = null
-        offU = pasted.offsetU
-        offV = pasted.offsetV
-        rotationDeg = BuildStudioTextureLogic.radiansToNormalizedDegrees(pasted.rotation)
-        glow = pasted.glow
-        fullbright = pasted.fullbright
-        tintR = pasted.color.getOrNull(0) ?: 1f
-        tintG = pasted.color.getOrNull(1) ?: 1f
-        tintB = pasted.color.getOrNull(2) ?: 1f
-        alpha = pasted.color.getOrNull(3) ?: 1f
-        texGen = pasted.texGen
-        shininess = pasted.shininess
-        bumpiness = pasted.bumpiness
-    }
-}
-
-@Stable
-private class BuildStudioLegacyMaterialDraftState(initialMaterial: LegacyMaterial?) {
-    var diffuseAlphaMode by mutableStateOf(initialMaterial?.diffuseAlphaMode ?: LegacyAlphaMode.BLEND)
-    var alphaMaskCutoff by mutableIntStateOf(initialMaterial?.alphaMaskCutoff ?: 0)
-    var normMapUuidStr by mutableStateOf(initialMaterial?.normMap?.toString().orEmpty())
-    var pickedNormMapName by mutableStateOf<String?>(null)
-    var normMapUuidError by mutableStateOf<String?>(null)
-    var normRepU by mutableStateOf(LocaleFormatters.formatDecimal(initialMaterial?.normTransform?.scaleU ?: 1f, decimals = 2))
-    var normRepV by mutableStateOf(LocaleFormatters.formatDecimal(initialMaterial?.normTransform?.scaleV ?: 1f, decimals = 2))
-    var normRepUError by mutableStateOf<String?>(null)
-    var normRepVError by mutableStateOf<String?>(null)
-    var normOffU by mutableFloatStateOf(initialMaterial?.normTransform?.offsetU ?: 0f)
-    var normOffV by mutableFloatStateOf(initialMaterial?.normTransform?.offsetV ?: 0f)
-    var normRotDeg by mutableFloatStateOf(
-        BuildStudioTextureLogic.radiansToNormalizedDegrees(initialMaterial?.normTransform?.rotation ?: 0f),
-    )
-    var specMapUuidStr by mutableStateOf(initialMaterial?.specMap?.toString().orEmpty())
-    var pickedSpecMapName by mutableStateOf<String?>(null)
-    var specMapUuidError by mutableStateOf<String?>(null)
-    var specRepU by mutableStateOf(LocaleFormatters.formatDecimal(initialMaterial?.specTransform?.scaleU ?: 1f, decimals = 2))
-    var specRepV by mutableStateOf(LocaleFormatters.formatDecimal(initialMaterial?.specTransform?.scaleV ?: 1f, decimals = 2))
-    var specRepUError by mutableStateOf<String?>(null)
-    var specRepVError by mutableStateOf<String?>(null)
-    var specOffU by mutableFloatStateOf(initialMaterial?.specTransform?.offsetU ?: 0f)
-    var specOffV by mutableFloatStateOf(initialMaterial?.specTransform?.offsetV ?: 0f)
-    var specRotDeg by mutableFloatStateOf(
-        BuildStudioTextureLogic.radiansToNormalizedDegrees(initialMaterial?.specTransform?.rotation ?: 0f),
-    )
-    var glossiness by mutableIntStateOf(initialMaterial?.specExp ?: LegacyMaterial.DEFAULT_SPEC_EXP)
-    var envIntensity by mutableIntStateOf(initialMaterial?.envIntensity ?: LegacyMaterial.DEFAULT_ENV_INTENSITY)
-    var specR by mutableFloatStateOf(initialMaterial?.specColorR ?: 1f)
-    var specG by mutableFloatStateOf(initialMaterial?.specColorG ?: 1f)
-    var specB by mutableFloatStateOf(initialMaterial?.specColorB ?: 1f)
-}
-
 @Composable
 private fun BuildStudioTextureSwatchSection(
+    state: BuildStudioTextureTabState,
     backend: BuildMutationBackend,
-    liveObject: SimObject,
-    curFace: FaceAppearance,
-    faceIdx: Int,
-    faceCount: Int,
     extendedFields: BuildStudioExtendedFields,
     capabilities: Map<String, String>,
     assetDisplayNames: Map<UUID, String>,
-    canMutate: Boolean,
     canModifyObject: Boolean,
     readOnlyMsg: String,
     onStartFaceDropper: (() -> Unit)?,
     onRecordTextureEdit: (BuildTextureSnapshot, BuildTextureSnapshot) -> Unit,
     onRecordLegacyMaterialEdit: (
-        prevTex: BuildTextureSnapshot,
-        nextTex: BuildTextureSnapshot,
-        prevMat: BuildLegacyMaterialSnapshot,
-        nextMat: BuildLegacyMaterialSnapshot,
+        BuildTextureSnapshot,
+        BuildTextureSnapshot,
+        BuildLegacyMaterialSnapshot,
+        BuildLegacyMaterialSnapshot,
     ) -> Unit,
     onRecordPbrMaterialEdit: (
-        prevTex: BuildTextureSnapshot,
-        nextTex: BuildTextureSnapshot,
-        prevLegacy: BuildLegacyMaterialSnapshot,
-        nextLegacy: BuildLegacyMaterialSnapshot,
-        prevPbr: BuildPbrMaterialSnapshot,
-        nextPbr: BuildPbrMaterialSnapshot,
+        BuildTextureSnapshot,
+        BuildTextureSnapshot,
+        BuildLegacyMaterialSnapshot,
+        BuildLegacyMaterialSnapshot,
+        BuildPbrMaterialSnapshot,
+        BuildPbrMaterialSnapshot,
     ) -> Unit,
     onStatus: (String, Boolean) -> Unit,
-    onSceneVersionRefresh: () -> Unit,
     materialEnv: BuildMaterialEnvironment,
+    onSceneVersionRefresh: (() -> Unit)?,
     swatchSession: BuildStudioMaterialSwatchSession,
+    resources: Resources,
+    scope: CoroutineScope,
 ) {
-    val resources = LocalContext.current.resources
-    val scope = rememberCoroutineScope()
     val materialSwatches by swatchSession.swatches.collectAsStateWithLifecycle()
-    var selectedSwatchId by remember(swatchSession) { mutableStateOf<UUID?>(null) }
-    var swatchChannels by remember { mutableStateOf(MaterialSwatchApplyChannels()) }
-    var swatchApplyInFlight by remember(liveObject.localId) { mutableStateOf(false) }
-    var showClearUnpinnedConfirm by remember(swatchSession) { mutableStateOf(false) }
-    var swatchInlineUndo by remember(swatchSession) { mutableStateOf<Pair<String, () -> Unit>?>(null) }
-    var swatchUndoJob by remember(swatchSession) { mutableStateOf<Job?>(null) }
     val snackbarHostState = LocalSnackbarHostState.current
     val insideModalWindow = LocalInsideModalWindow.current
     val undoActionLabel = viewerStringResource("action_undo", "Undo")
 
-    BuildStudioMaterialSwatchTray(
-        swatches = materialSwatches,
-        selectedSwatchId = selectedSwatchId,
-        channels = swatchChannels,
-        canPickFace = onStartFaceDropper != null,
-        applyEnabled = canMutate && canModifyObject && !swatchApplyInFlight,
-        onPickFace = { onStartFaceDropper?.invoke() },
-        onSaveCurrentFace = {
-            if (backend.isLiveSession &&
-                (
-                    !materialEnv.isActiveSwatchSession(swatchSession) ||
-                        BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null
-                    )
-            ) {
-                onStatus(resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)), true)
-                return@BuildStudioMaterialSwatchTray
-            }
-            val sampleFaceIdx = faceIdx.coerceAtLeast(0)
-            val basePbrId = BuildStudioTextureLogic.resolveFaceMaterialId(liveObject.materialIds, sampleFaceIdx)
-            val label = basePbrId?.let { assetDisplayNames[it] }?.takeIf { it.isNotBlank() }
-                ?: assetDisplayNames[curFace.textureId]?.takeIf { it.isNotBlank() }
-                ?: resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL), sampleFaceIdx)
-            val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
-                obj = liveObject,
-                faceIndex = sampleFaceIdx,
-                scene = backend.scene,
-                label = label,
-                baseMaterialLookup = materialEnv::peekBaseMaterial,
-                legacyMaterialLookup = materialEnv::peekLegacyMaterial,
-            )
-            when (val result = swatchSession.add(sampled)) {
-                is SwatchAddResult.Added -> {
-                    selectedSwatchId = result.added.id
-                    val addedLabel = result.added.label.ifBlank {
-                        resources.getString(
-                            ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL),
-                            (result.added.sourceFaceIndex ?: sampleFaceIdx).coerceAtLeast(0),
+    if (state.textureMode == TextureEditMode.LEGACY || state.textureMode == TextureEditMode.PBR) {
+        BuildStudioMaterialSwatchTray(
+            swatches = materialSwatches,
+            selectedSwatchId = state.selectedSwatchId,
+            channels = state.swatchChannels,
+            canPickFace = onStartFaceDropper != null,
+            applyEnabled = state.canMutate && canModifyObject && !state.swatchApplyInFlight,
+            onPickFace = { onStartFaceDropper?.invoke() },
+            onSaveCurrentFace = {
+                if (backend.isLiveSession &&
+                    (
+                        !materialEnv.isActiveSwatchSession(swatchSession) ||
+                            BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, state.liveObject) == null
+                        )
+                ) {
+                    onStatus(resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)), true)
+                    return@BuildStudioMaterialSwatchTray
+                }
+                val sampleFaceIdx = state.faceIdx.coerceAtLeast(0)
+                val basePbrId = BuildStudioTextureLogic.resolveFaceMaterialId(state.liveObject.materialIds, sampleFaceIdx)
+                val label = basePbrId?.let { assetDisplayNames[it] }?.takeIf { it.isNotBlank() }
+                    ?: assetDisplayNames[state.curFace.textureId]?.takeIf { it.isNotBlank() }
+                    ?: resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL), sampleFaceIdx)
+                val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
+                    obj = state.liveObject,
+                    faceIndex = sampleFaceIdx,
+                    scene = backend.scene,
+                    label = label,
+                    baseMaterialLookup = materialEnv::peekBaseMaterial,
+                    legacyMaterialLookup = materialEnv::peekLegacyMaterial,
+                )
+                when (val result = swatchSession.add(sampled)) {
+                    is SwatchAddResult.Added -> {
+                        state.selectedSwatchId = result.added.id
+                        val addedLabel = result.added.label.ifBlank {
+                            resources.getString(
+                                ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL),
+                                (result.added.sourceFaceIndex ?: sampleFaceIdx).coerceAtLeast(0),
+                            )
+                        }
+                        onStatus(
+                            resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_swatch_saved_status", "Saved swatch %1\$s"), addedLabel),
+                            false,
                         )
                     }
-                    onStatus(
-                        resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_swatch_saved_status", "Saved swatch %1\$s"), addedLabel),
-                        false,
-                    )
-                }
 
-                is SwatchAddResult.TrayFullAllPinned -> {
-                    onStatus(
-                        resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED)),
-                        true,
-                    )
-                }
-            }
-        },
-        onApplySwatch = { swatch ->
-            if (backend.isLiveSession &&
-                (
-                    !materialEnv.isActiveSwatchSession(swatchSession) ||
-                        BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null
-                    )
-            ) {
-                onStatus(resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)), true)
-                return@BuildStudioMaterialSwatchTray
-            }
-            selectedSwatchId = swatch.id
-            if (!canModifyObject) {
-                onStatus(readOnlyMsg, true)
-                return@BuildStudioMaterialSwatchTray
-            }
-            val prevTexSnap = extendedFields.textureSnapshot
-            val prevLegacySnap = extendedFields.legacyMaterialSnapshot
-            val prevPbrSnap = BuildPbrMaterialSnapshot.from(
-                obj = liveObject,
-                faceOverrides = backend.scene.overridesFor(liveObject.localId),
-                baseMaterialLookup = materialEnv::peekBaseMaterial,
-            )
-            swatchApplyInFlight = true
-            scope.launch {
-                try {
-                    val outcome = BuildStudioMaterialSwatchLogic.applySwatchToTarget(
-                        backend = backend,
-                        targetObject = liveObject,
-                        currentTextureSnapshot = prevTexSnap,
-                        currentLegacyMaterialSnapshot = prevLegacySnap,
-                        currentPbrMaterialSnapshot = prevPbrSnap,
-                        faceIdx = faceIdx,
-                        faceCount = faceCount,
-                        swatch = swatch,
-                        channels = swatchChannels,
-                        capabilities = capabilities,
-                    )
-                    when (outcome) {
-                        is SwatchApplyOutcome.Blocked -> {
-                            val msg = when {
-                                outcome.missingCapabilities.isNotEmpty() -> resources.getString(
-                                    ViewerResourceBridge.stringResByName("world_build_studio_swatch_missing_caps_status", "Region does not support required capabilities: %1\$s"),
-                                    outcome.missingCapabilities.joinToString(", "),
-                                )
-
-                                outcome.reason == SwatchApplyBlockReason.NO_CHANNELS_SELECTED -> resources.getString(
-                                    ViewerResourceBridge.stringResByName("world_build_studio_swatch_no_channels_selected", "Select at least one material channel to apply"),
-                                )
-
-                                outcome.reason == SwatchApplyBlockReason.OBJECT_UUID_UNAVAILABLE -> resources.getString(
-                                    ViewerResourceBridge.stringResByName("world_build_studio_swatch_object_uuid_unavailable", "Object UUID unavailable"),
-                                )
-
-                                !outcome.errorMessage.isNullOrBlank() -> outcome.errorMessage.orEmpty()
-
-                                else -> resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_swatch_apply_failed", "Failed to apply material swatch"))
-                            }
-                            onStatus(msg, true)
-                        }
-
-                        is SwatchApplyOutcome.Applied -> {
-                            extendedFields.textureSnapshot = outcome.nextTextureSnapshot
-                            extendedFields.legacyMaterialSnapshot = outcome.nextLegacyMaterialSnapshot
-                            extendedFields.pbrMaterialSnapshot = outcome.nextPbrMaterialSnapshot
-                            if (outcome.appliedPbr) {
-                                onRecordPbrMaterialEdit(
-                                    prevTexSnap,
-                                    outcome.nextTextureSnapshot,
-                                    prevLegacySnap,
-                                    outcome.nextLegacyMaterialSnapshot,
-                                    prevPbrSnap,
-                                    outcome.nextPbrMaterialSnapshot,
-                                )
-                            } else if (outcome.appliedLegacyMaterial) {
-                                onRecordLegacyMaterialEdit(
-                                    prevTexSnap,
-                                    outcome.nextTextureSnapshot,
-                                    prevLegacySnap,
-                                    outcome.nextLegacyMaterialSnapshot,
-                                )
-                            } else if (outcome.appliedTexture) {
-                                onRecordTextureEdit(prevTexSnap, outcome.nextTextureSnapshot)
-                            }
-                            onSceneVersionRefresh()
-                            if (outcome.partialFailure) {
-                                onStatus(
-                                    outcome.errorMessage?.takeIf { it.isNotBlank() }
-                                        ?: resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_swatch_apply_failed", "Failed to apply material swatch")),
-                                    true,
-                                )
-                            } else {
-                                val appliedLabel = swatch.label.ifBlank {
-                                    resources.getString(
-                                        ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL),
-                                        (swatch.sourceFaceIndex ?: 0).coerceAtLeast(0),
-                                    )
-                                }
-                                onStatus(
-                                    resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_swatch_applied_status", "Applied material swatch %1\$s"), appliedLabel),
-                                    false,
-                                )
-                            }
-                        }
+                    is SwatchAddResult.TrayFullAllPinned -> {
+                        onStatus(
+                            resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED)),
+                            true,
+                        )
                     }
-                } finally {
-                    swatchApplyInFlight = false
-                }
-            }
-        },
-        onTogglePin = { id -> swatchSession.togglePin(id) },
-        onRemoveSwatch = { id ->
-            val wasSelected = selectedSwatchId == id
-            val removedSnapshot = swatchSession.removeWithSnapshot(id)
-            if (removedSnapshot != null) {
-                if (wasSelected) selectedSwatchId = null
-                val swatchLabel = removedSnapshot.swatch.label.ifBlank {
-                    resources.getString(
-                        ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL),
-                        (removedSnapshot.swatch.sourceFaceIndex ?: 0).coerceAtLeast(0),
-                    )
-                }
-                val removedMessage = resources.getString(
-                    ViewerResourceBridge.stringResByName("world_build_studio_swatch_removed_notice", "Removed swatch “%1\$s”"),
-                    swatchLabel,
-                )
-                val restoreRemovedSwatch: () -> Unit = {
-                    val restored = swatchSession.restore(removedSnapshot)
-                    if (restored && wasSelected) {
-                        selectedSwatchId = removedSnapshot.swatch.id
-                    }
-                }
-                val hostSnack = snackbarHostState
-                if (hostSnack != null && !insideModalWindow) {
-                    swatchInlineUndo = null
-                    swatchUndoJob?.cancel()
-                    swatchUndoJob = scope.launch {
-                        try {
-                            val _ = showUndoSnackbar(
-                                hostState = hostSnack,
-                                message = removedMessage,
-                                undoLabel = undoActionLabel,
-                                onUndo = restoreRemovedSwatch,
-                            )
-                        } catch (e: CancellationException) {
-                            throw e
-                        }
-                    }
-                } else {
-                    swatchInlineUndo = removedMessage to {
-                        swatchInlineUndo = null
-                        restoreRemovedSwatch()
-                    }
-                }
-            }
-        },
-        onClearUnpinned = {
-            if (materialSwatches.any { !it.pinned }) {
-                showClearUnpinnedConfirm = true
-            }
-        },
-        onChannelsChange = { swatchChannels = it },
-    )
-    swatchInlineUndo?.let { (message, onUndo) ->
-        ThemedInlineStatusBanner(
-            message = message,
-            tone = StatusBadgeTone.PRIMARY,
-            icon = LinkpointIcons.Status.Info,
-            liveRegionMode = LiveRegionMode.Polite,
-            trailingAction = {
-                ThemedButton(
-                    onClick = onUndo,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("build_swatch_undo_action"),
-                ) {
-                    Text(undoActionLabel)
                 }
             },
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("build_swatch_undo_banner"),
+            onApplySwatch = { swatch ->
+                if (backend.isLiveSession &&
+                    (
+                        !materialEnv.isActiveSwatchSession(swatchSession) ||
+                            BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, state.liveObject) == null
+                        )
+                ) {
+                    onStatus(resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)), true)
+                    return@BuildStudioMaterialSwatchTray
+                }
+                state.selectedSwatchId = swatch.id
+                if (!canModifyObject) {
+                    onStatus(readOnlyMsg, true)
+                    return@BuildStudioMaterialSwatchTray
+                }
+                val prevTexSnap = extendedFields.textureSnapshot
+                val prevLegacySnap = extendedFields.legacyMaterialSnapshot
+                val prevPbrSnap = BuildPbrMaterialSnapshot.from(
+                    obj = state.liveObject,
+                    faceOverrides = backend.scene.overridesFor(state.liveObject.localId),
+                    baseMaterialLookup = materialEnv::peekBaseMaterial,
+                )
+                state.swatchApplyInFlight = true
+                scope.launch {
+                    try {
+                        val outcome = BuildStudioMaterialSwatchLogic.applySwatchToTarget(
+                            backend = backend,
+                            targetObject = state.liveObject,
+                            currentTextureSnapshot = prevTexSnap,
+                            currentLegacyMaterialSnapshot = prevLegacySnap,
+                            currentPbrMaterialSnapshot = prevPbrSnap,
+                            faceIdx = state.faceIdx,
+                            faceCount = state.faceCount,
+                            swatch = swatch,
+                            channels = state.swatchChannels,
+                            capabilities = capabilities,
+                        )
+                        when (outcome) {
+                            is SwatchApplyOutcome.Blocked -> {
+                                val msg = when {
+                                    outcome.missingCapabilities.isNotEmpty() -> resources.getString(
+                                        ViewerResourceBridge.stringResByName("world_build_studio_swatch_missing_caps_status", "Region does not support required capabilities: %1\$s"),
+                                        outcome.missingCapabilities.joinToString(", "),
+                                    )
+
+                                    outcome.reason == SwatchApplyBlockReason.NO_CHANNELS_SELECTED -> resources.getString(
+                                        ViewerResourceBridge.stringResByName("world_build_studio_swatch_no_channels_selected", "Select at least one material channel to apply"),
+                                    )
+
+                                    outcome.reason == SwatchApplyBlockReason.OBJECT_UUID_UNAVAILABLE -> resources.getString(
+                                        ViewerResourceBridge.stringResByName("world_build_studio_swatch_object_uuid_unavailable", "Object UUID unavailable"),
+                                    )
+
+                                    !outcome.errorMessage.isNullOrBlank() -> outcome.errorMessage.orEmpty()
+
+                                    else -> resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_swatch_apply_failed", "Failed to apply material swatch"))
+                                }
+                                onStatus(msg, true)
+                            }
+
+                            is SwatchApplyOutcome.Applied -> {
+                                extendedFields.textureSnapshot = outcome.nextTextureSnapshot
+                                extendedFields.legacyMaterialSnapshot = outcome.nextLegacyMaterialSnapshot
+                                extendedFields.pbrMaterialSnapshot = outcome.nextPbrMaterialSnapshot
+                                if (outcome.appliedPbr) {
+                                    onRecordPbrMaterialEdit(
+                                        prevTexSnap,
+                                        outcome.nextTextureSnapshot,
+                                        prevLegacySnap,
+                                        outcome.nextLegacyMaterialSnapshot,
+                                        prevPbrSnap,
+                                        outcome.nextPbrMaterialSnapshot,
+                                    )
+                                } else if (outcome.appliedLegacyMaterial) {
+                                    onRecordLegacyMaterialEdit(
+                                        prevTexSnap,
+                                        outcome.nextTextureSnapshot,
+                                        prevLegacySnap,
+                                        outcome.nextLegacyMaterialSnapshot,
+                                    )
+                                } else if (outcome.appliedTexture) {
+                                    onRecordTextureEdit(prevTexSnap, outcome.nextTextureSnapshot)
+                                }
+                                state.sceneVersion = backend.sceneVersion
+                                onSceneVersionRefresh?.invoke()
+                                if (outcome.partialFailure) {
+                                    onStatus(
+                                        outcome.errorMessage?.takeIf { it.isNotBlank() }
+                                            ?: resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_swatch_apply_failed", "Failed to apply material swatch")),
+                                        true,
+                                    )
+                                } else {
+                                    val appliedLabel = swatch.label.ifBlank {
+                                        resources.getString(
+                                            ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL),
+                                            (swatch.sourceFaceIndex ?: 0).coerceAtLeast(0),
+                                        )
+                                    }
+                                    onStatus(
+                                        resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_swatch_applied_status", "Applied material swatch %1\$s"), appliedLabel),
+                                        false,
+                                    )
+                                }
+                            }
+                        }
+                    } finally {
+                        state.swatchApplyInFlight = false
+                    }
+                }
+            },
+            onTogglePin = { id -> swatchSession.togglePin(id) },
+            onRemoveSwatch = { id ->
+                val wasSelected = state.selectedSwatchId == id
+                val removedSnapshot = swatchSession.removeWithSnapshot(id)
+                if (removedSnapshot != null) {
+                    if (wasSelected) state.selectedSwatchId = null
+                    val swatchLabel = removedSnapshot.swatch.label.ifBlank {
+                        resources.getString(
+                            ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL),
+                            (removedSnapshot.swatch.sourceFaceIndex ?: 0).coerceAtLeast(0),
+                        )
+                    }
+                    val removedMessage = resources.getString(
+                        ViewerResourceBridge.stringResByName("world_build_studio_swatch_removed_notice", "Removed swatch “%1\$s”"),
+                        swatchLabel,
+                    )
+                    val restoreRemovedSwatch: () -> Unit = {
+                        val restored = swatchSession.restore(removedSnapshot)
+                        if (restored && wasSelected) {
+                            state.selectedSwatchId = removedSnapshot.swatch.id
+                        }
+                    }
+                    val hostSnack = snackbarHostState
+                    if (hostSnack != null && !insideModalWindow) {
+                        state.swatchInlineUndo = null
+                        state.swatchUndoJob?.cancel()
+                        state.swatchUndoJob = scope.launch {
+                            try {
+                                val _ = showUndoSnackbar(
+                                    hostState = hostSnack,
+                                    message = removedMessage,
+                                    undoLabel = undoActionLabel,
+                                    onUndo = restoreRemovedSwatch,
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            }
+                        }
+                    } else {
+                        state.swatchInlineUndo = removedMessage to {
+                            state.swatchInlineUndo = null
+                            restoreRemovedSwatch()
+                        }
+                    }
+                }
+            },
+            onClearUnpinned = {
+                if (materialSwatches.any { !it.pinned }) {
+                    state.showClearUnpinnedConfirm = true
+                }
+            },
+            onChannelsChange = { state.swatchChannels = it },
         )
+        state.swatchInlineUndo?.let { (message, onUndo) ->
+            ThemedInlineStatusBanner(
+                message = message,
+                tone = StatusBadgeTone.PRIMARY,
+                icon = LinkpointIcons.Status.Info,
+                liveRegionMode = LiveRegionMode.Polite,
+                trailingAction = {
+                    ThemedButton(
+                        onClick = onUndo,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("build_swatch_undo_action"),
+                    ) {
+                        Text(undoActionLabel)
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("build_swatch_undo_banner"),
+            )
+        }
     }
 
-    if (showClearUnpinnedConfirm) {
+    if (state.showClearUnpinnedConfirm) {
         val unpinnedCount = materialSwatches.count { !it.pinned }
         if (unpinnedCount > 0) {
             ConfirmDestructiveDialog(
@@ -965,104 +642,51 @@ private fun BuildStudioTextureSwatchSection(
                 ),
                 confirmLabel = viewerStringResource("world_build_studio_swatch_clear_confirm_action", "Clear Unpinned"),
                 onConfirm = {
-                    showClearUnpinnedConfirm = false
-                    swatchInlineUndo = null
-                    swatchUndoJob?.cancel()
+                    state.showClearUnpinnedConfirm = false
+                    state.swatchInlineUndo = null
+                    state.swatchUndoJob?.cancel()
                     swatchSession.clearUnpinned()
-                    if (selectedSwatchId != null && swatchSession.swatches.value.none { it.id == selectedSwatchId }) {
-                        selectedSwatchId = null
+                    if (state.selectedSwatchId != null && swatchSession.swatches.value.none { it.id == state.selectedSwatchId }) {
+                        state.selectedSwatchId = null
                     }
                 },
-                onDismiss = { showClearUnpinnedConfirm = false },
+                onDismiss = { state.showClearUnpinnedConfirm = false },
                 confirmTestTag = "build_swatch_clear_confirm",
                 dismissTestTag = "build_swatch_clear_dismiss",
             )
         } else {
-            showClearUnpinnedConfirm = false
+            state.showClearUnpinnedConfirm = false
         }
     }
 }
 
 @Composable
-private fun BuildStudioLegacyTextureSection(
-    backend: BuildMutationBackend,
-    liveObject: SimObject,
-    effectiveSelectedIds: List<Long>,
-    te: TextureEntry,
-    curFace: FaceAppearance,
-    curLegacyMaterial: LegacyMaterial?,
-    faceIdx: Int,
-    faceCount: Int,
-    extendedFields: BuildStudioExtendedFields,
-    historyRevision: Int,
+private fun BuildStudioLegacyCopyPasteRow(
+    state: BuildStudioTextureTabState,
     copiedFace: CopiedFaceParameters?,
     onCopiedFaceChange: (CopiedFaceParameters?) -> Unit,
-    assetDisplayNames: Map<UUID, String>,
-    localTextureEntries: List<app.linkpoint.core.image.LocalTextureEntry>,
-    resolvedTextureStore: app.linkpoint.core.image.LocalTextureStore?,
-    canEditTexture: Boolean,
-    canEditLegacyMaterial: Boolean,
-    showMissingRenderMaterialsBanner: Boolean,
-    legacyChannel: LegacyMaterialChannel,
-    onLegacyChannelChange: (LegacyMaterialChannel) -> Unit,
-    legacyMaterialInFlight: Boolean,
-    onLegacyMaterialInFlightChange: (Boolean) -> Unit,
-    diffuseState: BuildStudioDiffuseDraftState,
-    legacyMatState: BuildStudioLegacyMaterialDraftState,
-    showLegacyManualUuid: Boolean,
-    onToggleLegacyManualUuid: () -> Unit,
-    onForceShowLegacyManualUuid: () -> Unit,
-    showNormManualUuid: Boolean,
-    onToggleNormManualUuid: () -> Unit,
-    onForceShowNormManualUuid: () -> Unit,
-    showSpecManualUuid: Boolean,
-    onToggleSpecManualUuid: () -> Unit,
-    onForceShowSpecManualUuid: () -> Unit,
-    livePreviewEnabled: Boolean,
-    onLivePreviewEnabledChange: (Boolean) -> Unit,
-    diffuseNumericExpanded: Boolean,
-    onToggleDiffuseNumericExpanded: () -> Unit,
-    onOpenLocalTexturePicker: () -> Unit,
-    onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
-    onOpenSlottedAssetPicker: ((Int, String, OfflineAssetPickerSlot, (UUID, String) -> Unit) -> Unit)?,
-    onRecordTextureEdit: (BuildTextureSnapshot, BuildTextureSnapshot) -> Unit,
-    onRecordLegacyMaterialEdit: (
-        prevTex: BuildTextureSnapshot,
-        nextTex: BuildTextureSnapshot,
-        prevMat: BuildLegacyMaterialSnapshot,
-        nextMat: BuildLegacyMaterialSnapshot,
-    ) -> Unit,
-    onBufferedEditsDirtyChange: (Boolean) -> Unit,
     onStatus: (String, Boolean) -> Unit,
-    onClose: () -> Unit,
-    onSceneVersionRefresh: () -> Unit,
-    materialEnv: BuildMaterialEnvironment,
-    colorSampler: BuildStudioColorSamplerState?,
 ) {
-    val pickTextureTitle = viewerStringResource("world_build_studio_picker_title_texture", "Pick Texture")
-    val pickNormalMapTitle = viewerStringResource("world_build_studio_normal_map", "Normal Map")
-    val pickSpecularMapTitle = viewerStringResource("world_build_studio_specular_map", "Specular Map")
     val faceCopiedStatus = viewerStringResource("world_build_studio_face_copied_status", "Copied face appearance parameters")
     val facePastedStatus = viewerStringResource("world_build_studio_face_pasted_status", "Pasted face parameters — tap Apply to send")
-
     AdaptiveActionButtonGroup(
         horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
     ) { buttonModifier ->
         ThemedButton(
             onClick = {
-                val sourceFace = curFace.copy(
-                    textureId = BuildStudioTextureLogic.parseRequiredUuid(diffuseState.texUuidStr) ?: curFace.textureId,
-                    color = floatArrayOf(diffuseState.tintR, diffuseState.tintG, diffuseState.tintB, diffuseState.alpha),
-                    repeatU = LocaleFormatters.parseDecimalFloat(diffuseState.repU) ?: curFace.repeatU,
-                    repeatV = LocaleFormatters.parseDecimalFloat(diffuseState.repV) ?: curFace.repeatV,
-                    glow = diffuseState.glow,
-                    offsetU = diffuseState.offU,
-                    offsetV = diffuseState.offV,
-                    rotation = BuildStudioTextureLogic.degreesToRadians(diffuseState.rotationDeg),
-                    fullbright = diffuseState.fullbright,
-                    bumpiness = diffuseState.bumpiness,
-                    shininess = diffuseState.shininess,
-                    texGen = diffuseState.texGen,
+                val sourceFace = state.curFace.copy(
+                    textureId = BuildStudioTextureLogic.parseRequiredUuid(state.texUuidStr) ?: state.curFace.textureId,
+                    color = floatArrayOf(state.tintR, state.tintG, state.tintB, state.alpha),
+                    repeatU = LocaleFormatters.parseDecimalFloat(state.repU) ?: state.curFace.repeatU,
+                    repeatV = LocaleFormatters.parseDecimalFloat(state.repV) ?: state.curFace.repeatV,
+                    glow = state.glow,
+                    offsetU = state.offU,
+                    offsetV = state.offV,
+                    rotation = BuildStudioTextureLogic.degreesToRadians(state.rotationDeg),
+                    fullbright = state.fullbright,
+                    bumpiness = state.bumpiness,
+                    shininess = state.shininess,
+                    texGen = state.texGen,
                 )
                 onCopiedFaceChange(BuildStudioTextureLogic.copyFaceParameters(sourceFace))
                 onStatus(faceCopiedStatus, false)
@@ -1083,11 +707,11 @@ private fun BuildStudioLegacyTextureSection(
             )
         }
         ThemedButton(
-            enabled = copiedFace != null && canEditTexture,
+            enabled = copiedFace != null && state.canEditTexture,
             onClick = {
                 val clipboard = copiedFace ?: return@ThemedButton
-                val pasted = BuildStudioTextureLogic.pasteFaceParameters(curFace, clipboard)
-                diffuseState.applyPastedFace(pasted)
+                val pasted = BuildStudioTextureLogic.pasteFaceParameters(state.curFace, clipboard)
+                state.applyPastedFace(pasted)
                 onStatus(facePastedStatus, false)
             },
             variant = ThemedButtonVariant.OUTLINED,
@@ -1106,317 +730,50 @@ private fun BuildStudioLegacyTextureSection(
             )
         }
     }
-    LegacyMaterialChannelSelector(
-        selectedChannel = legacyChannel,
-        onSelectChannel = onLegacyChannelChange,
-    )
-    if (showMissingRenderMaterialsBanner) {
-        BuildStudioLegacyMaterialCapabilityBanner()
-    }
-    when (legacyChannel) {
-        LegacyMaterialChannel.DIFFUSE -> {
-            BuildStudioLegacyDiffuseChannelSection(
-                backend = backend,
-                liveObject = liveObject,
-                effectiveSelectedIds = effectiveSelectedIds,
-                te = te,
-                curFace = curFace,
-                faceIdx = faceIdx,
-                extendedFields = extendedFields,
-                assetDisplayNames = assetDisplayNames,
-                localTextureEntries = localTextureEntries,
-                resolvedTextureStore = resolvedTextureStore,
-                canEditTexture = canEditTexture,
-                canEditLegacyMaterial = canEditLegacyMaterial,
-                diffuseState = diffuseState,
-                legacyMatState = legacyMatState,
-                showLegacyManualUuid = showLegacyManualUuid,
-                onToggleLegacyManualUuid = onToggleLegacyManualUuid,
-                livePreviewEnabled = livePreviewEnabled,
-                onLivePreviewEnabledChange = onLivePreviewEnabledChange,
-                diffuseNumericExpanded = diffuseNumericExpanded,
-                onToggleDiffuseNumericExpanded = onToggleDiffuseNumericExpanded,
-                pickTextureTitle = pickTextureTitle,
-                onOpenLocalTexturePicker = onOpenLocalTexturePicker,
-                onOpenAssetPicker = onOpenAssetPicker,
-                onOpenSlottedAssetPicker = onOpenSlottedAssetPicker,
-                onRecordTextureEdit = onRecordTextureEdit,
-                onStatus = onStatus,
-                onClose = onClose,
-                onSceneVersionRefresh = onSceneVersionRefresh,
-                materialEnv = materialEnv,
-                colorSampler = colorSampler,
-            )
-        }
-
-        LegacyMaterialChannel.BUMPINESS -> {
-            BuildStudioLegacyMapCard(
-                title = viewerStringResource("world_build_studio_normal_map", "Normal Map"),
-                tagPrefix = "build_legacy_normal",
-                worldInput = materialEnv.worldInput,
-                enabled = canEditLegacyMaterial,
-                supportsInventoryBrowse = backend.supportsServerInventory,
-                uuidStr = legacyMatState.normMapUuidStr,
-                pickedAssetName = legacyMatState.pickedNormMapName,
-                assetDisplayNames = assetDisplayNames,
-                showManualUuid = showNormManualUuid,
-                uuidError = legacyMatState.normMapUuidError,
-                onToggleManualUuid = onToggleNormManualUuid,
-                onManualUuidChange = {
-                    legacyMatState.normMapUuidStr = it.trim()
-                    legacyMatState.pickedNormMapName = null
-                    legacyMatState.normMapUuidError = null
-                },
-                onBrowseInventory = {
-                    val onPicked: (UUID, String) -> Unit = { assetId, itemName ->
-                        legacyMatState.normMapUuidStr = assetId.toString()
-                        legacyMatState.pickedNormMapName = itemName
-                        legacyMatState.normMapUuidError = null
-                    }
-                    onOpenSlottedAssetPicker?.invoke(
-                        InventoryActionLogic.ASSET_TEXTURE,
-                        pickNormalMapTitle,
-                        OfflineAssetPickerSlot.LEGACY_NORMAL,
-                        onPicked,
-                    ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickNormalMapTitle, onPicked)
-                },
-                onClear = {
-                    legacyMatState.normMapUuidStr = ""
-                    legacyMatState.pickedNormMapName = null
-                    legacyMatState.normMapUuidError = null
-                },
-            )
-            BuildStudioLegacyUvCard(
-                title = viewerStringResource("world_build_studio_normal_uv", "Normal UV"),
-                tagPrefix = "build_legacy_normal",
-                worldInput = materialEnv.worldInput,
-                enabled = canEditLegacyMaterial,
-                repU = legacyMatState.normRepU,
-                repV = legacyMatState.normRepV,
-                repUError = legacyMatState.normRepUError,
-                repVError = legacyMatState.normRepVError,
-                offU = legacyMatState.normOffU,
-                offV = legacyMatState.normOffV,
-                rotDeg = legacyMatState.normRotDeg,
-                onRepUChange = {
-                    legacyMatState.normRepU = it
-                    legacyMatState.normRepUError = null
-                },
-                onRepVChange = {
-                    legacyMatState.normRepV = it
-                    legacyMatState.normRepVError = null
-                },
-                onOffUChange = { legacyMatState.normOffU = it },
-                onOffVChange = { legacyMatState.normOffV = it },
-                onRotDegChange = { legacyMatState.normRotDeg = it },
-                onSyncWithDiffuse = {
-                    legacyMatState.normRepU = diffuseState.repU
-                    legacyMatState.normRepV = diffuseState.repV
-                    legacyMatState.normRepUError = null
-                    legacyMatState.normRepVError = null
-                    legacyMatState.normOffU = diffuseState.offU
-                    legacyMatState.normOffV = diffuseState.offV
-                    legacyMatState.normRotDeg = diffuseState.rotationDeg
-                },
-                textureId = remember(legacyMatState.normMapUuidStr) {
-                    BuildStudioTextureLogic.parseRequiredUuid(legacyMatState.normMapUuidStr)
-                },
-                materialEnv = materialEnv,
-            )
-            if (legacyMatState.normMapUuidStr.isBlank()) {
-                BuildStudioLegacyBumpinessDropdown(
-                    faceIdx = faceIdx,
-                    objectLocalId = liveObject.localId,
-                    historyRevision = historyRevision,
-                    bumpiness = diffuseState.bumpiness,
-                    enabled = canEditTexture,
-                    onBumpinessChange = { diffuseState.bumpiness = it },
-                )
-            }
-        }
-
-        LegacyMaterialChannel.SHININESS -> {
-            BuildStudioLegacyMapCard(
-                title = viewerStringResource("world_build_studio_specular_map", "Specular Map"),
-                tagPrefix = "build_legacy_specular",
-                worldInput = materialEnv.worldInput,
-                enabled = canEditLegacyMaterial,
-                supportsInventoryBrowse = backend.supportsServerInventory,
-                uuidStr = legacyMatState.specMapUuidStr,
-                pickedAssetName = legacyMatState.pickedSpecMapName,
-                assetDisplayNames = assetDisplayNames,
-                showManualUuid = showSpecManualUuid,
-                uuidError = legacyMatState.specMapUuidError,
-                onToggleManualUuid = onToggleSpecManualUuid,
-                onManualUuidChange = {
-                    legacyMatState.specMapUuidStr = it.trim()
-                    legacyMatState.pickedSpecMapName = null
-                    legacyMatState.specMapUuidError = null
-                },
-                onBrowseInventory = {
-                    val onPicked: (UUID, String) -> Unit = { assetId, itemName ->
-                        legacyMatState.specMapUuidStr = assetId.toString()
-                        legacyMatState.pickedSpecMapName = itemName
-                        legacyMatState.specMapUuidError = null
-                    }
-                    onOpenSlottedAssetPicker?.invoke(
-                        InventoryActionLogic.ASSET_TEXTURE,
-                        pickSpecularMapTitle,
-                        OfflineAssetPickerSlot.LEGACY_SPECULAR,
-                        onPicked,
-                    ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickSpecularMapTitle, onPicked)
-                },
-                onClear = {
-                    legacyMatState.specMapUuidStr = ""
-                    legacyMatState.pickedSpecMapName = null
-                    legacyMatState.specMapUuidError = null
-                },
-            )
-            BuildStudioLegacyUvCard(
-                title = viewerStringResource("world_build_studio_specular_uv", "Specular UV"),
-                tagPrefix = "build_legacy_specular",
-                worldInput = materialEnv.worldInput,
-                enabled = canEditLegacyMaterial,
-                repU = legacyMatState.specRepU,
-                repV = legacyMatState.specRepV,
-                repUError = legacyMatState.specRepUError,
-                repVError = legacyMatState.specRepVError,
-                offU = legacyMatState.specOffU,
-                offV = legacyMatState.specOffV,
-                rotDeg = legacyMatState.specRotDeg,
-                onRepUChange = {
-                    legacyMatState.specRepU = it
-                    legacyMatState.specRepUError = null
-                },
-                onRepVChange = {
-                    legacyMatState.specRepV = it
-                    legacyMatState.specRepVError = null
-                },
-                onOffUChange = { legacyMatState.specOffU = it },
-                onOffVChange = { legacyMatState.specOffV = it },
-                onRotDegChange = { legacyMatState.specRotDeg = it },
-                onSyncWithDiffuse = {
-                    legacyMatState.specRepU = diffuseState.repU
-                    legacyMatState.specRepV = diffuseState.repV
-                    legacyMatState.specRepUError = null
-                    legacyMatState.specRepVError = null
-                    legacyMatState.specOffU = diffuseState.offU
-                    legacyMatState.specOffV = diffuseState.offV
-                    legacyMatState.specRotDeg = diffuseState.rotationDeg
-                },
-                textureId = remember(legacyMatState.specMapUuidStr) {
-                    BuildStudioTextureLogic.parseRequiredUuid(legacyMatState.specMapUuidStr)
-                },
-                materialEnv = materialEnv,
-            )
-            BuildStudioLegacyReflectanceCard(
-                glossiness = legacyMatState.glossiness,
-                environmentIntensity = legacyMatState.envIntensity,
-                specR = legacyMatState.specR,
-                specG = legacyMatState.specG,
-                specB = legacyMatState.specB,
-                enabled = canEditLegacyMaterial,
-                colorSampler = colorSampler,
-                onGlossinessChange = { legacyMatState.glossiness = it },
-                onEnvironmentChange = { legacyMatState.envIntensity = it },
-                onSpecRChange = { legacyMatState.specR = it },
-                onSpecGChange = { legacyMatState.specG = it },
-                onSpecBChange = { legacyMatState.specB = it },
-            )
-            if (legacyMatState.specMapUuidStr.isBlank()) {
-                BuildStudioLegacyShininessChips(
-                    shininess = diffuseState.shininess,
-                    enabled = canEditTexture,
-                    onShininessChange = { diffuseState.shininess = it },
-                )
-            }
-        }
-    }
-    BuildStudioLegacyApplyButton(
-        backend = backend,
-        liveObject = liveObject,
-        te = te,
-        curFace = curFace,
-        curLegacyMaterial = curLegacyMaterial,
-        faceIdx = faceIdx,
-        faceCount = faceCount,
-        extendedFields = extendedFields,
-        canEditTexture = canEditTexture,
-        canEditLegacyMaterial = canEditLegacyMaterial,
-        legacyMaterialInFlight = legacyMaterialInFlight,
-        onLegacyMaterialInFlightChange = onLegacyMaterialInFlightChange,
-        diffuseState = diffuseState,
-        legacyMatState = legacyMatState,
-        onLegacyChannelChange = onLegacyChannelChange,
-        onForceShowLegacyManualUuid = onForceShowLegacyManualUuid,
-        onForceShowNormManualUuid = onForceShowNormManualUuid,
-        onForceShowSpecManualUuid = onForceShowSpecManualUuid,
-        onRecordTextureEdit = onRecordTextureEdit,
-        onRecordLegacyMaterialEdit = onRecordLegacyMaterialEdit,
-        onBufferedEditsDirtyChange = onBufferedEditsDirtyChange,
-        onStatus = onStatus,
-        onSceneVersionRefresh = onSceneVersionRefresh,
-    )
 }
 
 @Composable
 private fun BuildStudioLegacyDiffuseChannelSection(
+    state: BuildStudioTextureTabState,
     backend: BuildMutationBackend,
-    liveObject: SimObject,
     effectiveSelectedIds: List<Long>,
-    te: TextureEntry,
-    curFace: FaceAppearance,
-    faceIdx: Int,
     extendedFields: BuildStudioExtendedFields,
     assetDisplayNames: Map<UUID, String>,
-    localTextureEntries: List<app.linkpoint.core.image.LocalTextureEntry>,
-    resolvedTextureStore: app.linkpoint.core.image.LocalTextureStore?,
-    canEditTexture: Boolean,
-    canEditLegacyMaterial: Boolean,
-    diffuseState: BuildStudioDiffuseDraftState,
-    legacyMatState: BuildStudioLegacyMaterialDraftState,
-    showLegacyManualUuid: Boolean,
-    onToggleLegacyManualUuid: () -> Unit,
-    livePreviewEnabled: Boolean,
-    onLivePreviewEnabledChange: (Boolean) -> Unit,
-    diffuseNumericExpanded: Boolean,
-    onToggleDiffuseNumericExpanded: () -> Unit,
-    pickTextureTitle: String,
-    onOpenLocalTexturePicker: () -> Unit,
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
     onOpenSlottedAssetPicker: ((Int, String, OfflineAssetPickerSlot, (UUID, String) -> Unit) -> Unit)?,
     onRecordTextureEdit: (BuildTextureSnapshot, BuildTextureSnapshot) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onClose: () -> Unit,
-    onSceneVersionRefresh: () -> Unit,
     materialEnv: BuildMaterialEnvironment,
     colorSampler: BuildStudioColorSamplerState?,
+    onSceneVersionRefresh: (() -> Unit)?,
+    resources: Resources,
 ) {
-    val resources = LocalContext.current.resources
+    val pickTextureTitle = viewerStringResource("world_build_studio_picker_title_texture", "Pick Texture")
     BuildStudioLegacyTextureCard(
         worldInput = materialEnv.worldInput,
         supportsUploadPromotion = materialEnv.supportsUploadPromotion,
-        enabled = canEditTexture,
+        enabled = state.canEditTexture,
         supportsInventoryBrowse = backend.supportsServerInventory,
-        canOpenLocalTexturePicker = resolvedTextureStore != null && materialEnv.canApplyLocalTexture,
+        canOpenLocalTexturePicker = state.resolvedTextureStore != null && materialEnv.canApplyLocalTexture,
         canRevertLocalTexture = materialEnv.canRevertLocalTexture,
-        texUuidStr = diffuseState.texUuidStr,
-        pickedLegacyTexName = diffuseState.pickedLegacyTexName,
+        texUuidStr = state.texUuidStr,
+        pickedLegacyTexName = state.pickedLegacyTexName,
         assetDisplayNames = assetDisplayNames,
-        localTextureEntries = localTextureEntries,
-        showLegacyManualUuid = showLegacyManualUuid,
-        legacyTexUuidError = diffuseState.legacyTexUuidError,
-        onToggleManualUuid = onToggleLegacyManualUuid,
+        localTextureEntries = state.localTextureEntries,
+        showLegacyManualUuid = state.showLegacyManualUuid,
+        legacyTexUuidError = state.legacyTexUuidError,
+        onToggleManualUuid = { state.showLegacyManualUuid = !state.showLegacyManualUuid },
         onManualUuidChange = {
-            diffuseState.texUuidStr = it.trim()
-            diffuseState.pickedLegacyTexName = null
-            diffuseState.legacyTexUuidError = null
+            state.texUuidStr = it.trim()
+            state.pickedLegacyTexName = null
+            state.legacyTexUuidError = null
         },
         onBrowseInventory = {
             val onPicked: (UUID, String) -> Unit = { assetId, itemName ->
-                diffuseState.texUuidStr = assetId.toString()
-                diffuseState.pickedLegacyTexName = itemName
-                diffuseState.legacyTexUuidError = null
+                state.texUuidStr = assetId.toString()
+                state.pickedLegacyTexName = itemName
+                state.legacyTexUuidError = null
             }
             onOpenSlottedAssetPicker?.invoke(
                 InventoryActionLogic.ASSET_TEXTURE,
@@ -1425,109 +782,98 @@ private fun BuildStudioLegacyDiffuseChannelSection(
                 onPicked,
             ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onPicked)
         },
-        onOpenLocalTexturePicker = onOpenLocalTexturePicker,
+        onOpenLocalTexturePicker = { state.showLocalTexturePicker = true },
         onPromoteLocalTexture = { localId ->
             materialEnv.promoteLocalTextureToUpload(localId)
             onClose()
         },
         onRevertLocalTexture = {
-            materialEnv.clearLocalTextureOverride(liveObject.localId, faceIdx)
-            val restoredUuid = backend.getObject(liveObject.localId)
+            materialEnv.clearLocalTextureOverride(state.liveObject.localId, state.faceIdx)
+            val restoredUuid = backend.getObject(state.liveObject.localId)
                 ?.textures
                 ?.let { entry ->
-                    if (faceIdx < 0) entry.default.textureId else entry.face(faceIdx).textureId
+                    if (state.faceIdx < 0) entry.default.textureId else entry.face(state.faceIdx).textureId
                 }
             if (restoredUuid != null) {
-                diffuseState.texUuidStr = restoredUuid.toString()
+                state.texUuidStr = restoredUuid.toString()
             }
-            diffuseState.pickedLegacyTexName = null
-            onSceneVersionRefresh()
+            state.pickedLegacyTexName = null
+            state.sceneVersion = backend.sceneVersion
+            onSceneVersionRefresh?.invoke()
             onStatus(
                 resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_local_texture_reverted_status", "Reverted Local Texture preview back to server texture.")),
                 false,
             )
         },
     )
-    val diffuseParsedTexId = remember(diffuseState.texUuidStr) {
-        BuildStudioTextureLogic.parseRequiredUuid(diffuseState.texUuidStr)
+    val diffuseParsedTexId = remember(state.texUuidStr) {
+        BuildStudioTextureLogic.parseRequiredUuid(state.texUuidStr)
     }
-    val diffuseUvState = remember(
-        diffuseState.repU,
-        diffuseState.repV,
-        diffuseState.offU,
-        diffuseState.offV,
-        diffuseState.rotationDeg,
-        curFace.repeatU,
-        curFace.repeatV,
-    ) {
+    val diffuseUvState = remember(state.repU, state.repV, state.offU, state.offV, state.rotationDeg, state.curFace.repeatU, state.curFace.repeatV) {
         UvTransformState(
             repeatU = BuildStudioTextureLogic.clampUvRepeat(
-                LocaleFormatters.parseDecimalFloat(diffuseState.repU) ?: curFace.repeatU,
+                LocaleFormatters.parseDecimalFloat(state.repU) ?: state.curFace.repeatU,
             ),
             repeatV = BuildStudioTextureLogic.clampUvRepeat(
-                LocaleFormatters.parseDecimalFloat(diffuseState.repV) ?: curFace.repeatV,
+                LocaleFormatters.parseDecimalFloat(state.repV) ?: state.curFace.repeatV,
             ),
-            offsetU = BuildStudioTextureLogic.clampUvOffset(diffuseState.offU),
-            offsetV = BuildStudioTextureLogic.clampUvOffset(diffuseState.offV),
-            rotationDeg = BuildStudioTextureLogic.normalizeUvRotationDeg(diffuseState.rotationDeg),
+            offsetU = BuildStudioTextureLogic.clampUvOffset(state.offU),
+            offsetV = BuildStudioTextureLogic.clampUvOffset(state.offV),
+            rotationDeg = BuildStudioTextureLogic.normalizeUvRotationDeg(state.rotationDeg),
         )
     }
     BuildStudioUvCanvasCard(
         tagPrefix = "build_diffuse",
         textureId = diffuseParsedTexId,
         uvTransform = diffuseUvState,
-        enabled = canEditTexture,
+        enabled = state.canEditTexture,
         materialEnv = materialEnv,
         showLivePreviewToggle = true,
-        livePreviewEnabled = livePreviewEnabled,
-        onLivePreviewToggle = onLivePreviewEnabledChange,
+        livePreviewEnabled = state.livePreviewEnabled,
+        onLivePreviewToggle = { state.livePreviewEnabled = it },
         onGestureActiveChange = { active ->
-            diffuseState.isDiffuseUvGestureActive = active
+            state.isDiffuseUvGestureActive = active
         },
         onTransformChange = { next ->
-            diffuseState.repU = LocaleFormatters.formatDecimal(next.repeatU, decimals = 2)
-            diffuseState.repV = LocaleFormatters.formatDecimal(next.repeatV, decimals = 2)
-            diffuseState.repUError = null
-            diffuseState.repVError = null
-            diffuseState.offU = next.offsetU
-            diffuseState.offV = next.offsetV
-            diffuseState.rotationDeg = next.rotationDeg
-            if (canEditTexture && livePreviewEnabled) {
-                if (diffuseState.livePreviewBaselineSnapshot == null) {
-                    diffuseState.livePreviewBaselineSnapshot = extendedFields.textureSnapshot
+            state.repU = LocaleFormatters.formatDecimal(next.repeatU, decimals = 2)
+            state.repV = LocaleFormatters.formatDecimal(next.repeatV, decimals = 2)
+            state.repUError = null
+            state.repVError = null
+            state.offU = next.offsetU
+            state.offV = next.offsetV
+            state.rotationDeg = next.rotationDeg
+            if (state.canEditTexture && state.livePreviewEnabled) {
+                if (state.livePreviewBaselineSnapshot == null) {
+                    state.livePreviewBaselineSnapshot = extendedFields.textureSnapshot
                 }
-                diffuseState.livePreviewRevision += 1
+                state.livePreviewRevision += 1
             }
         },
     )
     BuildStudioPreciseNumericControlsSection(
         tagPrefix = "build_diffuse",
-        expanded = diffuseNumericExpanded || diffuseState.repUError != null || diffuseState.repVError != null,
-        onToggleExpanded = onToggleDiffuseNumericExpanded,
+        expanded = state.diffuseNumericExpanded || state.repUError != null || state.repVError != null || state.diffuseRpmError != null,
+        onToggleExpanded = { state.diffuseNumericExpanded = !state.diffuseNumericExpanded },
     ) {
         val repeatSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
         AdaptiveContentActionRow(
             horizontalSpacing = repeatSpacing,
             content = {
                 ThemedTextField(
-                    diffuseState.repU,
+                    state.repU,
                     {
-                        diffuseState.repU = it
-                        diffuseState.repUError = null
+                        state.repU = it
+                        state.repUError = null
                     },
                     label = {
                         Text(viewerStringResource("world_build_studio_repeat_u", "Repeat U"))
                     },
-                    enabled = canEditTexture,
-                    isError = diffuseState.repUError != null,
-                    errorMessage = diffuseState.repUError,
+                    enabled = state.canEditTexture,
+                    isError = state.repUError != null,
+                    errorMessage = state.repUError,
                     singleLine = true,
-                    keyboardOptions =
-                    KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                    ),
-                    modifier =
-                    Modifier
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier
                         .weight(1f)
                         .preserveBuildStudioFocus(focusKey = "build_repeat_u")
                         .then(materialEnv.worldInput?.let { Modifier.worldTextInputFocus(it) } ?: Modifier)
@@ -1535,24 +881,20 @@ private fun BuildStudioLegacyDiffuseChannelSection(
                 )
                 Spacer(Modifier.width(repeatSpacing))
                 ThemedTextField(
-                    diffuseState.repV,
+                    state.repV,
                     {
-                        diffuseState.repV = it
-                        diffuseState.repVError = null
+                        state.repV = it
+                        state.repVError = null
                     },
                     label = {
                         Text(viewerStringResource("world_build_studio_repeat_v", "Repeat V"))
                     },
-                    enabled = canEditTexture,
-                    isError = diffuseState.repVError != null,
-                    errorMessage = diffuseState.repVError,
+                    enabled = state.canEditTexture,
+                    isError = state.repVError != null,
+                    errorMessage = state.repVError,
                     singleLine = true,
-                    keyboardOptions =
-                    KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                    ),
-                    modifier =
-                    Modifier
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier
                         .weight(1f)
                         .preserveBuildStudioFocus(focusKey = "build_repeat_v")
                         .then(materialEnv.worldInput?.let { Modifier.worldTextInputFocus(it) } ?: Modifier)
@@ -1561,72 +903,164 @@ private fun BuildStudioLegacyDiffuseChannelSection(
             },
             actions = {
                 ThemedButton(
-                    enabled = canEditTexture,
+                    enabled = state.canEditTexture,
                     onClick = {
-                        diffuseState.texUuidStr = FaceAppearance.BLANK_ID.toString()
-                        diffuseState.pickedLegacyTexName =
+                        state.texUuidStr = FaceAppearance.BLANK_ID.toString()
+                        state.pickedLegacyTexName =
                             resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_blank_texture_name", "Blank Texture"))
-                        diffuseState.legacyTexUuidError = null
+                        state.legacyTexUuidError = null
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) { Text(viewerStringResource("world_build_studio_blank", "Blank")) }
             },
         )
-        ShapeSlider(viewerStringResource("world_build_studio_offset_u", "Offset U"), diffuseState.offU, -1f..1f, enabled = canEditTexture) { diffuseState.offU = it }
-        ShapeSlider(viewerStringResource("world_build_studio_offset_v", "Offset V"), diffuseState.offV, -1f..1f, enabled = canEditTexture) { diffuseState.offV = it }
+        val invalidRpmMsg = viewerStringResource(
+            "world_build_studio_repeats_per_meter_invalid_error",
+            "Enter a value between 0.01 and 100",
+        )
+        val diffuseRpmHelperText = if (state.faceIdx < 0) {
+            viewerStringResource(
+                "world_build_studio_repeats_per_meter_all_faces_hint",
+                "All faces · per-face dimensions",
+            )
+        } else {
+            val (dimU, dimV) = state.activeFaceDimensions
+            if (dimU.isFinite() && dimU > 0f && dimV.isFinite() && dimV > 0f) {
+                viewerStringResource(
+                    "world_build_studio_repeats_per_meter_face_dimensions",
+                    "%1\$sm × %2\$sm face",
+                    LocaleFormatters.formatDecimal(dimU, decimals = 2),
+                    LocaleFormatters.formatDecimal(dimV, decimals = 2),
+                )
+            } else {
+                null
+            }
+        }
+        BuildStudioRepeatsPerMeterRow(
+            tagPrefix = "build_diffuse",
+            value = state.diffuseRpmInput,
+            onValueChange = {
+                state.diffuseRpmInput = it
+                state.diffuseRpmError = null
+            },
+            errorMessage = state.diffuseRpmError,
+            enabled = state.canEditTexture,
+            helperText = diffuseRpmHelperText,
+            worldInput = materialEnv.worldInput,
+            focusKey = "build_diffuse_repeats_per_meter",
+            onApply = {
+                val parsedRpm = BuildStudioTextureLogic.parseRepeatsPerMeter(state.diffuseRpmInput)
+                if (parsedRpm == null) {
+                    state.diffuseRpmError = invalidRpmMsg
+                    return@BuildStudioRepeatsPerMeterRow
+                }
+                state.diffuseRpmError = null
+                state.repUError = null
+                state.repVError = null
+                if (state.faceIdx >= 0) {
+                    val (nextU, nextV) = BuildStudioTextureLogic.computeRepeatsFromRepeatsPerMeter(
+                        scale = state.liveObject.scale,
+                        axes = state.activeFaceAxes,
+                        repeatsPerMeter = parsedRpm,
+                    )
+                    state.repU = LocaleFormatters.formatDecimal(nextU, decimals = 2)
+                    state.repV = LocaleFormatters.formatDecimal(nextV, decimals = 2)
+                    if (state.canEditTexture && state.livePreviewEnabled) {
+                        if (state.livePreviewBaselineSnapshot == null) {
+                            state.livePreviewBaselineSnapshot = extendedFields.textureSnapshot
+                        }
+                        state.livePreviewRevision += 1
+                    }
+                } else {
+                    val updatedTe = BuildStudioTextureLogic.applyRepeatsPerMeterToTextureEntry(
+                        entry = state.te,
+                        faceIdx = state.faceIdx,
+                        faceCount = state.faceCount,
+                        scale = state.liveObject.scale,
+                        params = state.liveObject.params,
+                        repeatsPerMeter = parsedRpm,
+                        sculpt = state.liveObject.sculpt,
+                        isFoliage = state.liveObject.isFoliage,
+                    )
+                    applyLegacyTextureEntryUpdate(
+                        backend = backend,
+                        localId = state.liveObject.localId,
+                        updatedTe = updatedTe,
+                        extendedFields = extendedFields,
+                        updatedStatusMsg = resources.getString(
+                            ViewerResourceBridge.stringResByName(
+                                "world_build_studio_status_updated_texture",
+                                "Updated texture & appearance",
+                            ),
+                        ),
+                        onRecordTextureEdit = onRecordTextureEdit,
+                        onStatus = onStatus,
+                        onApplied = {
+                            state.sceneVersion = backend.sceneVersion
+                            onSceneVersionRefresh?.invoke()
+                            val face0 = updatedTe.face(0)
+                            state.repU = LocaleFormatters.formatDecimal(face0.repeatU, decimals = 2)
+                            state.repV = LocaleFormatters.formatDecimal(face0.repeatV, decimals = 2)
+                        },
+                    )
+                }
+            },
+        )
+        ShapeSlider(viewerStringResource("world_build_studio_offset_u", "Offset U"), state.offU, -1f..1f, enabled = state.canEditTexture) { state.offU = it }
+        ShapeSlider(viewerStringResource("world_build_studio_offset_v", "Offset V"), state.offV, -1f..1f, enabled = state.canEditTexture) { state.offV = it }
         ThemedLabeledSlider(
             label = viewerStringResource("world_build_studio_rotation", "Rotation"),
-            value = diffuseState.rotationDeg.coerceIn(-180f, 180f),
-            onValueChange = { diffuseState.rotationDeg = it },
+            value = state.rotationDeg.coerceIn(-180f, 180f),
+            onValueChange = { state.rotationDeg = it },
             valueRange = -180f..180f,
-            enabled = canEditTexture,
+            enabled = state.canEditTexture,
             unit = SliderValueUnit.DEGREES,
             modifier = Modifier.testTag("build_legacy_rotation"),
         )
     }
-    ShapeSlider(viewerStringResource("world_build_studio_glow", "Glow"), diffuseState.glow, 0f..1f, enabled = canEditTexture) { diffuseState.glow = it }
+    ShapeSlider(viewerStringResource("world_build_studio_glow", "Glow"), state.glow, 0f..1f, enabled = state.canEditTexture) { state.glow = it }
     PbrColorCard(
         title = viewerStringResource("world_build_studio_legacy_tint_color", "Tint Color"),
-        r = diffuseState.tintR,
-        g = diffuseState.tintG,
-        b = diffuseState.tintB,
-        enabled = canEditTexture,
-        onRChange = { diffuseState.tintR = it },
-        onGChange = { diffuseState.tintG = it },
-        onBChange = { diffuseState.tintB = it },
+        r = state.tintR,
+        g = state.tintG,
+        b = state.tintB,
+        enabled = state.canEditTexture,
+        onRChange = { state.tintR = it },
+        onGChange = { state.tintG = it },
+        onBChange = { state.tintB = it },
         onCommit = {},
         testTagPrefix = "build_legacy_tint_color",
         colorTarget = ColorSamplingTarget.DISPLAY_SRGB,
         colorSampler = colorSampler,
         onApplySampledColor = { rgb ->
-            diffuseState.tintR = rgb[0]
-            diffuseState.tintG = rgb[1]
-            diffuseState.tintB = rgb[2]
-            val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(diffuseState.texUuidStr)
-            val parsedRepU = LocaleFormatters.parseDecimalFloat(diffuseState.repU)
-            val parsedRepV = LocaleFormatters.parseDecimalFloat(diffuseState.repV)
-            if (canEditTexture && parsedTex != null && parsedRepU != null && parsedRepV != null) {
+            state.tintR = rgb[0]
+            state.tintG = rgb[1]
+            state.tintB = rgb[2]
+            val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(state.texUuidStr)
+            val parsedRepU = LocaleFormatters.parseDecimalFloat(state.repU)
+            val parsedRepV = LocaleFormatters.parseDecimalFloat(state.repV)
+            if (state.canEditTexture && parsedTex != null && parsedRepU != null && parsedRepV != null) {
                 val updatedTe = buildUpdatedLegacyTextureEntry(
-                    te = te,
-                    faceIdx = faceIdx,
-                    curFace = curFace,
+                    te = state.te,
+                    faceIdx = state.faceIdx,
+                    curFace = state.curFace,
                     textureId = parsedTex,
-                    color = floatArrayOf(rgb[0], rgb[1], rgb[2], diffuseState.alpha),
+                    color = floatArrayOf(rgb[0], rgb[1], rgb[2], state.alpha),
                     repeatU = parsedRepU,
                     repeatV = parsedRepV,
-                    glow = diffuseState.glow,
-                    offsetU = diffuseState.offU,
-                    offsetV = diffuseState.offV,
-                    rotationDeg = diffuseState.rotationDeg,
-                    fullbright = diffuseState.fullbright,
-                    bumpiness = diffuseState.bumpiness,
-                    shininess = diffuseState.shininess,
-                    texGen = diffuseState.texGen,
+                    glow = state.glow,
+                    offsetU = state.offU,
+                    offsetV = state.offV,
+                    rotationDeg = state.rotationDeg,
+                    fullbright = state.fullbright,
+                    bumpiness = state.bumpiness,
+                    shininess = state.shininess,
+                    texGen = state.texGen,
                 )
                 applyLegacyTextureEntryUpdate(
                     backend = backend,
-                    localId = liveObject.localId,
+                    localId = state.liveObject.localId,
                     updatedTe = updatedTe,
                     extendedFields = extendedFields,
                     updatedStatusMsg = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_texture", "Updated texture & appearance")),
@@ -1636,15 +1070,15 @@ private fun BuildStudioLegacyDiffuseChannelSection(
             }
         },
     )
-    ShapeSlider(viewerStringResource("world_build_studio_opacity", "Opacity"), diffuseState.alpha, 0f..1f, enabled = canEditTexture) { diffuseState.alpha = it }
+    ShapeSlider(viewerStringResource("world_build_studio_opacity", "Opacity"), state.alpha, 0f..1f, enabled = state.canEditTexture) { state.alpha = it }
     BuildStudioLegacyDiffuseAlphaSection(
-        alphaMode = legacyMatState.diffuseAlphaMode,
-        alphaMaskCutoff = legacyMatState.alphaMaskCutoff,
-        enabled = canEditLegacyMaterial,
-        onAlphaModeChange = { legacyMatState.diffuseAlphaMode = it },
-        onAlphaMaskCutoffChange = { legacyMatState.alphaMaskCutoff = it },
+        alphaMode = state.diffuseAlphaMode,
+        alphaMaskCutoff = state.alphaMaskCutoff,
+        enabled = state.canEditLegacyMaterial,
+        onAlphaModeChange = { state.diffuseAlphaMode = it },
+        onAlphaMaskCutoffChange = { state.alphaMaskCutoff = it },
     )
-    FlagToggle(viewerStringResource("world_build_studio_fullbright", "Fullbright"), diffuseState.fullbright, enabled = canEditTexture) { diffuseState.fullbright = it }
+    FlagToggle(viewerStringResource("world_build_studio_fullbright", "Fullbright"), state.fullbright, enabled = state.canEditTexture) { state.fullbright = it }
     ThemedSectionTitle(viewerStringResource("world_build_studio_mapping", "Mapping"))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1652,9 +1086,9 @@ private fun BuildStudioLegacyDiffuseChannelSection(
     ) {
         for (option in LegacyMappingOption.entries) {
             ThemedChip(
-                selected = (diffuseState.texGen and FaceAppearance.TEM_TEX_GEN_MASK) == option.wireValue,
-                enabled = canEditTexture,
-                onClick = { diffuseState.texGen = option.wireValue },
+                selected = (state.texGen and FaceAppearance.TEM_TEX_GEN_MASK) == option.wireValue,
+                enabled = state.canEditTexture,
+                onClick = { state.texGen = option.wireValue },
                 label = { Text(stringResource(option.labelRes)) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -1664,57 +1098,267 @@ private fun BuildStudioLegacyDiffuseChannelSection(
     }
     BuildStudioPlanarAlignButton(
         backend = backend,
-        liveObject = liveObject,
+        liveObject = state.liveObject,
         effectiveSelectedIds = effectiveSelectedIds,
-        faceIdx = faceIdx,
-        texGen = diffuseState.texGen,
-        isConnected = canEditTexture,
+        faceIdx = state.faceIdx,
+        texGen = state.texGen,
+        isConnected = state.canEditTexture,
         extendedFields = extendedFields,
         onRecordTextureEdit = onRecordTextureEdit,
         onApplyAlignedFace = { updatedFace ->
-            diffuseState.repU = LocaleFormatters.formatDecimal(updatedFace.repeatU, decimals = 2)
-            diffuseState.repV = LocaleFormatters.formatDecimal(updatedFace.repeatV, decimals = 2)
-            diffuseState.offU = updatedFace.offsetU
-            diffuseState.offV = updatedFace.offsetV
-            diffuseState.rotationDeg = BuildStudioTextureLogic.radiansToNormalizedDegrees(updatedFace.rotation)
+            state.repU = LocaleFormatters.formatDecimal(updatedFace.repeatU, decimals = 2)
+            state.repV = LocaleFormatters.formatDecimal(updatedFace.repeatV, decimals = 2)
+            state.offU = updatedFace.offsetU
+            state.offV = updatedFace.offsetV
+            state.rotationDeg = BuildStudioTextureLogic.radiansToNormalizedDegrees(updatedFace.rotation)
         },
         onStatus = onStatus,
     )
 }
 
 @Composable
-private fun BuildStudioLegacyApplyButton(
+private fun BuildStudioLegacyBumpChannelSection(
+    state: BuildStudioTextureTabState,
     backend: BuildMutationBackend,
-    liveObject: SimObject,
-    te: TextureEntry,
-    curFace: FaceAppearance,
-    curLegacyMaterial: LegacyMaterial?,
-    faceIdx: Int,
-    faceCount: Int,
+    historyRevision: Int,
+    assetDisplayNames: Map<UUID, String>,
+    onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
+    onOpenSlottedAssetPicker: ((Int, String, OfflineAssetPickerSlot, (UUID, String) -> Unit) -> Unit)?,
+    materialEnv: BuildMaterialEnvironment,
+) {
+    val pickNormalMapTitle = viewerStringResource("world_build_studio_normal_map", "Normal Map")
+    BuildStudioLegacyMapCard(
+        title = pickNormalMapTitle,
+        tagPrefix = "build_legacy_normal",
+        worldInput = materialEnv.worldInput,
+        enabled = state.canEditLegacyMaterial,
+        supportsInventoryBrowse = backend.supportsServerInventory,
+        uuidStr = state.normMapUuidStr,
+        pickedAssetName = state.pickedNormMapName,
+        assetDisplayNames = assetDisplayNames,
+        showManualUuid = state.showNormManualUuid,
+        uuidError = state.normMapUuidError,
+        onToggleManualUuid = { state.showNormManualUuid = !state.showNormManualUuid },
+        onManualUuidChange = {
+            state.normMapUuidStr = it.trim()
+            state.pickedNormMapName = null
+            state.normMapUuidError = null
+        },
+        onBrowseInventory = {
+            val onPicked: (UUID, String) -> Unit = { assetId, itemName ->
+                state.normMapUuidStr = assetId.toString()
+                state.pickedNormMapName = itemName
+                state.normMapUuidError = null
+            }
+            onOpenSlottedAssetPicker?.invoke(
+                InventoryActionLogic.ASSET_TEXTURE,
+                pickNormalMapTitle,
+                OfflineAssetPickerSlot.LEGACY_NORMAL,
+                onPicked,
+            ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickNormalMapTitle, onPicked)
+        },
+        onClear = {
+            state.normMapUuidStr = ""
+            state.pickedNormMapName = null
+            state.normMapUuidError = null
+        },
+    )
+    BuildStudioLegacyUvCard(
+        title = viewerStringResource("world_build_studio_normal_uv", "Normal UV"),
+        tagPrefix = "build_legacy_normal",
+        worldInput = materialEnv.worldInput,
+        enabled = state.canEditLegacyMaterial,
+        repU = state.normRepU,
+        repV = state.normRepV,
+        repUError = state.normRepUError,
+        repVError = state.normRepVError,
+        offU = state.normOffU,
+        offV = state.normOffV,
+        rotDeg = state.normRotDeg,
+        onRepUChange = {
+            state.normRepU = it
+            state.normRepUError = null
+        },
+        onRepVChange = {
+            state.normRepV = it
+            state.normRepVError = null
+        },
+        onOffUChange = { state.normOffU = it },
+        onOffVChange = { state.normOffV = it },
+        onRotDegChange = { state.normRotDeg = it },
+        onSyncWithDiffuse = state::syncNormalUvWithDiffuse,
+        textureId = remember(state.normMapUuidStr) {
+            BuildStudioTextureLogic.parseRequiredUuid(state.normMapUuidStr)
+        },
+        materialEnv = materialEnv,
+        initialRepeatsPerMeter = remember(state.curLegacyMaterial, state.liveObject.scale, state.activeFaceAxes) {
+            BuildStudioTextureLogic.estimateRepeatsPerMeter(
+                repeatU = state.curLegacyMaterial?.normTransform?.scaleU ?: 1f,
+                scale = state.liveObject.scale,
+                axes = state.activeFaceAxes,
+            )
+        },
+        faceDimensions = state.activeFaceDimensions,
+        onApplyRepeatsPerMeter = { rpm ->
+            val (nextU, nextV) = BuildStudioTextureLogic.computeRepeatsFromRepeatsPerMeter(
+                scale = state.liveObject.scale,
+                axes = state.activeFaceAxes,
+                repeatsPerMeter = rpm,
+            )
+            state.normRepU = LocaleFormatters.formatDecimal(nextU, decimals = 2)
+            state.normRepV = LocaleFormatters.formatDecimal(nextV, decimals = 2)
+            state.normRepUError = null
+            state.normRepVError = null
+        },
+    )
+    if (state.normMapUuidStr.isBlank()) {
+        BuildStudioLegacyBumpinessDropdown(
+            faceIdx = state.faceIdx,
+            objectLocalId = state.liveObject.localId,
+            historyRevision = historyRevision,
+            bumpiness = state.bumpiness,
+            enabled = state.canEditTexture,
+            onBumpinessChange = { state.bumpiness = it },
+        )
+    }
+}
+
+@Composable
+private fun BuildStudioLegacySpecularChannelSection(
+    state: BuildStudioTextureTabState,
+    backend: BuildMutationBackend,
+    assetDisplayNames: Map<UUID, String>,
+    onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
+    onOpenSlottedAssetPicker: ((Int, String, OfflineAssetPickerSlot, (UUID, String) -> Unit) -> Unit)?,
+    materialEnv: BuildMaterialEnvironment,
+    colorSampler: BuildStudioColorSamplerState?,
+) {
+    val pickSpecularMapTitle = viewerStringResource("world_build_studio_specular_map", "Specular Map")
+    BuildStudioLegacyMapCard(
+        title = pickSpecularMapTitle,
+        tagPrefix = "build_legacy_specular",
+        worldInput = materialEnv.worldInput,
+        enabled = state.canEditLegacyMaterial,
+        supportsInventoryBrowse = backend.supportsServerInventory,
+        uuidStr = state.specMapUuidStr,
+        pickedAssetName = state.pickedSpecMapName,
+        assetDisplayNames = assetDisplayNames,
+        showManualUuid = state.showSpecManualUuid,
+        uuidError = state.specMapUuidError,
+        onToggleManualUuid = { state.showSpecManualUuid = !state.showSpecManualUuid },
+        onManualUuidChange = {
+            state.specMapUuidStr = it.trim()
+            state.pickedSpecMapName = null
+            state.specMapUuidError = null
+        },
+        onBrowseInventory = {
+            val onPicked: (UUID, String) -> Unit = { assetId, itemName ->
+                state.specMapUuidStr = assetId.toString()
+                state.pickedSpecMapName = itemName
+                state.specMapUuidError = null
+            }
+            onOpenSlottedAssetPicker?.invoke(
+                InventoryActionLogic.ASSET_TEXTURE,
+                pickSpecularMapTitle,
+                OfflineAssetPickerSlot.LEGACY_SPECULAR,
+                onPicked,
+            ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickSpecularMapTitle, onPicked)
+        },
+        onClear = {
+            state.specMapUuidStr = ""
+            state.pickedSpecMapName = null
+            state.specMapUuidError = null
+        },
+    )
+    BuildStudioLegacyUvCard(
+        title = viewerStringResource("world_build_studio_specular_uv", "Specular UV"),
+        tagPrefix = "build_legacy_specular",
+        worldInput = materialEnv.worldInput,
+        enabled = state.canEditLegacyMaterial,
+        repU = state.specRepU,
+        repV = state.specRepV,
+        repUError = state.specRepUError,
+        repVError = state.specRepVError,
+        offU = state.specOffU,
+        offV = state.specOffV,
+        rotDeg = state.specRotDeg,
+        onRepUChange = {
+            state.specRepU = it
+            state.specRepUError = null
+        },
+        onRepVChange = {
+            state.specRepV = it
+            state.specRepVError = null
+        },
+        onOffUChange = { state.specOffU = it },
+        onOffVChange = { state.specOffV = it },
+        onRotDegChange = { state.specRotDeg = it },
+        onSyncWithDiffuse = state::syncSpecularUvWithDiffuse,
+        textureId = remember(state.specMapUuidStr) {
+            BuildStudioTextureLogic.parseRequiredUuid(state.specMapUuidStr)
+        },
+        materialEnv = materialEnv,
+        initialRepeatsPerMeter = remember(state.curLegacyMaterial, state.liveObject.scale, state.activeFaceAxes) {
+            BuildStudioTextureLogic.estimateRepeatsPerMeter(
+                repeatU = state.curLegacyMaterial?.specTransform?.scaleU ?: 1f,
+                scale = state.liveObject.scale,
+                axes = state.activeFaceAxes,
+            )
+        },
+        faceDimensions = state.activeFaceDimensions,
+        onApplyRepeatsPerMeter = { rpm ->
+            val (nextU, nextV) = BuildStudioTextureLogic.computeRepeatsFromRepeatsPerMeter(
+                scale = state.liveObject.scale,
+                axes = state.activeFaceAxes,
+                repeatsPerMeter = rpm,
+            )
+            state.specRepU = LocaleFormatters.formatDecimal(nextU, decimals = 2)
+            state.specRepV = LocaleFormatters.formatDecimal(nextV, decimals = 2)
+            state.specRepUError = null
+            state.specRepVError = null
+        },
+    )
+    BuildStudioLegacyReflectanceCard(
+        glossiness = state.glossiness,
+        environmentIntensity = state.envIntensity,
+        specR = state.specR,
+        specG = state.specG,
+        specB = state.specB,
+        enabled = state.canEditLegacyMaterial,
+        colorSampler = colorSampler,
+        onGlossinessChange = { state.glossiness = it },
+        onEnvironmentChange = { state.envIntensity = it },
+        onSpecRChange = { state.specR = it },
+        onSpecGChange = { state.specG = it },
+        onSpecBChange = { state.specB = it },
+    )
+    if (state.specMapUuidStr.isBlank()) {
+        BuildStudioLegacyShininessChips(
+            shininess = state.shininess,
+            enabled = state.canEditTexture,
+            onShininessChange = { state.shininess = it },
+        )
+    }
+}
+
+@Composable
+private fun BuildStudioLegacyApplyButton(
+    state: BuildStudioTextureTabState,
+    backend: BuildMutationBackend,
     extendedFields: BuildStudioExtendedFields,
-    canEditTexture: Boolean,
-    canEditLegacyMaterial: Boolean,
-    legacyMaterialInFlight: Boolean,
-    onLegacyMaterialInFlightChange: (Boolean) -> Unit,
-    diffuseState: BuildStudioDiffuseDraftState,
-    legacyMatState: BuildStudioLegacyMaterialDraftState,
-    onLegacyChannelChange: (LegacyMaterialChannel) -> Unit,
-    onForceShowLegacyManualUuid: () -> Unit,
-    onForceShowNormManualUuid: () -> Unit,
-    onForceShowSpecManualUuid: () -> Unit,
     onRecordTextureEdit: (BuildTextureSnapshot, BuildTextureSnapshot) -> Unit,
     onRecordLegacyMaterialEdit: (
-        prevTex: BuildTextureSnapshot,
-        nextTex: BuildTextureSnapshot,
-        prevMat: BuildLegacyMaterialSnapshot,
-        nextMat: BuildLegacyMaterialSnapshot,
+        BuildTextureSnapshot,
+        BuildTextureSnapshot,
+        BuildLegacyMaterialSnapshot,
+        BuildLegacyMaterialSnapshot,
     ) -> Unit,
-    onBufferedEditsDirtyChange: (Boolean) -> Unit,
     onStatus: (String, Boolean) -> Unit,
-    onSceneVersionRefresh: () -> Unit,
+    onBufferedEditsDirtyChange: (Boolean) -> Unit,
+    onSceneVersionRefresh: (() -> Unit)?,
+    resources: Resources,
+    scope: CoroutineScope,
 ) {
-    val resources = LocalContext.current.resources
-    val scope = rememberCoroutineScope()
     val invalidUuidMsg = viewerStringResource("world_build_studio_invalid_uuid_error", "Enter a valid 36-character UUID or pick from Inventory.")
     val localTexMaterialErrorMsg = viewerStringResource("world_build_studio_legacy_material_local_texture_error", "Local preview textures cannot be saved to simulator materials. Upload the texture first.")
     val invalidNumberMsg = viewerStringResource("world_build_studio_invalid_number_error", "Invalid number")
@@ -1722,51 +1366,49 @@ private fun BuildStudioLegacyApplyButton(
         viewerStringResource("world_build_studio_fix_invalid_numbers_status", "Fix invalid number fields before applying")
 
     ThemedButton(
-        enabled = canEditTexture && !legacyMaterialInFlight,
+        enabled = state.canEditTexture && !state.legacyMaterialInFlight,
         onClick = {
-            diffuseState.livePreviewRevision = 0
-            diffuseState.livePreviewBaselineSnapshot = null
-            diffuseState.livePreviewCommittedDuringGesture = false
-            val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(diffuseState.texUuidStr)
-            val parsedRepU = LocaleFormatters.parseDecimalFloat(diffuseState.repU)
-            val parsedRepV = LocaleFormatters.parseDecimalFloat(diffuseState.repV)
-            diffuseState.repUError = if (parsedRepU == null) invalidNumberMsg else null
-            diffuseState.repVError = if (parsedRepV == null) invalidNumberMsg else null
+            state.clearLivePreviewPending()
+            val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(state.texUuidStr)
+            val parsedRepU = LocaleFormatters.parseDecimalFloat(state.repU)
+            val parsedRepV = LocaleFormatters.parseDecimalFloat(state.repV)
+            state.repUError = if (parsedRepU == null) invalidNumberMsg else null
+            state.repVError = if (parsedRepV == null) invalidNumberMsg else null
             if (parsedTex == null) {
-                diffuseState.legacyTexUuidError = invalidUuidMsg
-                onForceShowLegacyManualUuid()
-                onLegacyChannelChange(LegacyMaterialChannel.DIFFUSE)
+                state.legacyTexUuidError = invalidUuidMsg
+                state.showLegacyManualUuid = true
+                state.legacyChannel = LegacyMaterialChannel.DIFFUSE
                 onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_invalid_texture_uuid", "Invalid Texture UUID. %1\$s"), invalidUuidMsg), true)
                 return@ThemedButton
             }
-            diffuseState.legacyTexUuidError = null
+            state.legacyTexUuidError = null
             if (parsedRepU == null || parsedRepV == null) {
-                onLegacyChannelChange(LegacyMaterialChannel.DIFFUSE)
+                state.legacyChannel = LegacyMaterialChannel.DIFFUSE
                 onStatus(fixInvalidNumbersStatus, true)
                 return@ThemedButton
             }
             val updatedTe =
                 buildUpdatedLegacyTextureEntry(
-                    te = te,
-                    faceIdx = faceIdx,
-                    curFace = curFace,
+                    te = state.te,
+                    faceIdx = state.faceIdx,
+                    curFace = state.curFace,
                     textureId = parsedTex,
-                    color = floatArrayOf(diffuseState.tintR, diffuseState.tintG, diffuseState.tintB, diffuseState.alpha),
+                    color = floatArrayOf(state.tintR, state.tintG, state.tintB, state.alpha),
                     repeatU = parsedRepU,
                     repeatV = parsedRepV,
-                    glow = diffuseState.glow,
-                    offsetU = diffuseState.offU,
-                    offsetV = diffuseState.offV,
-                    rotationDeg = diffuseState.rotationDeg,
-                    fullbright = diffuseState.fullbright,
-                    bumpiness = diffuseState.bumpiness,
-                    shininess = diffuseState.shininess,
-                    texGen = diffuseState.texGen,
+                    glow = state.glow,
+                    offsetU = state.offU,
+                    offsetV = state.offV,
+                    rotationDeg = state.rotationDeg,
+                    fullbright = state.fullbright,
+                    bumpiness = state.bumpiness,
+                    shininess = state.shininess,
+                    texGen = state.texGen,
                 )
-            if (!canEditLegacyMaterial) {
+            if (!state.canEditLegacyMaterial) {
                 applyLegacyTextureEntryUpdate(
                     backend = backend,
-                    localId = liveObject.localId,
+                    localId = state.liveObject.localId,
                     updatedTe = updatedTe,
                     extendedFields = extendedFields,
                     updatedStatusMsg = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_texture", "Updated texture & appearance")),
@@ -1777,95 +1419,95 @@ private fun BuildStudioLegacyApplyButton(
                 return@ThemedButton
             }
 
-            val parsedNormRes = BuildStudioTextureLogic.parseOptionalUuid(legacyMatState.normMapUuidStr)
+            val parsedNormRes = BuildStudioTextureLogic.parseOptionalUuid(state.normMapUuidStr)
             if (parsedNormRes.isFailure) {
-                legacyMatState.normMapUuidError = invalidUuidMsg
-                onForceShowNormManualUuid()
-                onLegacyChannelChange(LegacyMaterialChannel.BUMPINESS)
+                state.normMapUuidError = invalidUuidMsg
+                state.showNormManualUuid = true
+                state.legacyChannel = LegacyMaterialChannel.BUMPINESS
                 onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_invalid_texture_uuid", "Invalid Texture UUID. %1\$s"), invalidUuidMsg), true)
                 return@ThemedButton
             }
             val parsedNormId = parsedNormRes.getOrNull()
             if (parsedNormId != null && LocalTextureRegistry.isLocalTextureId(parsedNormId)) {
-                legacyMatState.normMapUuidError = localTexMaterialErrorMsg
-                onForceShowNormManualUuid()
-                onLegacyChannelChange(LegacyMaterialChannel.BUMPINESS)
+                state.normMapUuidError = localTexMaterialErrorMsg
+                state.showNormManualUuid = true
+                state.legacyChannel = LegacyMaterialChannel.BUMPINESS
                 onStatus(localTexMaterialErrorMsg, true)
                 return@ThemedButton
             }
-            legacyMatState.normMapUuidError = null
+            state.normMapUuidError = null
 
-            val parsedSpecRes = BuildStudioTextureLogic.parseOptionalUuid(legacyMatState.specMapUuidStr)
+            val parsedSpecRes = BuildStudioTextureLogic.parseOptionalUuid(state.specMapUuidStr)
             if (parsedSpecRes.isFailure) {
-                legacyMatState.specMapUuidError = invalidUuidMsg
-                onForceShowSpecManualUuid()
-                onLegacyChannelChange(LegacyMaterialChannel.SHININESS)
+                state.specMapUuidError = invalidUuidMsg
+                state.showSpecManualUuid = true
+                state.legacyChannel = LegacyMaterialChannel.SHININESS
                 onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_invalid_texture_uuid", "Invalid Texture UUID. %1\$s"), invalidUuidMsg), true)
                 return@ThemedButton
             }
             val parsedSpecId = parsedSpecRes.getOrNull()
             if (parsedSpecId != null && LocalTextureRegistry.isLocalTextureId(parsedSpecId)) {
-                legacyMatState.specMapUuidError = localTexMaterialErrorMsg
-                onForceShowSpecManualUuid()
-                onLegacyChannelChange(LegacyMaterialChannel.SHININESS)
+                state.specMapUuidError = localTexMaterialErrorMsg
+                state.showSpecManualUuid = true
+                state.legacyChannel = LegacyMaterialChannel.SHININESS
                 onStatus(localTexMaterialErrorMsg, true)
                 return@ThemedButton
             }
-            legacyMatState.specMapUuidError = null
+            state.specMapUuidError = null
 
-            val parsedNormRepU = LocaleFormatters.parseDecimalFloat(legacyMatState.normRepU)
-            val parsedNormRepV = LocaleFormatters.parseDecimalFloat(legacyMatState.normRepV)
-            legacyMatState.normRepUError = if (parsedNormRepU == null) invalidNumberMsg else null
-            legacyMatState.normRepVError = if (parsedNormRepV == null) invalidNumberMsg else null
+            val parsedNormRepU = LocaleFormatters.parseDecimalFloat(state.normRepU)
+            val parsedNormRepV = LocaleFormatters.parseDecimalFloat(state.normRepV)
+            state.normRepUError = if (parsedNormRepU == null) invalidNumberMsg else null
+            state.normRepVError = if (parsedNormRepV == null) invalidNumberMsg else null
             if (parsedNormRepU == null || parsedNormRepV == null) {
-                onLegacyChannelChange(LegacyMaterialChannel.BUMPINESS)
+                state.legacyChannel = LegacyMaterialChannel.BUMPINESS
                 onStatus(fixInvalidNumbersStatus, true)
                 return@ThemedButton
             }
-            val parsedSpecRepU = LocaleFormatters.parseDecimalFloat(legacyMatState.specRepU)
-            val parsedSpecRepV = LocaleFormatters.parseDecimalFloat(legacyMatState.specRepV)
-            legacyMatState.specRepUError = if (parsedSpecRepU == null) invalidNumberMsg else null
-            legacyMatState.specRepVError = if (parsedSpecRepV == null) invalidNumberMsg else null
+            val parsedSpecRepU = LocaleFormatters.parseDecimalFloat(state.specRepU)
+            val parsedSpecRepV = LocaleFormatters.parseDecimalFloat(state.specRepV)
+            state.specRepUError = if (parsedSpecRepU == null) invalidNumberMsg else null
+            state.specRepVError = if (parsedSpecRepV == null) invalidNumberMsg else null
             if (parsedSpecRepU == null || parsedSpecRepV == null) {
-                onLegacyChannelChange(LegacyMaterialChannel.SHININESS)
+                state.legacyChannel = LegacyMaterialChannel.SHININESS
                 onStatus(fixInvalidNumbersStatus, true)
                 return@ThemedButton
             }
 
             val draftLegacyMaterial = LegacyMaterial(
-                diffuseAlphaMode = legacyMatState.diffuseAlphaMode,
-                alphaMaskCutoff = legacyMatState.alphaMaskCutoff.coerceIn(0, 255),
+                diffuseAlphaMode = state.diffuseAlphaMode,
+                alphaMaskCutoff = state.alphaMaskCutoff.coerceIn(0, 255),
                 normMap = parsedNormId,
                 normTransform = TextureTransform(
-                    offsetU = legacyMatState.normOffU,
-                    offsetV = legacyMatState.normOffV,
+                    offsetU = state.normOffU,
+                    offsetV = state.normOffV,
                     scaleU = parsedNormRepU,
                     scaleV = parsedNormRepV,
-                    rotation = BuildStudioTextureLogic.degreesToRadians(legacyMatState.normRotDeg),
+                    rotation = BuildStudioTextureLogic.degreesToRadians(state.normRotDeg),
                 ),
                 specMap = parsedSpecId,
                 specTransform = TextureTransform(
-                    offsetU = legacyMatState.specOffU,
-                    offsetV = legacyMatState.specOffV,
+                    offsetU = state.specOffU,
+                    offsetV = state.specOffV,
                     scaleU = parsedSpecRepU,
                     scaleV = parsedSpecRepV,
-                    rotation = BuildStudioTextureLogic.degreesToRadians(legacyMatState.specRotDeg),
+                    rotation = BuildStudioTextureLogic.degreesToRadians(state.specRotDeg),
                 ),
-                specColorR = legacyMatState.specR.coerceIn(0f, 1f),
-                specColorG = legacyMatState.specG.coerceIn(0f, 1f),
-                specColorB = legacyMatState.specB.coerceIn(0f, 1f),
+                specColorR = state.specR.coerceIn(0f, 1f),
+                specColorG = state.specG.coerceIn(0f, 1f),
+                specColorB = state.specB.coerceIn(0f, 1f),
                 specColorA = 1f,
-                specExp = legacyMatState.glossiness.coerceIn(0, 255),
-                envIntensity = legacyMatState.envIntensity.coerceIn(0, 255),
+                specExp = state.glossiness.coerceIn(0, 255),
+                envIntensity = state.envIntensity.coerceIn(0, 255),
             )
             val shouldCommitLegacy = BuildStudioTextureLogic.shouldCommitLegacyMaterial(
-                baseline = curLegacyMaterial,
+                baseline = state.curLegacyMaterial,
                 draft = draftLegacyMaterial,
             )
             if (!shouldCommitLegacy) {
                 applyLegacyTextureEntryUpdate(
                     backend = backend,
-                    localId = liveObject.localId,
+                    localId = state.liveObject.localId,
                     updatedTe = updatedTe,
                     extendedFields = extendedFields,
                     updatedStatusMsg = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_texture", "Updated texture & appearance")),
@@ -1876,7 +1518,7 @@ private fun BuildStudioLegacyApplyButton(
                 return@ThemedButton
             }
 
-            val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx, faceCount)
+            val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(state.faceIdx, state.faceCount)
             val materialToCommit = if (BuildStudioTextureLogic.isDefaultLegacyMaterial(draftLegacyMaterial)) {
                 null
             } else {
@@ -1885,9 +1527,9 @@ private fun BuildStudioLegacyApplyButton(
             val prevTexSnap = extendedFields.textureSnapshot
             val nextTexSnap = BuildTextureSnapshot.from(updatedTe)
             val prevMatMap = extendedFields.legacyMaterialSnapshot.faces.toMutableMap()
-            if (curLegacyMaterial != null) {
+            if (state.curLegacyMaterial != null) {
                 for (f in targetFaces) {
-                    prevMatMap.putIfAbsent(f, curLegacyMaterial)
+                    prevMatMap.putIfAbsent(f, state.curLegacyMaterial)
                 }
             }
             val prevMatSnap = BuildLegacyMaterialSnapshot(faces = prevMatMap)
@@ -1901,11 +1543,11 @@ private fun BuildStudioLegacyApplyButton(
             }
             val nextMatSnap = BuildLegacyMaterialSnapshot(faces = nextMatMap)
 
-            onLegacyMaterialInFlightChange(true)
+            state.legacyMaterialInFlight = true
             scope.launch {
                 try {
-                    val teOk = if (updatedTe != te) {
-                        backend.updateObjectTextureEntry(liveObject.localId, updatedTe) {
+                    val teOk = if (updatedTe != state.te) {
+                        backend.updateObjectTextureEntry(state.liveObject.localId, updatedTe) {
                             onStatus(it, true)
                         }
                     } else {
@@ -1913,7 +1555,7 @@ private fun BuildStudioLegacyApplyButton(
                     }
                     if (!teOk) return@launch
                     val matOk = backend.commitLegacyMaterialEdit(
-                        localId = liveObject.localId,
+                        localId = state.liveObject.localId,
                         faceIndices = targetFaces,
                         material = materialToCommit,
                         onError = { onStatus(it, true) },
@@ -1923,11 +1565,12 @@ private fun BuildStudioLegacyApplyButton(
                         extendedFields.legacyMaterialSnapshot = nextMatSnap
                         onBufferedEditsDirtyChange(false)
                         onRecordLegacyMaterialEdit(prevTexSnap, nextTexSnap, prevMatSnap, nextMatSnap)
-                        onSceneVersionRefresh()
+                        state.sceneVersion = backend.sceneVersion
+                        onSceneVersionRefresh?.invoke()
                         onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_texture", "Updated texture & appearance")), false)
                     }
                 } finally {
-                    onLegacyMaterialInFlightChange(false)
+                    state.legacyMaterialInFlight = false
                 }
             }
         },
@@ -1938,7 +1581,7 @@ private fun BuildStudioLegacyApplyButton(
     ) { Text(viewerStringResource("world_build_studio_apply_texture_material", "Apply Texture & Material")) }
 }
 
-private fun buildUpdatedLegacyTextureEntry(
+internal fun buildUpdatedLegacyTextureEntry(
     te: TextureEntry,
     faceIdx: Int,
     curFace: FaceAppearance,

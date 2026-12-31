@@ -59,8 +59,15 @@ from strict_json import (
 DEFAULT_SOFT_THRESHOLD_PCT = 20.0
 DEFAULT_HARD_THRESHOLD_PCT = 50.0
 EXPECTED_WORKLOAD_TIER_ID = "teleport-churn"
+REGION_CROSSING_WORKLOAD_TIER_ID = "region-crossing"
+REQUIRED_BASELINE_WORKLOAD_TIERS: tuple[str, ...] = (
+    EXPECTED_WORKLOAD_TIER_ID,
+    REGION_CROSSING_WORKLOAD_TIER_ID,
+)
+REGION_CROSSING_REPORT_PREFIX = "region-crossing-pss-soak-report-"
 REPORT_GLOB_PATTERNS: tuple[str, ...] = (
     "multi-teleport-pss-soak-report-*.json",
+    "region-crossing-pss-soak-report-*.json",
 )
 # Preserved alias for callers referencing the original single glob constant.
 REPORT_GLOB_PATTERN = REPORT_GLOB_PATTERNS[0]
@@ -216,10 +223,15 @@ def _normalize_memory_soak_report(payload: dict[str, Any], path: str, backend: s
                 f"{backend}: required trim stage {required_stage} is missing from trimEvaluations"
             )
 
+    expected_tier_id = (
+        REGION_CROSSING_WORKLOAD_TIER_ID
+        if os.path.basename(path).startswith(REGION_CROSSING_REPORT_PREFIX)
+        else EXPECTED_WORKLOAD_TIER_ID
+    )
     contract_errors = validate_report_workload_contract(
         payload,
         f"{path} ({backend})",
-        expected_tier_id=EXPECTED_WORKLOAD_TIER_ID,
+        expected_tier_id=expected_tier_id,
     )
     failure_reasons.extend(contract_errors)
 
@@ -257,10 +269,15 @@ def _normalize_memory_soak_report(payload: dict[str, Any], path: str, backend: s
     )
 
     return {
-        "reportKey": f"{suite_name}::{backend}",
+        "reportKey": (
+            f"{suite_name}::{backend}::{expected_tier_id}"
+            if expected_tier_id == REGION_CROSSING_WORKLOAD_TIER_ID
+            else f"{suite_name}::{backend}"
+        ),
         "file": path,
         "suiteName": suite_name,
         "backend": backend,
+        "workloadTierId": expected_tier_id,
         "regionCount": int(payload.get("regionCount") or 0),
         "soakClassification": soak_classification,
         "usedSoftwareGlFallback": used_sw_fallback,
@@ -309,7 +326,11 @@ def parse_soak_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any]], l
 
         try:
             rec = _normalize_report(payload, path)
-            key = rec["backend"]
+            key = (
+                f"{rec['backend']}::{REGION_CROSSING_WORKLOAD_TIER_ID}"
+                if rec.get("workloadTierId") == REGION_CROSSING_WORKLOAD_TIER_ID
+                else rec["backend"]
+            )
             if key in reports and reports[key]["suiteName"] != rec["suiteName"]:
                 key = rec["reportKey"]
             reports[key] = rec
@@ -338,7 +359,7 @@ def validate_baseline_document(
     validate_baseline_workload_contract(
         data,
         source,
-        required_tiers=(EXPECTED_WORKLOAD_TIER_ID,),
+        required_tiers=REQUIRED_BASELINE_WORKLOAD_TIERS,
     )
 
     metric_thresholds = defaults.get("metricThresholds")
@@ -520,7 +541,7 @@ def compare_against_baseline(
     warnings: list[dict[str, str]] = []
     failures: list[dict[str, str]] = []
 
-    present_backends = {report["backend"] for report in reports.values()}
+    present_backends = set(reports.keys())
 
     if isinstance(baseline_backends, dict):
         for expected_backend in sorted(baseline_backends.keys()):
@@ -563,7 +584,6 @@ def compare_against_baseline(
 
     for report_id in sorted(reports.keys()):
         report = reports[report_id]
-        backend = report["backend"]
         if require_hardware_soak:
             failures.extend(validate_hardware_soak_fidelity(report))
         if not report.get("passed", False):
@@ -574,7 +594,7 @@ def compare_against_baseline(
                 "message": f"PSS soak evaluation failed for {report['reportKey']}: {reasons}",
             })
 
-        base_backend = baseline_backends.get(backend) if isinstance(baseline_backends, dict) else None
+        base_backend = baseline_backends.get(report_id) if isinstance(baseline_backends, dict) else None
         if not isinstance(base_backend, dict):
             base_backend = {}
 
@@ -782,12 +802,11 @@ def build_baseline_document(
 
     for report_id in sorted(reports.keys()):
         report = reports[report_id]
-        backend = report["backend"]
-        entry = dict(backends.get(backend, {}))
+        entry = dict(backends.get(report_id, {}))
         for metric_key, _, _, _ in METRIC_SPECS:
             if metric_key in report["metrics"]:
                 entry[metric_key] = round(float(report["metrics"][metric_key]), 2)
-        backends[backend] = entry
+        backends[report_id] = entry
 
     provenance_doc = build_baseline_provenance(
         existing_provenance=existing_provenance,
@@ -819,7 +838,7 @@ def build_baseline_document(
     return {
         "schemaVersion": SCHEMA_VERSION,
         "provenance": provenance_doc,
-        "workloadContract": build_baseline_workload_contract((EXPECTED_WORKLOAD_TIER_ID,)),
+        "workloadContract": build_baseline_workload_contract(REQUIRED_BASELINE_WORKLOAD_TIERS),
         "defaults": defaults_doc,
         "backends": {k: backends[k] for k in sorted(backends.keys())},
     }

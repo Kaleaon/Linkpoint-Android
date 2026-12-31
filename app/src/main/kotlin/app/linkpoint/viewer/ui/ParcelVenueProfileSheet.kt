@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -65,6 +66,9 @@ fun ParcelVenueProfileSheet(
     val cellularSaverActive by host.cellularDataSaverActive.collectAsStateWithLifecycle()
     val batterySaverActive by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
+    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
 
     val savedProfile = venueState.savedProfile
     val currentLocation = venueState.currentLocation
@@ -90,11 +94,11 @@ fun ParcelVenueProfileSheet(
     }
     var justSaved by remember(savedProfileUpdatedAtEpochMs) { mutableStateOf(false) }
 
-    val graphicsSnapshot = remember(drawDistance, maxComplexity) {
-        host.currentGraphicsSnapshot()
-    }
-    val matchedPreset = remember(graphicsSnapshot) {
-        WorldRenderOptimization.matchingPreset(graphicsSnapshot)
+    val matchedPreset = remember(graphicsSnapshot, renderBackendStatus.activeBackend) {
+        WorldRenderOptimization.matchingWorldPreset(
+            snapshot = graphicsSnapshot,
+            activeBackend = renderBackendStatus.activeBackend,
+        )
     }
     val graphicsPresetLabel = matchedPreset?.let { stringResource(it.shortLabelRes) }
         ?: stringResource(R.string.venue_profile_graphics_custom)
@@ -133,7 +137,8 @@ fun ParcelVenueProfileSheet(
     val deviceLimitsActive = cellularSaverActive ||
         batterySaverActive ||
         powerTelemetry.powerState.isThermalProtectionActive ||
-        powerTelemetry.powerState.isThermalPreThrottle
+        powerTelemetry.powerState.isThermalPreThrottle ||
+        deviceTier == DeviceTier.CONSTRAINED
     val canSave = currentLocation?.parcel != null
 
     Column(

@@ -1087,6 +1087,42 @@ class FilamentVulkanBackendTest {
         )
         assertEquals(FilamentEngineArenaBudget.DEFAULT, vkBudget)
         assertEquals(FilamentEngineAsyncTuning.STANDARD_WORLD, vkAsync)
+
+        // End-to-end Engine.Config construction respects software OpenGL ES while leaving hardware GLES & Vulkan untouched.
+        val swConfig = FilamentEngineConfigFactory.createEngineConfig(
+            deviceTier = DeviceTier.HIGH_END,
+            memoryBudgetProfile = defaultProfile,
+            workload = FilamentEngineWorkload.WORLD,
+            api = FilamentBackendApi.OPENGL_ES,
+            isSoftwareOpenGlEs = true,
+        )
+        assertEquals(FilamentEngineArenaBudget.CONSTRAINED_WORLD.resourceAllocatorCacheSizeMB, swConfig.resourceAllocatorCacheSizeMB)
+        assertEquals(FilamentEngineArenaBudget.CONSTRAINED_WORLD.driverHandleArenaSizeMB, swConfig.driverHandleArenaSizeMB)
+        assertEquals(FilamentEngineArenaBudget.CONSTRAINED_WORLD.commandBufferSizeMB, swConfig.commandBufferSizeMB)
+        assertEquals(Engine.AsynchronousMode.NONE, swConfig.asynchronousMode)
+        assertEquals(1L, swConfig.jobSystemThreadCount)
+
+        val hwConfig = FilamentEngineConfigFactory.createEngineConfig(
+            deviceTier = DeviceTier.HIGH_END,
+            memoryBudgetProfile = defaultProfile,
+            workload = FilamentEngineWorkload.WORLD,
+            api = FilamentBackendApi.OPENGL_ES,
+            isSoftwareOpenGlEs = false,
+        )
+        assertEquals(FilamentEngineArenaBudget.DEFAULT.resourceAllocatorCacheSizeMB, hwConfig.resourceAllocatorCacheSizeMB)
+        assertEquals(Engine.AsynchronousMode.THREAD_PREFERRED, hwConfig.asynchronousMode)
+        assertEquals(0L, hwConfig.jobSystemThreadCount)
+
+        val vkConfig = FilamentEngineConfigFactory.createEngineConfig(
+            deviceTier = DeviceTier.HIGH_END,
+            memoryBudgetProfile = defaultProfile,
+            workload = FilamentEngineWorkload.WORLD,
+            api = FilamentBackendApi.VULKAN,
+            isSoftwareOpenGlEs = true,
+        )
+        assertEquals(FilamentEngineArenaBudget.DEFAULT.resourceAllocatorCacheSizeMB, vkConfig.resourceAllocatorCacheSizeMB)
+        assertEquals(Engine.AsynchronousMode.THREAD_PREFERRED, vkConfig.asynchronousMode)
+        assertEquals(0L, vkConfig.jobSystemThreadCount)
     }
 
     @Test

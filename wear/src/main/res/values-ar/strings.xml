@@ -141,10 +141,12 @@
         <item quantity="many">%1$d روتينًا متاحًا</item>
         <item quantity="other">%1$d روتين متاح</item>
     </plurals>
+    <string name="wear_offer_accept_cd">قبول %1$s من %2$s</string>
     <string name="wear_offer_confirm_group_fee_body">هل تريد الانضمام إلى %1$s مقابل &#x2066;L$%2$d&#x2069;؟</string>
     <string name="wear_offer_confirm_group_fee_title">الانضمام إلى مجموعة مدفوعة؟</string>
     <string name="wear_offer_confirm_lure_body">هل تقبل دعوة الانتقال من %1$s؟</string>
     <string name="wear_offer_confirm_lure_title">قبول الانتقال؟</string>
+    <string name="wear_offer_decline_cd">رفض %1$s من %2$s</string>
     <string name="wear_offer_kind_conference">مؤتمر</string>
     <string name="wear_offer_kind_friend">صديق</string>
     <string name="wear_offer_kind_group">مجموعة</string>

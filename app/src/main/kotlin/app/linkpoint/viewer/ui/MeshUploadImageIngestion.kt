@@ -20,11 +20,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.MeshLodTier
@@ -53,6 +50,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.ArSpatialSubjectAdapter
+import app.linkpoint.viewer.world.FilamentGraphicsApi
 import kotlinx.coroutines.flow.drop
 import java.util.UUID
 
@@ -90,7 +88,6 @@ fun AssetUploadScreen(
     onClose: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val audioTranscoder: AudioUploadTranscoder = remember { AndroidVorbisAudioTranscoder() }
 
     val connState by host.session.state.collectAsStateWithLifecycle()
@@ -105,39 +102,34 @@ fun AssetUploadScreen(
 
     val hasUploadCap = connState == ConnectionState.CONNECTED && !caps["NewFileAgentInventory"].isNullOrBlank()
 
-    // Auto-refresh live L$ balance when opening the upload studio if unknown (matching LindenPaymentModal).
     LaunchedEffect(connState, balanceLinden) {
         if (connState == ConnectionState.CONNECTED && balanceLinden == null) {
             host.session.refreshBalance()
         }
     }
-
-    // Multi-asset bulk upload controller (retained per ViewerHost across Activity recreation)
-    val bulkMaxQueueItems = host.prefs.deviceTierDefaults.bulkUploadMaxQueueItems
-    val bulkController = remember(host) {
-        BulkUploadControllerStore.getOrCreate(
-            host = host,
-            context = ctx,
-            audioTranscoder = audioTranscoder,
-        )
-    }
-    var bulkPickerAutoLaunched by rememberSaveable { mutableStateOf(false) }
-    var useCurrentFolder by remember(initialFolderId) { mutableStateOf(initialFolderId != null) }
-
-    val state = rememberAssetUploadScreenState(
-        host = host,
-        ctx = ctx,
-        scope = scope,
-        audioTranscoder = audioTranscoder,
-        bulkController = bulkController,
-    )
-
     LaunchedEffect(host.lindenLedger) {
         host.lindenLedger.ensureHydrated()
     }
 
+    val bulkMaxQueueItems = host.prefs.deviceTierDefaults.bulkUploadMaxQueueItems
+    val uiState = rememberAssetUploadUiState(
+        host = host,
+        initialFolderId = initialFolderId,
+        audioTranscoder = audioTranscoder,
+    )
+    val bulkController = uiState.bulkController
+
+    val bulkUiCallbacks = remember(bulkController, uiState) {
+        BulkUploadUiCallbacks(
+            onStartUploading = { uiState.uploading = true },
+            onFinishUploading = { uiState.uploading = false },
+            onStatusNotice = { uiState.statusNotice = it },
+            onClearUploadError = { uiState.uploadError = null },
+            onReceiptAdded = { receipt -> uiState.receipts = listOf(receipt) + uiState.receipts.take(19) },
+        )
+    }
     SideEffect {
-        bulkController.bindUiCallbacks(state.bulkUiCallbacks)
+        bulkController.bindUiCallbacks(bulkUiCallbacks)
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -147,94 +139,88 @@ fun AssetUploadScreen(
             if (shouldDisposeBulkUploadControllerOnDispose(activity, lifecycleOwner.lifecycle.currentState)) {
                 BulkUploadControllerStore.dispose(host, bulkController)
             } else {
-                bulkController.unbindUiCallbacks(state.bulkUiCallbacks)
+                bulkController.unbindUiCallbacks(bulkUiCallbacks)
             }
         }
     }
 
-    // Single-asset state may contain a partially paid pack or an in-flight quote/conversion.
-    // Only the bulk queue has a recoverable spool, so trim must not discard single-asset state.
     LaunchedEffect(host, bulkController) {
         host.bulkUploadTrimEvent.drop(1).collect { event ->
             bulkController.trimMemory(event.tier)
         }
     }
 
-    DisposableEffect(state.imagePreviewBitmap) {
-        val currentPreview = state.imagePreviewBitmap
+    val currentPreviewBitmap = uiState.imagePreviewBitmap
+    DisposableEffect(currentPreviewBitmap) {
         onDispose {
-            if (currentPreview != null && !currentPreview.isRecycled) {
-                currentPreview.recycle()
+            if (currentPreviewBitmap != null && !currentPreviewBitmap.isRecycled) {
+                currentPreviewBitmap.recycle()
             }
         }
     }
 
-    // Zero-permission Android Multi-Document Picker (SAF)
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        state.sharedBannerKind = null
-        state.sharedSourceLabel = null
-        state.promotingLocalTextureId = null
-        state.promotingLocalTextureName = null
+        uiState.sharedBannerKind = null
+        uiState.sharedSourceLabel = null
+        uiState.promotingLocalTextureId = null
+        uiState.promotingLocalTextureName = null
         if (uris.size == 1 && bulkController.queue.isEmpty() && !launchBulkPickerOnOpen) {
-            state.clearBulkQueue()
-            state.ingestPickedUri(uris.first(), preferredKind = null)
+            uiState.clearBulkQueue()
+            uiState.ingestPickedUri(uris.first(), preferredKind = null)
         } else {
-            state.enqueueBulkUris(uris = uris, preferredKind = null)
+            uiState.enqueueBulkUris(uris = uris, preferredKind = null)
         }
     }
 
-    // Zero-permission Android Multi-Photo Picker (strictly Google Play policy compliant for images)
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(maxItems = bulkMaxQueueItems.coerceAtLeast(2)),
     ) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        state.sharedBannerKind = null
-        state.sharedSourceLabel = null
-        state.promotingLocalTextureId = null
-        state.promotingLocalTextureName = null
+        uiState.sharedBannerKind = null
+        uiState.sharedSourceLabel = null
+        uiState.promotingLocalTextureId = null
+        uiState.promotingLocalTextureName = null
         if (uris.size == 1 && bulkController.queue.isEmpty() && !launchBulkPickerOnOpen) {
-            state.clearBulkQueue()
-            state.ingestPickedUri(uris.first(), preferredKind = UploadAssetKind.IMAGE)
+            uiState.clearBulkQueue()
+            uiState.ingestPickedUri(uris.first(), preferredKind = UploadAssetKind.IMAGE)
         } else {
-            state.enqueueBulkUris(uris = uris, preferredKind = UploadAssetKind.IMAGE)
+            uiState.enqueueBulkUris(uris = uris, preferredKind = UploadAssetKind.IMAGE)
         }
     }
 
     LaunchedEffect(launchBulkPickerOnOpen) {
-        if (launchBulkPickerOnOpen && !bulkPickerAutoLaunched) {
-            bulkPickerAutoLaunched = true
+        if (launchBulkPickerOnOpen && !uiState.bulkPickerAutoLaunched) {
+            uiState.bulkPickerAutoLaunched = true
             val _ = documentPicker.safeLaunch(arrayOf("*/*")) {
-                state.parseError = ctx.getString(R.string.picker_file_unavailable)
+                uiState.parseError = ctx.getString(R.string.picker_file_unavailable)
             }
         }
     }
 
-    // On-demand CAMERA permission (never requested unless the user taps Capture Camera)
     val cameraPermissionRequester = rememberCameraPermissionRequester(
         host = host,
         reason = CameraPermissionReason.TEXTURE_CAPTURE,
         onGranted = { actionKey ->
             when (actionKey) {
-                UPLOAD_CAMERA_ACTION_SCAN_PBR -> state.showPbrScannerDialog = true
-                else -> state.showCameraCaptureDialog = true
+                UPLOAD_CAMERA_ACTION_SCAN_PBR -> uiState.showPbrScannerDialog = true
+                else -> uiState.showCameraCaptureDialog = true
             }
         },
-        onDenied = { state.parseError = ctx.getString(R.string.upload_camera_permission_denied) },
+        onDenied = { uiState.parseError = ctx.getString(R.string.upload_camera_permission_denied) },
     )
 
-    // On-demand RECORD_AUDIO permission (never requested unless the user taps Record Mic)
     val micPermissionRequester = rememberMicrophonePermissionRequester(
         host = host,
         reason = MicrophonePermissionReason.SOUND_UPLOAD,
-        onGranted = { state.showMicRecordDialog = true },
-        onDenied = { state.parseError = ctx.getString(R.string.upload_mic_permission_denied) },
+        onGranted = { uiState.showMicRecordDialog = true },
+        onDenied = { uiState.parseError = ctx.getString(R.string.upload_mic_permission_denied) },
     )
 
     fun requestCameraCapture(actionKey: String = UPLOAD_CAMERA_ACTION_CAPTURE) {
-        state.parseError = null
+        uiState.parseError = null
         if (!hasCameraHardware(ctx)) {
-            state.parseError = ctx.getString(R.string.upload_camera_unavailable)
+            uiState.parseError = ctx.getString(R.string.upload_camera_unavailable)
             return
         }
         cameraPermissionRequester.request(actionKey)
@@ -243,69 +229,56 @@ fun AssetUploadScreen(
     LaunchedEffect(pendingInboundUpload) {
         if (pendingInboundUpload == null) return@LaunchedEffect
         val pending = host.consumePendingInboundUpload() ?: return@LaunchedEffect
-        state.handlePendingInboundUpload(pending)
+        uiState.handlePendingInboundUpload(pending)
     }
 
-    // Zero-permission SAF picker for custom per-LOD or custom physics mesh files (.dae/.glb/.gltf)
     val customMeshSlotPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        state.handleCustomMeshSlotPicked(uri)
+        uiState.handleCustomMeshSlotPicked(uri)
     }
 
-    // Zero-permission SAF export for saving converted glTF 2.0 (.glb) locally
     val glbSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("model/gltf-binary")) { uri ->
-        state.handleGlbSaveUri(uri)
+        uiState.handleGlbExportUri(uri)
     }
 
-    val targetFolderId: UUID? = if (useCurrentFolder) initialFolderId else null
-    val isDetectedScript = (state.inspection as? AssetInspection.Text)?.isScript == true
-    val targetFolderName = remember(targetFolderId, inventory, state.kind, isDetectedScript, ctx) {
+    val targetFolderId: UUID? = if (uiState.useCurrentFolder) initialFolderId else null
+    val isDetectedScript = (uiState.inspection as? AssetInspection.Text)?.isScript == true
+    val targetFolderName = remember(targetFolderId, inventory, uiState.kind, isDetectedScript, ctx) {
         if (targetFolderId != null) {
             inventory.folders[targetFolderId]?.name ?: ctx.getString(R.string.upload_folder_current)
-        } else if (state.kind == UploadAssetKind.TEXT && isDetectedScript) {
+        } else if (uiState.kind == UploadAssetKind.TEXT && isDetectedScript) {
             inventory.personalSystemFolder(10)?.name ?: ctx.getString(R.string.commerce_upload_folder_scripts)
         } else {
-            inventory.personalSystemFolder(state.kind.defaultFolderType)?.name
-                ?: state.kind.defaultFolderLabelLocalized(ctx)
+            inventory.personalSystemFolder(uiState.kind.defaultFolderType)?.name
+                ?: uiState.kind.defaultFolderLabelLocalized(ctx)
         }
     }
 
-    val activePbrPack = if (state.kind == UploadAssetKind.MATERIAL) state.pbrPackSession else null
-    val payloadReadyForQuote = !state.transcodingBusy && (
+    val activePbrPack = if (uiState.kind == UploadAssetKind.MATERIAL) uiState.pbrPackSession else null
+    val payloadReadyForQuote = !uiState.transcodingBusy && (
         activePbrPack?.hasAllRemainingPayloads == true ||
             AssetUploadLogic.isPayloadReadyForQuote(
-                state.kind,
-                state.meshStage,
-                state.inspection,
-                state.rawBytes,
-                state.parseError,
+                uiState.kind,
+                uiState.meshStage,
+                uiState.inspection,
+                uiState.rawBytes,
+                uiState.parseError,
             )
         )
 
-    val canConfirmUpload = !state.transcodingBusy && if (activePbrPack != null) {
+    val canConfirmUpload = !uiState.transcodingBusy && if (activePbrPack != null) {
         activePbrPack.isFullyQuoted &&
-            state.quoteState is UploadQuoteState.Quoted &&
+            uiState.quoteState is UploadQuoteState.Quoted &&
             (balanceLinden == null || balanceLinden!! >= activePbrPack.totalRemainingFeeLinden)
     } else {
         AssetUploadLogic.isReadyForGridUpload(
-            state.kind,
-            state.meshStage,
-            state.inspection,
-            state.rawBytes,
-            state.parseError,
-            state.quoteState,
+            uiState.kind,
+            uiState.meshStage,
+            uiState.inspection,
+            uiState.rawBytes,
+            uiState.parseError,
+            uiState.quoteState,
             balanceLinden,
         )
-    }
-
-    val copyReceiptUuid: (UUID) -> Unit = { uuid ->
-        val cm = ctx.getSystemService(ClipboardManager::class.java)
-        cm?.setPrimaryClip(
-            ClipData.newPlainText(
-                ctx.getString(R.string.inventory_properties_asset_uuid),
-                uuid.toString(),
-            ),
-        )
-        state.statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
     }
 
     PredictiveBackSheetContainer(
@@ -352,7 +325,7 @@ fun AssetUploadScreen(
                             hasUploadCap = hasUploadCap,
                             preparing = bulkController.preparing,
                             onQuoteOrConfirmUpload = {
-                                state.quoteAndConfirmBulkUpload(
+                                uiState.quoteAndConfirmBulkUpload(
                                     onlyFailed = false,
                                     hasUploadCap = hasUploadCap,
                                     inventory = inventory,
@@ -361,7 +334,7 @@ fun AssetUploadScreen(
                                 )
                             },
                             onRetryFailed = {
-                                state.quoteAndConfirmBulkUpload(
+                                uiState.quoteAndConfirmBulkUpload(
                                     onlyFailed = true,
                                     hasUploadCap = hasUploadCap,
                                     inventory = inventory,
@@ -373,14 +346,14 @@ fun AssetUploadScreen(
                         )
                     } else {
                         ServerFeeQuoteTray(
-                            quoteState = state.quoteState,
+                            quoteState = uiState.quoteState,
                             balanceLinden = balanceLinden,
                             payloadReadyForQuote = payloadReadyForQuote,
                             canConfirmUpload = canConfirmUpload,
                             hasUploadCap = hasUploadCap,
-                            uploading = state.uploading,
+                            uploading = uiState.uploading,
                             onRequestQuote = {
-                                state.requestFeeQuote(
+                                uiState.requestFeeQuote(
                                     activePbrPack = activePbrPack,
                                     payloadReadyForQuote = payloadReadyForQuote,
                                     hasUploadCap = hasUploadCap,
@@ -389,14 +362,14 @@ fun AssetUploadScreen(
                                 )
                             },
                             onConfirmUpload = {
-                                state.confirmAndUpload(
+                                uiState.confirmAndUpload(
                                     activePbrPack = activePbrPack,
                                     canConfirmUpload = canConfirmUpload,
                                     inventory = inventory,
-                                    ledgerNotices = ledgerNotices,
-                                    spendGuardrails = spendGuardrails,
                                     targetFolderId = targetFolderId,
                                     targetFolderName = targetFolderName,
+                                    ledgerNotices = ledgerNotices,
+                                    spendGuardrails = spendGuardrails,
                                 )
                             },
                             onRefreshBalance = { host.session.refreshBalance() },
@@ -419,17 +392,17 @@ fun AssetUploadScreen(
                     modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    state.promotingLocalTextureName?.let { localName ->
+                    uiState.promotingLocalTextureName?.let { localName ->
                         LocalTexturePromotionBanner(localName = localName)
                     }
-                    state.sharedBannerKind?.let { bannerKind ->
+                    uiState.sharedBannerKind?.let { bannerKind ->
                         UploadStudioSharedSourceBanner(
                             bannerKind = bannerKind,
-                            sharedSourceLabel = state.sharedSourceLabel,
+                            sharedSourceLabel = uiState.sharedSourceLabel,
                         )
                     }
                     if (isBulkMode) {
-                        val bulkBusy = state.uploading ||
+                        val bulkBusy = uiState.uploading ||
                             bulkController.preparing ||
                             bulkController.quoteState is BatchUploadQuoteState.Quoting ||
                             bulkController.quoteState is BatchUploadQuoteState.Uploading
@@ -439,118 +412,118 @@ fun AssetUploadScreen(
                             bulkBusy = bulkBusy,
                             initialFolderId = initialFolderId,
                             currentFolderDisplayName = currentFolderDisplayName,
-                            useCurrentFolder = useCurrentFolder,
-                            permModify = state.permModify,
-                            permCopy = state.permCopy,
-                            permTransfer = state.permTransfer,
-                            statusNotice = state.statusNotice,
-                            receipts = state.receipts,
+                            useCurrentFolder = uiState.useCurrentFolder,
+                            permModify = uiState.permModify,
+                            permCopy = uiState.permCopy,
+                            permTransfer = uiState.permTransfer,
+                            statusNotice = uiState.statusNotice,
+                            receipts = uiState.receipts,
                             onAddPhotos = {
                                 val _ = photoPicker.safeLaunch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) {
-                                    state.parseError = ctx.getString(R.string.picker_photo_unavailable)
+                                    uiState.parseError = ctx.getString(R.string.picker_photo_unavailable)
                                 }
                             },
                             onAddFiles = {
                                 val _ = documentPicker.safeLaunch(arrayOf("*/*")) {
-                                    state.parseError = ctx.getString(R.string.picker_file_unavailable)
+                                    uiState.parseError = ctx.getString(R.string.picker_file_unavailable)
                                 }
                             },
                             onRenameItem = bulkController::renameItem,
                             onToggleSkipItem = bulkController::toggleSkipItem,
                             onRemoveItem = bulkController::removeItem,
-                            onClearQueue = state::clearBulkQueue,
+                            onClearQueue = uiState::clearBulkQueue,
                             onUseCurrentFolderChange = {
-                                useCurrentFolder = it
+                                uiState.useCurrentFolder = it
                                 bulkController.invalidateQuotes()
                             },
                             onToggleModify = {
-                                state.permModify = !state.permModify
-                                state.permManuallyEdited = true
+                                uiState.permModify = !uiState.permModify
+                                uiState.permManuallyEdited = true
                                 bulkController.invalidateQuotes()
                             },
                             onToggleCopy = {
-                                state.permCopy = !state.permCopy
-                                if (!state.permCopy && !state.permTransfer) state.permTransfer = true
-                                state.permManuallyEdited = true
+                                uiState.permCopy = !uiState.permCopy
+                                if (!uiState.permCopy && !uiState.permTransfer) uiState.permTransfer = true
+                                uiState.permManuallyEdited = true
                                 bulkController.invalidateQuotes()
                             },
                             onToggleTransfer = {
-                                state.permTransfer = !state.permTransfer
-                                if (!state.permCopy && !state.permTransfer) state.permCopy = true
-                                state.permManuallyEdited = true
+                                uiState.permTransfer = !uiState.permTransfer
+                                if (!uiState.permCopy && !uiState.permTransfer) uiState.permCopy = true
+                                uiState.permManuallyEdited = true
                                 bulkController.invalidateQuotes()
                             },
-                            onCopyReceiptUuid = copyReceiptUuid,
+                            onCopyReceiptUuid = { uuid ->
+                                val cm = ctx.getSystemService(ClipboardManager::class.java)
+                                cm?.setPrimaryClip(
+                                    ClipData.newPlainText(
+                                        ctx.getString(R.string.inventory_properties_asset_uuid),
+                                        uuid.toString(),
+                                    ),
+                                )
+                                uiState.statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
+                            },
                             modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
                         )
                     } else {
                         UploadStudioResponsivePanes(
                             isWide = isWide,
                             sourcePane = {
-                                AssetUploadSourceAndConversionPane(
+                                AssetUploadSourcePane(
                                     host = host,
-                                    state = state,
+                                    uiState = uiState,
                                     activePbrPack = activePbrPack,
                                     deviceTier = deviceTier,
                                     filamentApiPreference = filamentApiPreference,
                                     onPickPhoto = {
-                                        val _ = photoPicker.safeLaunch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                        ) {
-                                            state.parseError = ctx.getString(R.string.picker_photo_unavailable)
+                                        val _ = photoPicker.safeLaunch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) {
+                                            uiState.parseError = ctx.getString(R.string.picker_photo_unavailable)
                                         }
                                     },
                                     onCaptureCamera = { requestCameraCapture(UPLOAD_CAMERA_ACTION_CAPTURE) },
                                     onScanPbrMaterial = { requestCameraCapture(UPLOAD_CAMERA_ACTION_SCAN_PBR) },
                                     onRecordMic = {
-                                        state.parseError = null
+                                        uiState.parseError = null
                                         micPermissionRequester.request()
                                     },
                                     onPickDocument = {
-                                        val filter = if (state.kind == UploadAssetKind.IMAGE) {
-                                            arrayOf("image/*", "*/*")
-                                        } else {
-                                            mimeFilterForKind(state.kind)
-                                        }
+                                        val filter = if (uiState.kind == UploadAssetKind.IMAGE) arrayOf("image/*", "*/*") else mimeFilterForKind(uiState.kind)
                                         val _ = documentPicker.safeLaunch(filter) {
-                                            state.parseError = ctx.getString(R.string.picker_file_unavailable)
+                                            uiState.parseError = ctx.getString(R.string.picker_file_unavailable)
                                         }
                                     },
-                                    onPickCustomLodFile = { tier ->
-                                        state.pendingCustomPhysicsPick = false
-                                        state.pendingCustomLodTier = tier
+                                    onPickCustomLodFile = { tier: MeshLodTier ->
+                                        uiState.pendingCustomPhysicsPick = false
+                                        uiState.pendingCustomLodTier = tier
                                         val _ = customMeshSlotPicker.safeLaunch(mimeFilterForKind(UploadAssetKind.MESH)) {
-                                            state.pendingCustomLodTier = null
-                                            state.parseError = ctx.getString(R.string.picker_file_unavailable)
+                                            uiState.pendingCustomLodTier = null
+                                            uiState.parseError = ctx.getString(R.string.picker_file_unavailable)
                                         }
                                     },
                                     onPickCustomPhysicsFile = {
-                                        state.pendingCustomLodTier = null
-                                        state.pendingCustomPhysicsPick = true
+                                        uiState.pendingCustomLodTier = null
+                                        uiState.pendingCustomPhysicsPick = true
                                         val _ = customMeshSlotPicker.safeLaunch(mimeFilterForKind(UploadAssetKind.MESH)) {
-                                            state.pendingCustomPhysicsPick = false
-                                            state.parseError = ctx.getString(R.string.picker_file_unavailable)
+                                            uiState.pendingCustomPhysicsPick = false
+                                            uiState.parseError = ctx.getString(R.string.picker_file_unavailable)
                                         }
                                     },
                                     onExportGlb = {
-                                        val suggested = (state.assetName.ifBlank { "converted_mesh" }) + ".glb"
+                                        val suggested = (uiState.assetName.ifBlank { "converted_mesh" }) + ".glb"
                                         val _ = glbSaver.safeLaunch(suggested) {
-                                            state.uploadError = ctx.getString(R.string.picker_file_unavailable)
+                                            uiState.uploadError = ctx.getString(R.string.picker_file_unavailable)
                                         }
                                     },
                                 )
                             },
                             metadataPane = {
-                                AssetUploadMetadataAndUploadPane(
+                                AssetUploadMetadataPane(
                                     host = host,
-                                    state = state,
+                                    uiState = uiState,
                                     initialFolderId = initialFolderId,
-                                    useCurrentFolder = useCurrentFolder,
-                                    onUseCurrentFolderChange = { useCurrentFolder = it },
                                     hasUploadCap = hasUploadCap,
                                     connected = connState == ConnectionState.CONNECTED,
                                     targetFolderName = targetFolderName,
-                                    onCopyUuid = copyReceiptUuid,
                                 )
                             },
                             modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
@@ -563,37 +536,37 @@ fun AssetUploadScreen(
 
     AssetUploadCaptureDialogs(
         host = host,
-        showCameraCaptureDialog = state.showCameraCaptureDialog,
-        showMicRecordDialog = state.showMicRecordDialog,
+        showCameraCaptureDialog = uiState.showCameraCaptureDialog,
+        showMicRecordDialog = uiState.showMicRecordDialog,
         audioFocusCoordinator = host.audioFocusCoordinator,
         onCameraCaptured = { pngBytes, capturedName ->
-            state.showCameraCaptureDialog = false
-            state.ingestCapturedImageBytes(pngBytes = pngBytes, displayName = capturedName)
+            uiState.showCameraCaptureDialog = false
+            uiState.ingestCapturedImageBytes(pngBytes = pngBytes, displayName = capturedName)
         },
-        onDismissCamera = { state.showCameraCaptureDialog = false },
+        onDismissCamera = { uiState.showCameraCaptureDialog = false },
         onMicRecorded = { wavBytes, recordedName ->
-            state.showMicRecordDialog = false
-            state.ingestRecordedSoundWav(wavBytes = wavBytes, displayName = recordedName)
+            uiState.showMicRecordDialog = false
+            uiState.ingestRecordedSoundWav(wavBytes = wavBytes, displayName = recordedName)
         },
-        onDismissMic = { state.showMicRecordDialog = false },
+        onDismissMic = { uiState.showMicRecordDialog = false },
     )
 
     PbrScannerDialogHost(
-        visible = state.showPbrScannerDialog,
+        visible = uiState.showPbrScannerDialog,
         maxDimension = host.session.localTextures.maxDimension,
         memoryTrimEvents = host.creativeToolTrimEvent,
-        onDismiss = { state.showPbrScannerDialog = false },
-        onPbrCaptured = { maps, label -> state.ingestSynthesizedPbrMaps(maps = maps, displayName = label) },
+        onDismiss = { uiState.showPbrScannerDialog = false },
+        onPbrCaptured = { maps, label -> uiState.ingestSynthesizedPbrMaps(maps = maps, displayName = label) },
     )
 }
 
 @Composable
-private fun AssetUploadSourceAndConversionPane(
+private fun AssetUploadSourcePane(
     host: ViewerHost,
-    state: AssetUploadScreenState,
+    uiState: AssetUploadUiState,
     activePbrPack: PbrPackUploadSession?,
-    deviceTier: app.linkpoint.viewer.DeviceTier,
-    filamentApiPreference: app.linkpoint.viewer.FilamentGraphicsApiPreference,
+    deviceTier: DeviceTier,
+    filamentApiPreference: FilamentGraphicsApi,
     onPickPhoto: () -> Unit,
     onCaptureCamera: () -> Unit,
     onScanPbrMaterial: () -> Unit,
@@ -607,26 +580,26 @@ private fun AssetUploadSourceAndConversionPane(
     val cs = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         UploadCategorySelectorSection(
-            selectedKind = state.kind,
+            selectedKind = uiState.kind,
             onSelectKind = { assetKind ->
-                if (state.kind != assetKind) {
-                    state.resetBeforePbrStaging()
-                    state.kind = assetKind
-                    state.fileName = ""
-                    state.rawBytes = null
-                    state.inspection = null
-                    state.imagePreviewBitmap = null
-                    state.pbrPackSession = null
-                    state.meshUploadOptions = MeshUploadOptions()
-                    state.meshStage = MeshConversionStage.NO_FILE
+                if (uiState.kind != assetKind) {
+                    uiState.resetBeforePbrStaging()
+                    uiState.kind = assetKind
+                    uiState.fileName = ""
+                    uiState.rawBytes = null
+                    uiState.inspection = null
+                    uiState.imagePreviewBitmap = null
+                    uiState.pbrPackSession = null
+                    uiState.meshUploadOptions = MeshUploadOptions()
+                    uiState.meshStage = MeshConversionStage.NO_FILE
                 }
             },
         )
 
         ThemedSectionTitle(stringResource(R.string.world_upload_step_choose_file))
         AssetUploadFilePickerControls(
-            kind = state.kind,
-            fileName = state.fileName,
+            kind = uiState.kind,
+            fileName = uiState.fileName,
             onPickPhoto = onPickPhoto,
             onCaptureCamera = onCaptureCamera,
             onScanPbrMaterial = onScanPbrMaterial,
@@ -634,15 +607,15 @@ private fun AssetUploadSourceAndConversionPane(
             onPickDocument = onPickDocument,
         )
 
-        if (state.transcodingBusy) {
+        if (uiState.transcodingBusy) {
             LinkpointLoadingState(
                 modifier = Modifier.fillMaxWidth(),
                 layout = LinkpointLoadingLayout.Block,
-                label = stringResource(R.string.upload_encoding_on_device, state.kind.shortLabelLocalized()),
+                label = stringResource(R.string.upload_encoding_on_device, uiState.kind.shortLabelLocalized()),
             )
         }
 
-        state.parseError?.let { err ->
+        uiState.parseError?.let { err ->
             Text(
                 text = err,
                 color = cs.error,
@@ -651,10 +624,11 @@ private fun AssetUploadSourceAndConversionPane(
             )
         }
 
-        state.arPreviewSubject?.let { activeSubject ->
+        val activeSubject = uiState.arPreviewSubject
+        if (activeSubject != null) {
             ArSpatialInspectorSheet(
                 subject = activeSubject,
-                onDismiss = { state.arPreviewSubject = null },
+                onDismiss = { uiState.arPreviewSubject = null },
                 host = host,
                 deviceTier = deviceTier,
                 memoryBudgetProfile = host.memoryBudgetProfile,
@@ -662,47 +636,47 @@ private fun AssetUploadSourceAndConversionPane(
             )
         }
 
-        if (state.kind == UploadAssetKind.MESH) {
+        if (uiState.kind == UploadAssetKind.MESH) {
             ColladaToGltfPipelineCard(
-                fileName = state.fileName,
-                rawByteSize = state.rawBytes?.size ?: (state.inspection as? AssetInspection.Mesh)?.glbBytes?.size ?: 0,
-                stage = state.meshStage,
-                options = state.colladaOptions,
-                meshInspection = state.inspection as? AssetInspection.Mesh,
-                meshUploadOptions = state.meshUploadOptions,
+                fileName = uiState.fileName,
+                rawByteSize = uiState.rawBytes?.size ?: (uiState.inspection as? AssetInspection.Mesh)?.glbBytes?.size ?: 0,
+                stage = uiState.meshStage,
+                options = uiState.colladaOptions,
+                meshInspection = uiState.inspection as? AssetInspection.Mesh,
+                meshUploadOptions = uiState.meshUploadOptions,
                 onOptionsChanged = { nextOpts ->
-                    state.colladaOptions = nextOpts
-                    state.invalidateQuote()
-                    val currentRaw = state.rawBytes
-                    if (currentRaw != null && AssetUploadLogic.isColladaSource(state.fileName, currentRaw)) {
-                        state.meshStage = MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION
-                        state.statusNotice = ctx.getString(R.string.commerce_upload_notice_conversion_options_updated)
+                    uiState.colladaOptions = nextOpts
+                    uiState.invalidateQuote()
+                    val currentRaw = uiState.rawBytes
+                    if (currentRaw != null && AssetUploadLogic.isColladaSource(uiState.fileName, currentRaw)) {
+                        uiState.meshStage = MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION
+                        uiState.statusNotice = ctx.getString(R.string.commerce_upload_notice_conversion_options_updated)
                     }
                 },
                 onMeshUploadOptionsChanged = { nextMeshOpts ->
-                    state.applyMeshUploadOptions(nextMeshOpts)
+                    uiState.applyMeshUploadOptions(nextMeshOpts)
                 },
                 onPickCustomLodFile = onPickCustomLodFile,
                 onPickCustomPhysicsFile = onPickCustomPhysicsFile,
                 onRunConversion = {
-                    val bytes = state.rawBytes
+                    val bytes = uiState.rawBytes
                     if (bytes != null) {
-                        state.runColladaConversion(
+                        uiState.runColladaConversion(
                             bytes,
-                            state.fileName.ifBlank { "mesh.dae" },
-                            state.colladaOptions,
-                            state.meshUploadOptions,
+                            uiState.fileName.ifBlank { "mesh.dae" },
+                            uiState.colladaOptions,
+                            uiState.meshUploadOptions,
                         )
                     }
                 },
                 onExportGlb = onExportGlb,
                 onPreviewInAr = {
-                    val mesh = state.inspection as? AssetInspection.Mesh
+                    val mesh = uiState.inspection as? AssetInspection.Mesh
                     if (mesh != null && mesh.llMeshBytes.isNotEmpty()) {
-                        val title = state.assetName.ifBlank {
-                            state.fileName.ifBlank { "Mesh Upload" }
+                        val title = uiState.assetName.ifBlank {
+                            uiState.fileName.ifBlank { "Mesh Upload" }
                         }
-                        state.arPreviewSubject = ArSpatialSubjectAdapter.fromMeshUpload(
+                        uiState.arPreviewSubject = ArSpatialSubjectAdapter.fromMeshUpload(
                             title = title,
                             llMeshBytes = mesh.llMeshBytes,
                             boundsSizeMeters = mesh.lodPackage.boundsSize,
@@ -718,20 +692,20 @@ private fun AssetUploadSourceAndConversionPane(
             PbrPackUploadSummaryCard(
                 pack = activePbrPack,
                 onToggleApplyAfterUpload = { enabled ->
-                    state.pbrPackSession = activePbrPack.copy(applyToPreviewedFacesAfterUpload = enabled)
+                    uiState.pbrPackSession = activePbrPack.copy(applyToPreviewedFacesAfterUpload = enabled)
                 },
             )
         } else {
-            state.inspection?.let { info ->
+            uiState.inspection?.let { info ->
                 NonMeshAssetInspectionCard(
                     inspection = info,
-                    imagePreviewBitmap = state.imagePreviewBitmap,
-                    bvhOptions = state.bvhOptions,
+                    imagePreviewBitmap = uiState.imagePreviewBitmap,
+                    bvhOptions = uiState.bvhOptions,
                     onBvhOptionsChanged = { nextOpts ->
-                        state.bvhOptions = nextOpts
-                        val bytes = state.rawBytes
-                        if (bytes != null && state.kind == UploadAssetKind.ANIMATION) {
-                            state.runBvhEncode(bytes, state.fileName.ifBlank { "animation.bvh" }, nextOpts)
+                        uiState.bvhOptions = nextOpts
+                        val bytes = uiState.rawBytes
+                        if (bytes != null && uiState.kind == UploadAssetKind.ANIMATION) {
+                            uiState.runBvhEncode(bytes, uiState.fileName.ifBlank { "animation.bvh" }, nextOpts)
                         }
                     },
                 )
@@ -741,17 +715,15 @@ private fun AssetUploadSourceAndConversionPane(
 }
 
 @Composable
-private fun AssetUploadMetadataAndUploadPane(
+private fun AssetUploadMetadataPane(
     host: ViewerHost,
-    state: AssetUploadScreenState,
+    uiState: AssetUploadUiState,
     initialFolderId: UUID?,
-    useCurrentFolder: Boolean,
-    onUseCurrentFolderChange: (Boolean) -> Unit,
     hasUploadCap: Boolean,
     connected: Boolean,
     targetFolderName: String,
-    onCopyUuid: (UUID) -> Unit,
 ) {
+    val ctx = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         ThemedSectionTitle(stringResource(R.string.upload_section_details))
 
@@ -764,47 +736,56 @@ private fun AssetUploadMetadataAndUploadPane(
         UploadStudioFolderAndMetadataFields(
             host = host,
             initialFolderId = initialFolderId,
-            useCurrentFolder = useCurrentFolder,
-            onUseCurrentFolderChange = onUseCurrentFolderChange,
-            kind = state.kind,
-            assetName = state.assetName,
-            onAssetNameChange = { state.assetName = it },
-            assetDesc = state.assetDesc,
-            onAssetDescChange = { state.assetDesc = it },
-            invalidateQuote = { state.invalidateQuote() },
+            useCurrentFolder = uiState.useCurrentFolder,
+            onUseCurrentFolderChange = { uiState.useCurrentFolder = it },
+            kind = uiState.kind,
+            assetName = uiState.assetName,
+            onAssetNameChange = { uiState.assetName = it },
+            assetDesc = uiState.assetDesc,
+            onAssetDescChange = { uiState.assetDesc = it },
+            invalidateQuote = uiState::invalidateQuote,
         )
 
         UploadStudioNextOwnerPermissionsRow(
-            permModify = state.permModify,
-            permCopy = state.permCopy,
-            permTransfer = state.permTransfer,
+            permModify = uiState.permModify,
+            permCopy = uiState.permCopy,
+            permTransfer = uiState.permTransfer,
             onToggleModify = {
-                state.permModify = !state.permModify
-                state.permManuallyEdited = true
-                state.invalidateQuote()
+                uiState.permModify = !uiState.permModify
+                uiState.permManuallyEdited = true
+                uiState.invalidateQuote()
             },
             onToggleCopy = {
-                state.permCopy = !state.permCopy
-                if (!state.permCopy && !state.permTransfer) state.permTransfer = true
-                state.permManuallyEdited = true
-                state.invalidateQuote()
+                uiState.permCopy = !uiState.permCopy
+                if (!uiState.permCopy && !uiState.permTransfer) uiState.permTransfer = true
+                uiState.permManuallyEdited = true
+                uiState.invalidateQuote()
             },
             onToggleTransfer = {
-                state.permTransfer = !state.permTransfer
-                if (!state.permCopy && !state.permTransfer) state.permCopy = true
-                state.permManuallyEdited = true
-                state.invalidateQuote()
+                uiState.permTransfer = !uiState.permTransfer
+                if (!uiState.permCopy && !uiState.permTransfer) uiState.permCopy = true
+                uiState.permManuallyEdited = true
+                uiState.invalidateQuote()
             },
         )
 
         UploadStudioStatusAndReceiptsSection(
-            kind = state.kind,
-            quoteState = state.quoteState,
-            uploading = state.uploading,
-            statusNotice = state.statusNotice,
-            uploadError = state.uploadError,
-            receipts = state.receipts,
-            onCopyUuid = onCopyUuid,
+            kind = uiState.kind,
+            quoteState = uiState.quoteState,
+            uploading = uiState.uploading,
+            statusNotice = uiState.statusNotice,
+            uploadError = uiState.uploadError,
+            receipts = uiState.receipts,
+            onCopyUuid = { uuid ->
+                val cm = ctx.getSystemService(ClipboardManager::class.java)
+                cm?.setPrimaryClip(
+                    ClipData.newPlainText(
+                        ctx.getString(R.string.inventory_properties_asset_uuid),
+                        uuid.toString(),
+                    ),
+                )
+                uiState.statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
+            },
         )
     }
 }

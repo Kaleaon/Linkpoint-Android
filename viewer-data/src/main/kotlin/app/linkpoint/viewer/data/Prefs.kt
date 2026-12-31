@@ -598,6 +598,16 @@ class Prefs(
         const val KEY_SEND_LOCAL_TYPING_INDICATORS = "send_local_typing_indicators"
         const val KEY_SEND_IM_TYPING_INDICATORS = "send_im_typing_indicators"
         const val KEY_CHAT_ALLOW_MU_POSE = "chat_allow_mu_pose"
+        const val KEY_REZ_PLATFORM_SIZE_METERS = "rez_platform_size_meters"
+        const val DEFAULT_REZ_PLATFORM_SIZE_METERS = 5f
+        const val MIN_REZ_PLATFORM_SIZE_METERS = 5f
+        const val MAX_REZ_PLATFORM_SIZE_METERS = 64f
+
+        fun clampRezPlatformSizeMeters(meters: Float): Float = if (meters.isFinite()) {
+            meters.coerceIn(MIN_REZ_PLATFORM_SIZE_METERS, MAX_REZ_PLATFORM_SIZE_METERS)
+        } else {
+            DEFAULT_REZ_PLATFORM_SIZE_METERS
+        }
         const val KEY_CHAT_AUTO_CLOSE_OOC = "chat_auto_close_ooc"
         const val KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES = "chat_auto_split_long_messages"
         const val KEY_CHAT_AUTO_REPLACE_ENABLED = "chat_auto_replace_enabled"
@@ -734,6 +744,7 @@ class Prefs(
         const val KEY_NOTIFY_RADAR_ALERTS = "notify_radar_alerts"
         internal const val KEY_NOTIFY_MCP_APPROVALS = "notify_mcp_approvals"
         internal const val KEY_NOTIFY_EVENT_REMINDERS = "notify_event_reminders"
+        internal const val KEY_NOTIFY_SCHEDULED_GROUP_NOTICES = "notify_scheduled_group_notices"
         internal const val KEY_NOTIFY_INCOMING_VOICE_CALLS = "notify_incoming_voice_calls"
         internal const val KEY_NOTIFY_MISSED_VOICE_CALLS = "notify_missed_voice_calls"
         internal const val KEY_NOTIFY_APP_UPDATES = "notify_app_updates"
