@@ -1,0 +1,803 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_jargon_mistranslation",
+      "basePattern": "\\banti-?aliasing\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "التأشيرات",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_jargon_mistranslation",
+      "basePattern": "\\b(?:UVs?|URIs?)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "الأشعة فوق البنفسجية",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_jargon_mistranslation",
+      "basePattern": "\\bshaders?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "المظلات|خطأ مظل",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_jargon_mistranslation",
+      "basePattern": "\\bbug\\s+reports?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "حشر",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_jargon_mistranslation",
+      "basePattern": "\\bjoysticks?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "حشر",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_jargon_mistranslation",
+      "basePattern": "\\bpaste\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "المعجنات",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_jargon_mistranslation",
+      "basePattern": "\\bgeometr(?:y|ies)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "几何美图",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_jargon_mistranslation",
+      "basePattern": "\\bUVs?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "紫外线",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_jargon_mistranslation",
+      "basePattern": "\\brigs?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "钻机",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_jargon_mistranslation",
+      "basePattern": "\\banti-?aliasing\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "反变异",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_jargon_mistranslation",
+      "basePattern": "\\bshaders?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "遮蔽器",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_free_or_headroom_mistranslation",
+      "basePattern": "\\bfree\\s+(?:orbit|storage|disk|space)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "مجاناً?|مجاني|مجانية",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-de",
+      "category": "glossary_free_or_headroom_mistranslation",
+      "basePattern": "\\bfree\\s+(?:orbit|storage|disk|space)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\b(?:kostenlos\\w*|gratis)\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-de",
+      "category": "glossary_free_or_headroom_mistranslation",
+      "basePattern": "\\bheadroom\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bHeadroom\\b",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-es",
+      "category": "glossary_free_or_headroom_mistranslation",
+      "basePattern": "\\bfree\\s+(?:orbit|storage|disk|space)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\b(?:gratuito|gratuita|gratis)\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-es",
+      "category": "glossary_free_or_headroom_mistranslation",
+      "basePattern": "\\bheadroom\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bSalón\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-fr",
+      "category": "glossary_free_or_headroom_mistranslation",
+      "basePattern": "\\bfree\\s+(?:orbit|storage|disk|space)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bgratuit(?:e|s|es)?\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-fr",
+      "category": "glossary_free_or_headroom_mistranslation",
+      "basePattern": "\\bheadroom\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bSalle de tête\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-ja",
+      "category": "glossary_free_or_headroom_mistranslation",
+      "basePattern": "\\bfree\\s+(?:orbit|storage|disk|space)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "無料の|自由なディスク",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ja",
+      "category": "glossary_free_or_headroom_mistranslation",
+      "basePattern": "\\bheadroom\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "ヘッドルーム",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ko",
+      "category": "glossary_free_or_headroom_mistranslation",
+      "basePattern": "\\bfree\\s+(?:orbit|storage|disk|space)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "무료",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-pt-rBR",
+      "category": "glossary_free_or_headroom_mistranslation",
+      "basePattern": "\\bfree\\s+(?:orbit|storage|disk|space)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\b(?:grátis|gratuito|gratuita)\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-pt-rBR",
+      "category": "glossary_free_or_headroom_mistranslation",
+      "basePattern": "\\bheadroom\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bsala de comando\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_free_or_headroom_mistranslation",
+      "basePattern": "\\bfree\\s+(?:orbit|storage|disk|space)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "免费(?:存储|磁盘|空间|轨道)|自由(?:存储|磁盘)",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_free_or_headroom_mistranslation",
+      "basePattern": "\\bheadroom\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "前厅",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_ar_domain_mistranslation",
+      "basePattern": "\\bsimulators?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "محفز|المحفز",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_ar_domain_mistranslation",
+      "basePattern": "\\bparcels?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "الطرد|الطرود",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_ar_domain_mistranslation",
+      "basePattern": "\\bparcels?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "(?<!\\S)طرد(?![\\u0621-\\u064A])",
+      "bannedIgnoreCase": false,
+      "baseExcludePattern": "\\b(?:eject|kick)\\w*\\b",
+      "baseExcludeIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_ar_domain_mistranslation",
+      "basePattern": "\\bcach(?:e|ed|ing)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "مخبأ|المخبأ|المخبأة|مخبأة|مخبئ|المخابئ",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-de",
+      "category": "glossary_financial_balance_mistranslation",
+      "basePattern": "\\bbalances?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bGleichgewicht\\w*\\b",
+      "bannedIgnoreCase": true,
+      "baseExcludePattern": "\\b(?:white\\s+balance|to\\s+balance\\b|dynamically\\s+balances\\b|balances?\\s+(?:sharpness|frame\\s+latency))",
+      "baseExcludeIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-es",
+      "category": "glossary_financial_balance_mistranslation",
+      "basePattern": "\\bbalances?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bEquilibrio\\w*\\b",
+      "bannedIgnoreCase": true,
+      "baseExcludePattern": "\\b(?:white\\s+balance|to\\s+balance\\b|dynamically\\s+balances\\b|balances?\\s+(?:sharpness|frame\\s+latency))",
+      "baseExcludeIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-fr",
+      "category": "glossary_financial_balance_mistranslation",
+      "basePattern": "\\bbalances?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "(?<![A-Za-zÀ-ÖØ-öø-ÿ])[ÉEé]quilibre",
+      "bannedIgnoreCase": true,
+      "baseExcludePattern": "\\b(?:white\\s+balance|to\\s+balance\\b|dynamically\\s+balances\\b|balances?\\s+(?:sharpness|frame\\s+latency))",
+      "baseExcludeIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-pt-rBR",
+      "category": "glossary_financial_balance_mistranslation",
+      "basePattern": "\\bbalances?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bEquil[íÍi]brio\\w*\\b",
+      "bannedIgnoreCase": true,
+      "baseExcludePattern": "\\b(?:white\\s+balance|to\\s+balance\\b|dynamically\\s+balances\\b|balances?\\s+(?:sharpness|frame\\s+latency))",
+      "baseExcludeIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_financial_balance_mistranslation",
+      "basePattern": "\\bbalances?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "平衡",
+      "bannedIgnoreCase": false,
+      "baseExcludePattern": "\\b(?:white\\s+balance|to\\s+balance\\b|dynamically\\s+balances\\b|balances?\\s+(?:sharpness|frame\\s+latency))",
+      "baseExcludeIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_financial_balance_mistranslation",
+      "basePattern": "\\bbalances?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "توازن",
+      "bannedIgnoreCase": false,
+      "baseExcludePattern": "\\b(?:white\\s+balance|to\\s+balance\\b|dynamically\\s+balances\\b|balances?\\s+(?:sharpness|frame\\s+latency))",
+      "baseExcludeIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-de",
+      "category": "glossary_parcel_mistranslation",
+      "basePattern": "\\bparcels?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "paket|päckchen",
+      "bannedIgnoreCase": true,
+      "baseExcludePattern": "\\b(?:packets?|packages?)\\b",
+      "baseExcludeIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-ko",
+      "category": "glossary_parcel_mistranslation",
+      "basePattern": "\\bparcels?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "소포|택배|꾸러미",
+      "bannedIgnoreCase": false,
+      "baseExcludePattern": "\\b(?:packets?|packages?)\\b",
+      "baseExcludeIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-ja",
+      "category": "glossary_parcel_mistranslation",
+      "basePattern": "\\bparcels?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "小包|宅配",
+      "bannedIgnoreCase": false,
+      "baseExcludePattern": "\\b(?:packets?|packages?)\\b",
+      "baseExcludeIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_parcel_mistranslation",
+      "basePattern": "\\bparcels?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "包裹|邮包",
+      "bannedIgnoreCase": false,
+      "baseExcludePattern": "\\b(?:packets?|packages?)\\b",
+      "baseExcludeIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-fr",
+      "category": "glossary_parcel_mistranslation",
+      "basePattern": "\\bparcels?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\b(?:colis|paquets?)\\b",
+      "bannedIgnoreCase": true,
+      "baseExcludePattern": "\\b(?:packets?|packages?)\\b",
+      "baseExcludeIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-es",
+      "category": "glossary_parcel_mistranslation",
+      "basePattern": "\\bparcels?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\b(?:paquetes?|encomiendas?)\\b",
+      "bannedIgnoreCase": true,
+      "baseExcludePattern": "\\b(?:packets?|packages?)\\b",
+      "baseExcludeIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-pt-rBR",
+      "category": "glossary_parcel_mistranslation",
+      "basePattern": "\\bparcels?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\b(?:encomendas?|pacotes?)\\b",
+      "bannedIgnoreCase": true,
+      "baseExcludePattern": "\\b(?:packets?|packages?)\\b",
+      "baseExcludeIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_bake_culinary_mistranslation",
+      "basePattern": "\\b(?:re-?)?bak(?:e|ed|es|ing)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "خبز|مخبوز|مخبز",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-de",
+      "category": "glossary_bake_culinary_mistranslation",
+      "basePattern": "\\b(?:re-?)?bak(?:e|ed|es|ing)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\b(?:backen|gebacken\\w*)\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-es",
+      "category": "glossary_bake_culinary_mistranslation",
+      "basePattern": "\\b(?:re-?)?bak(?:e|ed|es|ing)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\b(?:horne\\w*|pastel\\w*)\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-fr",
+      "category": "glossary_bake_culinary_mistranslation",
+      "basePattern": "\\b(?:re-?)?bak(?:e|ed|es|ing)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\b(?:cuisson\\w*|cuite?s?|cuire)\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-pt-rBR",
+      "category": "glossary_bake_culinary_mistranslation",
+      "basePattern": "\\b(?:re-?)?bak(?:e|ed|es|ing)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\b(?:assar|assad[oa]s?|bolo|cozimento)\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_bake_culinary_mistranslation",
+      "basePattern": "\\b(?:re-?)?bak(?:e|ed|es|ing)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "烤制|烤箱|烘烤",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_save_rescue_mistranslation",
+      "basePattern": "\\bsav(?:e|ed|es|ing)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "انقذ|أنقذ|إنقاذ|انقاذ|ينقذ|تنقذ|منقذ",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-de",
+      "category": "glossary_save_rescue_mistranslation",
+      "basePattern": "\\bsav(?:e|ed|es|ing)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\b(?:rettung|gerettet|rettet|retten)\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-es",
+      "category": "glossary_save_rescue_mistranslation",
+      "basePattern": "\\bsav(?:e|ed|es|ing)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\b(?:salvando|salvado|salvar)\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-de",
+      "category": "glossary_wear_abrasion_mistranslation",
+      "basePattern": "\\b(?:wear(?:s|ing|ables?)?|worn)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\b(?:abnutzung\\w*|verschleiß\\w*)\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-es",
+      "category": "glossary_wear_abrasion_mistranslation",
+      "basePattern": "\\b(?:wear(?:s|ing|ables?)?|worn)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bdesgaste\\w*\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-fr",
+      "category": "glossary_wear_abrasion_mistranslation",
+      "basePattern": "\\b(?:wear(?:s|ing|ables?)?|worn)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\busures?\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-ja",
+      "category": "glossary_wear_abrasion_mistranslation",
+      "basePattern": "\\b(?:wear(?:s|ing|ables?)?|worn)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "摩耗",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-pt-rBR",
+      "category": "glossary_wear_abrasion_mistranslation",
+      "basePattern": "\\b(?:wear(?:s|ing|ables?)?|worn)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bdesgaste\\w*\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_wear_abrasion_mistranslation",
+      "basePattern": "\\b(?:wear(?:s|ing|ables?)?|worn)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "磨损",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-es",
+      "category": "glossary_grid_grill_mistranslation",
+      "basePattern": "\\bgrids?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bparrilla\\w*\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-pt-rBR",
+      "category": "glossary_grid_grill_mistranslation",
+      "basePattern": "\\bgrids?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bgrelha\\w*\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_bio_biology_mistranslation",
+      "basePattern": "\\bbio\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "بيولوج|الحيوي|أحياء",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-fr",
+      "category": "glossary_bio_biology_mistranslation",
+      "basePattern": "\\bbio\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bbiologi\\w*\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-ko",
+      "category": "glossary_bio_biology_mistranslation",
+      "basePattern": "\\bbio\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "생물",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_bio_biology_mistranslation",
+      "basePattern": "\\bbio\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "生物",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_bloom_flower_mistranslation",
+      "basePattern": "\\bbloom\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "زهرة|أزهار|ازهار",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-de",
+      "category": "glossary_bloom_flower_mistranslation",
+      "basePattern": "\\bbloom\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\b(?:blüte\\w*|blume\\w*)\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-es",
+      "category": "glossary_bloom_flower_mistranslation",
+      "basePattern": "\\bbloom\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\b(?:florecer|floración|flor)\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-fr",
+      "category": "glossary_bloom_flower_mistranslation",
+      "basePattern": "\\bbloom\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\b(?:floraison\\w*|fleur\\w*)\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-ja",
+      "category": "glossary_bloom_flower_mistranslation",
+      "basePattern": "\\bbloom\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "花|開花",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-pt-rBR",
+      "category": "glossary_bloom_flower_mistranslation",
+      "basePattern": "\\bbloom\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\b(?:florescer|floração|flor)\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-es",
+      "category": "glossary_fly_insect_mistranslation",
+      "basePattern": "\\bfly\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bmoscas?\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-fr",
+      "category": "glossary_fly_insect_mistranslation",
+      "basePattern": "\\bfly\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bmouches?\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-pt-rBR",
+      "category": "glossary_fly_insect_mistranslation",
+      "basePattern": "\\bfly\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bmoscas?\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_quote_citation_mistranslation",
+      "basePattern": "\\bquot(?:es?|ed|ing)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "اقتباس|الاقتباس",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-de",
+      "category": "glossary_quote_citation_mistranslation",
+      "basePattern": "\\bquot(?:es?|ed|ing)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bzitat\\w*\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-fr",
+      "category": "glossary_quote_citation_mistranslation",
+      "basePattern": "\\bquot(?:es?|ed|ing)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bcitations?\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_quote_citation_mistranslation",
+      "basePattern": "\\bquot(?:es?|ed|ing)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "引用|引文",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_zh_nmt_hallucination",
+      "basePattern": ".",
+      "baseIgnoreCase": false,
+      "bannedPattern": "(?<![A-Za-z])(?:SASAO|sorder|hoptic|restractLove|Clubbbing|Photology|MeterialParams|App-Privated|Draw\\s+District|Inter-\\s*World)(?![A-Za-z])",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_zh_nmt_hallucination",
+      "basePattern": ".",
+      "baseIgnoreCase": false,
+      "bannedPattern": "畜力率|电池自救器|德伦德",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_zh_nmt_hallucination",
+      "basePattern": "\\bambient\\s+occlusion\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "环境渗透",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_zh_nmt_hallucination",
+      "basePattern": "\\btap\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "磁带",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ko",
+      "category": "glossary_maturity_badge_bleed",
+      "basePattern": "\\bgeneral\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\(G\\)|전체\\s*이용가",
+      "bannedIgnoreCase": false,
+      "keyExcludePattern": "(?:^|_)maturity(?:_|$)",
+      "keyExcludeIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ja",
+      "category": "glossary_maturity_badge_bleed",
+      "basePattern": "\\bgeneral\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\(G\\)",
+      "bannedIgnoreCase": false,
+      "keyExcludePattern": "(?:^|_)maturity(?:_|$)",
+      "keyExcludeIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_maturity_badge_bleed",
+      "basePattern": "\\bgeneral\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\(G\\)",
+      "bannedIgnoreCase": false,
+      "keyExcludePattern": "(?:^|_)maturity(?:_|$)",
+      "keyExcludeIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_contact_sheet_mistranslation",
+      "basePattern": "\\bcontact\\s+sheets?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "لوحة\\s+الاتصال",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_lovense_setup_mistranslation",
+      "basePattern": "\\bsettings\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "ستينينغز",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ja",
+      "category": "glossary_lovense_setup_mistranslation",
+      "basePattern": "\\bno\\s+toys\\s+discovered\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "未発見のおもちゃはありません",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "*",
+      "category": "glossary_arrow_path_corruption",
+      "basePattern": "→",
+      "baseIgnoreCase": false,
+      "bannedPattern": "\\^",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ja",
+      "category": "glossary_inventory_stock_mistranslation",
+      "basePattern": "\\binventor(?:y|ies)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "在庫",
+      "bannedIgnoreCase": false,
+      "keyExcludePattern": "^inventory_marketplace_",
+      "keyExcludeIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ko",
+      "category": "glossary_inventory_stock_mistranslation",
+      "basePattern": "\\binventor(?:y|ies)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "재고",
+      "bannedIgnoreCase": false,
+      "keyExcludePattern": "^inventory_marketplace_",
+      "keyExcludeIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ko",
+      "category": "glossary_bake_culinary_mistranslation",
+      "basePattern": "\\b(?:re-?)?bak(?:e|ed|es|ing)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "다시\\s*굽기",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ko",
+      "category": "glossary_quote_citation_mistranslation",
+      "basePattern": "\\bquot(?:es?|ed|ing)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "(?<![가-힣])인용",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ko",
+      "category": "glossary_ko_from_prefix_mistranslation",
+      "basePattern": "^\\s*from\\s*:",
+      "baseIgnoreCase": true,
+      "bannedPattern": "^\\s*부터\\s*:",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_zh_nmt_hallucination",
+      "basePattern": ".",
+      "baseIgnoreCase": false,
+      "bannedPattern": "使用过时参数|coauthors|请检查\\s*url\\s*=|url\\s*=\\s*值",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_ar_domain_mistranslation",
+      "basePattern": "\\bcontrollers?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "المراقب\\s+المالي",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_ar_domain_mistranslation",
+      "basePattern": "\\bbroadcast\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "جهاز\\s+إرسال",
+      "bannedIgnoreCase": false
+    }
+  ]
+}

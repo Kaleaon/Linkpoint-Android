@@ -1236,7 +1236,10 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
                                             freshInv.findItem(it) == null
                                     }
                                 when {
-                                    cofEntry.assetType == AT_LINK_FOLDER -> add(cofEntry.id)
+                                    // Delegate AT_LINK_FOLDER updates to cofCoordinator.syncAddItems
+                                    // via baseOutfitUpdate so matching links are preserved and stale
+                                    // links are only deleted after a replacement link succeeds.
+                                    cofEntry.assetType == AT_LINK_FOLDER -> Unit
 
                                     // Purge broken AT_LINK entries (null/zero target or cyclic chain).
                                     cofEntry.assetType == AT_LINK && validatedTargetId == null -> add(cofEntry.id)

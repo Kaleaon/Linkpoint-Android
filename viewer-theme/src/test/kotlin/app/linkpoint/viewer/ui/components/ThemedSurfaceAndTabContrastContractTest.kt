@@ -11,6 +11,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.TonalSurfaceTier
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
@@ -1396,5 +1397,57 @@ class ThemedSurfaceAndTabContrastContractTest {
                 failures.take(40).joinToString("\n"),
             failures.isEmpty(),
         )
+    }
+
+    @Test
+    fun resolveThemedTabRowStyleScalesSegmentedTextIndicatorHeightInHighContrast() {
+        val textSegPacks = LayoutPacks.ALL.filter { it.look.seg == SegStyle.TEXT }
+        assertTrue(
+            "Expected RULE_RAIL among SegStyle.TEXT packs",
+            LayoutPacks.RULE_RAIL in textSegPacks,
+        )
+        val palette = Palettes.ALL.first()
+
+        for (pack in textSegPacks) {
+            val stdCs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, pack, stdCs, highContrast = false)
+            val stdLook = LookResolver.resolve(pack, stdCs, stdExtra, highContrast = false)
+            val stdStyle = resolveThemedTabRowStyle(look = stdLook, colorScheme = stdCs)
+            assertEquals("${pack.key} standard indicatorHeight must be 2.dp", 2.dp, stdStyle.indicatorHeight)
+            assertTrue(
+                "${pack.key} standard indicatorHeight (${stdStyle.indicatorHeight}) must exceed dividerThickness (${stdStyle.dividerThickness})",
+                requireNotNull(stdStyle.indicatorHeight) > stdStyle.dividerThickness,
+            )
+
+            val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, pack, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, highContrast = true)
+            val hcStyle = resolveThemedTabRowStyle(look = hcLook, colorScheme = hcCs)
+            assertEquals("${pack.key} High Contrast indicatorHeight must be 3.dp", 3.dp, hcStyle.indicatorHeight)
+            assertTrue(
+                "${pack.key} High Contrast indicatorHeight (${hcStyle.indicatorHeight}) must exceed dividerThickness (${hcStyle.dividerThickness})",
+                requireNotNull(hcStyle.indicatorHeight) > hcStyle.dividerThickness,
+            )
+        }
+
+        // SegStyle.PIVOT keeps 2.dp in both standard and High Contrast modes.
+        val pivotPack = LayoutPacks.METRO
+        for (highContrast in listOf(false, true)) {
+            val cs = buildLinkpointColorScheme(palette, pivotPack, highContrast = highContrast)
+            val extra = buildLinkpointExtraColors(palette, pivotPack, cs, highContrast = highContrast)
+            val look = LookResolver.resolve(pivotPack, cs, extra, highContrast = highContrast)
+            val style = resolveThemedTabRowStyle(look = look, colorScheme = cs)
+            assertEquals("METRO (hc=$highContrast) indicatorHeight must be 2.dp", 2.dp, style.indicatorHeight)
+        }
+
+        // Non-text, non-pivot packs keep null so Material 3 default indicator height is used.
+        val defaultPack = LayoutPacks.DEFAULT
+        for (highContrast in listOf(false, true)) {
+            val cs = buildLinkpointColorScheme(palette, defaultPack, highContrast = highContrast)
+            val extra = buildLinkpointExtraColors(palette, defaultPack, cs, highContrast = highContrast)
+            val look = LookResolver.resolve(defaultPack, cs, extra, highContrast = highContrast)
+            val style = resolveThemedTabRowStyle(look = look, colorScheme = cs)
+            assertNull("DEFAULT (hc=$highContrast) indicatorHeight must be null", style.indicatorHeight)
+        }
     }
 }
