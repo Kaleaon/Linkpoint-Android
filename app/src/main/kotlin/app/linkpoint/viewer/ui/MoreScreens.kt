@@ -17,7 +17,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -109,18 +108,36 @@ internal fun toggleMoreSectionCollapsed(
  * - `600.dp..839.dp` -> 3 columns (medium / foldable)
  * - `>= 840.dp` -> 4 columns (expanded tablet / desktop)
  *
- * Delegates to [moreHubTileColumnsForWidth] so looser [densityTokens] padding steps down columns
- * whenever remaining per-tile text width falls below [MORE_HUB_TILE_MIN_TEXT_WIDTH].
+ * When [densityTokens] is provided, steps down columns using Metro's true horizontal geometry
+ * (no outer section card padding and a vertically stacked icon, so only outer screen padding,
+ * column gaps, and per-tile card padding are subtracted) whenever remaining per-tile text width
+ * falls below [MORE_HUB_TILE_MIN_TEXT_WIDTH].
  */
 internal fun metroMoreTileColumnsForWidth(
     availableWidth: Dp,
     fontScale: Float = 1f,
     densityTokens: ResolvedDensityTokens? = null,
-): Int = moreHubTileColumnsForWidth(
-    availableWidth = availableWidth,
-    fontScale = fontScale,
-    densityTokens = densityTokens,
-)
+): Int {
+    var columns = when {
+        availableWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT || fontScale >= 1.5f -> 1
+        availableWidth >= 840.dp -> 4
+        availableWidth >= 600.dp -> 3
+        else -> 2
+    }
+    if (densityTokens != null && columns > 1) {
+        val gridContentWidth = availableWidth - (densityTokens.screenPadding * 2)
+        val tileFixedChromeWidth = densityTokens.cardPadding * 2
+        while (columns > 1) {
+            val tileWidth = (gridContentWidth - densityTokens.listSpacing * (columns - 1)) / columns
+            val textWidth = tileWidth - tileFixedChromeWidth
+            if (textWidth >= MORE_HUB_TILE_MIN_TEXT_WIDTH) {
+                break
+            }
+            columns -= 1
+        }
+    }
+    return columns
+}
 
 internal fun metroMoreTileColorPairs(cs: ColorScheme): List<Pair<Color, Color>> = listOf(
     cs.primary to cs.onPrimary,
@@ -904,7 +921,6 @@ fun MoreScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 },
-                                respectLookChips = true,
                                 modifier =
                                 Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

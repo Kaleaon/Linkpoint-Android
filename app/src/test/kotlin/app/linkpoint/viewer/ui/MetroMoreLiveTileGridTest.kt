@@ -51,22 +51,26 @@ class MetroMoreLiveTileGridTest {
         assertEquals(4, metroMoreTileColumnsForWidth(840.dp, densityTokens = metroTokens))
         assertEquals(1, metroMoreTileColumnsForWidth(1024.dp, fontScale = 1.5f, densityTokens = metroTokens))
 
-        // STANDARD density keeps 2 columns at 360dp (85dp text width >= 80dp floor) and steps down
-        // when wider card/screen padding narrows remaining text width below 80dp.
+        // STANDARD density keeps 2/3/4 columns at phone/medium/tablet widths under Metro's
+        // vertical-icon geometry (no outer section card or side icon box).
         assertEquals(2, metroMoreTileColumnsForWidth(360.dp, densityTokens = standardTokens))
         assertEquals(3, metroMoreTileColumnsForWidth(600.dp, densityTokens = standardTokens))
         assertEquals(4, metroMoreTileColumnsForWidth(840.dp, densityTokens = standardTokens))
-        val tighterStandardTokens = standardTokens.copy(cardPadding = 16.dp)
-        assertEquals(1, metroMoreTileColumnsForWidth(360.dp, densityTokens = tighterStandardTokens))
-        assertEquals(2, metroMoreTileColumnsForWidth(411.dp, densityTokens = tighterStandardTokens))
 
-        // COMFORTABLE density steps down from 2 columns to 1 at 360dp (65dp text width < 80dp floor)
-        // and recovers multi-column layouts once width provides >= 80dp per tile.
-        assertEquals(1, metroMoreTileColumnsForWidth(360.dp, densityTokens = comfortableTokens))
+        // COMFORTABLE density keeps 2 columns across 360dp..389dp phones (157dp tile width,
+        // 125dp text width >= 80dp floor) and preserves 3/4 columns at medium/tablet widths.
+        assertEquals(2, metroMoreTileColumnsForWidth(360.dp, densityTokens = comfortableTokens))
+        assertEquals(2, metroMoreTileColumnsForWidth(389.dp, densityTokens = comfortableTokens))
         assertEquals(2, metroMoreTileColumnsForWidth(411.dp, densityTokens = comfortableTokens))
         assertEquals(3, metroMoreTileColumnsForWidth(600.dp, densityTokens = comfortableTokens))
         assertEquals(4, metroMoreTileColumnsForWidth(840.dp, densityTokens = comfortableTokens))
         assertEquals(1, metroMoreTileColumnsForWidth(1024.dp, fontScale = 1.5f, densityTokens = comfortableTokens))
+
+        // Extreme padding tokens still step down columns whenever remaining per-tile text width
+        // falls below the 80dp floor (at 360dp with cardPadding=40dp: 157dp - 80dp = 77dp < 80dp).
+        val extremePaddingTokens = comfortableTokens.copy(cardPadding = 40.dp)
+        assertEquals(1, metroMoreTileColumnsForWidth(360.dp, densityTokens = extremePaddingTokens))
+        assertEquals(2, metroMoreTileColumnsForWidth(411.dp, densityTokens = extremePaddingTokens))
     }
 
     @Test

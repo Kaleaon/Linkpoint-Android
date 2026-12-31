@@ -9,8 +9,7 @@ import org.junit.Test
 
 class NavigationAndSplitCockpitTest {
 
-    private fun uiSource(fileName: String): String =
-        KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$fileName")
+    private fun uiSource(fileName: String): String = KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$fileName")
 
     @Test
     fun navDestination_hasCanonicalTwelveItemsAndSixCompactItems() {

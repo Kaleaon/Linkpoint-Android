@@ -186,11 +186,11 @@ class Win95CompactHeaderActionTrayComposeRobolectricTest {
             )
 
             assertContainedInTray("topbar_sound_button", trayBounds, paletteKey)
-            assertContainedInTray("topbar_balance_pill", trayBounds, paletteKey, checkMinTouchTarget = false)
-            assertContainedInTray("topbar_more_actions_button", trayBounds, paletteKey)
+            assertContainedInTray("topbar_account_hub_button", trayBounds, paletteKey)
 
+            composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+            composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
             composeRule.onNodeWithTag("topbar_appearance_button").assertDoesNotExist()
-            composeRule.onNodeWithTag("topbar_account_hub_button").assertDoesNotExist()
 
             val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
             assertTrue(
@@ -249,10 +249,10 @@ class Win95CompactHeaderActionTrayComposeRobolectricTest {
             )
 
             assertContainedInTray("topbar_sound_button", trayBounds, paletteKey)
-            assertContainedInTray("topbar_balance_pill", trayBounds, paletteKey, checkMinTouchTarget = false)
             assertContainedInTray("topbar_notifications_button", trayBounds, paletteKey)
-            assertContainedInTray("topbar_appearance_button", trayBounds, paletteKey)
             assertContainedInTray("topbar_account_hub_button", trayBounds, paletteKey)
+            composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+            composeRule.onNodeWithTag("topbar_appearance_button").assertDoesNotExist()
             composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
 
             val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
@@ -313,7 +313,8 @@ class Win95CompactHeaderActionTrayComposeRobolectricTest {
             )
 
             assertContainedInTray("topbar_sound_button", trayBounds, paletteKey)
-            assertContainedInTray("topbar_more_actions_button", trayBounds, paletteKey)
+            assertContainedInTray("topbar_account_hub_button", trayBounds, paletteKey)
+            composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
             composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
 
             val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
@@ -354,7 +355,8 @@ class Win95CompactHeaderActionTrayComposeRobolectricTest {
 
         composeRule.onNodeWithTag("shell_win95_compact_action_tray").assertDoesNotExist()
         composeRule.onNodeWithTag("topbar_sound_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("topbar_more_actions_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
     }
 
     @Test
