@@ -508,6 +508,7 @@ enum class SectionTitleDividerKind {
     SINGLE,
     DOUBLE_EDITORIAL,
     ART_DECO_RULE,
+    STARGATE_TACTICAL_RULE,
 }
 
 /**

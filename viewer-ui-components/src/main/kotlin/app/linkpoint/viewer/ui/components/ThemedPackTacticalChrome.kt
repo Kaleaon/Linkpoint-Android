@@ -31,7 +31,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -952,6 +954,145 @@ fun StargateChevronTelemetryAccent(
             chevronPath.lineTo(left, size.height)
             chevronPath.close()
             drawPath(path = chevronPath, color = color)
+        }
+    }
+}
+
+/**
+ * Deterministic pixel geometry for [StargateChevronBadge] so LTR and RTL orientations
+ * mirror cleanly without clipping or per-frame allocations.
+ */
+@Immutable
+data class StargateChevronBadgeGeometry(
+    val chevronLeft: Float,
+    val chevronRight: Float,
+    val tipInset: Float,
+    val pipLeft: Float?,
+    val pipRight: Float?,
+)
+
+/**
+ * Computes LTR/RTL horizontal coordinates for [StargateChevronBadge]'s angled trapezoid chevron
+ * and optional trailing tactical lock pip.
+ */
+fun resolveStargateChevronBadgeGeometry(
+    widthPx: Float,
+    heightPx: Float,
+    maxTipPx: Float,
+    pipGapPx: Float,
+    pipWidthPx: Float,
+    isRtl: Boolean,
+): StargateChevronBadgeGeometry {
+    val safeW = widthPx.coerceAtLeast(0f)
+    val safeH = heightPx.coerceAtLeast(0f)
+    val includePip = safeW >= (pipWidthPx + pipGapPx + 6f) && pipWidthPx > 0f && safeH > 0f
+    val chevronWidth = if (includePip) {
+        (safeW - pipWidthPx - pipGapPx).coerceAtLeast(safeW * 0.65f)
+    } else {
+        safeW
+    }
+    val tip = minOf(
+        maxTipPx.coerceAtLeast(0f),
+        chevronWidth * 0.25f,
+        safeH * 0.45f,
+    ).coerceAtLeast(0f)
+    return if (isRtl) {
+        val chevronRight = safeW
+        val chevronLeft = (safeW - chevronWidth).coerceAtLeast(0f)
+        val pipRight = if (includePip) (chevronLeft - pipGapPx).coerceAtLeast(0f) else null
+        val pipLeft = if (includePip && pipRight != null && pipRight > 0f) {
+            (pipRight - pipWidthPx).coerceAtLeast(0f)
+        } else {
+            null
+        }
+        StargateChevronBadgeGeometry(
+            chevronLeft = chevronLeft,
+            chevronRight = chevronRight,
+            tipInset = tip,
+            pipLeft = pipLeft,
+            pipRight = if (pipLeft != null) pipRight else null,
+        )
+    } else {
+        val chevronLeft = 0f
+        val chevronRight = chevronWidth.coerceAtMost(safeW)
+        val pipLeft = if (includePip) (chevronRight + pipGapPx).coerceAtMost(safeW) else null
+        val pipRight = if (includePip && pipLeft != null && pipLeft < safeW) {
+            (pipLeft + pipWidthPx).coerceAtMost(safeW)
+        } else {
+            null
+        }
+        StargateChevronBadgeGeometry(
+            chevronLeft = chevronLeft,
+            chevronRight = chevronRight,
+            tipInset = tip,
+            pipLeft = if (pipRight != null) pipLeft else null,
+            pipRight = pipRight,
+        )
+    }
+}
+
+/**
+ * Shared Stargate Command angled trapezoid chevron badge matching `StargateChevronStrip` and
+ * [StargateChevronTelemetryAccent]. Resolves WCAG 2.2 AA contrast-verified colors via
+ * [stargateTacticalColors], respects [layoutDirection] (LTR/RTL), reuses a remembered [Path],
+ * and always clears TalkBack semantics as a decorative chrome indicator.
+ */
+@Composable
+fun StargateChevronBadge(
+    modifier: Modifier = Modifier,
+    width: Dp = 14.dp,
+    height: Dp = 8.dp,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    surfaceBackground: Color = LocalThemedSurfaceBackdropColor.current ?: MaterialTheme.colorScheme.surfaceContainerLow,
+    highContrast: Boolean = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast,
+    layoutDirection: LayoutDirection = LocalLayoutDirection.current,
+    testTag: String? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val tactical = remember(cs, accentColor, surfaceBackground, highContrast) {
+        stargateTacticalColors(
+            colorScheme = cs,
+            accentColor = accentColor,
+            surfaceBackground = surfaceBackground,
+            highContrast = highContrast,
+        )
+    }
+    val chevronPath = remember { Path() }
+    val isRtl = layoutDirection == LayoutDirection.Rtl
+    Canvas(
+        modifier = modifier
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            .clearAndSetSemantics {}
+            .size(width = width, height = height)
+            .clipToBounds(),
+    ) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
+        val geometry = resolveStargateChevronBadgeGeometry(
+            widthPx = size.width,
+            heightPx = size.height,
+            maxTipPx = 2.5.dp.toPx(),
+            pipGapPx = 1.5.dp.toPx(),
+            pipWidthPx = 2.dp.toPx(),
+            isRtl = isRtl,
+        )
+        chevronPath.rewind()
+        chevronPath.moveTo(geometry.chevronLeft + geometry.tipInset, 0f)
+        chevronPath.lineTo(geometry.chevronRight - geometry.tipInset, 0f)
+        chevronPath.lineTo(geometry.chevronRight, size.height)
+        chevronPath.lineTo(geometry.chevronLeft, size.height)
+        chevronPath.close()
+        drawPath(path = chevronPath, color = tactical.chevronActive)
+
+        val pipLeft = geometry.pipLeft
+        val pipRight = geometry.pipRight
+        if (pipLeft != null && pipRight != null && pipRight > pipLeft) {
+            val pipHeight = (size.height * 0.55f).coerceAtLeast(1f)
+            val pipTop = (size.height - pipHeight) * 0.5f
+            drawRect(
+                color = tactical.chevronIdle,
+                topLeft = Offset(pipLeft, pipTop),
+                size = Size(pipRight - pipLeft, pipHeight),
+            )
         }
     }
 }

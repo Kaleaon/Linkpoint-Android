@@ -1394,7 +1394,7 @@ fun resolveSectionTitleChrome(navChrome: NavChrome): SectionTitleChromeTokens = 
     )
 
     NavChrome.STARGATE_COMMAND -> SectionTitleChromeTokens(
-        dividerKind = SectionTitleDividerKind.NONE,
+        dividerKind = SectionTitleDividerKind.STARGATE_TACTICAL_RULE,
         typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
         leadingIndicator = SectionTitleLeadingIndicator.STARGATE_CHEVRON,
         titleColorRole = SectionTitleColorRole.PRIMARY,
