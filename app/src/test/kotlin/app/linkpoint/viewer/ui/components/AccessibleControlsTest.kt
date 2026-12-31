@@ -1793,11 +1793,10 @@ class AccessibleControlsTest {
 
     @Test
     fun themedHudChipExposesNonColorCuesLabelInNameAndSelectableGroups() {
-        val chromeSrc =
-            listOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedHudChrome.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt",
-            ).joinToString("\n") { resolveAppFile(it).readText() }
+        val chromeSrc = KotlinPackageSourceLookup.readPackageSource(
+            moduleDir = "viewer-ui-components",
+            packageName = "app.linkpoint.viewer.ui.components",
+        )
         assertTrue("ThemedHudChip must bind checked to Modifier.audioToggleable", chromeSrc.contains("Modifier.audioToggleable("))
         assertTrue(
             "ThemedHudChip must bind selected to Modifier.audioSelectable",
