@@ -78,6 +78,14 @@ internal fun resolveCameraMovementStep(
     autoPilotIdle: Boolean,
     cameraTurnPulseActive: Boolean,
 ): CameraMovementStep {
+    if (mode == CameraMode.FLYCAM) {
+        return CameraMovementStep(
+            shouldDispatch = false,
+            avatarYaw = CameraRig.wrapAngle(currentAvatarYaw),
+            effectiveTurn = 0,
+            headingChangedFromCamera = false,
+        )
+    }
     val coupled = mode.couplesAvatarHeading
     val targetAvatarYaw = if (coupled) {
         CameraRig.wrapAngle(cameraYaw - lockedYawOffset)

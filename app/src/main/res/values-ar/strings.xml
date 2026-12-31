@@ -130,6 +130,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d د</string>
     <string name="bedtime_wind_down_title">الاسترخاء قبل النوم</string>
     <string name="bedtime_wind_down_when_ends_label">عند انتهاء المؤقت</string>
+    <string name="camera_mode_flycam">كاميرا حرة</string>
     <string name="camera_mode_follow">أتبع</string>
     <string name="camera_mode_free_orbit">المدار الحر</string>
     <string name="camera_mode_mouselook">منظور الشخص الأول</string>

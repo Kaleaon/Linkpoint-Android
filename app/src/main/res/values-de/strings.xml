@@ -122,6 +122,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d Min.</string>
     <string name="bedtime_wind_down_title">Abendruhe</string>
     <string name="bedtime_wind_down_when_ends_label">Wenn der Timer endet</string>
+    <string name="camera_mode_flycam">Freie Kamera</string>
     <string name="camera_mode_follow">Folgen</string>
     <string name="camera_mode_free_orbit">Freie Bahn</string>
     <string name="camera_mode_mouselook">Mausblick</string>

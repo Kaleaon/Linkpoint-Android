@@ -124,6 +124,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d min</string>
     <string name="bedtime_wind_down_title">Descanso nocturno</string>
     <string name="bedtime_wind_down_when_ends_label">Al finalizar el temporizador</string>
+    <string name="camera_mode_flycam">Cámara libre</string>
     <string name="camera_mode_follow">Seguir</string>
     <string name="camera_mode_free_orbit">Orbit libre</string>
     <string name="camera_mode_mouselook">Vista en 1.ª persona</string>

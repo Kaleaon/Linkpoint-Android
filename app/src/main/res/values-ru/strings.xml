@@ -126,6 +126,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d мин</string>
     <string name="bedtime_wind_down_title">Отдых перед сном</string>
     <string name="bedtime_wind_down_when_ends_label">По окончании таймера</string>
+    <string name="camera_mode_flycam">Флайкам</string>
     <string name="camera_mode_follow">Следование</string>
     <string name="camera_mode_free_orbit">Свободная орбита</string>
     <string name="camera_mode_mouselook">От первого лица</string>

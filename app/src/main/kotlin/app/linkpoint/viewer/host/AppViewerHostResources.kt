@@ -153,6 +153,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_WORLD_ACTION_STRAFE_LEFT -> R.string.enum_world_action_strafe_left
         ViewerHostStringKey.ENUM_WORLD_ACTION_STRAFE_RIGHT -> R.string.enum_world_action_strafe_right
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_FLY -> R.string.enum_world_action_toggle_fly
+        ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_FLYCAM -> R.string.enum_world_action_toggle_flycam
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_MASTER_MUTE -> R.string.enum_world_action_toggle_master_mute
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_MOUSELOOK -> R.string.enum_world_action_toggle_mouselook
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_RUN -> R.string.enum_world_action_toggle_run
