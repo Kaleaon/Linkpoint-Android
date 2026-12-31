@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
+import android.util.Log
 import androidx.core.graphics.createBitmap
 import app.linkpoint.core.DeviceTier
 import com.google.android.filament.Engine
@@ -9,6 +10,7 @@ import com.google.android.filament.EntityManager
 import com.google.android.filament.RenderTarget
 import com.google.android.filament.Texture
 import com.google.android.filament.View
+import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
@@ -269,8 +271,105 @@ object OffscreenHiResSnapshotPolicy {
     }
 
     /**
+     * Stream tightly packed RGBA8 bytes from [rgbaBuffer] one scanline at a time into Android
+     * `ARGB_8888` pixel ints without allocating full-frame intermediate arrays.
+     *
+     * Uses reusable `O(width)` scratch buffers (`ByteArray(width * 4)` and `IntArray(width)`)
+     * and bulk row reads (`ByteBuffer.get(rowBytes)`), preserves the caller's [rgbaBuffer]
+     * position/limit via [ByteBuffer.duplicate], and flips rows vertically when [isBottomUp]
+     * is `true` (Filament `readPixels` bottom-left origin convention).
+     */
+    inline fun decodeRgba8BufferRowsToArgb(
+        rgbaBuffer: ByteBuffer,
+        width: Int,
+        height: Int,
+        isBottomUp: Boolean = true,
+        onRowArgb: (dstY: Int, rowArgb: IntArray) -> Unit,
+    ) {
+        validateRgba8Buffer(rgbaBuffer, width, height)
+        val view = rgbaBuffer.duplicate()
+        val basePosition = view.position()
+        val rowStride = width * 4
+        val rowBytes = ByteArray(rowStride)
+        val rowArgb = IntArray(width)
+        for (dstY in 0 until height) {
+            val srcY = if (isBottomUp) height - 1 - dstY else dstY
+            if (isBottomUp) {
+                view.position(basePosition + srcY * rowStride)
+            }
+            view.get(rowBytes)
+            var srcOffset = 0
+            for (x in 0 until width) {
+                val r = rowBytes[srcOffset].toInt() and 0xFF
+                val g = rowBytes[srcOffset + 1].toInt() and 0xFF
+                val b = rowBytes[srcOffset + 2].toInt() and 0xFF
+                val a = rowBytes[srcOffset + 3].toInt() and 0xFF
+                rowArgb[x] = (a shl 24) or (r shl 16) or (g shl 8) or b
+                srcOffset += 4
+            }
+            onRowArgb(dstY, rowArgb)
+        }
+    }
+
+    /**
      * Build an Android [Bitmap] (`ARGB_8888`, preserving [preferredColorSpace] when supplied)
-     * from tightly packed Filament RGBA8 readback bytes.
+     * by streaming single scanlines directly from [rgbaBuffer] into [Bitmap.setPixels].
+     *
+     * Allocates only `O(width)` transient JVM scratch buffers instead of full-frame intermediate
+     * arrays, and recycles any partially populated [Bitmap] if decoding fails mid-loop.
+     */
+    fun decodeRgba8BufferToBitmap(
+        rgbaBuffer: ByteBuffer,
+        width: Int,
+        height: Int,
+        preferredColorSpace: ColorSpace? = null,
+        isBottomUp: Boolean = true,
+    ): Bitmap = decodeRgba8BufferToBitmap(
+        rgbaBuffer = rgbaBuffer,
+        width = width,
+        height = height,
+        preferredColorSpace = preferredColorSpace,
+        isBottomUp = isBottomUp,
+        writeRow = { bitmap, dstY, rowArgb ->
+            bitmap.setPixels(rowArgb, 0, width, 0, dstY, width, 1)
+        },
+    )
+
+    internal inline fun decodeRgba8BufferToBitmap(
+        rgbaBuffer: ByteBuffer,
+        width: Int,
+        height: Int,
+        preferredColorSpace: ColorSpace? = null,
+        isBottomUp: Boolean = true,
+        writeRow: (bitmap: Bitmap, dstY: Int, rowArgb: IntArray) -> Unit,
+    ): Bitmap {
+        validateRgba8Buffer(rgbaBuffer, width, height)
+        val bitmap = if (preferredColorSpace != null) {
+            createBitmap(width, height, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = preferredColorSpace)
+        } else {
+            createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        }
+        try {
+            decodeRgba8BufferRowsToArgb(
+                rgbaBuffer = rgbaBuffer,
+                width = width,
+                height = height,
+                isBottomUp = isBottomUp,
+            ) { dstY, rowArgb ->
+                writeRow(bitmap, dstY, rowArgb)
+            }
+            return bitmap
+        } catch (t: Throwable) {
+            if (!bitmap.isRecycled) {
+                bitmap.recycle()
+            }
+            throw t
+        }
+    }
+
+    /**
+     * Build an Android [Bitmap] (`ARGB_8888`, preserving [preferredColorSpace] when supplied)
+     * from tightly packed Filament RGBA8 readback bytes using `O(width)` scanline streaming.
      */
     fun decodeRgba8ToBitmap(
         rgbaBytes: ByteArray,
@@ -278,15 +377,29 @@ object OffscreenHiResSnapshotPolicy {
         height: Int,
         preferredColorSpace: ColorSpace? = null,
         isBottomUp: Boolean = true,
-    ): Bitmap {
-        val pixels = decodeRgba8ToArgbPixels(rgbaBytes, width, height, isBottomUp)
-        val bitmap = if (preferredColorSpace != null) {
-            createBitmap(width, height, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = preferredColorSpace)
-        } else {
-            createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    ): Bitmap = decodeRgba8BufferToBitmap(
+        rgbaBuffer = ByteBuffer.wrap(rgbaBytes),
+        width = width,
+        height = height,
+        preferredColorSpace = preferredColorSpace,
+        isBottomUp = isBottomUp,
+    )
+
+    @PublishedApi
+    internal fun validateRgba8Buffer(
+        rgbaBuffer: ByteBuffer,
+        width: Int,
+        height: Int,
+    ) {
+        require(width > 0 && height > 0) { "Dimensions must be positive (${width}x$height)" }
+        val expectedBytesLong = width.toLong() * height.toLong() * 4L
+        require(expectedBytesLong <= Int.MAX_VALUE.toLong()) {
+            "RGBA8 image too large (${width}x$height)"
         }
-        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
-        return bitmap
+        val expectedBytes = expectedBytesLong.toInt()
+        require(rgbaBuffer.remaining() >= expectedBytes) {
+            "RGBA8 buffer too small: ${rgbaBuffer.remaining()} < $expectedBytes"
+        }
     }
 }
 
@@ -342,6 +455,8 @@ internal class PendingHiResSnapshotRequest(
     }
 }
 
+private const val OFFSCREEN_SNAPSHOT_LOG_TAG = "OffscreenHiResSnapshot"
+
 /**
  * Executes the completion and cleanup lifecycle for an asynchronous offscreen high-resolution
  * snapshot `readRenderTargetPixels` callback. Always clears the direct readback buffer in
@@ -360,6 +475,15 @@ internal fun <T : HdrCaptureResourceHandle, B> finishOffscreenSnapshotReadbackCa
     handle: T,
     scheduleNativeCleanup: (() -> Unit) -> Unit,
     releaseNative: (T) -> Unit,
+    onOutOfMemory: (OutOfMemoryError) -> Unit = { err ->
+        val _ = runCatching {
+            Log.e(
+                OFFSCREEN_SNAPSHOT_LOG_TAG,
+                "Out of memory decoding offscreen high-resolution snapshot; falling back to PixelCopy",
+                err,
+            )
+        }
+    },
 ) {
     try {
         if (cancelled || destroyed || teardownAbandoned() || !hasBuffer) {
@@ -367,6 +491,9 @@ internal fun <T : HdrCaptureResourceHandle, B> finishOffscreenSnapshotReadbackCa
         } else {
             finishRequest(decodeBitmap())
         }
+    } catch (oom: OutOfMemoryError) {
+        onOutOfMemory(oom)
+        finishRequest(null)
     } catch (_: Throwable) {
         finishRequest(null)
     } finally {
