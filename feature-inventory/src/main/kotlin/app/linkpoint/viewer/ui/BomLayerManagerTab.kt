@@ -1,22 +1,26 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,7 +61,9 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -66,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -351,11 +358,9 @@ fun BomLayerManagerTab(
         }
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = LocalLinkpointDensity.current.cardContentPadding.withShellOverlayBottom(),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
+    val bomContentPadding = LocalLinkpointDensity.current.cardContentPadding.withShellOverlayBottom()
+    val bomListSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val controlsItems: LazyListScope.() -> Unit = {
         item(key = "bom_manager_header") {
             ThemedToolPanel(
                 title = bomHeaderTitle,
@@ -651,7 +656,9 @@ fun BomLayerManagerTab(
                 }
             }
         }
+    }
 
+    val stackAndAttachmentItems: LazyListScope.() -> Unit = {
         if (categoryFilter != LayerManagerCategory.ATTACHMENTS) {
             item(key = "sec_active_stacks") {
                 val totalLayers = slotStacks.sumOf { it.layers.size }
@@ -830,6 +837,54 @@ fun BomLayerManagerTab(
                             }
                         },
                     )
+                }
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val adaptiveSheetSpec = resolveAdaptiveSheetSpec(
+            windowWidthDp = maxWidth,
+            archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+            windowHeightDp = maxHeight,
+        )
+        CompositionLocalProvider(LocalAdaptiveSheetSpec provides adaptiveSheetSpec) {
+            if (adaptiveSheetSpec.twoColumn) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("bom_layer_manager_two_column"),
+                    horizontalArrangement = Arrangement.spacedBy(bomListSpacing),
+                ) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(0.44f)
+                            .fillMaxHeight()
+                            .testTag("bom_layer_manager_controls_column"),
+                        contentPadding = bomContentPadding,
+                        verticalArrangement = Arrangement.spacedBy(bomListSpacing),
+                    ) {
+                        controlsItems()
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(0.56f)
+                            .fillMaxHeight()
+                            .testTag("bom_layer_manager_stacks_column"),
+                        contentPadding = bomContentPadding,
+                        verticalArrangement = Arrangement.spacedBy(bomListSpacing),
+                    ) {
+                        stackAndAttachmentItems()
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = bomContentPadding,
+                    verticalArrangement = Arrangement.spacedBy(bomListSpacing),
+                ) {
+                    controlsItems()
+                    stackAndAttachmentItems()
                 }
             }
         }

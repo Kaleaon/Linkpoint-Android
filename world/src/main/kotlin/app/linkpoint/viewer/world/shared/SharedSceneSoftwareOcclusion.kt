@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.Vec3
@@ -27,6 +28,8 @@ internal fun SharedSceneCuller.applySoftwareOcclusionCulling(
     exemptLocalIds: Set<Long>,
     config: OcclusionCullingConfig,
     scratch: SharedSceneCuller.Scratch,
+    sunShadowVolume: SunShadowCullingVolume? = null,
+    projectorShadowFrustums: List<FrustumCuller> = emptyList(),
 ): OcclusionPassOutcome {
     val viewProj = config.viewProj
     if (!config.enabled || viewProj == null || viewProj.size < 16 ||
@@ -54,7 +57,7 @@ internal fun SharedSceneCuller.applySoftwareOcclusionCulling(
     // 1. Select conservative opaque box prim and solid mesh proxy occluders sorted by screen coverage.
     for (i in 0 until candidates.size) {
         val c = candidates[i]
-        if (c.reflectionOnly || (c.visibilityMask and SceneDrawCandidate.PASS_SECONDARY_MASK) != 0) continue
+        if (c.reflectionOnly || !c.isMainPass) continue
         if (c.ownerAvatar != null || c.obj.isAvatar) continue
         val isBox = SoftwareOcclusionPolicy.isEligibleOpaqueBoxOccluder(
             o = c.obj,
@@ -204,8 +207,8 @@ internal fun SharedSceneCuller.applySoftwareOcclusionCulling(
     var testCount = 0
     for (i in 0 until candidates.size) {
         val c = candidates[i]
-        // Preserve reflection-pass, near-guard, self, exempt, and functional exemptions.
-        if (c.reflectionOnly || (c.visibilityMask and SceneDrawCandidate.PASS_SECONDARY_MASK) != 0) continue
+        // Preserve non-main (reflection/shadow-only), near-guard, self, exempt, and functional exemptions.
+        if (c.reflectionOnly || !c.isMainPass) continue
         if (c.distSq <= NEAR_GUARD_DIST_SQ) continue
         val o = c.obj
         if (selfLocalId != null) {
@@ -340,12 +343,33 @@ internal fun SharedSceneCuller.applySoftwareOcclusionCulling(
     }
 
     // 5. Compact candidates in-place and collect confirmed-occluded IDs.
+    // Objects occluded from the main camera that still intersect an active sun or projector
+    // shadow volume are retained with shadow-only pass flags so they continue casting shadows
+    // without entering the main color or reflection passes.
+    val hasShadowVolumes = sunShadowVolume != null || projectorShadowFrustums.isNotEmpty()
     val occludedIds = HashSet<Long>(confirmedOccluded * 2)
     var writeIdx = 0
     for (readIdx in 0 until candidates.size) {
         val c = candidates[readIdx]
         if (occFlags[readIdx]) {
             val _ = occludedIds.add(c.obj.localId)
+            val shadowMask =
+                if (hasShadowVolumes) {
+                    resolveOccludedShadowMask(
+                        candidate = c,
+                        sunShadowVolume = sunShadowVolume,
+                        projectorShadowFrustums = projectorShadowFrustums,
+                    )
+                } else {
+                    0
+                }
+            if (shadowMask != 0) {
+                candidates[writeIdx] = c.copy(
+                    reflectionOnly = false,
+                    visibilityMask = shadowMask,
+                )
+                writeIdx++
+            }
         } else {
             if (writeIdx != readIdx) {
                 candidates[writeIdx] = c
@@ -357,4 +381,35 @@ internal fun SharedSceneCuller.applySoftwareOcclusionCulling(
         val _ = candidates.removeAt(i)
     }
     return OcclusionPassOutcome(confirmedOccluded, occludedIds, pendingOccluded)
+}
+
+private fun resolveOccludedShadowMask(
+    candidate: SceneDrawCandidate,
+    sunShadowVolume: SunShadowCullingVolume?,
+    projectorShadowFrustums: List<FrustumCuller>,
+): Int {
+    val o = candidate.obj
+    val cullRadius =
+        if (o.isAvatar || candidate.ownerAvatar != null) {
+            maxOf(SharedSceneCuller.worldObjectRadius(o), 1.5f)
+        } else {
+            SharedSceneCuller.worldObjectRadius(o)
+        }
+    val px = candidate.pos.x
+    val py = candidate.pos.y
+    val pz = candidate.pos.z
+    var mask = 0
+    if (sunShadowVolume != null && sunShadowVolume.intersectsSphere(px, py, pz, cullRadius)) {
+        val rawRadius = if (o.isAvatar) 1.5f else SharedSceneCuller.rawBoundingRadius(o)
+        if (o.isAvatar || !sunShadowVolume.isTinyObjectRejected(rawRadius, candidate.distSq)) {
+            mask = mask or SceneDrawCandidate.PASS_SUN_SHADOW
+        }
+    }
+    for (i in projectorShadowFrustums.indices) {
+        if (projectorShadowFrustums[i].intersectsSphere(px, py, pz, cullRadius)) {
+            mask = mask or SceneDrawCandidate.PASS_PROJECTOR_SHADOW
+            break
+        }
+    }
+    return mask
 }

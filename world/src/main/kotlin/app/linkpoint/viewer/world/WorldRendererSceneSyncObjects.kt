@@ -298,7 +298,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         var created = 0
         var staticCandidatesPrepared = 0
         var drawnCount = 0
-        val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, budget.lodScaleMultiplier)
+        val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, budget.lodScaleMultiplier, deviceTier)
         val eyeForAlpha = cullingParams.camPos
         val pendingStaticInstances = ArrayList<Pair<StaticInstanceBatchKey, PendingStaticInstance>>()
         visibleStaticCandidateIds.clear()
@@ -1159,7 +1159,8 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
             staticCandidatesPrepared >= budget.maxCreatePerSync ||
             gpuTextures.uploadsDeferredThisFrame ||
             geometryDrainResult.hasMoreReady ||
-            geometryWorker.hasReady()
+            geometryWorker.hasReady() ||
+            geometryWorker.hasPendingRiggedMeshFailures()
         ) {
             forceSync = true
         }
@@ -1250,7 +1251,7 @@ private fun WorldRenderer.buildPredictivePreloadPolicy(
     tierPolicy = RenderTierPolicy.forTier(deviceTier),
     budget = budget,
     avatarQuality = resolveAvatarQualityPolicy(budget),
-    worldPbrEnabled = pbrMaterialsEnabled,
+    worldPbrEnabled = effectivePbrMaterialsEnabled(),
     renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
     friendAvatarIds = friendAvatarIds,
     isAvatarJellyDolled = avatarRenderer::isJellyDolled,

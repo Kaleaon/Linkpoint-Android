@@ -64,6 +64,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -596,6 +597,13 @@ class PlanetRenderer(
         ),
     )
 
+    private data class PlanetMeshHandle(
+        val entity: Int,
+        val vertexBuffer: VertexBuffer,
+        val indexBuffer: IndexBuffer,
+        val ownedMaterialInstance: MaterialInstance? = null,
+    )
+
     private val entities = mutableListOf<Int>()
     private val vertexBuffers = mutableListOf<VertexBuffer>()
     private val indexBuffers = mutableListOf<IndexBuffer>()
@@ -606,7 +614,8 @@ class PlanetRenderer(
     private val motionVectorsOptions = View.MotionVectorsOptions()
     private val msaaOptions = View.MultiSampleAntiAliasingOptions()
     private val meshScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var meshLoadJob: Job? = null
+    private val meshReloadCoordinator = PlanetMeshReloadCoordinator<PlanetMeshHandle>()
+    private var meshesInitialized = false
     private var avatarEntity = 0
     private var skybox: Skybox? = null
 
@@ -660,28 +669,22 @@ class PlanetRenderer(
                 .also { sc.indirectLight = it }
 
             avatarEntity = buildAvatarMarker()
+            val initialTelemetry = displayPowerMonitor.telemetry.value
+            val initialResolution = PlanetRendererConfig.resolveMeshResolution(
+                settings = currentSettings,
+                powerConstrained = initialTelemetry.powerState.isPowerConstrained,
+                deviceTier = deviceTier,
+            )
             if (meshes != null) {
-                uploadTerrain(meshes.terrain)
-                uploadSea(meshes.sea)
+                meshReloadCoordinator.setInitialHandles(
+                    resolution = initialResolution,
+                    terrain = uploadTerrain(meshes.terrain),
+                    sea = uploadSea(meshes.sea),
+                )
             } else {
-                val initialTelemetry = displayPowerMonitor.telemetry.value
-                val meshResolution = PlanetRendererConfig.resolveMeshResolution(
-                    settings = settings,
-                    powerConstrained = initialTelemetry.powerState.isPowerConstrained,
-                    deviceTier = deviceTier,
-                )
-                meshLoadJob = PlanetMeshLoader.launchLoad(
-                    scope = meshScope,
-                    session = session,
-                    terrainResolution = meshResolution.terrain,
-                    seaResolution = meshResolution.sea,
-                    isDestroyed = { destroyed },
-                    onReady = { generated ->
-                        uploadTerrain(generated.terrain)
-                        uploadSea(generated.sea)
-                    },
-                )
+                val _ = reloadMeshesIfNeeded(telemetry = initialTelemetry, force = true)
             }
+            meshesInitialized = true
         } catch (t: Throwable) {
             destroy()
             throw t
@@ -705,6 +708,7 @@ class PlanetRenderer(
         viewQualityDirty = true
         vsyncController.resetLoadState()
         vsyncDirty = true
+        val _ = reloadMeshesIfNeeded()
     }
 
     override fun updatePictureInPictureMode(inPip: Boolean) {
@@ -746,6 +750,40 @@ class PlanetRenderer(
         if (vsyncChanged) {
             vsyncController.resetLoadState()
             vsyncDirty = true
+        }
+        val _ = reloadMeshesIfNeeded()
+    }
+
+    private fun reloadMeshesIfNeeded(
+        telemetry: DisplayPowerTelemetry = displayPowerMonitor.telemetry.value,
+        force: Boolean = false,
+    ): Boolean {
+        if (destroyed || (!force && !meshesInitialized)) return false
+        val nextResolution = PlanetRendererConfig.resolveMeshResolution(
+            settings = currentSettings,
+            powerConstrained = telemetry.powerState.isPowerConstrained,
+            deviceTier = deviceTier,
+        )
+        return meshReloadCoordinator.requestReloadIfNeeded(
+            nextResolution = nextResolution,
+            force = force,
+        ) { generation, resolution ->
+            PlanetMeshLoader.launchLoad(
+                scope = meshScope,
+                session = session,
+                terrainResolution = resolution.terrain,
+                seaResolution = resolution.sea,
+                isDestroyed = { destroyed || !meshReloadCoordinator.isGenerationCurrent(generation) },
+                onReady = { generated ->
+                    val _ = meshReloadCoordinator.replaceHandlesIfCurrent(
+                        expectedGeneration = generation,
+                        destroyed = destroyed,
+                        destroyHandle = ::destroyMeshHandle,
+                        uploadTerrain = { uploadTerrain(generated.terrain) },
+                        uploadSea = { uploadSea(generated.sea) },
+                    )
+                },
+            )
         }
     }
 
@@ -886,6 +924,7 @@ class PlanetRenderer(
                 telemetry.appVsyncOffsetNanos,
             )
             appliedDisplayTelemetry = telemetry
+            val _ = reloadMeshesIfNeeded(telemetry)
         }
 
         val effectiveFrameRateCap = PlanetRendererConfig.resolveEffectiveFrameRateCap(
@@ -931,7 +970,7 @@ class PlanetRenderer(
     }
 
     /** Upload interleaved position + tangent-quat + uv (the prim/prim_lit material layout). */
-    private fun upload(
+    private fun uploadMeshHandle(
         positions: FloatArray,
         normals: FloatArray,
         uvs: FloatArray,
@@ -939,7 +978,8 @@ class PlanetRenderer(
         mi: MaterialInstance,
         bounds: Float,
         culling: Boolean = true,
-    ): Int {
+        ownedMaterialInstance: MaterialInstance? = null,
+    ): PlanetMeshHandle {
         val sc = checkNotNull(scene) { "PlanetRenderer scene not initialized" }
         val vertexCount = positions.size / 3
         val data = ByteBuffer.allocateDirect(vertexCount * Geometry.STRIDE).order(ByteOrder.nativeOrder())
@@ -972,38 +1012,47 @@ class PlanetRenderer(
             .culling(culling).castShadows(false).receiveShadows(false)
             .build(engine, entity)
         sc.addEntity(entity)
-        entities += entity
-        vertexBuffers += vb
-        indexBuffers += ib
-        return entity
-    }
-
-    private fun uploadTerrain(mesh: PlanetMesh) {
-        val _ = upload(
-            mesh.positions,
-            mesh.normals,
-            mesh.uvs,
-            mesh.indices,
-            litInstance(0.32f, 0.62f, 0.30f),
-            (session.params.radius + 8.0).toFloat(),
+        return PlanetMeshHandle(
+            entity = entity,
+            vertexBuffer = vb,
+            indexBuffer = ib,
+            ownedMaterialInstance = ownedMaterialInstance,
         )
     }
 
-    private fun uploadSea(mesh: PlanetMesh) {
+    private fun destroyMeshHandle(handle: PlanetMeshHandle) {
+        scene?.remove(handle.entity)
+        engine.destroyEntity(handle.entity)
+        EntityManager.get().destroy(handle.entity)
+        engine.destroyVertexBuffer(handle.vertexBuffer)
+        engine.destroyIndexBuffer(handle.indexBuffer)
+        handle.ownedMaterialInstance?.let { engine.destroyMaterialInstance(it) }
+    }
+
+    private fun uploadTerrain(mesh: PlanetMesh): PlanetMeshHandle = uploadMeshHandle(
+        positions = mesh.positions,
+        normals = mesh.normals,
+        uvs = mesh.uvs,
+        indices = mesh.indices,
+        mi = litInstance(0.32f, 0.62f, 0.30f),
+        bounds = (session.params.radius + 8.0).toFloat(),
+    )
+
+    private fun uploadSea(mesh: PlanetMesh): PlanetMeshHandle {
         val mats = checkNotNull(materials) { "PlanetRenderer materials not initialized" }
         val mi = mats.flat.createInstance().also {
             it.setParameter("uColor", 0.10f, 0.35f, 0.75f, 0.72f)
-            instances += it
         }
         // flat material needs only POSITION; reuse upload layout harmlessly
         // (extra attributes are ignored by Filament if undeclared).
-        val _ = upload(
-            mesh.positions,
-            mesh.normals,
-            mesh.uvs,
-            mesh.indices,
-            mi,
-            (session.params.radius + 1.0).toFloat(),
+        return uploadMeshHandle(
+            positions = mesh.positions,
+            normals = mesh.normals,
+            uvs = mesh.uvs,
+            indices = mesh.indices,
+            mi = mi,
+            bounds = (session.params.radius + 1.0).toFloat(),
+            ownedMaterialInstance = mi,
         )
     }
 
@@ -1019,7 +1068,11 @@ class PlanetRenderer(
             0, 4, 2, 0, 3, 4, 0, 5, 3, 0, 2, 5,
             1, 2, 4, 1, 4, 3, 1, 3, 5, 1, 5, 2,
         )
-        return upload(pos, nrm, uv, idx, litInstance(0.95f, 0.55f, 0.15f), 2f)
+        val handle = uploadMeshHandle(pos, nrm, uv, idx, litInstance(0.95f, 0.55f, 0.15f), 2f)
+        entities += handle.entity
+        vertexBuffers += handle.vertexBuffer
+        indexBuffers += handle.indexBuffer
+        return handle.entity
     }
 
     override fun attachSurface(surfaceView: SurfaceView) {
@@ -1193,8 +1246,7 @@ class PlanetRenderer(
         destroyed = true
         started = false
         trimDispatcher.cancel()
-        meshLoadJob?.cancel()
-        meshLoadJob = null
+        meshReloadCoordinator.cancelLoads()
         meshScope.cancel()
         displayPowerMonitor.stop()
         performanceHintController.close()
@@ -1217,6 +1269,7 @@ class PlanetRenderer(
             },
             destroySceneResources = {
                 val sc = scene
+                meshReloadCoordinator.destroyHandles(::destroyMeshHandle)
                 entities.forEach { e ->
                     sc?.remove(e)
                     engine.destroyEntity(e)
@@ -1291,6 +1344,7 @@ class PlanetRenderer(
     }
 
     private fun abandonPlanetResourcesCpuOnly() {
+        meshReloadCoordinator.abandonHandlesCpuOnly()
         entities.clear()
         vertexBuffers.clear()
         indexBuffers.clear()
@@ -1362,6 +1416,85 @@ internal data class GeneratedPlanetMeshes(
     val terrain: PlanetMesh,
     val sea: PlanetMesh,
 )
+
+/**
+ * Pure-Kotlin coordinator managing monotonic mesh-load generations, cancellation of superseded
+ * loads, and replaceable terrain/sea GPU handle swaps without touching static scene handles.
+ */
+internal class PlanetMeshReloadCoordinator<Handle>(
+    initialResolution: PlanetMeshResolution? = null,
+) {
+    private val generation = AtomicLong(0L)
+
+    var requestedResolution: PlanetMeshResolution? = initialResolution
+        private set
+    var terrainHandle: Handle? = null
+        private set
+    var seaHandle: Handle? = null
+        private set
+    var meshLoadJob: Job? = null
+        private set
+
+    fun setInitialHandles(
+        resolution: PlanetMeshResolution,
+        terrain: Handle,
+        sea: Handle,
+    ) {
+        requestedResolution = resolution
+        terrainHandle = terrain
+        seaHandle = sea
+    }
+
+    fun requestReloadIfNeeded(
+        nextResolution: PlanetMeshResolution,
+        force: Boolean = false,
+        launch: (generation: Long, resolution: PlanetMeshResolution) -> Job?,
+    ): Boolean {
+        if (!force && nextResolution == requestedResolution) return false
+        requestedResolution = nextResolution
+        meshLoadJob?.cancel()
+        val nextGeneration = generation.incrementAndGet()
+        meshLoadJob = launch(nextGeneration, nextResolution)
+        return true
+    }
+
+    fun isGenerationCurrent(expectedGeneration: Long): Boolean = generation.get() == expectedGeneration
+
+    fun replaceHandlesIfCurrent(
+        expectedGeneration: Long,
+        destroyed: Boolean,
+        destroyHandle: (Handle) -> Unit,
+        uploadTerrain: () -> Handle,
+        uploadSea: () -> Handle,
+    ): Boolean {
+        if (destroyed || !isGenerationCurrent(expectedGeneration)) return false
+        terrainHandle?.let(destroyHandle)
+        terrainHandle = null
+        seaHandle?.let(destroyHandle)
+        seaHandle = null
+        terrainHandle = uploadTerrain()
+        seaHandle = uploadSea()
+        return true
+    }
+
+    fun cancelLoads() {
+        val _ = generation.incrementAndGet()
+        meshLoadJob?.cancel()
+        meshLoadJob = null
+    }
+
+    fun destroyHandles(destroyHandle: (Handle) -> Unit) {
+        terrainHandle?.let(destroyHandle)
+        terrainHandle = null
+        seaHandle?.let(destroyHandle)
+        seaHandle = null
+    }
+
+    fun abandonHandlesCpuOnly() {
+        terrainHandle = null
+        seaHandle = null
+    }
+}
 
 internal object PlanetMeshLoader {
     const val TERRAIN_RESOLUTION = 48

@@ -1998,6 +1998,7 @@
     <string name="world_hud_rlva_hidden_notice">تقييد RLVa نشط: شاشات HUD المرتداة مخفية (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">تقييد RLVa نشط: التفاعل مع شاشات HUD مقفل (@touchhud=n).</string>
     <string name="world_hud_show_all">اظهروا</string>
+    <string name="world_hud_slt_clock_cd">توقيت سيكند لايف %1$s، التوقيت المحلي %2$s. انقر لتبديل وضع عرض الساعة.</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="zero">%1$d جسيمات</item>
         <item quantity="one">جسيم واحد (%1$d)</item>
@@ -2306,6 +2307,7 @@
     <string name="world_map_pan_west_cd">تحريك غرباً</string>
     <string name="world_map_photo_memory_captured_at">تم الالتقاط في %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">نسخ SLURL</string>
+    <string name="world_map_photo_memory_copy_style_card">نسخ بطاقة الإطلالة</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="zero">%1$d صورة</item>
         <item quantity="one">صورة واحدة (%1$d)</item>
@@ -2317,6 +2319,7 @@
     <string name="world_map_photo_memory_file_missing">تمت إزالة الصورة الأصلية من معرض الجهاز. يتم عرض المعاينة المخزنة.</string>
     <string name="world_map_photo_memory_item_label">صورة %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">فتح ذكرى الصورة</string>
+    <string name="world_map_photo_memory_outfit_credits_title">اعتمادات الزي</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="zero">%1$s، %2$d ذكرى صورة</item>
         <item quantity="one">%1$s، ذكرى صورة واحدة (%2$d)</item>
@@ -2688,6 +2691,12 @@
     <string name="world_phototools_camera_preset_name">اسم إعداد الكاميرا المسبق</string>
     <string name="world_phototools_camera_roll">آلة تصوير</string>
     <string name="world_phototools_cinematic_look_studio">المظهر السينمائي والاستوديو</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">يزيل نهائياً إعداد الكاميرا المسبق المحفوظ \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">حذف إعداد الكاميرا المسبق؟</string>
+    <string name="world_phototools_confirm_delete_look_message">يزيل نهائياً المظهر المحفوظ \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_look_title">حذف المظهر المحفوظ؟</string>
+    <string name="world_phototools_confirm_delete_rail_message">يزيل نهائياً مسار الكاميرا المحفوظ \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_rail_title">حذف مسار الكاميرا؟</string>
     <string name="world_phototools_contrast_label">التباين</string>
     <string name="world_phototools_delete_look">حذف المظهر</string>
     <string name="world_phototools_delete_preset">حذف الإعداد المسبق</string>
@@ -2716,6 +2725,7 @@
     <string name="world_phototools_lightning_activity">نشاط البرق</string>
     <string name="world_phototools_look_name">اسم المظهر</string>
     <string name="world_phototools_midtones">الدرجات المتوسطة</string>
+    <string name="world_phototools_overwrite_bookmark_undo">تم تحديث إعداد الكاميرا المسبق \"%1$s\"</string>
     <string name="world_phototools_overwrite_preset">استبدال الإعداد المسبق</string>
     <string name="world_phototools_panel_subtitle">إضاءة EEP · حامل الكاميرا · لقطات 2D و360°</string>
     <string name="world_phototools_panel_title">استوديو أدوات التصوير</string>
@@ -2742,12 +2752,15 @@
     <string name="world_phototools_quality_thermal_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل الحماية الحرارية.</string>
     <string name="world_phototools_reset_cam">إعادة تعيين الكاميرا</string>
     <string name="world_phototools_reset_cam_feedback">تمت إعادة ضبط الكاميرا إلى الإطار القياسي (مجال الرؤية 60°، الميل 0°).</string>
+    <string name="world_phototools_reset_cam_undo">تمت إعادة تعيين الكاميرا إلى الإطار الافتراضي</string>
     <string name="world_phototools_reset_look">\"اسمعوا\"</string>
+    <string name="world_phototools_reset_look_undo">تمت إعادة تعيين المظهر إلى الافتراضي</string>
     <string name="world_phototools_saturation_label">التشبع</string>
     <string name="world_phototools_save_look">حفظ المظهر</string>
     <string name="world_phototools_save_preset">حفظ الإعداد المسبق</string>
     <string name="world_phototools_saved_camera_presets">إعدادات الكاميرا المحفوظة</string>
     <string name="world_phototools_saved_looks">المظاهر المحفوظة</string>
+    <string name="world_phototools_scene_lights_title">أضواء المشهد</string>
     <string name="world_phototools_section_camera_lens">عدسة الكاميرا والحامل</string>
     <string name="world_phototools_section_capture_export">الالتقاط والتصدير</string>
     <string name="world_phototools_section_eep_sky">سماء EEP والإضاءة</string>
@@ -2953,6 +2966,18 @@
     <string name="world_poser_export_failed">تعذر تصدير ملف .anim: %1$s</string>
     <string name="world_poser_export_io_error">خطأ إدخال/إخراج</string>
     <string name="world_poser_export_open_failed">تعذر فتح المستند الوجهة للكتابة.</string>
+    <string name="world_poser_export_pose_action">تصدير الوضعية</string>
+    <string name="world_poser_export_pose_dialog_body">اختر تنسيقاً لحفظ دورانات المفاصل وإزاحات المواضع الحالية.</string>
+    <string name="world_poser_export_pose_dialog_title">تصدير وضعية قابلة للتعديل</string>
+    <string name="world_poser_export_pose_failed">تعذّر تصدير ملف الوضعية: %1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="zero">تم تصدير ملف الوضعية (%1$d عظمة).</item>
+        <item quantity="one">تم تصدير ملف الوضعية (%1$d عظمة).</item>
+        <item quantity="two">تم تصدير ملف الوضعية (عظمتان، %1$d).</item>
+        <item quantity="few">تم تصدير ملف الوضعية (%1$d عظام).</item>
+        <item quantity="many">تم تصدير ملف الوضعية (%1$d عظمة).</item>
+        <item quantity="other">تم تصدير ملف الوضعية (%1$d عظمة).</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="zero">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
         <item quantity="one">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
@@ -2961,9 +2986,33 @@
         <item quantity="many">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
         <item quantity="other">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">عكس المفصل</string>
+    <string name="world_poser_flip_pose_chip">عكس الوضعية</string>
     <string name="world_poser_group_preset_apply_summary">يطبق الأدوار محلياً عليك وعلى الأفاتارات القريبة</string>
+    <string name="world_poser_import_pose_action">استيراد وضعية</string>
+    <string name="world_poser_import_pose_failed">تعذّر استيراد الوضعية: %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="zero">تم استيراد %1$d عظمة (اضغط تراجع للاستعادة).</item>
+        <item quantity="one">تم استيراد %1$d عظمة (اضغط تراجع للاستعادة).</item>
+        <item quantity="two">تم استيراد عظمتين (%1$d) (اضغط تراجع للاستعادة).</item>
+        <item quantity="few">تم استيراد %1$d عظام (اضغط تراجع للاستعادة).</item>
+        <item quantity="many">تم استيراد %1$d عظمة (اضغط تراجع للاستعادة).</item>
+        <item quantity="other">تم استيراد %1$d عظمة (اضغط تراجع للاستعادة).</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="zero">تم استيراد %1$d عظمة (تم تخطي %2$d غير مدعومة).</item>
+        <item quantity="one">تم استيراد %1$d عظمة (تم تخطي %2$d غير مدعومة).</item>
+        <item quantity="two">تم استيراد عظمتين (%1$d) (تم تخطي %2$d غير مدعومة).</item>
+        <item quantity="few">تم استيراد %1$d عظام (تم تخطي %2$d غير مدعومة).</item>
+        <item quantity="many">تم استيراد %1$d عظمة (تم تخطي %2$d غير مدعومة).</item>
+        <item quantity="other">تم استيراد %1$d عظمة (تم تخطي %2$d غير مدعومة).</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">يتجاوز ملف الوضعية حد الحجم البالغ 2 MiB.</string>
     <string name="world_poser_invalid_pose">وضعية غير صالحة</string>
     <string name="world_poser_joint_pitch">%1$s إمالة</string>
+    <string name="world_poser_joint_pos_x">%1$s X (للأمام)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (يسار)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (للأعلى)</string>
     <string name="world_poser_joint_roll">%1$s التفاف</string>
     <string name="world_poser_joint_yaw">%1$s انعطاف</string>
     <string name="world_poser_mirror_lr_summary">يطبق انعراجاً وتدحرجاً متماثلاً على الأطراف المتقابلة.</string>
@@ -3060,6 +3109,8 @@
     <string name="world_poser_spatial_offset_y">إزاحة Y</string>
     <string name="world_poser_spatial_offset_yaw">تدوير الاتجاه</string>
     <string name="world_poser_spatial_offset_z">الارتفاع Z</string>
+    <string name="world_poser_symmetrize_lr_chip">يسار ← يمين</string>
+    <string name="world_poser_symmetrize_rl_chip">يمين ← يسار</string>
     <string name="world_poser_target_jellydoll_badge">%1$s (مبسّط)</string>
     <string name="world_poser_target_jellydoll_notice">هذا الأفاتار مبسّط حالياً (JellyDoll). لا تزال المحاذاة المكانية المحلية تعمل؛ ارفع حد التعقيد أو أظهره دائماً لرؤية وضعيات المفاصل.</string>
     <string name="world_poser_target_self">أنا (ذاتي)</string>
@@ -3090,6 +3141,8 @@
         <item quantity="many">%1$d إطارًا مفتاحيًا · %2$s ث</item>
         <item quantity="other">%1$d إطار مفتاحي · %2$s ث</item>
     </plurals>
+    <string name="world_poser_transform_position">الموضع</string>
+    <string name="world_poser_transform_rotation">الدوران</string>
     <string name="world_posture_controls_cd">عناصر التحكم في الوضعية</string>
     <string name="world_prim_local_scale_summary">المعرّف %1$d · &#x2066;(%2$d، %3$d، %4$d)&#x2069; · المقياس &#x2066;%5$s×%6$s×%7$s&#x2069;</string>
     <string name="world_quick_buy_not_for_sale">%1$s ليس للبيع</string>
@@ -3216,6 +3269,7 @@
     <string name="world_screen_parcel_media_no_media_on">لا توجد وسائط متاحة على %1$s</string>
     <string name="world_screen_parcel_media_none_available">لا توجد وسائط قطعة أرض متاحة</string>
     <string name="world_screen_parcel_media_opening">جارٍ فتح وسائط قطعة الأرض</string>
+    <string name="world_screen_parcel_media_paused">تم إيقاف وسائط القطعة مؤقتًا</string>
     <string name="world_screen_parcel_media_playing">جارٍ تشغيل وسائط قطعة الأرض</string>
     <string name="world_screen_parcel_media_stopped">تم إيقاف وسائط قطعة الأرض</string>
     <string name="world_screen_parcel_media_unable_open">تعذر فتح وسائط قطعة الأرض</string>
@@ -3333,12 +3387,15 @@
     <string name="world_sound_media_kind_audio">صوت</string>
     <string name="world_sound_media_kind_video_or_web">فيديو أو صفحة ويب</string>
     <string name="world_sound_media_meta_loops">%1$s · متكرر</string>
+    <string name="world_sound_mute_in_world">كتم صوت الفيديو</string>
     <string name="world_sound_mute_world_audio">كتم صوت العالم</string>
     <string name="world_sound_open_externally">مفتوح خارجياً</string>
     <string name="world_sound_parcel_media_none_subtitle">لا توجد وسائط في القطعة</string>
     <string name="world_sound_parcel_media_panel_title">وسائط القطعة (صوت وفيديو)</string>
     <string name="world_sound_parcel_media_volume_label">مستوى صوت وسائط القطعة</string>
     <string name="world_sound_parcel_video_stream_title">بث فيديو القطعة</string>
+    <string name="world_sound_pause_in_world">إيقاف مؤقت داخل العالم</string>
+    <string name="world_sound_play_in_world">تشغيل داخل العالم</string>
     <string name="world_sound_play_media">تشغيل الوسائط</string>
     <string name="world_sound_radar_blip_cd">%1$s، على بُعد %2$s. انقر للتحكم السريع بمستوى الصوت والكتم.</string>
     <string name="world_sound_radar_open_mixer">فتح المازج</string>
@@ -3372,6 +3429,7 @@
     <string name="world_sound_texture_only_no_url">(نسيج فقط، بدون رابط)</string>
     <string name="world_sound_this_parcel_has_no_media">لا تحتوي قطعة الأرض هذه على بث وسائط.</string>
     <string name="world_sound_underwater_rolloff_factor">التضاؤل تحت الماء</string>
+    <string name="world_sound_unmute_in_world">إلغاء كتم صوت الفيديو</string>
     <string name="world_sound_unmute_world_audio">إلغاء كتم صوت العالم</string>
     <string name="world_sound_uuid_clip_label">UUID الصوت</string>
     <string name="world_sound_video_playback_error">خطأ في تشغيل الفيديو: %1$s</string>
@@ -3426,6 +3484,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">الأمان والتكاملات</string>
     <string name="world_tools_sheet_title">الأدوات العالمية</string>
+    <string name="world_tools_teleport_history_back">رجوع</string>
+    <string name="world_tools_teleport_history_open_full">فتح السجل الكامل</string>
+    <string name="world_tools_teleport_history_rlva_blocked">الانتقال غير متاح دون اتصال أو محظور بواسطة RLVa</string>
+    <string name="world_tools_teleport_history_title">سجل الانتقال</string>
     <string name="world_touch_cockpit_disconnected_state">غير متصل</string>
     <string name="world_touch_cockpit_exit">إنهاء المسرح</string>
     <string name="world_touch_cockpit_exit_cd">إنهاء وضع المسرح وإعادة العالم ثلاثي الأبعاد إلى هذه الشاشة</string>

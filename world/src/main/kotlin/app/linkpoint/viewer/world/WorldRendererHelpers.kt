@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.os.Build
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.parcel.BanLineMode
@@ -82,7 +83,18 @@ internal fun buildPointShadowOptions(
     return shadowOptions
 }
 
-internal fun effectiveWorldLodFactor(lodFactor: Float, lodScaleMultiplier: Float): Float = (lodFactor * lodScaleMultiplier).coerceAtLeast(0.25f)
+internal fun effectiveWorldLodFactor(
+    lodFactor: Float,
+    lodScaleMultiplier: Float,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): Float {
+    val tierCapped = if (deviceTier == DeviceTier.CONSTRAINED) {
+        minOf(lodFactor, DeviceTierDefaults.CONSTRAINED.lodFactor)
+    } else {
+        lodFactor
+    }
+    return (tierCapped * lodScaleMultiplier).coerceAtLeast(0.25f)
+}
 
 internal fun avatarReskinMaxDistanceSq(
     isGpuSkinned: Boolean,
@@ -1210,6 +1222,21 @@ internal fun isSyntheticMediaTextureId(
 ): Boolean {
     val sanitizedMediaId = mediaId?.takeUnless { it == FaceAppearance.NULL_ID } ?: return false
     return textureId == sanitizedMediaId
+}
+
+/**
+ * Returns the sanitized viewer-local Shared Media UUID from [mediaId] only when [getResidentMedia]
+ * finds a resident GPU media frame. When Shared Media is idle, disabled, out of the active WebView
+ * pool, or evicted, this returns `null` so `effectiveBaseColorTexture` and `effectiveSlotTexture`
+ * fall back to the face's diffuse or PBR texture (matching the official viewer's `switchTexture`
+ * behavior).
+ */
+internal inline fun <T> resolveResidentMediaTextureId(
+    mediaId: UUID?,
+    getResidentMedia: (UUID) -> T?,
+): UUID? {
+    val sanitizedMediaId = mediaId?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
+    return if (getResidentMedia(sanitizedMediaId) != null) sanitizedMediaId else null
 }
 
 /**

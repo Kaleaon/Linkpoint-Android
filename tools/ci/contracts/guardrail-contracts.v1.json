@@ -1,0 +1,189 @@
+{
+  "$schema": "https://kaleaon.github.io/linkpoint-design/guardrail-contracts-schema.v1.json",
+  "schemaVersion": 1,
+  "id": "linkpoint-guardrail-contracts-v1",
+  "description": "Canonical cross-platform static UI guardrail rules shared by linkpoint-design, Linkpoint-Android, and Linkpoint-Apple CI adapters.",
+  "rawColors": {
+    "android": {
+      "bannedLiterals": ["Color.Black", "Color.White"],
+      "bannedHexConstructor": "Color(0x...)",
+      "replacementGuidance": "Use MaterialTheme.colorScheme.*, LocalLinkpointTheme.current.*, or semantic status tokens."
+    },
+    "apple": {
+      "bannedColorLiterals": ["red", "green", "orange", "black", "white"],
+      "bannedShorthandStatusColors": ["red", "green", "orange"],
+      "bannedSystemBackgrounds": [
+        "systemBackground",
+        "secondarySystemBackground",
+        "tertiarySystemBackground"
+      ],
+      "exemptFiles": [
+        "Theme.swift",
+        "Palettes.swift",
+        "AppearanceViews.swift",
+        "CustomThemeStudioView.swift"
+      ],
+      "themeAdoptionMarkers": [
+        "linkpointTheme",
+        "linkpointScreenSurface",
+        "linkpointFormSurface",
+        "linkpointCardSurface",
+        "ThemedToolPanel",
+        "ThemedHudChip"
+      ]
+    },
+    "web": {
+      "banRawHexColors": true,
+      "linterScript": "scripts/ktheme-style-lint.py"
+    }
+  },
+  "fixedFontSizes": {
+    "android": {
+      "banLiteralSpInUi": true,
+      "replacementGuidance": "Use MaterialTheme.typography.* or Linkpoint typography scale tokens."
+    },
+    "apple": {
+      "banFixedSystemFontSize": true,
+      "bannedSemanticFonts": [
+        "largeTitle",
+        "title2",
+        "title3",
+        "title",
+        "headline",
+        "body",
+        "callout",
+        "subheadline",
+        "footnote",
+        "caption2",
+        "caption"
+      ],
+      "exemptFiles": ["UiFontScale.swift"],
+      "replacementGuidance": "Use .linkpointFont(_:) or .linkpointMonospacedFont(_:)."
+    }
+  },
+  "accessibleControlWrappers": {
+    "android": {
+      "bannedRawPrimitives": [
+        "Checkbox",
+        "RadioButton",
+        "Slider",
+        "Switch",
+        "Dialog",
+        "DropdownMenu",
+        "SnackbarHost"
+      ],
+      "preferredWrappers": [
+        "SkinCheckboxControl",
+        "SkinRadioControl",
+        "SkinSliderControl",
+        "SkinSwitchControl",
+        "ThemedDialog",
+        "ThemedDialogsAndMenus",
+        "UndoSnackbar"
+      ]
+    },
+    "apple": {
+      "bannedRawControls": ["Toggle", "Slider"],
+      "requiredWrappers": [
+        "AccessibleSwitchRow",
+        "AccessibleInlineToggle",
+        "AccessibleLabeledSlider"
+      ],
+      "allowedWrapperDefinitionFile": "Linkpoint/AccessibleControls.swift",
+      "themedFormListMarkers": [
+        "linkpointFormSurface(",
+        "scrollContentBackground(.hidden)"
+      ],
+      "sheetChromeDefinitionFile": "SheetChromeModifier.swift",
+      "sheetChromeRequiredMarkers": [
+        "@Environment(\\.linkpointTheme)",
+        "linkpointScreenSurface()"
+      ]
+    }
+  },
+  "focusRingPairing": {
+    "wcagCriteria": ["SC 2.4.7", "SC 1.4.11", "SC 2.4.13", "Failure F78"],
+    "apple": {
+      "allowedPolicyFile": "Linkpoint/FocusRingPolicy.swift",
+      "windowRadiusLines": 12,
+      "pairedCompanionHelpers": [
+        "linkpointFocusRing",
+        "linkpointFocusableHeader"
+      ],
+      "adoptionHelpers": [
+        "linkpointFocusRing",
+        "linkpointFocusableHeader",
+        "linkpointFocusableSurface",
+        "LinkpointFocusableButtonStyle"
+      ]
+    }
+  },
+  "plainButtonRatchet": {
+    "apple": {
+      "ceilingsFile": "scripts/plain-button-ceilings.txt",
+      "downwardOnly": true,
+      "zeroSlack": true,
+      "allowedPolicyFile": "Linkpoint/FocusRingPolicy.swift",
+      "replacementStyle": "LinkpointFocusableButtonStyle"
+    },
+    "android": {
+      "allowlistsFile": "tools/ci/ui_ratcheted_token_allowlists.json",
+      "exemptionManifestFile": "tools/ci/ui_token_exemption_manifest.json",
+      "downwardOnly": true
+    }
+  },
+  "rtlDirectionalSymbols": {
+    "apple": {
+      "bannedUnmirroredSymbols": [
+        "chevron.left",
+        "chevron.right",
+        "rectangle.portrait.and.arrow.right",
+        "arrow.up.right.square",
+        "phone.arrow.down.left.fill"
+      ],
+      "allowlistedFiles": ["DirectionalIcon.swift", "WorldMovementPad.swift"],
+      "banLiteralPromptText": true,
+      "requiredLocales": [
+        "ar",
+        "de",
+        "en",
+        "es",
+        "fr",
+        "it",
+        "ja",
+        "ko",
+        "pt-BR",
+        "ru",
+        "zh-Hans"
+      ]
+    },
+    "android": {
+      "preferAutoMirroredIcons": true
+    }
+  },
+  "exemptionCommentPrefixes": {
+    "android": {
+      "prefix": "guardrail-allow-",
+      "inlineMarkers": {
+        "hardcoded_color": "guardrail-allow-hardcoded-color",
+        "container_alpha": "guardrail-allow-container-alpha",
+        "self_tinted_fill": "guardrail-allow-self-tinted-fill",
+        "literal_spacing": "guardrail-allow-literal-spacing",
+        "zero_padding": "guardrail-allow-zero-padding",
+        "hardcoded_font_size": "guardrail-allow-hardcoded-font-size",
+        "pipboy_low_alpha_stroke": "guardrail-allow-pipboy-low-alpha-stroke",
+        "modifier_alpha": "guardrail-allow-modifier-alpha",
+        "disabled_border": "guardrail-allow-disabled-border",
+        "contrast_clamped_border": "guardrail-allow-contrast-clamped-border",
+        "raw_bevel3d": "guardrail-allow-raw-bevel3d",
+        "disabled_alpha": "guardrail-allow-disabled-alpha"
+      }
+    },
+    "apple": {
+      "prefix": "linkpoint-theme-opt-out:"
+    },
+    "web": {
+      "prefix": "ktheme-lint-ignore"
+    }
+  }
+}

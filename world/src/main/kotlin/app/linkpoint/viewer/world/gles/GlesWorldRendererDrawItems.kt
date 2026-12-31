@@ -23,6 +23,7 @@ import app.linkpoint.core.scene.effectiveSlotTexture
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.isNonPbrBomSkinFace
 import app.linkpoint.viewer.world.resolveEffectiveLegacyBumpiness
+import app.linkpoint.viewer.world.resolveResidentMediaTextureId
 import app.linkpoint.viewer.world.resolveRlvaEffectiveMediaId
 import app.linkpoint.viewer.world.resolveRlvaEffectiveTextureId
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -63,7 +64,8 @@ internal fun GlesWorldRenderer.buildDrawItems(tex: GlesTextureCache): Boolean {
     val highlightTransparent = renderDebugFilter.highlightTransparent
     var anyPendingTextures = false
     for ((localId, d) in drawn.entries) {
-        if (d.hiddenByOcclusion) continue
+        val shadowOnly = reflectionCulling.isShadowOnly(localId)
+        if (d.hiddenByOcclusion && !shadowOnly) continue
         val o = session.scene.get(localId) ?: continue
         if (buildDrawItemsForObject(
                 tex = tex,
@@ -77,6 +79,7 @@ internal fun GlesWorldRenderer.buildDrawItems(tex: GlesTextureCache): Boolean {
                 maxDim = maxDim,
                 highlightTransparent = highlightTransparent,
                 outItems = scratchDrawItems,
+                shadowOnly = shadowOnly,
             )
         ) {
             anyPendingTextures = true
@@ -112,12 +115,14 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
     outItems: MutableList<GlesDrawItem<GlesMeshBuffer>>,
     regionHandle: Long = 0L,
     sourceScene: SceneStore = session.scene,
+    shadowOnly: Boolean = false,
 ): Boolean {
     val objectKey = RegionObjectKey(regionHandle, localId)
     val isRootRegion = regionHandle == 0L
     pendingTextureIndex.clearObject(objectKey)
     var anyPendingTextures = false
     d.hasTransparentFace = false
+    d.builtAsShadowOnly = shadowOnly
     val dx = d.worldCenterPos.x - fogEye.x
     val dy = d.worldCenterPos.y - fogEye.y
     val dz = d.worldCenterPos.z - fogEye.z
@@ -173,7 +178,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
 
     val avatarQuality = resolveAvatarQualityPolicy(budget)
     val isAvatarAttachment = ownerAv != null
-    val pbrAllowed = if (isAvatarAttachment) avatarQuality.avatarPbrEnabled else pbrMaterialsEnabled
+    val pbrAllowed = if (isAvatarAttachment) avatarQuality.avatarPbrEnabled else effectivePbrMaterialsEnabled()
 
     for (i in d.faces.indices) {
         val buf = d.faces[i]
@@ -239,7 +244,11 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         d.appliedFaceAlpha[i] = alpha
 
         val rawTexId = if (app?.hasTexture == true) app.textureId else null
-        val mediaId = o.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val rawMediaId = o.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val rlvaMediaId = resolveRlvaEffectiveMediaId(rawMediaId, rlvaCameraTextureOverride, isHud = false)
+        val mediaId = resolveResidentMediaTextureId(rlvaMediaId) {
+            tex.getResidentMedia(it, TextureColorSpace.SRGB)
+        }
         val rawEffectiveId = effectiveBaseColorTexture(pbr, rawTexId, mediaId)
         val ownerBomOverride: ((Int) -> UUID?)? = if (isRootRegion && ownerAv != null && ownerAv.fullId == session.selfId) {
             session.localTextures::resolveBomOverride
@@ -257,7 +266,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         val isBom = resolvedBase.isBom
         val isInvisibleTex = resolvedBase.isInvisible
         val effectiveTexId = resolveRlvaEffectiveTextureId(resolvedBase.textureId, rlvaCameraTextureOverride, isHud = false)
-        val effectiveMediaId = resolveRlvaEffectiveMediaId(mediaId, rlvaCameraTextureOverride, isHud = false)
+        val effectiveMediaId = mediaId
         val rlvaSuppressesSecondary = shouldSuppressRlvaSecondaryMaps(rlvaCameraTextureOverride, isHud = false)
         d.appliedIsBom[i] = isBom
         touchIfUnbound(tex, d.appliedTextureIds[i], effectiveTexId)
@@ -324,7 +333,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             d.appliedShaderPath[i] = "gated_avatar_loading"
             continue
         }
-        if (hidden && !highlightTransparent) {
+        if (hidden && (!highlightTransparent || shadowOnly)) {
             d.appliedHidden[i] = true
             touchIfUnbound(tex, d.appliedNormalIds[i], null)
             touchIfUnbound(tex, d.appliedMrIds[i], null)
@@ -518,7 +527,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             es3Pipeline &&
                 shaders?.shaderProfile == GlesShaderProfile.STANDARD &&
                 allowClearcoatSheen
-        if (es3Pipeline && !isJelly && secondaryPolicy.allowSecondaryMaps && !rlvaSuppressesSecondary) {
+        if (!shadowOnly && es3Pipeline && !isJelly && secondaryPolicy.allowSecondaryMaps && !rlvaSuppressesSecondary) {
             normalId =
                 resolveGlesNormalTextureId(
                     isEs3 = es3Pipeline,
@@ -1029,7 +1038,10 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             )
         val isTransparent = resolvedAlpha.isBlended
         val alphaCutoff = if (resolvedAlpha.isMasked) resolvedAlpha.alphaCutoff else 0f
-        if (isTransparent) d.hasTransparentFace = true
+        if (isTransparent) {
+            d.hasTransparentFace = true
+            if (shadowOnly) continue
+        }
         val fullbright = resolveGlesFaceFullbright(
             appFullbright = app?.fullbright == true,
             pbr = pbr,
@@ -1043,6 +1055,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         val faceBumpiness = LegacySurfaceMaterial.normalizedBumpiness(app?.bumpiness ?: 0)
         val effectiveLegacyBump =
             if (
+                !shadowOnly &&
                 pbrAllowed &&
                 es3Pipeline &&
                 !isJelly &&
@@ -1665,7 +1678,7 @@ private fun GlesWorldRenderer.buildPredictivePreloadPolicy(
     tierPolicy = RenderTierPolicy.forTier(deviceTier),
     budget = budget,
     avatarQuality = resolveAvatarQualityPolicy(budget),
-    worldPbrEnabled = pbrMaterialsEnabled,
+    worldPbrEnabled = effectivePbrMaterialsEnabled(),
     renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
     friendAvatarIds = friendAvatarIds,
     isAvatarJellyDolled = avatarTracker::isJellyDolled,

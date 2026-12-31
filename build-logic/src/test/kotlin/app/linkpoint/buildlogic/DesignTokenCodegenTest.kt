@@ -144,4 +144,58 @@ class DesignTokenCodegenTest {
             tempFile.delete()
         }
     }
+
+    @Test
+    fun renderEmitsCanonicalDensityAndTactileBevelTokensForSchemaV7() {
+        val snapshot = File("../app/src/main/design-tokens/canonical-tokens.json")
+        assertTrue("Expected canonical-tokens.json at ${snapshot.absolutePath}", snapshot.isFile)
+
+        val generated = DesignTokenCodegen.render(snapshot)
+        val densityAndBevelKt = requireNotNull(generated["GeneratedCanonicalDensityAndBevelTokens.kt"])
+        assertTrue(
+            "Expected MIN_TOUCH_TARGET = 48.dp",
+            densityAndBevelKt.contains("val MIN_TOUCH_TARGET: Dp = 48.dp"),
+        )
+        assertTrue(
+            "Expected COMPACT, STANDARD, COMFORTABLE density tiers",
+            densityAndBevelKt.contains("val COMPACT: ResolvedDensityTokens = ResolvedDensityTokens(") &&
+                densityAndBevelKt.contains("val STANDARD: ResolvedDensityTokens = ResolvedDensityTokens(") &&
+                densityAndBevelKt.contains("val COMFORTABLE: ResolvedDensityTokens = ResolvedDensityTokens("),
+        )
+        assertTrue(
+            "Expected layout overrides for SwissGrid, FrutigerAero, BottomTerminal",
+            densityAndBevelKt.contains("object SwissGridOverride") &&
+                densityAndBevelKt.contains("object FrutigerAeroOverride") &&
+                densityAndBevelKt.contains("object BottomTerminalOverride"),
+        )
+        assertTrue(
+            "Expected TactileBevel numeric alpha and rim width constants",
+            densityAndBevelKt.contains("const val DISABLED_ALPHA_SCALE: Float = 0.38f") &&
+                densityAndBevelKt.contains("const val HIGH_CONTRAST_ALPHA_SCALE: Float = 0.0f") &&
+                densityAndBevelKt.contains("val NORMAL_RIM_WIDTH: Dp = 1.dp") &&
+                densityAndBevelKt.contains("val HIGH_CONTRAST_RIM_WIDTH_FLOOR: Dp = 2.dp") &&
+                densityAndBevelKt.contains("const val RAISED_LIGHT_TOP_ARC: Float = 0.42f") &&
+                densityAndBevelKt.contains("const val SUNKEN_DARK_TOP_ARC: Float = 0.4f"),
+        )
+    }
+
+    @Test
+    fun renderEmitsCanonicalMotionTokensFromSchemaV7Snapshot() {
+        val snapshot = File("../app/src/main/design-tokens/canonical-tokens.json")
+        assertTrue("Expected canonical-tokens.json at ${snapshot.absolutePath}", snapshot.isFile)
+
+        val generated = DesignTokenCodegen.render(snapshot)
+        val motionKt = requireNotNull(generated["GeneratedCanonicalMotionTokens.kt"])
+        assertTrue(motionKt.contains("object CanonicalMotionTokens"))
+        assertTrue(motionKt.contains("const val STANDARD_SETTLE_DURATION_MS: Int = 280"))
+        assertTrue(motionKt.contains("const val STANDARD_PRESS_DURATION_MS: Int = 120"))
+        assertTrue(motionKt.contains("const val STANDARD_REFLOW_DURATION_MS: Int = 200"))
+        assertTrue(motionKt.contains("const val STANDARD_TOGGLE_SLIDE_DURATION_MS: Int = 180"))
+        assertTrue(motionKt.contains("const val EXPRESSIVE_SETTLE_DURATION_MS: Int = 340"))
+        assertTrue(motionKt.contains("const val EXPRESSIVE_SPRING_DAMPING_RATIO: Float = 0.75f"))
+        assertTrue(motionKt.contains("const val EXPRESSIVE_SPRING_STIFFNESS: Float = 400.0f"))
+        assertTrue(motionKt.contains("const val REDUCED_SETTLE_DURATION_MS: Int = 0"))
+        assertTrue(motionKt.contains("const val REDUCED_POLICY_OVERLAY_MODE: String = \"CROSSFADE\""))
+        assertTrue(motionKt.contains("const val REDUCED_POLICY_OVERLAY_DURATION_MS: Int = 150"))
+    }
 }

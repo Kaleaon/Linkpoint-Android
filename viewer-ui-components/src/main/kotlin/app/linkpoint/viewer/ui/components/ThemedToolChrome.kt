@@ -76,6 +76,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -85,8 +86,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.LocalShellOverlayInsets
 
@@ -274,6 +277,15 @@ fun ThemedToolPanel(
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val inFrostedHost = LocalFrostedBackdropHost.current
+    val nestedInFrostedHost = inFrostedHost &&
+        glassEnabled &&
+        resolvedLook.surfaceTreatment == SurfaceTreatment.FROSTED
+    val nestedInsetContainerColor = if (nestedInFrostedHost) {
+        resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight)
+    } else {
+        null
+    }
     val style = panelChromeStyle(
         pack = pack,
         accentColor = accentColor,
@@ -322,28 +334,52 @@ fun ThemedToolPanel(
         }
     }
 
+    val rawPanelBorder = if (nestedInFrostedHost && nestedInsetContainerColor != null) {
+        resolveNestedFrostedChromeInsetBorder(
+            look = resolvedLook,
+            colorScheme = cs,
+            isLight = lp.isLight,
+            insetColor = nestedInsetContainerColor,
+        )
+    } else {
+        style.border
+    }
     val effectiveBorder = resolveChromeSurfaceBorder(
         pack = pack,
-        border = style.border,
+        border = rawPanelBorder,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
+        inFrostedHost = inFrostedHost,
+    )
+    val effectiveContainerColor = resolveChromeSurfaceContainerColor(
+        pack = pack,
+        fallbackContainerColor = nestedInsetContainerColor ?: resolvedLook.panelSurface,
+        glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
+        inFrostedHost = inFrostedHost,
     )
     val baseSurfaceModifier = modifier.semantics { paneTitle = title }
-    val surfaceModifier = baseSurfaceModifier.rememberThemedChromeSurfaceDecoration(
-        pack = pack,
-        accentColor = accentColor,
-        colorScheme = cs,
-        glassAlpha = 0.82f,
-        drawRim = effectiveBorder == null,
-        glassEnabled = glassEnabled,
-        topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
-        frameContainerColor = resolvedLook.panelSurface,
-        frameSurfaceBackground = resolveChromeSurfaceContainerColor(
+    // The caller [modifier] must land on the outermost layout node (the
+    // HingeSafeModalFrame below), not on the inner surface: parent-data and
+    // sizing modifiers (Row/Column weight, align, widthIn caps) buried inside
+    // the frame's Box are invisible to the panel's actual parent. That burial
+    // (cd63466112) made the login splash panel unweighted in the wide-split
+    // Row, so it consumed the full row width and collapsed the form pane to
+    // 0dp. The surface itself only fills the frame the caller sized.
+    val surfaceModifier = Modifier
+        .fillMaxWidth()
+        .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
+        .rememberThemedChromeSurfaceDecoration(
             pack = pack,
-            fallbackContainerColor = resolvedLook.panelSurface,
+            accentColor = accentColor,
+            colorScheme = cs,
+            glassAlpha = 0.82f,
+            drawRim = effectiveBorder == null,
             glassEnabled = glassEnabled,
-        ),
-    )
+            topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
+            frameContainerColor = resolvedLook.panelSurface,
+            frameSurfaceBackground = effectiveContainerColor,
+        )
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->
         val containerModifier = colModifier.then(
@@ -651,31 +687,30 @@ fun ThemedToolPanel(
             }
         }
 
-        if (compactHeightScrollAdaptive || scrollableBody) {
-            BoxWithConstraints(modifier = containerModifier) {
-                val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
-                    compactMinBodyHeight = compactMinBodyHeight,
-                    compactBodyHeaderReserve = compactBodyHeaderReserve,
-                    fontScale = if (embeddedInSheet) currentEffectiveFontScale() else 1.0f,
+        BoxWithConstraints(modifier = containerModifier) {
+            val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
+                compactMinBodyHeight = compactMinBodyHeight,
+                compactBodyHeaderReserve = compactBodyHeaderReserve,
+                fontScale = if (embeddedInSheet) currentEffectiveFontScale() else 1.0f,
+            )
+            val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
+            val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
+            val rawUnpin = compactHeightScrollAdaptive &&
+                effectiveShowBody &&
+                constraints.hasBoundedHeight &&
+                (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
+                (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
+            val shouldUnpinChrome = rememberLatchedCompactScroll(rawUnpin, compactHeightScrollAdaptive && effectiveShowBody, 2)
+            val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+            val innerModifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+            val enableBoundedScroll = !shouldUnpinChrome && scrollableBody && constraints.hasBoundedHeight
+            CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || shouldUnpinChrome)) {
+                renderAdaptiveLayout(
+                    innerModifier,
+                    shouldUnpinChrome,
+                    enableBoundedScroll,
                 )
-                val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
-                val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
-                val rawUnpin = compactHeightScrollAdaptive && effectiveShowBody && constraints.hasBoundedHeight &&
-                    (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
-                    (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
-                val shouldUnpinChrome = rememberLatchedCompactScroll(rawUnpin, compactHeightScrollAdaptive && effectiveShowBody, 2)
-                val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
-                val innerModifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
-                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || shouldUnpinChrome)) {
-                    renderAdaptiveLayout(
-                        innerModifier,
-                        shouldUnpinChrome,
-                        !shouldUnpinChrome && scrollableBody && constraints.hasBoundedHeight,
-                    )
-                }
             }
-        } else {
-            renderAdaptiveLayout(containerModifier, false, false)
         }
     }
 
@@ -692,28 +727,48 @@ fun ThemedToolPanel(
             content = panelColumn,
         )
     } else {
-        val effectiveContainerColor = resolveChromeSurfaceContainerColor(
+        val elevation = if (nestedInFrostedHost) {
+            ChromeElevation(tonal = 0.dp, shadow = 0.dp)
+        } else {
+            chromeElevationFor(
+                shadowPolicy = style.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                isTransparentSurface = effectiveContainerColor == Color.Transparent,
+                flatOverlayChrome = style.flatOverlayChrome,
+                suppressTonalElevation = style.suppressTonalElevation,
+            )
+        }
+        val decorationKind = resolveChromeSurfaceDecorationKind(
             pack = pack,
-            fallbackContainerColor = resolvedLook.panelSurface,
             glassEnabled = glassEnabled,
             highContrast = resolvedLook.highContrast,
+            inFrostedHost = inFrostedHost,
         )
-        val elevation = chromeElevationFor(
-            shadowPolicy = style.shadowPolicy,
-            elevatedShadow = 8.dp,
-            bevelShadow = 2.dp,
-            isTransparentSurface = effectiveContainerColor == Color.Transparent,
-            flatOverlayChrome = style.flatOverlayChrome,
-            suppressTonalElevation = style.suppressTonalElevation,
-        )
-        val decorationKind = resolveChromeSurfaceDecorationKind(pack, glassEnabled = glassEnabled, highContrast = resolvedLook.highContrast)
-        HingeSafeModalFrame(paneContentAlignment = Alignment.TopCenter, fillWindowWhenUnconstrained = false, paneTestTag = "hinge_safe_tool_panel_pane") {
+        val effectiveContentColor = if (nestedInFrostedHost && nestedInsetContainerColor != null) {
+            calibrateNestedFrostedForeground(
+                rawForeground = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: cs.onSurface,
+                look = resolvedLook,
+                colorScheme = cs,
+                isLight = lp.isLight,
+                insetColor = nestedInsetContainerColor,
+                minRatio = resolvedLook.textFloor,
+            )
+        } else {
+            style.bodyContentColor.takeIf { it != Color.Unspecified }
+        }
+        HingeSafeModalFrame(
+            modifier = baseSurfaceModifier,
+            paneContentAlignment = Alignment.TopCenter,
+            fillWindowWhenUnconstrained = false,
+            paneTestTag = "hinge_safe_tool_panel_pane",
+        ) {
             ThemedSurface(
                 modifier = surfaceModifier,
                 role = ThemedSurfaceRole.PANEL,
                 shape = style.shape,
                 containerColor = effectiveContainerColor,
-                contentColor = style.bodyContentColor.takeIf { it != Color.Unspecified },
+                contentColor = effectiveContentColor,
                 border = effectiveBorder,
                 useDefaultBorder = false,
                 tonalElevation = elevation.tonal,
@@ -893,7 +948,7 @@ fun PanelChromeHeader(
                     text = formattedTitle,
                     style = style.titleStyle,
                     color = style.titleColor,
-                    maxLines = 2,
+                    maxLines = if (formattedTitle.any { it.isWhitespace() }) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = if (formattedTitle != title) taggedTitleModifier.semantics { contentDescription = title } else taggedTitleModifier,
                 )

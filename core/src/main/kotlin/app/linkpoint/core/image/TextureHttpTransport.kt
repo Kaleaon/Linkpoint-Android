@@ -92,6 +92,8 @@ internal suspend fun TextureFetcher.readCompressedDiskCache(
     targetMaxDimension: Int,
     profile: TextureCompressionProfile,
     usage: TextureUsage,
+    highPriority: Boolean = false,
+    distantOrPressured: Boolean = false,
     expectedDirGeneration: Long? = null,
 ): TextureData? {
     val readDirGen = expectedDirGeneration ?: diskCache?.dirGeneration()
@@ -113,7 +115,9 @@ internal suspend fun TextureFetcher.readCompressedDiskCache(
         return null
     }
     if (decoded.usage != usage) return null
-    if (decoded.pixelFormat != expectedPixelFormatFor(decoded.hasAlpha, usage, profile)) return null
+    if (decoded.pixelFormat != expectedPixelFormatFor(decoded.hasAlpha, usage, profile, highPriority, distantOrPressured)) {
+        return null
+    }
     if (decoded.width > targetMaxDimension || decoded.height > targetMaxDimension) return null
     return decoded
 }

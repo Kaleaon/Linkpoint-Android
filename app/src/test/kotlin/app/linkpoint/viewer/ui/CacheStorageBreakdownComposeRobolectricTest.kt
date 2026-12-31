@@ -2,8 +2,13 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -105,7 +110,14 @@ class CacheStorageBreakdownComposeRobolectricTest {
             val _ = composeRule.onNodeWithText("(10.0 MB)", substring = true).assertIsDisplayed()
             val _ = composeRule.onNodeWithText("(2 grids)", substring = true).assertIsDisplayed()
 
-            // Stacked chart content description reports full enforced global total (47.0 MB) and legend shows inactive + shared.
+            // Total budget 24-segment meter and stacked chart both reflect enforced global total (47.0 MB).
+            val expectedTotalRatio = (47f / 2048f).coerceIn(0f, 1f)
+            val _ = composeRule.onNodeWithTag("settings_cache_total_budget_meter")
+                .assertIsDisplayed()
+                .assertRangeInfoEquals(ProgressBarRangeInfo(expectedTotalRatio, 0f..1f, 24))
+                .assert(
+                    SemanticsMatcher.keyIsDefined(SemanticsProperties.StateDescription),
+                )
             val _ = composeRule.onNodeWithTag("settings_cache_stacked_chart")
                 .assertIsDisplayed()
                 .assertContentDescriptionContains("47.0 MB", substring = true)
@@ -122,8 +134,14 @@ class CacheStorageBreakdownComposeRobolectricTest {
             val _ = cachedGridsPanel.assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("settings_cache_grid_size_${Grid.AGNI.key}")
                 .assertTextContains("10.0 MB")
+            val _ = composeRule.onNodeWithTag("settings_cache_grid_meter_${Grid.AGNI.key}")
+                .assertIsDisplayed()
+                .assertRangeInfoEquals(ProgressBarRangeInfo(10f / 15f, 0f..1f, 10))
             val _ = composeRule.onNodeWithTag("settings_cache_grid_size_${Grid.OSGRID.key}")
                 .assertTextContains("5.0 MB")
+            val _ = composeRule.onNodeWithTag("settings_cache_grid_meter_${Grid.OSGRID.key}")
+                .assertIsDisplayed()
+                .assertRangeInfoEquals(ProgressBarRangeInfo(5f / 15f, 0f..1f, 10))
 
             // Shared App Storage panel displays ML Kit models and shared WebView overhead separately.
             val sharedPanel = composeRule.onNodeWithTag("settings_cache_shared_storage_panel")
