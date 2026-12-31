@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ContainerTone
@@ -67,6 +68,13 @@ internal data class MoreHubTileModel(
     val onClick: () -> Unit,
 )
 
+internal fun shouldMoreHubTileDrawTopHairlineRule(
+    rowIndex: Int,
+    suppressFirstRowTopRule: Boolean,
+    profileAndTileBorder: BorderStroke?,
+    topRuleWidth: Dp,
+): Boolean = (rowIndex > 0 || !suppressFirstRowTopRule) && profileAndTileBorder == null && topRuleWidth > 0.dp
+
 @Composable
 internal fun MoreHubTileGrid(
     tiles: List<MoreHubTileModel>,
@@ -78,6 +86,7 @@ internal fun MoreHubTileGrid(
     tileSurfaceColor: Color,
     profileAndTileBorder: BorderStroke?,
     isFrosted: Boolean,
+    suppressFirstRowTopRule: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val densityTokens = look.densityTokens
@@ -85,7 +94,8 @@ internal fun MoreHubTileGrid(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
-        tiles.chunked(columns).forEach { rowItems ->
+        tiles.chunked(columns).forEachIndexed { rowIndex, rowItems ->
+            val drawTopRule = rowIndex > 0 || !suppressFirstRowTopRule
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -100,6 +110,7 @@ internal fun MoreHubTileGrid(
                         tileSurfaceColor = tileSurfaceColor,
                         profileAndTileBorder = profileAndTileBorder,
                         isFrosted = isFrosted,
+                        drawTopRule = drawTopRule,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -121,6 +132,7 @@ internal fun MoreHubTile(
     tileSurfaceColor: Color,
     profileAndTileBorder: BorderStroke?,
     isFrosted: Boolean,
+    drawTopRule: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -239,7 +251,7 @@ internal fun MoreHubTile(
                 )
             }
 
-            profileAndTileBorder == null && hubChrome.topRuleWidth > 0.dp -> {
+            drawTopRule && profileAndTileBorder == null && hubChrome.topRuleWidth > 0.dp -> {
                 Modifier.drawTopHairlineRule(
                     width = hubChrome.topRuleWidth,
                     color = hubChrome.topRuleColor,

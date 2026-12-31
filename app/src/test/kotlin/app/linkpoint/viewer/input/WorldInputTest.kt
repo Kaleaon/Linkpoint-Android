@@ -3480,9 +3480,11 @@ class WorldInputTest {
         controller.worldActive = true
         controller.viewportFocused = true
 
-        // First press does not engage transient sprint.
+        // First press does not engage transient sprint (including OS key repeats while holding first tap).
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
         assertTrue(controller.axes.value.moveForward > 0.5f)
+        assertFalse(controller.axes.value.transientSprint)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true, repeatCount = 1))
         assertFalse(controller.axes.value.transientSprint)
 
         // Release and press again within 400 ms latches transient sprint.
@@ -3544,5 +3546,30 @@ class WorldInputTest {
         nowMs += 100L
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
         assertFalse("Disabled tapTapHoldRun must not engage transientSprint", controller.axes.value.transientSprint)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false))
+
+        // Intervening MOVE_BACKWARD clears pending forward tap timer so W -> S -> W within 400 ms does not sprint.
+        controller.updateConfig(InputConfig.DEFAULT.copy(tapTapHoldRun = true))
+        nowMs += 500L
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false))
+        nowMs += 50L
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = true))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = false))
+        nowMs += 50L
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertFalse("MOVE_BACKWARD must clear pending forward tap timer", controller.axes.value.transientSprint)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false))
+
+        // Gamepad D-pad Up double-tap-hold also latches transientSprint when enabled.
+        nowMs += 500L
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true, isGamepad = true))
+        assertFalse(controller.axes.value.transientSprint)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = false, isGamepad = true))
+        nowMs += 200L
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true, isGamepad = true))
+        assertTrue("Gamepad D-pad Up double-tap-hold must latch transientSprint", controller.axes.value.transientSprint)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = false, isGamepad = true))
+        assertFalse(controller.axes.value.transientSprint)
     }
 }

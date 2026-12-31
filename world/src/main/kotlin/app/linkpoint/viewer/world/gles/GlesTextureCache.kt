@@ -60,6 +60,9 @@ class GlesTextureCache(
             DEFAULT_MAX_TEXTURE_SIZE
         }
 
+    internal val maxTextureDimension: Int
+        get() = fetcher.maxDimension.coerceAtLeast(1)
+
     /** Active tier media texture dimension cap (px), updated via [updateDeviceTier]. */
     @Volatile
     var maxMediaTextureDimension: Int = RenderTierPolicy.forTier(deviceTier).maxMediaTextureDimension
