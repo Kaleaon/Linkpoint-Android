@@ -528,11 +528,10 @@ class FilamentGpuMemoryAccountingTest {
         val blipFace = createGpuFaceFixture(unsafe = unsafe, vertexCount = 24, indexCount = 36)
 
         val renderer = unsafe.allocateInstance(WorldRenderer::class.java) as WorldRenderer
-        val neighborMap = HashMap<Long, TerrainRenderer>()
-        neighborMap[1L] = neighbor1
-        neighborMap[2L] = neighbor2
+        val coordinator = MultiRegionTerrainCoordinator(root = rootTerrain)
+        setField(coordinator, "neighborList", arrayListOf(neighbor1, neighbor2))
         setField(renderer, "terrain", rootTerrain)
-        setField(renderer, "neighborTerrains", neighborMap)
+        setField(renderer, "terrainCoordinator", coordinator)
         setField(renderer, "arrayGhostOverlayRenderer", ghostOverlay)
         setField(renderer, "beaconFace", beaconFace)
         setField(renderer, "objectUpdateBlipFace", blipFace)
@@ -556,7 +555,7 @@ class FilamentGpuMemoryAccountingTest {
         val engine = unsafe.allocateInstance(Engine::class.java) as Engine
         val scene = unsafe.allocateInstance(Scene::class.java) as Scene
         ghostOverlay.clearGpuResources(engine, scene)
-        neighborMap.clear()
+        coordinator.clearNeighborsCpuOnly()
         setField(rootTerrain, "composition", null)
         setField(renderer, "beaconFace", null)
         setField(renderer, "objectUpdateBlipFace", null)

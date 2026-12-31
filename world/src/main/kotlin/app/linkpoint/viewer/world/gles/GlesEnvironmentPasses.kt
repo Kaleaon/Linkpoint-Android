@@ -92,6 +92,7 @@ class GlesEnvironmentPasses(
     internal var terrainCompTex = 0
     internal var terrainCompTexSize = 0
     internal var terrainCompUploadBuffer: ByteBuffer? = null
+    internal var terrainCompositionGlOps: GlesTerrainCompositionGlOps = DefaultGlesTerrainCompositionGlOps
     internal val terrainUploadPool =
         NativeBufferPool(
             minSlabBytes = 4 * 1024,
@@ -330,8 +331,8 @@ class GlesEnvironmentPasses(
     /**
      * Resident GPU texture byte estimate for environment-owned textures: ES 3.0 4-layer terrain
      * PBR arrays (`terrainPbrUploader`), the 64x64 `GL_LUMINANCE` `waterTerrainHeightTex` (4 KiB),
-     * the root `GL_LUMINANCE` `terrainCompTex` (1 Bpp), and neighbor `GL_RGBA` `compTex` maps
-     * (4 Bpp). Zero-allocation when no neighbors are present and null-safe against
+     * the root `GL_LUMINANCE` `terrainCompTex` (1 Bpp), and neighbor `GL_LUMINANCE` `compTex` maps
+     * (1 Bpp). Zero-allocation when no neighbors are present and null-safe against
      * `Unsafe.allocateInstance` fixtures.
      */
     val estimatedGpuTextureBytes: Long
@@ -350,7 +351,7 @@ class GlesEnvironmentPasses(
                 for (nt in neighbors.values) {
                     if (nt.compTex != 0 && nt.compTexSize > 0) {
                         val dim = nt.compTexSize.toLong()
-                        total += dim * dim * 4L
+                        total += dim * dim
                     }
                 }
             }

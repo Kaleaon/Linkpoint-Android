@@ -579,9 +579,17 @@ fun shouldFoldChatTopChromeIntoTranscript(
 
 /**
  * Returns `true` when group detail bottom actions should fold into the scrolling list in very
- * short containers (`< 280.dp`).
+ * short containers (`< 280.dp * effectiveFontScale.coerceAtLeast(1.0f)`). Scaling the threshold
+ * with [effectiveFontScale] keeps `group_detail_list` above the 72.dp primary-scroll minimum on
+ * compact keypad viewports at 1.5x/2.0x text scale.
  */
-fun shouldFoldGroupDetailBottomActionsIntoList(availableHeight: Dp): Boolean = availableHeight < COMPACT_GROUP_DETAIL_BOTTOM_ACTIONS_FOLD_MIN_HEIGHT
+fun shouldFoldGroupDetailBottomActionsIntoList(
+    availableHeight: Dp,
+    effectiveFontScale: Float = 1.0f,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(1.0f) else 1.0f
+    return availableHeight < COMPACT_GROUP_DETAIL_BOTTOM_ACTIONS_FOLD_MIN_HEIGHT * safeScale
+}
 
 /**
  * Returns `true` when Destinations Guide should manage its own vertical scroll because the
