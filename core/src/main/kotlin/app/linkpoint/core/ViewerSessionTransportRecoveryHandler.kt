@@ -374,8 +374,8 @@ internal suspend fun ViewerSession.enterSimulator(
                 if (previous != null) {
                     pruneDepartedRegionScriptPrompts(survivingPromptObjectIds)
                 }
-                if (departedRlvaObjectIds.isNotEmpty() && rlva.releaseObjects(departedRlvaObjectIds)) {
-                    publishRlvaRestrictionsState()
+                if (departedRlvaObjectIds.isNotEmpty()) {
+                    releaseRlvaObjectsAndDispatch(departedRlvaObjectIds)
                 }
                 teleportAskedAt = 0
                 arrivedAt = monotonicClock()

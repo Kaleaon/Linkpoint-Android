@@ -2,12 +2,16 @@ package app.linkpoint.viewer.ui
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -42,9 +47,19 @@ import app.linkpoint.core.model.DirPlaceResult
 import app.linkpoint.core.model.ExperienceSummary
 import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.GridSearchTab
+import app.linkpoint.core.model.GroupAccountingState
+import app.linkpoint.core.model.GroupAccountingSubView
+import app.linkpoint.core.model.GroupContributionResult
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupNoticeDigestRefreshState
+import app.linkpoint.core.model.GroupParcelInfo
+import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.LandHoldingsState
+import app.linkpoint.core.model.LandStatEntry
+import app.linkpoint.core.model.LandStatReportState
+import app.linkpoint.core.model.LandStatReportType
+import app.linkpoint.core.model.LandTierSummary
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteType
@@ -71,11 +86,13 @@ import app.linkpoint.core.tools.DanceDeckState
 import app.linkpoint.core.tools.LslBridgeConfig
 import app.linkpoint.core.tools.LslBridgeConnectionState
 import app.linkpoint.core.tools.LslBridgeStatusSnapshot
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SyncedGroupDanceState
 import app.linkpoint.viewer.CompanionAltState
 import app.linkpoint.viewer.CompanionInboxItem
 import app.linkpoint.viewer.GriefPanicShieldState
+import app.linkpoint.viewer.RegionTrackerUiState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.BeatClockSnapshot
@@ -93,6 +110,9 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.AsyncLoadState
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedContentColumn
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
@@ -1842,6 +1862,401 @@ class PressCardStackSpacingComposeRobolectricTest {
         assertTrue(
             "Expected non-Press Radar Alerts sections to retain ~$expectedSectionSpacing dp sectionSpacing, actual=$defaultSectionGap dp",
             abs(defaultSectionGap - expectedSectionSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun groupLandAndMoneyTabStacksFlushOnPressAndPreservesListSpacingOnDefault() {
+        val groupId = UUID.fromString("00000000-0000-4000-8000-000000000951")
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                GroupLandAndMoneyTab(
+                    groupId = groupId,
+                    personalContribution = 1024,
+                    totalContributed = 4096,
+                    parcelsState = GroupParcelsState(groupId = groupId, hasReceivedReply = true, complete = true),
+                    accountingState = GroupAccountingState(groupId = groupId),
+                    canViewAccounting = false,
+                    activeSubView = GroupAccountingSubView.PLANNING,
+                    onSelectSubView = {},
+                    onSelectInterval = {},
+                    onApplyContribution = { GroupContributionResult.Submitted },
+                    onTeleportToParcel = {},
+                    onRefreshParcels = {},
+                    onRefreshAccounting = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressTier = composeRule.onNodeWithTag("group_land_tier_panel").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressParcels = composeRule.onNodeWithTag("group_land_parcels_panel").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressGap = pressParcels.top.value - pressTier.bottom.value
+        assertTrue("Expected 0dp gap between Group Land & Money cards on Press, actual=$pressGap dp", abs(pressGap) <= 1f)
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultTier = composeRule.onNodeWithTag("group_land_tier_panel").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultParcels = composeRule.onNodeWithTag("group_land_parcels_panel").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGap = defaultParcels.top.value - defaultTier.bottom.value
+        val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
+        assertTrue(
+            "Expected non-Press Group Land & Money cards to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
+            abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun myLandScreenStacksParcelsFlushOnPressWithHeaderSeparationAndPreservesSectionSpacingOnDefault() {
+        val ownerId = UUID.fromString("00000000-0000-4000-8000-000000000952")
+        val state = LandHoldingsState(
+            parcels = listOf(
+                GroupParcelInfo(
+                    ownerId = ownerId,
+                    name = "Coral Cove Beach",
+                    actualArea = 1024,
+                    billableArea = 1024,
+                    globalX = 256_128f,
+                    globalY = 256_064f,
+                    globalZ = 22f,
+                    simName = "Blake Sea",
+                    productSku = "056",
+                ),
+                GroupParcelInfo(
+                    ownerId = ownerId,
+                    name = "Skyline Workshop",
+                    actualArea = 512,
+                    billableArea = 0,
+                    globalX = 256_210f,
+                    globalY = 256_044f,
+                    globalZ = 300f,
+                    simName = "Caledon Oxbridge",
+                    productSku = "023",
+                ),
+            ),
+            totalParcelArea = 1536,
+            totalBillableArea = 1024,
+            tier = LandTierSummary(allowedSqm = 4096, committedSqm = 2560, hasReceivedTier = true),
+            loading = false,
+            complete = true,
+            hasReceivedReply = true,
+        )
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                MyLandScreenContent(
+                    state = state,
+                    onRefresh = {},
+                    onTeleportToParcel = {},
+                    onShowParcelOnMap = {},
+                    onOpenGroupContribution = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressTier = composeRule.onNodeWithTag("my_land_tier_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressHeaderToggle = composeRule.onNodeWithTag("my_land_search_toggle").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressParcel0 = composeRule.onNodeWithTag("my_land_parcel_card_0").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressParcel1 = composeRule.onNodeWithTag("my_land_parcel_card_1").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        val tierToHeaderGap = pressHeaderToggle.top.value - pressTier.bottom.value
+        assertTrue("Expected separation (>= 5dp) between tier card and parcels header on Press, actual=$tierToHeaderGap dp", tierToHeaderGap >= 5f)
+        val headerToParcelGap = pressParcel0.top.value - pressHeaderToggle.bottom.value
+        assertTrue("Expected separation (>= 5dp) between parcels header and first parcel card on Press, actual=$headerToParcelGap dp", headerToParcelGap >= 5f)
+        val pressParcelGap = pressParcel1.top.value - pressParcel0.bottom.value
+        assertTrue("Expected 0dp sectionCardStackSpacing gap between My Land parcel cards on Press, actual=$pressParcelGap dp", abs(pressParcelGap) <= 1f)
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultParcel0 = composeRule.onNodeWithTag("my_land_parcel_card_0").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultParcel1 = composeRule.onNodeWithTag("my_land_parcel_card_1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGap = defaultParcel1.top.value - defaultParcel0.bottom.value
+        val expectedSectionSpacing = LookResolver.densityTokensFor(LayoutPacks.DEFAULT).sectionSpacing.value
+        assertTrue(
+            "Expected non-Press My Land parcel cards to retain ~$expectedSectionSpacing dp sectionSpacing, actual=$defaultGap dp",
+            abs(defaultGap - expectedSectionSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun regionTrackerStacksFlushOnPressInBothLazyColumnAndUnifiedScrollColumn() {
+        val items = listOf(
+            TrackedRegionItem(
+                entry = TrackedRegionEntry(regionName = "Ahern", customLabel = "Sandbox"),
+                live = TrackedRegionLiveState(
+                    status = RegionTrackerStatus.ONLINE,
+                    rating = RegionRatingKind.GENERAL,
+                    agents = 14,
+                    updatedAtMs = 1_000L,
+                ),
+            ),
+            TrackedRegionItem(
+                entry = TrackedRegionEntry(regionName = "Morris", customLabel = "Infohub"),
+                live = TrackedRegionLiveState(
+                    status = RegionTrackerStatus.ONLINE,
+                    rating = RegionRatingKind.MODERATE,
+                    agents = 8,
+                    updatedAtMs = 1_000L,
+                ),
+            ),
+        )
+        val uiState = RegionTrackerUiState(items = items, sortMode = RegionTrackerSortMode.AGENTS)
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+        var unifiedScroll by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides unifiedScroll) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        PlacesRegionTrackerTabContent(
+                            state = uiState,
+                            isConnected = true,
+                            canTeleport = true,
+                            onVisibilityChanged = { _, _ -> },
+                            onRefreshNow = {},
+                            onSelectSortMode = {},
+                            onAddRegion = { _, _ -> TrackRegionResult.ADDED },
+                            onEditLabel = { _, _ -> },
+                            onRemoveRegion = {},
+                            onTeleportRegion = {},
+                            onOpenOnMap = {},
+                            onStatusMessage = { _, _ -> },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressLazyA = composeRule.onNodeWithTag("region_tracker_card_ahern").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressLazyB = composeRule.onNodeWithTag("region_tracker_card_morris").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected 0dp gap in Region Tracker LazyColumn on Press, actual=${pressLazyB.top.value - pressLazyA.bottom.value} dp",
+            abs(pressLazyB.top.value - pressLazyA.bottom.value) <= 1f,
+        )
+
+        composeRule.runOnIdle { unifiedScroll = true }
+        composeRule.waitForIdle()
+
+        val pressColA = composeRule.onNodeWithTag("region_tracker_card_ahern").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressColB = composeRule.onNodeWithTag("region_tracker_card_morris").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected 0dp gap in Region Tracker unified-scroll Column on Press, actual=${pressColB.top.value - pressColA.bottom.value} dp",
+            abs(pressColB.top.value - pressColA.bottom.value) <= 1f,
+        )
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultColA = composeRule.onNodeWithTag("region_tracker_card_ahern").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultColB = composeRule.onNodeWithTag("region_tracker_card_morris").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
+        assertTrue(
+            "Expected non-Press Region Tracker Column to retain ~$expectedDefaultSpacing dp spacing, actual=${defaultColB.top.value - defaultColA.bottom.value} dp",
+            abs((defaultColB.top.value - defaultColA.bottom.value) - expectedDefaultSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun estateTopObjectsStacksFlushOnPressInBothLazyColumnAndUnifiedScrollColumn() {
+        val entries = listOf(
+            LandStatEntry(
+                taskLocalId = 201L,
+                taskId = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1"),
+                locationX = 128f,
+                locationY = 94f,
+                locationZ = 24f,
+                score = 0.84f,
+                taskName = "Dance Floor Controller",
+                ownerName = "Maya Chen",
+            ),
+            LandStatEntry(
+                taskLocalId = 202L,
+                taskId = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2"),
+                locationX = 64f,
+                locationY = 182f,
+                locationZ = 22f,
+                score = 0.52f,
+                taskName = "Vendor Terminal v4",
+                ownerName = "Liam Voss",
+            ),
+        )
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+        var unifiedScroll by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides unifiedScroll) {
+                    EstateTopObjectsContent(
+                        reportType = LandStatReportType.TOP_SCRIPTS,
+                        reportState = LandStatReportState(
+                            reportType = LandStatReportType.TOP_SCRIPTS,
+                            entries = entries,
+                            totalObjectCount = entries.size,
+                            isLoading = false,
+                            hasReceivedReply = true,
+                        ),
+                        isConnected = true,
+                        filterText = "",
+                        sortOrder = LandStatSortOrder.SCORE_DESC,
+                        activeBeacon = null,
+                        onSelectReportType = {},
+                        onFilterChange = {},
+                        onToggleSortOrder = {},
+                        onToggleBeacon = {},
+                        onTeleport = {},
+                        onRequestReturn = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressLazyA = composeRule.onNodeWithTag("estate_top_object_201").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressLazyB = composeRule.onNodeWithTag("estate_top_object_202").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected 0dp gap in Estate Top Objects LazyColumn on Press, actual=${pressLazyB.top.value - pressLazyA.bottom.value} dp",
+            abs(pressLazyB.top.value - pressLazyA.bottom.value) <= 1f,
+        )
+
+        composeRule.runOnIdle { unifiedScroll = true }
+        composeRule.waitForIdle()
+
+        val pressColA = composeRule.onNodeWithTag("estate_top_object_201").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressColB = composeRule.onNodeWithTag("estate_top_object_202").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected 0dp gap in Estate Top Objects unified-scroll Column on Press, actual=${pressColB.top.value - pressColA.bottom.value} dp",
+            abs(pressColB.top.value - pressColA.bottom.value) <= 1f,
+        )
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultColA = composeRule.onNodeWithTag("estate_top_object_201").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultColB = composeRule.onNodeWithTag("estate_top_object_202").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
+        assertTrue(
+            "Expected non-Press Estate Top Objects Column to retain ~$expectedDefaultSpacing dp spacing, actual=${defaultColB.top.value - defaultColA.bottom.value} dp",
+            abs((defaultColB.top.value - defaultColA.bottom.value) - expectedDefaultSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun gridConsoleLogsStackFlushOnPressWithControlSeparationAndPreserveListSpacingOnDefault() {
+        val host = createHost("press_grid_console_spacing_test")
+        host.errorRecoveryManager.clearTelemetry()
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE, "all")
+        val logA = host.errorRecoveryManager.logTelemetry("NET", "CONNECTED", "Circuit ready")
+        val logB = host.errorRecoveryManager.logTelemetry("NET", "CAPS_READY", "Seed caps loaded")
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                Box(Modifier.fillMaxSize()) {
+                    GridConsoleScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressPause = composeRule.onNodeWithTag("grid_console_pause_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressRowFirst = composeRule.onNodeWithTag("grid_console_log_row_${logB.id}").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressRowSecond = composeRule.onNodeWithTag("grid_console_log_row_${logA.id}").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val controlGap = pressRowFirst.top.value - pressPause.bottom.value
+        assertTrue("Expected separation (>= 5dp) between console controls and first log row on Press, actual=$controlGap dp", controlGap >= 5f)
+        val pressGap = pressRowSecond.top.value - pressRowFirst.bottom.value
+        assertTrue("Expected 0dp gap between Grid Console log rows on Press, actual=$pressGap dp", abs(pressGap) <= 1f)
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultRowFirst = composeRule.onNodeWithTag("grid_console_log_row_${logB.id}").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultRowSecond = composeRule.onNodeWithTag("grid_console_log_row_${logA.id}").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGap = defaultRowSecond.top.value - defaultRowFirst.bottom.value
+        val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
+        assertTrue(
+            "Expected non-Press Grid Console log rows to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
+            abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun altAccountSwitcherDialogStacksSavedAccountsFlushOnPressAndPreservesListSpacingOnDefault() {
+        val host = createHost("press_alt_switcher_spacing_test")
+        host.savedAccounts.value = listOf(
+            SavedAccountProfile(gridKey = "secondlife", gridLabel = "Second Life", residentName = "Alice.Vance"),
+            SavedAccountProfile(gridKey = "secondlife", gridLabel = "Second Life", residentName = "Bob.Sterling"),
+        )
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                AltAccountSwitcherDialog(
+                    host = host,
+                    onOpenPresenceSettings = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressCardA = composeRule.onNodeWithTag("alt_dialog_account_card_secondlife_Alice.Vance").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressCardB = composeRule.onNodeWithTag("alt_dialog_account_card_secondlife_Bob.Sterling").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressGap = pressCardB.top.value - pressCardA.bottom.value
+        assertTrue("Expected 0dp gap between saved account cards on Press, actual=$pressGap dp", abs(pressGap) <= 1f)
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultCardA = composeRule.onNodeWithTag("alt_dialog_account_card_secondlife_Alice.Vance").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultCardB = composeRule.onNodeWithTag("alt_dialog_account_card_secondlife_Bob.Sterling").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGap = defaultCardB.top.value - defaultCardA.bottom.value
+        val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
+        assertTrue(
+            "Expected non-Press saved account cards to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
+            abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun themedContentColumnDefaultsToCardStackSpacingOnPressAndListSpacingOnDefault() {
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ThemedContentColumn {
+                    ThemedCard(modifier = Modifier.testTag("themed_content_card_a")) {
+                        Text("First detail card")
+                    }
+                    ThemedCard(modifier = Modifier.testTag("themed_content_card_b")) {
+                        Text("Second detail card")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressA = composeRule.onNodeWithTag("themed_content_card_a").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressB = composeRule.onNodeWithTag("themed_content_card_b").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressGap = pressB.top.value - pressA.bottom.value
+        assertTrue("Expected 0dp gap in ThemedContentColumn on Press, actual=$pressGap dp", abs(pressGap) <= 1f)
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultA = composeRule.onNodeWithTag("themed_content_card_a").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultB = composeRule.onNodeWithTag("themed_content_card_b").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGap = defaultB.top.value - defaultA.bottom.value
+        val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
+        assertTrue(
+            "Expected non-Press ThemedContentColumn to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
+            abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
         )
     }
 }

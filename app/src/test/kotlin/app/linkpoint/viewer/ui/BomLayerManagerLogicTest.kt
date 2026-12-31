@@ -1100,4 +1100,102 @@ class BomLayerManagerLogicTest {
         )
         assertEquals(listOf("Brust", "Kopf"), sortedGerman.map { it.attachmentPointLabel })
     }
+
+    @Test
+    fun buildAttachmentSummariesPropagatesIsTemporaryAcrossSceneCofAndTrackedAttachments() {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+        val cofTempTargetId = UUID.randomUUID()
+        val cofPersistentTargetId = UUID.randomUUID()
+        val trackedLoadedTempId = UUID.randomUUID()
+        val trackedUnloadedTempId = UUID.randomUUID()
+        val trackedUnmatchedId = UUID.randomUUID()
+        val sceneTempFullId = UUID.randomUUID()
+        val scenePersistentFullId = UUID.randomUUID()
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                objectsId to InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+            ),
+            items = mapOf(
+                cofId to listOf(
+                    InventoryItem(UUID.randomUUID(), cofId, "COF Temp Sword", 24, 6, "", cofTempTargetId),
+                    InventoryItem(UUID.randomUUID(), cofId, "COF Persistent Hat", 24, 6, "", cofPersistentTargetId),
+                ),
+                objectsId to listOf(
+                    InventoryItem(trackedLoadedTempId, objectsId, "Tracked Temp Lantern", 6, 6, "", UUID.randomUUID()),
+                    InventoryItem(trackedUnmatchedId, objectsId, "Tracked Unmatched Ring", 6, 6, "", UUID.randomUUID()),
+                ),
+            ),
+            loaded = setOf(rootId, cofId, objectsId),
+        )
+
+        val sceneObjects = listOf(
+            SimObject(
+                localId = 2001L,
+                fullId = UUID.randomUUID(),
+                parentId = 10L,
+                attachmentPoint = 6,
+                attachItemId = cofTempTargetId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+            SimObject(
+                localId = 2002L,
+                fullId = UUID.randomUUID(),
+                parentId = 10L,
+                attachmentPoint = 5,
+                attachItemId = trackedLoadedTempId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+            SimObject(
+                localId = 2003L,
+                fullId = UUID.randomUUID(),
+                parentId = 10L,
+                attachmentPoint = 1,
+                attachItemId = trackedUnloadedTempId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+            SimObject(
+                localId = 2004L,
+                fullId = sceneTempFullId,
+                parentId = 10L,
+                attachmentPoint = 35,
+                attachItemId = null,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+            SimObject(
+                localId = 2005L,
+                fullId = scenePersistentFullId,
+                parentId = 10L,
+                attachmentPoint = 2,
+                attachItemId = null,
+                updateFlags = 0L,
+            ),
+        )
+
+        val summaries = BomLayerManagerLogic.buildAttachmentSummaries(
+            cofItems = inv.items[cofId].orEmpty(),
+            inv = inv,
+            sceneObjects = sceneObjects,
+            objectProperties = mapOf(
+                sceneTempFullId to ObjectPropertiesInfo(objectId = sceneTempFullId, name = "Experience Temp HUD"),
+                scenePersistentFullId to ObjectPropertiesInfo(objectId = scenePersistentFullId, name = "Persistent Hair"),
+            ),
+            selfLocalId = 10L,
+            wornWearableItemIds = emptySet(),
+            wornAttachmentIds = setOf(trackedLoadedTempId, trackedUnloadedTempId, trackedUnmatchedId),
+        )
+
+        assertTrue(summaries.first { it.detachItemId == cofTempTargetId }.isTemporary)
+        assertFalse(summaries.first { it.detachItemId == cofPersistentTargetId }.isTemporary)
+        assertTrue(summaries.first { it.detachItemId == trackedLoadedTempId }.isTemporary)
+        assertTrue(summaries.first { it.detachItemId == trackedUnloadedTempId }.isTemporary)
+        assertFalse(summaries.first { it.detachItemId == trackedUnmatchedId }.isTemporary)
+        assertTrue(summaries.first { it.key == "scene_2004" }.isTemporary)
+        assertFalse(summaries.first { it.key == "scene_2005" }.isTemporary)
+    }
 }
