@@ -5042,9 +5042,14 @@ class LookTokenAndControlContractTest {
                                     containerColor = modeScheme.surfaceContainerLow,
                                 ),
                             )
+                            val expectedQuietTileNeutral = if (highContrast) {
+                                modeScheme.surfaceContainerHigh
+                            } else {
+                                modeLook.tileSurface
+                            }
                             assertEquals(
-                                "$modeTag CardStyle.QUIET neutral TILE fill must stay excluded from card normalization",
-                                modeScheme.surfaceContainerHigh,
+                                "$modeTag CardStyle.QUIET neutral TILE fill must normalize in standard mode and stay preserved in high contrast",
+                                expectedQuietTileNeutral,
                                 resolveThemedSurfaceContainerColor(
                                     look = modeLook,
                                     colorScheme = modeScheme,

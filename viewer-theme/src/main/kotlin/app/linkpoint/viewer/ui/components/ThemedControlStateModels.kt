@@ -1234,14 +1234,16 @@ fun resolveThemedSurfaceContainerColor(
         isNeutralSurfaceRoleColor(containerColor, colorScheme) &&
         !isSemanticContainerRoleColor(containerColor, colorScheme)
     ) {
-        val isEligibleRuleOrQuietRole = when (look.look.card) {
-            CardStyle.RULE -> role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE
-            CardStyle.QUIET -> role == ThemedSurfaceRole.CARD
-            else -> false
-        }
-        val isRuleOrQuietDefaultContainer = defaultContainer == Color.Transparent ||
-            (look.highContrast && defaultContainer == colorScheme.surface.copy(alpha = 1f))
-        if (isEligibleRuleOrQuietRole && isRuleOrQuietDefaultContainer) {
+        val isRuleOrQuietCard = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET
+        val isStandardTransparentNormalization = isRuleOrQuietCard && defaultContainer == Color.Transparent
+        val isHighContrastRuleOrQuietNormalization = look.highContrast &&
+            defaultContainer == colorScheme.surface.copy(alpha = 1f) &&
+            when (look.look.card) {
+                CardStyle.RULE -> role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE
+                CardStyle.QUIET -> role == ThemedSurfaceRole.CARD
+                else -> false
+            }
+        if (isStandardTransparentNormalization || isHighContrastRuleOrQuietNormalization) {
             return defaultContainer
         }
         if (look.look.card == CardStyle.TONAL && !look.highContrast) {
