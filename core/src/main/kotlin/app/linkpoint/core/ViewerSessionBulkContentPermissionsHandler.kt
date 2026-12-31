@@ -5,6 +5,7 @@ import app.linkpoint.core.model.BulkContentPermissionsResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.SystemChatReason
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TaskPermissionUpdatePolicy
@@ -362,7 +363,12 @@ internal suspend fun ViewerSession.executeBulkUpdateTaskInventoryPermissions(
                     reqSessionId = reqSessionId,
                 )
             }
-            system("Updated content permissions for $updatedItems item(s) across ${updatedPrimLocalIds.size} prim(s)")
+            system(
+                SystemChatReason.UpdatedBulkContentPermissions(
+                    itemCount = updatedItems,
+                    primCount = updatedPrimLocalIds.size,
+                ),
+            )
         }
     }
 }

@@ -1109,6 +1109,291 @@
     <string name="core_notice_worn_item_cannot_trash_generic">装着中のアイテムはゴミ箱に移動できません。先に外してください。</string>
     <string name="core_recovery_custom_error">再試行上限 (%2$d) に達した後に回復エラー (%1$s) が発生しました</string>
     <string name="core_recovery_retries_exhausted">再試行上限 (%1$d) に達したため操作に失敗しました</string>
+    <string name="core_syschat_activated_gesture">ジェスチャー「%1$s」を有効にしました</string>
+    <string name="core_syschat_active_group_changed">アクティブグループ：%1$s</string>
+    <string name="core_syschat_added_item_to_object">「%1$s」をオブジェクト #%2$s に追加しました</string>
+    <string name="core_syschat_adding_item">%1$sを追加しています…</string>
+    <string name="core_syschat_already_copying_library_item">「%1$s」はすでにマイインベントリへコピー中です…</string>
+    <string name="core_syschat_already_loading_linked_item">リンク項目「%1$s」はすでに読み込み中です…</string>
+    <string name="core_syschat_anim_explorer_stopped_not_revoked">[アニメーションエクスプローラー] アニメーション（%1$s）を停止しました</string>
+    <string name="core_syschat_anim_explorer_stopped_revoked">[アニメーションエクスプローラー] アニメーション（%1$s）を停止し、元の権限を取り消しました</string>
+    <string name="core_syschat_anim_explorer_stopped_single">[アニメーションエクスプローラー] アバターのアニメーションを1件停止しました（%1$s）</string>
+    <string name="core_syschat_applied_eep_parcel">EEP環境をパーセルに適用しました</string>
+    <string name="core_syschat_applied_eep_region">EEP環境をリージョンに適用しました</string>
+    <plurals name="core_syschat_applied_outfit">
+        <item quantity="other">アウトフィット「%1$s」を適用しました（%2$d点）</item>
+    </plurals>
+    <string name="core_syschat_applied_outfit_short">アウトフィット「%1$s」を適用しました</string>
+    <string name="core_syschat_attaching_item">%1$sをアタッチしています…</string>
+    <string name="core_syschat_attaching_world_object">ワールドオブジェクト #%1$s をアタッチしています…</string>
+    <string name="core_syschat_auto_accepted_tp_offer">%1$sからのテレポート招待を自動承諾しました</string>
+    <string name="core_syschat_auto_accepted_tp_offer_rlva">%1$sからのテレポート招待を自動承諾しました（RLVa）</string>
+    <string name="core_syschat_auto_accepted_tp_request_rlva">%1$sからのテレポート要求を自動承諾しました（RLVa）</string>
+    <string name="core_syschat_auto_declined_inv_offer_busy">取り込み中のため%1$sからのインベントリ提供を自動辞退しました</string>
+    <string name="core_syschat_auto_declined_inv_offer_dnd">応答不可のため%1$sからのインベントリ提供を自動辞退しました</string>
+    <string name="core_syschat_auto_declined_inv_offer_muted">%1$sからのインベントリ提供を自動辞退しました（ミュート済み）</string>
+    <string name="core_syschat_auto_declined_inv_offer_rlva">%1$sからのインベントリ提供を自動辞退しました（RLVa）</string>
+    <string name="core_syschat_auto_declined_tp_offer_busy">取り込み中のため%1$sからのテレポート招待を自動辞退しました</string>
+    <string name="core_syschat_autopilot_arrived_at">%1$sに到着しました</string>
+    <string name="core_syschat_autopilot_unable_to_reach">オートパイロットを停止しました：%1$sに到達できません</string>
+    <string name="core_syschat_autopilot_walking_to">オートパイロットで%1$sへ移動しています</string>
+    <string name="core_syschat_avatar_health_char_test_applied">[アバターヘルス] キャラクターテスト（%1$s）でスターター「%2$s」を適用しました</string>
+    <string name="core_syschat_avatar_health_char_test_applied_backup">[アバターヘルス] キャラクターテスト（%1$s）でスターター「%2$s」を適用しました（バックアップ：「%3$s」）</string>
+    <string name="core_syschat_avatar_health_char_test_backup_failed">[アバターヘルス] キャラクターテスト（%1$s）を中止しました：アウトフィットのバックアップに失敗しました</string>
+    <string name="core_syschat_avatar_health_char_test_backup_failed_detail">[アバターヘルス] キャラクターテスト（%1$s）を中止しました：アウトフィットのバックアップに失敗しました（%2$s）</string>
+    <string name="core_syschat_avatar_health_char_test_failed">[アバターヘルス] キャラクターテスト（%1$s）に失敗しました：%2$s</string>
+    <string name="core_syschat_avatar_health_char_test_no_starter">[アバターヘルス] キャラクターテスト（%1$s）に失敗しました：一致するライブラリスターターフォルダーが見つかりません</string>
+    <string name="core_syschat_avatar_health_char_test_rlva">[アバターヘルス] キャラクターテスト（%1$s）はRLVaによりブロックされました：%2$s</string>
+    <string name="core_syschat_avatar_health_full_reset">[アバターヘルス] アバターの完全リセットが完了しました</string>
+    <plurals name="core_syschat_avatar_health_resync_attachments">
+        <item quantity="other">[アバターヘルス] %1$d件のアタッチメントの再同期を要求しました</item>
+    </plurals>
+    <plurals name="core_syschat_avatar_health_revoked_objects_part">
+        <item quantity="other">%1$d個のオブジェクト</item>
+    </plurals>
+    <plurals name="core_syschat_avatar_health_stopped_animations">
+        <item quantity="other">[アバターヘルス] アクティブなアニメーションを%1$d件停止しました</item>
+    </plurals>
+    <plurals name="core_syschat_avatar_health_stopped_animations_revoked">
+        <item quantity="other">[アバターヘルス] アニメーション%1$d件を停止し、%2$sの権限を取り消しました</item>
+    </plurals>
+    <string name="core_syschat_bought_parcel_access_pass">パーセル「%1$s」（%2$s）のアクセスパスを購入しました</string>
+    <string name="core_syschat_canceled_parcel_sale">パーセル「%1$s」の販売を取り消しました</string>
+    <string name="core_syschat_cof_sync_failed">「%1$s」の現在のアウトフィットフォルダーの同期に失敗しました。</string>
+    <string name="core_syschat_conference_closed">カンファレンス「%1$s」が終了しました</string>
+    <string name="core_syschat_conference_closed_reason">カンファレンス「%1$s」が終了しました（%2$s）</string>
+    <string name="core_syschat_conference_invite_received">%1$sがカンファレンス「%2$s」に招待しました</string>
+    <plurals name="core_syschat_copied_library_outfit_added">
+        <item quantity="other">「%1$s」をマイインベントリにコピーし、%2$d点を追加しました。</item>
+    </plurals>
+    <plurals name="core_syschat_copied_library_outfit_wore">
+        <item quantity="other">「%1$s」をマイインベントリにコピーし、%2$d点を装着しました。</item>
+    </plurals>
+    <plurals name="core_syschat_copied_objects_surface">
+        <item quantity="other">%1$d個のオブジェクトをサーフェス上にコピーしました</item>
+    </plurals>
+    <string name="core_syschat_copied_single_object_surface">オブジェクト #%1$s をサーフェス上にコピーしました</string>
+    <string name="core_syschat_copying_library_item_add">追加するため「%1$s」をマイインベントリにコピーしています…</string>
+    <string name="core_syschat_copying_library_item_attach">アタッチするため「%1$s」をマイインベントリにコピーしています…</string>
+    <string name="core_syschat_copying_library_item_rez">レズするため「%1$s」をマイインベントリにコピーしています…</string>
+    <string name="core_syschat_copying_library_item_wear">装着するため「%1$s」をマイインベントリにコピーしています…</string>
+    <string name="core_syschat_could_not_load_gesture">ジェスチャー「%1$s」を読み込めませんでした</string>
+    <string name="core_syschat_created_group">グループ「%1$s」を作成しました</string>
+    <string name="core_syschat_created_group_role">ロール「%1$s」を作成しました</string>
+    <string name="core_syschat_created_landmark">ランドマーク「%1$s」を作成しました</string>
+    <string name="core_syschat_created_landmark_pinned">ランドマーク「%1$s」を作成し、お気に入りに固定しました</string>
+    <string name="core_syschat_created_script_in_object">オブジェクト #%2$s 内にスクリプト「%1$s」を作成しました</string>
+    <string name="core_syschat_deeded_parcel_to_group">パーセルをグループに譲渡しました</string>
+    <string name="core_syschat_default_classified_name">クラシファイド広告</string>
+    <string name="core_syschat_default_parcel_name">パーセル</string>
+    <string name="core_syschat_default_pick_name">マイピック</string>
+    <string name="core_syschat_default_scripted_object">スクリプトオブジェクト</string>
+    <string name="core_syschat_default_unknown_owner">不明</string>
+    <string name="core_syschat_deleted_classified">クラシファイドを削除しました</string>
+    <string name="core_syschat_deleted_folder">フォルダーを削除しました</string>
+    <string name="core_syschat_deleted_group_role">グループロールを削除しました</string>
+    <string name="core_syschat_deleted_pick">ピックを削除しました</string>
+    <plurals name="core_syschat_delinked_objects">
+        <item quantity="other">%1$d個のオブジェクトのリンクを解除しました</item>
+    </plurals>
+    <string name="core_syschat_derez_rejected_generic">オブジェクトをデレズできませんでした：シミュレーターが要求を拒否しました。</string>
+    <string name="core_syschat_derez_rejected_return">オブジェクトを返却できませんでした：シミュレーターが要求を拒否しました。</string>
+    <string name="core_syschat_derez_rejected_take">オブジェクトを取得できませんでした：シミュレーターが要求を拒否しました。</string>
+    <string name="core_syschat_derez_rejected_trash">オブジェクトをゴミ箱に移動できませんでした：シミュレーターが要求を拒否しました。</string>
+    <string name="core_syschat_detached_attachment">アタッチメントを取り外しました</string>
+    <plurals name="core_syschat_detached_attachments">
+        <item quantity="other">%1$d件のアタッチメントを取り外しました</item>
+    </plurals>
+    <plurals name="core_syschat_detached_body_attachments">
+        <item quantity="other">%1$d件のボディアタッチメントを取り外しました</item>
+    </plurals>
+    <plurals name="core_syschat_detached_huds">
+        <item quantity="other">%1$d件のHUDを取り外しました</item>
+    </plurals>
+    <string name="core_syschat_detached_worn_object">装着中のオブジェクト #%1$s を取り外しました</string>
+    <string name="core_syschat_detaching_scene_object">シーンオブジェクト #%1$s を取り外しています…</string>
+    <string name="core_syschat_drop_requested_worn_object">装着中のオブジェクト #%1$s のドロップを要求しました</string>
+    <string name="core_syschat_dropping_scene_object">シーンオブジェクト #%1$s をドロップしています…</string>
+    <plurals name="core_syschat_duplicated_objects">
+        <item quantity="other">%1$d個のオブジェクトを複製しました</item>
+    </plurals>
+    <string name="core_syschat_duplicated_single_object">オブジェクト #%1$s を複製しました</string>
+    <plurals name="core_syschat_ejected_group_members">
+        <item quantity="other">メンバー%1$d名をグループから除名しました</item>
+    </plurals>
+    <string name="core_syschat_ejected_resident_group">%1$sをグループから除名しました</string>
+    <string name="core_syschat_emptied_folder">フォルダーを空にしました</string>
+    <string name="core_syschat_exp_perm_allowed">[エクスペリエンス権限] %1$sを許可しました</string>
+    <string name="core_syschat_exp_perm_blocked">[エクスペリエンス権限] %1$sをブロックしました</string>
+    <string name="core_syschat_exp_perm_forgot">[エクスペリエンス権限] %1$sの記憶を削除しました</string>
+    <string name="core_syschat_exp_perm_ignored">[エクスペリエンス権限] %1$sを無視しました</string>
+    <string name="core_syschat_exp_perm_object_detail">オブジェクト：%1$s</string>
+    <string name="core_syschat_exp_perm_owner_detail">所有者：%1$s</string>
+    <string name="core_syschat_failed_save_outfit">アウトフィット「%1$s」の保存に失敗しました：%2$s</string>
+    <string name="core_syschat_following_resident">%1$sを追従しています</string>
+    <string name="core_syschat_friend_request_sent">フレンド申請を送信しました</string>
+    <string name="core_syschat_friendship_accepted">%1$sがフレンド申請を承諾しました</string>
+    <string name="core_syschat_friendship_declined">%1$sがフレンド申請を辞退しました</string>
+    <string name="core_syschat_friendship_ended">%1$sとのフレンド関係が終了しました</string>
+    <string name="core_syschat_friendship_offer_received">%1$sがフレンド申請を送信しました：%2$s</string>
+    <string name="core_syschat_gender_female">女性</string>
+    <string name="core_syschat_gender_male">男性</string>
+    <string name="core_syschat_gesture_preview">[ジェスチャープレビュー] %1$s</string>
+    <string name="core_syschat_group_invite_received">%1$sがグループ「%2$s」に招待しました</string>
+    <string name="core_syschat_home_location_set">ホームの位置を %1$s（%2$s）に設定しました</string>
+    <string name="core_syschat_inventory_offered">%1$sがアイテムを提供しました：%2$s</string>
+    <string name="core_syschat_invited_resident_group">%1$sをグループに招待しました</string>
+    <string name="core_syschat_joined_group">%1$sに参加しました</string>
+    <string name="core_syschat_left_group">グループを脱退しました</string>
+    <plurals name="core_syschat_linked_objects">
+        <item quantity="other">%1$d個のオブジェクトをリンクしました（ルート #%2$s）</item>
+    </plurals>
+    <string name="core_syschat_loading_linked_item">リンク項目「%1$s」を読み込んでいます…</string>
+    <plurals name="core_syschat_locked_by_rlva_note">
+        <item quantity="other">%1$d件はRLVaによりロック中</item>
+    </plurals>
+    <string name="core_syschat_moved_item_to_object">「%1$s」をオブジェクト #%2$s に移動しました</string>
+    <string name="core_syschat_muted_target">%1$sをミュートしました</string>
+    <string name="core_syschat_obj_alert_prefix">[オブジェクト警告] %1$s</string>
+    <string name="core_syschat_obj_alert_subtitle_prefix">[オブジェクト警告 · %1$s] %2$s</string>
+    <string name="core_syschat_object_purchase_sent">%1$s（%2$s）の購入リクエストを送信しました</string>
+    <string name="core_syschat_offered_folder_resident">フォルダー「%1$s」を%2$sに提供しました</string>
+    <string name="core_syschat_offered_item_resident">「%1$s」を%2$sに提供しました</string>
+    <string name="core_syschat_paid_linden">%2$sに%1$sを支払いました</string>
+    <string name="core_syschat_paid_linden_note">%2$sに%1$sを支払いました（%3$s）</string>
+    <string name="core_syschat_partially_saved_outfit">アウトフィット「%1$s」を部分的に保存しました（%2$s件リンク済み、%3$s件失敗）</string>
+    <string name="core_syschat_payment_failed">L$の支払いに失敗しました</string>
+    <string name="core_syschat_posted_snapshot_feed">スナップショットをプロフィールフィードに投稿しました</string>
+    <string name="core_syschat_presence_auto_away">無操作が続いたためステータスを「%1$s」に設定しました。</string>
+    <string name="core_syschat_presence_manual">ステータスを「%1$s」に設定しました。</string>
+    <string name="core_syschat_presence_reconnected">再接続後にステータスを「%1$s」へ復元しました。</string>
+    <string name="core_syschat_presence_returned_activity">操作を検出したためステータスを「%1$s」に設定しました。</string>
+    <string name="core_syschat_presence_status_away">離席中</string>
+    <string name="core_syschat_presence_status_busy">取り込み中</string>
+    <string name="core_syschat_presence_status_dnd">応答不可</string>
+    <string name="core_syschat_presence_status_online">オンライン</string>
+    <plurals name="core_syschat_prims_count_part">
+        <item quantity="other">%1$d個のプリム</item>
+    </plurals>
+    <string name="core_syschat_published_classified">クラシファイド「%1$s」を公開しました</string>
+    <string name="core_syschat_region_restart_canceled">リージョンの再起動はキャンセルされました。</string>
+    <string name="core_syschat_region_restart_canceled_named">%1$sの再起動はキャンセルされました。</string>
+    <string name="core_syschat_region_restarting">このリージョンは再起動中です。</string>
+    <string name="core_syschat_region_restarting_countdown">このリージョンは%1$s後に再起動します。</string>
+    <string name="core_syschat_region_restarting_named">%1$sは再起動中です。</string>
+    <string name="core_syschat_region_restarting_named_countdown">%1$sは%2$s後に再起動します。</string>
+    <string name="core_syschat_released_script_controls">[スクリプト権限] スクリプトが取得していたすべての操作権限を解放しました</string>
+    <plurals name="core_syschat_removed_clothing_items">
+        <item quantity="other">衣類を%1$d点脱ぎました</item>
+    </plurals>
+    <string name="core_syschat_removed_friend">%1$sをフレンドから削除しました</string>
+    <plurals name="core_syschat_removed_group_ban_list">
+        <item quantity="other">グループのBANリストから%1$d名を解除しました</item>
+    </plurals>
+    <plurals name="core_syschat_removed_items_from_folder">
+        <item quantity="other">「%2$s」から%1$d点を取り外しました</item>
+    </plurals>
+    <string name="core_syschat_renamed_folder">フォルダー名を変更しました</string>
+    <string name="core_syschat_requested_appearance_rebake">Bakes on Meshとウェアラブルの再ベイクを要求しました</string>
+    <string name="core_syschat_requested_estate_return_id">エステートオブジェクト %1$s の返却を要求しました</string>
+    <string name="core_syschat_requested_estate_return_local">エステートオブジェクト #%1$s の返却を要求しました</string>
+    <string name="core_syschat_requested_object_item_perm_update">オブジェクト #%2$s 内の「%1$s」の権限更新を要求しました。更新された内容を確認してください</string>
+    <string name="core_syschat_requested_parcel_object_return">パーセル上のオブジェクト返却を要求しました</string>
+    <string name="core_syschat_requested_sim_wide_return">%1$sのリージョン全体でのオブジェクト返却を要求しました</string>
+    <string name="core_syschat_requested_terrain_undo">直前の地形編集の取り消しを要求しました</string>
+    <string name="core_syschat_reset_script">スクリプトをリセットしました</string>
+    <string name="core_syschat_restored_item_last_pos">%1$sを前回の位置に復元しました</string>
+    <string name="core_syschat_restoring_item_last_pos">%1$sを前回の位置に復元しています…</string>
+    <string name="core_syschat_rezzed_item_front">%1$sをアバターの前にレズしました</string>
+    <string name="core_syschat_rezzed_item_world">%1$sをワールドにレズしました</string>
+    <string name="core_syschat_rezzed_object">%1$sをレズしました</string>
+    <string name="core_syschat_rezzed_sky_platform">アバターの下に%1$smのプラットフォームをレズしました</string>
+    <string name="core_syschat_rezzing_item">%1$sをレズしています…</string>
+    <string name="core_syschat_saved_body_shape">シェイプを保存してグリッドと同期しました</string>
+    <string name="core_syschat_saved_copy_equipped">コピー「%1$s」を保存して装着しました</string>
+    <string name="core_syschat_saved_equipped_new_shape">新しいシェイプ「%1$s」を保存して装着しました</string>
+    <string name="core_syschat_saved_new_shape">新しいシェイプ「%1$s」を保存してグリッドと同期しました</string>
+    <plurals name="core_syschat_saved_outfit">
+        <item quantity="other">アウトフィット「%1$s」を保存しました（リンク項目%2$d点）</item>
+    </plurals>
+    <plurals name="core_syschat_saved_outfit_with_notes">
+        <item quantity="other">アウトフィット「%1$s」を保存しました（リンク項目%2$d点；%3$s）</item>
+    </plurals>
+    <string name="core_syschat_saved_pick">ピック「%1$s」を保存しました</string>
+    <string name="core_syschat_saved_private_notes">住人に関するプライベートメモを保存しました</string>
+    <string name="core_syschat_saved_wearable">%1$s「%2$s」を保存しました</string>
+    <string name="core_syschat_script_audit_denied">[スクリプトセキュリティ監査] %2$sの%1$sを拒否しました（所有者：%3$s）</string>
+    <string name="core_syschat_script_audit_granted">[スクリプトセキュリティ監査] %2$sに%1$sを許可しました（所有者：%3$s）</string>
+    <string name="core_syschat_script_audit_ignored">[スクリプトセキュリティ監査] %2$sの%1$sを無視しました（所有者：%3$s）</string>
+    <string name="core_syschat_script_perm_denied">[スクリプト権限] %2$sの%1$sを拒否しました（所有者：%3$s）</string>
+    <string name="core_syschat_script_perm_granted">[スクリプト権限] %2$sに%1$sを許可しました（所有者：%3$s）</string>
+    <string name="core_syschat_script_perm_ignored">[スクリプト権限] %2$sの%1$sを無視しました（所有者：%3$s）</string>
+    <string name="core_syschat_sent_estate_command">エステートコマンドを送信しました：%1$s</string>
+    <string name="core_syschat_sent_group_notice">グループ通知を送信しました：%1$s</string>
+    <string name="core_syschat_sent_parcel_eject">%1$sのパーセル追放を送信しました</string>
+    <string name="core_syschat_sent_parcel_eject_ban">%1$sのパーセル追放および禁止を送信しました</string>
+    <string name="core_syschat_sent_parcel_freeze">%1$sのパーセル凍結を送信しました</string>
+    <string name="core_syschat_sent_parcel_join">パーセル結合リクエストを送信しました（%1$s）</string>
+    <string name="core_syschat_sent_parcel_purchase">パーセル「%1$s」（%2$s）の購入リクエストを送信しました</string>
+    <string name="core_syschat_sent_parcel_reclaim">パーセルの再取得リクエストを送信しました</string>
+    <string name="core_syschat_sent_parcel_release">パーセル「%1$s」の放棄リクエストを送信しました</string>
+    <string name="core_syschat_sent_parcel_subdivide">パーセル分割リクエストを送信しました（%1$s）</string>
+    <string name="core_syschat_sent_parcel_unfreeze">%1$sのパーセル凍結解除を送信しました</string>
+    <string name="core_syschat_sent_snapshot_postcard">スナップショットのポストカードを送信しました</string>
+    <string name="core_syschat_sim_alert_prefix">[シミュレーター警告] %1$s</string>
+    <string name="core_syschat_sim_alert_subtitle_prefix">[シミュレーター警告 · %1$s] %2$s</string>
+    <plurals name="core_syschat_skipped_broken_links_note">
+        <item quantity="other">アウトフィット内の壊れたリンク%1$d件をスキップしました。</item>
+    </plurals>
+    <plurals name="core_syschat_skipped_library_items_note">
+        <item quantity="other">アウトフィットにリンクできないライブラリ項目%1$d件をスキップしました。</item>
+    </plurals>
+    <string name="core_syschat_target_no_longer_nearby">%1$sは近くに見当たりません</string>
+    <string name="core_syschat_teleporting_to">%1$s（%2$s）へテレポートしています</string>
+    <string name="core_syschat_terraformed_land">地形を編集しました（%1$s）</string>
+    <string name="core_syschat_took_off_wearable">%1$sを脱ぎました</string>
+    <plurals name="core_syschat_took_off_wearable_layers">
+        <item quantity="other">%2$sのレイヤーを%1$d枚脱ぎました</item>
+    </plurals>
+    <string name="core_syschat_tp_offer_received">%1$sがテレポートに招待しました：%2$s</string>
+    <string name="core_syschat_tp_offer_sent">テレポート招待を送信しました</string>
+    <string name="core_syschat_tp_request_received">%1$sがテレポートを要求しました：%2$s</string>
+    <string name="core_syschat_tp_request_sent">テレポート要求を送信しました</string>
+    <string name="core_syschat_unmuted_target">%1$sのミュートを解除しました</string>
+    <plurals name="core_syschat_unresolved_attachments_skipped_note">
+        <item quantity="other">未解決のアタッチメント%1$d件をスキップ</item>
+    </plurals>
+    <plurals name="core_syschat_updated_bulk_content_perms">
+        <item quantity="other">%2$sにわたる%1$d件のコンテンツ権限を更新しました</item>
+    </plurals>
+    <string name="core_syschat_updated_estate_settings">EstateChangeInfo経由でエステート設定を更新しました</string>
+    <plurals name="core_syschat_updated_group_ban_list">
+        <item quantity="other">グループのBANリストを更新しました（%1$d名BAN済み）</item>
+    </plurals>
+    <string name="core_syschat_updated_group_info">グループ情報を更新しました</string>
+    <string name="core_syschat_updated_group_land_contribution">グループの土地ティア貢献を %1$s m² に更新しました</string>
+    <string name="core_syschat_updated_group_role">ロール「%1$s」を更新しました</string>
+    <string name="core_syschat_updated_object_metadata">オブジェクトのメタデータを更新しました</string>
+    <string name="core_syschat_updated_object_sale_info">オブジェクトの販売情報を更新しました</string>
+    <plurals name="core_syschat_updated_outfit">
+        <item quantity="other">「%1$s」を更新しました（リンク項目%2$d点）</item>
+    </plurals>
+    <plurals name="core_syschat_updated_outfit_with_notes">
+        <item quantity="other">「%1$s」を更新しました（リンク項目%2$d点；%3$s）</item>
+    </plurals>
+    <string name="core_syschat_updated_parcel_sale">パーセル「%1$s」（%2$s）の販売設定を更新しました</string>
+    <string name="core_syschat_updated_pbr_terrain">ModifyRegion経由でリージョンのPBR地形マテリアルを更新しました</string>
+    <string name="core_syschat_updated_region_combat">DispatchRegionInfo経由でリージョンの戦闘設定を更新しました</string>
+    <string name="core_syschat_updated_resident_profile">住人プロフィールを更新しました</string>
+    <string name="core_syschat_updated_wearable_layer_order">%1$sのレイヤー順を更新しました</string>
+    <string name="core_syschat_uploaded_asset">%1$s「%2$s」をアップロードしました</string>
+    <plurals name="core_syschat_wearing_folder_items">
+        <item quantity="other">%2$sから%1$d点を装着しています…</item>
+    </plurals>
+    <string name="core_syschat_wearing_item_in_slot">%1$s（%2$s）を装着しました</string>
+    <string name="core_syschat_web_link">[Webリンク] %1$sがリンクを送信しました：%2$s</string>
+    <string name="core_syschat_web_link_host">[Webリンク] %1$sがリンク（%2$s）を送信しました：%3$s</string>
+    <string name="core_syschat_with_parenthetical_note">%1$s（%2$s）</string>
     <string name="desktop_floater_geometry_done">完了</string>
     <string name="desktop_floater_geometry_popover_title">%1$sウィンドウ操作</string>
     <string name="desktop_floater_geometry_reset">リセット</string>
@@ -2549,6 +2834,7 @@
     <string name="social_chat_announce_sender_header">%1$s・%2$s</string>
     <string name="social_chat_announce_shouts_body">(叫ぶ) %1$s</string>
     <string name="social_chat_announce_system_notice">システム通知: %1$s</string>
+    <string name="social_chat_announce_system_sender">システム</string>
     <string name="social_chat_announce_unknown_sender">不明</string>
     <string name="social_chat_announce_whispers_body">(ささやく) %1$s</string>
     <string name="social_chat_announce_you_sender">あなた</string>
