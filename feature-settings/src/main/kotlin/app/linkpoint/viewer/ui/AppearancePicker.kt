@@ -308,19 +308,19 @@ fun AppearanceBottomSheet(
             fallbackLight = resolvedActivePalette.light,
         )
     }
-    val contrastWarnings = remember(
+    val contrastAudit = remember(
         draftTheme.colors,
+        resolvedActivePalette,
         fallbackColors,
-        useVoidBackground,
-        resolvedActivePalette.light,
+        activeLayout,
         highContrast,
     ) {
-        CustomThemeCodec.auditCustomThemeContrast(
-            colors = draftTheme.colors,
+        CustomThemeCodec.auditRenderedThemeContrast(
+            draftColors = draftTheme.colors,
+            basePalette = resolvedActivePalette,
             fallbackColors = fallbackColors,
-            minRatio = ColorContrast.textFloor(highContrast),
-            useVoidBackground = useVoidBackground,
-            fallbackLight = resolvedActivePalette.light,
+            layout = activeLayout,
+            highContrast = highContrast,
         )
     }
 
@@ -481,7 +481,8 @@ fun AppearanceBottomSheet(
                             CustomThemeStudioTabContent(
                                 draftTheme = draftTheme,
                                 fallbackColors = fallbackColors,
-                                contrastWarnings = contrastWarnings,
+                                contrastWarnings = contrastAudit.renderedWarnings,
+                                adjustedContrastWarnings = contrastAudit.adjustedUserEditWarnings,
                                 errorMessage = resolvedErrorMessage,
                                 statusMessage = statusMessage,
                                 onDismissError = {

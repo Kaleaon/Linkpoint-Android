@@ -442,6 +442,7 @@
     <string name="enum_build_studio_tab_permissions">Права</string>
     <string name="enum_build_studio_tab_shape">Форма</string>
     <string name="enum_build_studio_tab_texture">Текстура</string>
+    <string name="enum_camera_mode_flycam">Флайкам</string>
     <string name="enum_camera_mode_focus">Свободная орбита</string>
     <string name="enum_camera_mode_free_pan">Панорама камеры</string>
     <string name="enum_camera_mode_mouselook">От первого лица</string>
@@ -3469,6 +3470,7 @@
     <string name="world_cam_pitch_down_cd">Наклонить камеру вниз</string>
     <string name="world_cam_pitch_up_cd">Наклонить камеру вверх</string>
     <string name="world_cam_reset_pill_cd">%1$s, вернуть камеру за аватар</string>
+    <string name="world_cam_reset_pill_flycam">Флайкам · Сброс</string>
     <string name="world_cam_reset_pill_following">Слежение: %1$s · Сброс</string>
     <string name="world_cam_reset_pill_orbit">Свободная орбита · Сброс</string>
     <string name="world_cam_reset_pill_pan">Сдвиг камеры · Сброс</string>
@@ -3478,6 +3480,7 @@
     <string name="world_cam_section_presets">Пресеты ракурса</string>
     <string name="world_cam_sheet_close_cd">Закрыть управление камерой</string>
     <string name="world_cam_sheet_title">Камера и высота</string>
+    <string name="world_cam_state_flycam">Флайкам активен</string>
     <string name="world_cam_state_following">Слежение: %1$s</string>
     <string name="world_cam_state_orbit">Свободная орбита активна</string>
     <string name="world_cam_state_pan">Сдвиг камеры активен</string>
@@ -5302,6 +5305,10 @@
     <string name="world_phototools_dof_track_subject_cd">Отслеживать объект в фокусе</string>
     <string name="world_phototools_dof_unlock_focus">Снять блок</string>
     <string name="world_phototools_exposure_label">Экспозиция</string>
+    <string name="world_phototools_flycam_auto_level_summary">Плавно выравнивать крен камеры в полёте</string>
+    <string name="world_phototools_flycam_auto_level_title">Автовыравнивание горизонта</string>
+    <string name="world_phototools_flycam_feathering">Плавность флайкама</string>
+    <string name="world_phototools_flycam_speed">Скорость флайкама</string>
     <string name="world_phototools_focus_distance_label">Дистанция фокуса</string>
     <string name="world_phototools_fog_density">Плотность тумана</string>
     <string name="world_phototools_force_sky_aurora_preview">Принудительный предпросмотр сияния</string>
@@ -5742,6 +5749,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">Отключить ограничения камеры</string>
     <string name="world_quick_prefs_double_tap_land_section">Двойное касание земли</string>
     <string name="world_quick_prefs_double_tap_land_summary">Дважды коснитесь открытой земли или поверхностей в 3D-виде, чтобы пойти или локально телепортироваться</string>
+    <string name="world_quick_prefs_flycam_enabled_title">Режим флайкама</string>
+    <string name="world_quick_prefs_flycam_feathering_title">Плавность флайкама</string>
+    <string name="world_quick_prefs_flycam_speed_title">Скорость флайкама</string>
     <string name="world_quick_prefs_graphics_advanced_section">Качество, сложность и питание</string>
     <string name="world_quick_prefs_graphics_perf">Графика и производительность</string>
     <string name="world_quick_prefs_gyro_look_summary">Наклоняйте телефон, чтобы осматриваться в ручном режиме</string>

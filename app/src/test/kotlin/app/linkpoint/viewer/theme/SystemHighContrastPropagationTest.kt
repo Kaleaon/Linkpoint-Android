@@ -7,6 +7,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.RADIAL_PIE_FROSTED_BACKDROP_ALPHA
+import app.linkpoint.viewer.ui.RADIAL_PIE_FROSTED_BACKDROP_REFRACTION
 import app.linkpoint.viewer.ui.components.LiquidGlassDrawCache
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -461,6 +463,130 @@ class SystemHighContrastPropagationTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun radialPieColorsHonorHighContrastOverrideOnStandardLookAcrossAllPalettesAndLayouts() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        val failures = mutableListOf<String>()
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val cs = buildLinkpointColorScheme(palette, layout, highContrast = false)
+                val extra = buildLinkpointExtraColors(palette, layout, cs, highContrast = false)
+                val standardLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = cs,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = false,
+                )
+                assertFalse("Expected standard ResolvedLook for ${palette.key}×${layout.key}", standardLook.highContrast)
+
+                val hcTokens = ThemedControlStateTokens.resolve(
+                    look = standardLook,
+                    colorScheme = cs,
+                    trackFill = extra.trackFill,
+                    highContrast = true,
+                )
+                for (glassEnabled in listOf(true, false)) {
+                    val modes = listOf(
+                        "flag" to resolveRadialPieSliceColors(
+                            colorScheme = cs,
+                            extra = extra,
+                            look = standardLook,
+                            glassEnabled = glassEnabled,
+                            highContrast = true,
+                        ),
+                        "tokens" to resolveRadialPieSliceColors(
+                            colorScheme = cs,
+                            extra = extra,
+                            look = standardLook,
+                            glassEnabled = glassEnabled,
+                            stateTokens = hcTokens,
+                        ),
+                    )
+                    val isFrostedGlass = standardLook.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+                    val frostedBackdrops = if (isFrostedGlass) {
+                        val baseTint = if (standardLook.paletteOverlayEnabled) {
+                            ColorContrast.applyLiquidGlassOverlayTint(
+                                tint = cs.surfaceContainerHigh,
+                                overlayColor = standardLook.paletteOverlayColor,
+                                overlayOpacity = standardLook.paletteOverlayOpacity,
+                                overlayBlendMode = standardLook.paletteOverlayBlendMode,
+                            )
+                        } else {
+                            cs.surfaceContainerHigh
+                        }
+                        val backdropTint = ColorContrast.resolveLiquidGlassTint(
+                            baseTint = baseTint,
+                            alpha = RADIAL_PIE_FROSTED_BACKDROP_ALPHA,
+                            highlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                            refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+                            minTextContrast = HIGH_CONTRAST_TEXT_FLOOR,
+                        )
+                        ColorContrast.liquidGlassCompositeEnvelope(
+                            tint = backdropTint,
+                            highlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                            refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+                        ).mapIndexed { idx, bg -> "frosted[$idx]" to bg }
+                    } else {
+                        emptyList()
+                    }
+
+                    for ((modeName, colors) in modes) {
+                        val tag = "${palette.key}×${layout.key}/glass=$glassEnabled/$modeName"
+                        if (colors.activeStroke.alpha < 1f - 0.0001f) {
+                            failures += "$tag activeStroke alpha=${colors.activeStroke.alpha} != 1.0f"
+                        }
+                        if (colors.inactiveStroke.alpha < 1f - 0.0001f) {
+                            failures += "$tag inactiveStroke alpha=${colors.inactiveStroke.alpha} != 1.0f"
+                        }
+
+                        val activeBackdrops = if (colors.activeFill.alpha >= 1f) {
+                            listOf("opaque" to colors.activeFill.copy(alpha = 1f))
+                        } else {
+                            listOf(
+                                "black" to ColorContrast.compositeOver(colors.activeFill, ColorContrast.BLACK),
+                                "white" to ColorContrast.compositeOver(colors.activeFill, ColorContrast.WHITE),
+                            )
+                        }
+                        for ((scene, bg) in activeBackdrops) {
+                            val ratio = ColorContrast.compositedContrastRatio(colors.activeStroke, bg)
+                            if (ratio + CONTRAST_EPSILON < HIGH_CONTRAST_CHROME_FLOOR) {
+                                failures += "$tag activeStroke($scene)=${"%.2f".format(ratio)}:1 < 4.5:1"
+                            }
+                        }
+
+                        val inactiveBackdrops = if (isFrostedGlass) {
+                            frostedBackdrops
+                        } else if (colors.inactiveFill.alpha >= 1f) {
+                            listOf("opaque" to colors.inactiveFill.copy(alpha = 1f))
+                        } else {
+                            listOf(
+                                "black" to ColorContrast.compositeOver(colors.inactiveFill, ColorContrast.BLACK),
+                                "white" to ColorContrast.compositeOver(colors.inactiveFill, ColorContrast.WHITE),
+                            )
+                        }
+                        for ((scene, bg) in inactiveBackdrops) {
+                            val ratio = ColorContrast.compositedContrastRatio(colors.inactiveStroke, bg)
+                            if (ratio + CONTRAST_EPSILON < HIGH_CONTRAST_CHROME_FLOOR) {
+                                failures += "$tag inactiveStroke($scene)=${"%.2f".format(ratio)}:1 < 4.5:1"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Radial pie standard-look HC override failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 
     @Test
