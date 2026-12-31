@@ -1111,6 +1111,7 @@
     <string name="shell_wear_snapshot_save_failed">无法在手机上保存快照</string>
     <string name="shell_wear_snapshot_viewport_inactive">在手机上打开 3D 视图以拍摄快照</string>
     <string name="split_detail_action_pay_again">再次支付</string>
+    <string name="split_detail_chat_thread_context_title">会话上下文</string>
     <string name="split_detail_empty_mute_list">选择一个已屏蔽的居民、物体或声音以查看静音规则。</string>
     <string name="split_detail_empty_objects">选择一个附近的物体以查看其详情和操作。</string>
     <string name="split_detail_empty_outfits">选择一个已保存的套装以查看其物品和穿戴选项。</string>

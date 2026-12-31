@@ -834,7 +834,10 @@ class FilamentSharedCoreTest {
         val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
         val geometry = loadPackage("world", "app.linkpoint.viewer.world")
         val materials = loadPackage("world", "app.linkpoint.viewer.world")
-        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val worldScreen = KotlinPackageSourceLookup.readPackageSources(
+            "app" to "app.linkpoint.viewer.ui",
+            "feature-world-tools" to "app.linkpoint.viewer.ui",
+        )
         val graphics = loadPackage("feature-settings", "app.linkpoint.viewer.ui")
 
         assertTrue("WorldRenderer must use SharedSceneCuller", worldRenderer.contains("SharedSceneCuller.collectCandidates("))

@@ -1176,6 +1176,7 @@
     <string name="shell_wear_snapshot_save_failed">Could not save snapshot on phone</string>
     <string name="shell_wear_snapshot_viewport_inactive">Open the 3D view on your phone to capture a snapshot</string>
     <string name="split_detail_action_pay_again">Pay Again</string>
+    <string name="split_detail_chat_thread_context_title">Thread Context</string>
     <string name="split_detail_empty_mute_list">Select a blocked resident, object, or sound to inspect mute rules.</string>
     <string name="split_detail_empty_objects">Select a nearby object to inspect its details and actions.</string>
     <string name="split_detail_empty_outfits">Select a saved outfit to inspect its items and wear controls.</string>

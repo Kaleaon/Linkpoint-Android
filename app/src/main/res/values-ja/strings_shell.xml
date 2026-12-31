@@ -1111,6 +1111,7 @@
     <string name="shell_wear_snapshot_save_failed">電話にスナップショットを保存できませんでした</string>
     <string name="shell_wear_snapshot_viewport_inactive">スナップショットを撮影するには電話で3Dビューを開いてください</string>
     <string name="split_detail_action_pay_again">もう一度支払う</string>
+    <string name="split_detail_chat_thread_context_title">スレッドコンテキスト</string>
     <string name="split_detail_empty_mute_list">ブロック済みの住人、オブジェクト、またはサウンドを選択してミュート設定を確認します。</string>
     <string name="split_detail_empty_objects">近くのオブジェクトを選択して詳細と操作を確認します。</string>
     <string name="split_detail_empty_outfits">保存済みアウトフィットを選択して内容と着用操作を確認します。</string>

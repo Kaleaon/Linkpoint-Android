@@ -1227,6 +1227,7 @@
     <string name="shell_wear_snapshot_save_failed">Não foi possível salvar a captura no telefone</string>
     <string name="shell_wear_snapshot_viewport_inactive">Abra a visualização 3D no seu telefone para capturar uma imagem</string>
     <string name="split_detail_action_pay_again">Pagar novamente</string>
+    <string name="split_detail_chat_thread_context_title">Contexto da conversa</string>
     <string name="split_detail_empty_mute_list">Selecione um residente, objeto ou som bloqueado para inspecionar regras de silenciamento.</string>
     <string name="split_detail_empty_objects">Selecione um objeto próximo para inspecionar detalhes e ações.</string>
     <string name="split_detail_empty_outfits">Selecione um traje salvo para inspecionar itens e controles de uso.</string>

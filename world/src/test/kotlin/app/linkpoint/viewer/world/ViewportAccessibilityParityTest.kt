@@ -128,7 +128,10 @@ class ViewportAccessibilityParityTest {
 
     @Test
     fun `wcag 2_5_1 and 2_5_4 world screen renders 48dp pitch, collapsible HUD pan, and stereo head-tracking pause controls`() {
-        val screen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val screen = KotlinPackageSourceLookup.readPackageSources(
+            "app" to "app.linkpoint.viewer.ui",
+            "feature-world-tools" to "app.linkpoint.viewer.ui",
+        )
         val filament = loadPackage("world", "app.linkpoint.viewer.world")
         val gles = loadPackage("world", "app.linkpoint.viewer.world.gles") + "\n" + filament
 

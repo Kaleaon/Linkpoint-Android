@@ -1285,6 +1285,7 @@
     <string name="shell_wear_snapshot_save_failed">Не удалось сохранить снимок на телефоне</string>
     <string name="shell_wear_snapshot_viewport_inactive">Откройте 3D-вид на телефоне, чтобы сделать снимок</string>
     <string name="split_detail_action_pay_again">Оплатить снова</string>
+    <string name="split_detail_chat_thread_context_title">Контекст переписки</string>
     <string name="split_detail_empty_mute_list">Выберите заблокированного жителя, объект или звук, чтобы просмотреть правила заглушения.</string>
     <string name="split_detail_empty_objects">Выберите ближайший объект, чтобы просмотреть сведения и действия.</string>
     <string name="split_detail_empty_outfits">Выберите сохранённый наряд, чтобы просмотреть состав и действия.</string>

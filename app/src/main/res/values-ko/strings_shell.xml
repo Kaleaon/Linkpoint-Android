@@ -1111,6 +1111,7 @@
     <string name="shell_wear_snapshot_save_failed">휴대폰에 스냅샷을 저장할 수 없습니다</string>
     <string name="shell_wear_snapshot_viewport_inactive">스냅샷을 캡처하려면 휴대폰에서 3D 보기를 여세요</string>
     <string name="split_detail_action_pay_again">다시 결제</string>
+    <string name="split_detail_chat_thread_context_title">스레드 컨텍스트</string>
     <string name="split_detail_empty_mute_list">차단된 주민, 오브젝트 또는 사운드를 선택하여 음소거 규칙을 확인하세요.</string>
     <string name="split_detail_empty_objects">주변 오브젝트를 선택하여 세부 정보와 작업을 확인하세요.</string>
     <string name="split_detail_empty_outfits">저장된 의상을 선택하여 구성 항목과 착용 컨트롤을 확인하세요.</string>

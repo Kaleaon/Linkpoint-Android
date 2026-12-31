@@ -1401,6 +1401,7 @@
     <string name="shell_wear_snapshot_save_failed">تعذّر حفظ اللقطة على الهاتف</string>
     <string name="shell_wear_snapshot_viewport_inactive">افتح العرض ثلاثي الأبعاد على هاتفك لالتقاط لقطة</string>
     <string name="split_detail_action_pay_again">الدفع مرة أخرى</string>
+    <string name="split_detail_chat_thread_context_title">سياق المحادثة</string>
     <string name="split_detail_empty_mute_list">اختر مقيمًا أو كائنًا أو صوتًا محظورًا لفحص قواعد الكتم.</string>
     <string name="split_detail_empty_objects">اختر كائنًا قريبًا لفحص تفاصيله وإجراءاته.</string>
     <string name="split_detail_empty_outfits">اختر زيًا محفوظًا لفحص عناصره وأدوات ارتدائه.</string>
