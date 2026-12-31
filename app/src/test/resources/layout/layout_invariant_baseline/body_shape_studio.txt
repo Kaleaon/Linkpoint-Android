@@ -1,2 +1,0 @@
-body_shape_studio|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='body_shape_studio_sheet'
-body_shape_studio|overlay_catalog_foldable_tabletop_600dp|vertical_clipping|tag='body_shape_studio_sheet'
