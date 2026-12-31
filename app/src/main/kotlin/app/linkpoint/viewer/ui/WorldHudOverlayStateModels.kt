@@ -67,8 +67,8 @@ internal data class WorldHudBaseMetrics(
     val activeTopBannerHeightDp: Dp,
     val containerOriginInWindow: IntOffset = IntOffset.Zero,
     val sideToolbarReserves: WorldSideToolbarEdgeBandReserves = WorldSideToolbarEdgeBandReserves(),
-    val shellTopLeadingClearance: ShellTopLeadingClearance = ShellTopLeadingClearance.Zero,
-    val topLeadingHudClearanceDp: Dp = 0.dp,
+    val topLeadingChromeClearanceDp: Dp = 0.dp,
+    val topLeadingChromeOccupiedWidthDp: Dp = 0.dp,
 )
 
 internal data class WorldHudMacroAndDesktopState(

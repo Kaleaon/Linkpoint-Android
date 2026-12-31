@@ -6,12 +6,14 @@ import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -362,8 +364,20 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun wideWorldOrbitalHudClearsRailCanopyAndResetsReportedInsetOnMergeNonWorldAndDispose() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
-        app.host.parcelAudio.setCustomMusicUrl("https://stream.example.test/orbital-wide.mp3")
+        app.host.onActivityStarted()
+        try {
+            runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+            app.host.parcelAudio.setCustomMusicUrl("https://stream.example.test/orbital-wide.mp3")
+            verifyWideWorldOrbitalHudClearsRailCanopyAndResetsReportedInsetOnMergeNonWorldAndDispose(app)
+        } finally {
+            app.host.parcelAudio.setCustomMusicUrl("")
+            app.host.onActivityStopped()
+        }
+    }
+
+    private fun verifyWideWorldOrbitalHudClearsRailCanopyAndResetsReportedInsetOnMergeNonWorldAndDispose(
+        app: TestLinkpointApp,
+    ) {
         val snackbarHostState = SnackbarHostState()
         lateinit var hostView: View
         var reportedTopInsetDp by mutableStateOf(0.dp)
@@ -408,7 +422,15 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                                     destination = selectedDestination,
                                     shellHeight = if (isCompactHeight) 360.dp else 768.dp,
                                 ) {
-                                    measuredTopLeadingClearance = LocalShellTopLeadingClearance.current
+                                    val worldTopLeadingClearance = LocalShellTopLeadingClearance.current
+                                    measuredTopLeadingClearance = worldTopLeadingClearance
+                                    val density = LocalDensity.current
+                                    val topSafeAreaDp = with(density) {
+                                        WindowInsets.safeDrawing.getTop(this).toDp()
+                                    }
+                                    val topStartClearanceDp = worldTopLeadingClearance.resolveUnconsumedTopClearanceDp(
+                                        topSafeAreaInsetDp = topSafeAreaDp,
+                                    )
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -420,19 +442,18 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                                                 .worldHudOverlayInsetPadding(LocalShellOverlayInsets.current)
                                                 .testTag("orbital_wide_world_hud_bounds"),
                                         ) {
-                                            val remainingTopLeadingDp = rememberRemainingShellTopLeadingClearanceDp()
                                             Box(
                                                 modifier = Modifier
                                                     .align(Alignment.TopStart)
-                                                    .padding(top = remainingTopLeadingDp)
+                                                    .padding(top = topStartClearanceDp)
                                                     .size(48.dp)
-                                                    .testTag("orbital_wide_top_start_hud_probe"),
+                                                    .testTag("orbital_wide_world_top_start_hud"),
                                             )
                                             Box(
                                                 modifier = Modifier
                                                     .align(Alignment.TopEnd)
                                                     .size(48.dp)
-                                                    .testTag("orbital_wide_top_end_hud_probe"),
+                                                    .testTag("orbital_wide_world_top_end_hud"),
                                             )
                                         }
                                     }
@@ -477,8 +498,8 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         val snackbarBounds = composeRule.onNodeWithText("Orbital wide snackbar").getUnclippedBoundsInRoot()
         val viewportBounds = composeRule.onNodeWithTag("orbital_wide_world_viewport_bounds").getUnclippedBoundsInRoot()
         val hudBounds = composeRule.onNodeWithTag("orbital_wide_world_hud_bounds").getUnclippedBoundsInRoot()
-        val topStartProbeBounds = composeRule.onNodeWithTag("orbital_wide_top_start_hud_probe").getUnclippedBoundsInRoot()
-        val topEndProbeBounds = composeRule.onNodeWithTag("orbital_wide_top_end_hud_probe").getUnclippedBoundsInRoot()
+        val topStartHudBounds = composeRule.onNodeWithTag("orbital_wide_world_top_start_hud").getUnclippedBoundsInRoot()
+        val topEndHudBounds = composeRule.onNodeWithTag("orbital_wide_world_top_end_hud").getUnclippedBoundsInRoot()
 
         val expectedPanelGapDp = LpLayoutModel.geometryFor(orbitalLayout().key).panelGapDp.toFloat()
         assertTrue(
@@ -495,20 +516,20 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             2f,
         )
         assertEquals(
-            "Wide non-split Orbital LocalShellOverlayInsets top must stay 0.dp so top-right HUD aligns to status bar",
+            "Wide non-split Orbital full-width LocalShellOverlayInsets top must be 0.dp",
             0.dp,
             measuredOverlayInsets.calculateTopPadding(),
         )
         assertEquals(
-            "Wide non-split Orbital full-width reported top inset must stay 0.dp",
+            "Wide non-split Orbital reported full-width top inset must be 0.dp",
             0.dp,
             reportedTopInsetDp,
         )
         assertTrue(
-            "Wide Orbital top-leading clearance ($reportedTopLeadingClearance) must cover canopy (${canopyBounds.bottom}, ${canopyBounds.right}) and ParcelAudioBar (${parcelAudioBounds.bottom}, ${parcelAudioBounds.right})",
+            "Wide Orbital top-leading clearance ($reportedTopLeadingClearance) must clear canopy (${canopyBounds.bottom}, ${canopyBounds.right}) and ParcelAudioBar (${parcelAudioBounds.bottom}, ${parcelAudioBounds.right})",
             reportedTopLeadingClearance.isActive &&
                 reportedTopLeadingClearance.heightDp.value >= parcelAudioBounds.bottom.value - 1f &&
-                reportedTopLeadingClearance.widthDp.value >= canopyBounds.right.value - 1f &&
+                reportedTopLeadingClearance.occupiedWidthDp.value >= canopyBounds.right.value - 1f &&
                 measuredTopLeadingClearance.heightDp.value >= parcelAudioBounds.bottom.value - 1f,
         )
         assertTrue(
@@ -563,29 +584,29 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             2f,
         )
         assertEquals(
-            "Wide World HUD top (and top-right controls) must align directly below status bar with 0.dp extra canopy/audio drop",
+            "Wide World HUD host top must align directly to status bar ($statusTopDp dp) with 0.dp canopy drop",
             statusTopDp,
             hudBounds.top.value,
             2f,
         )
         assertEquals(
-            "Wide World top-end probe must align directly below status bar ($statusTopDp dp)",
+            "Wide World top-end HUD region must align directly to status bar ($statusTopDp dp) with 0.dp canopy/audio drop",
             statusTopDp,
-            topEndProbeBounds.top.value,
+            topEndHudBounds.top.value,
             2f,
         )
         assertEquals(
-            "Wide World top-start probe must clear ParcelAudioBar bottom (${parcelAudioBounds.bottom}) without double-counting status bar",
+            "Wide World top-start HUD region must clear ParcelAudioBar bottom (${parcelAudioBounds.bottom}) without double-counting status bar",
             parcelAudioBounds.bottom.value,
-            topStartProbeBounds.top.value,
+            topStartHudBounds.top.value,
             2f,
         )
         assertFalse(
-            "Wide World top-start probe ($topStartProbeBounds) must not intersect ParcelAudioBar ($parcelAudioBounds)",
-            intersects(topStartProbeBounds, parcelAudioBounds),
+            "Wide World top-start HUD region ($topStartHudBounds) must not intersect ParcelAudioBar ($parcelAudioBounds)",
+            intersects(topStartHudBounds, parcelAudioBounds),
         )
 
-        // Switching to a non-World tab resets top inset and top-leading clearance reporting to zero.
+        // Switching to a non-World tab resets top inset and top-leading clearance reporting.
         composeRule.runOnUiThread {
             selectedDestination = NavDestination.CHAT
         }
@@ -621,6 +642,11 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             assertTrue(
                 "Merged landscape ErrorRecoveryBanner must report top overlay inset covering banner bottom (${errorBannerBounds.bottom}), got $reportedTopInsetDp",
                 reportedTopInsetDp.value >= errorBannerBounds.bottom.value - 1f && reportedTopInsetDp.value > statusTopDp,
+            )
+            assertEquals(
+                "Merged landscape ErrorRecoveryBanner must keep top-leading clearance at Zero",
+                ShellTopLeadingClearance.Zero,
+                reportedTopLeadingClearance,
             )
             assertEquals(
                 "Reported top inset must match LocalShellOverlayInsets top for merged ErrorRecoveryBanner",
@@ -1292,7 +1318,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         lateinit var hostView: View
         var measuredOverlayInsets by mutableStateOf(PaddingValues(0.dp))
-        var measuredTopLeadingClearance by mutableStateOf(ShellTopLeadingClearance())
+        var measuredTopLeadingClearance by mutableStateOf(ShellTopLeadingClearance.Zero)
 
         composeRule.setContent {
             hostView = LocalView.current
@@ -1388,7 +1414,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             0.5f,
         )
         assertEquals(
-            "Landscape Orbital cockpit top must match single top-leading clearance without double status-bar padding",
+            "Landscape Orbital cockpit top must match single top-leading clearance height without double status-bar padding",
             measuredTopLeadingClearance.heightDp.value,
             cockpitBounds.top.value,
             2f,
@@ -1407,7 +1433,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             2f,
         )
         assertEquals(
-            "Landscape Orbital loupe top must match top-leading clearance + 12dp margin when intersecting canopy",
+            "Landscape Orbital loupe top must match single top-leading clearance height + 12dp margin",
             measuredTopLeadingClearance.heightDp.value + 12f,
             loupeCircleBounds.top.value,
             2f,

@@ -302,7 +302,6 @@ internal fun ShellBodyWithOverlayInsets(
     val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
     val overlayInsets = LocalShellOverlayInsets.current
     val topLeadingClearance = LocalShellTopLeadingClearance.current
-    val topLeadingClearanceReporter = LocalShellTopLeadingClearanceReporter.current
     val layoutDirection = LocalLayoutDirection.current
     val isWorld = destination == NavDestination.WORLD
     val showParcelAudioBar = ParcelAudioBarLogic.shouldShowParcelAudioBar(
@@ -318,11 +317,34 @@ internal fun ShellBodyWithOverlayInsets(
         val worldOverlayTop = overlayInsets.calculateTopPadding()
         val worldOverlayEnd = overlayInsets.calculateEndPadding(layoutDirection)
         val worldOverlayBottom = overlayInsets.calculateBottomPadding()
-        val useRegionScopedAudioClearance = topLeadingClearance.isActive
-        val effectiveWorldTopInset = if (showParcelAudioBar && !useRegionScopedAudioClearance) {
+        val useTopLeadingClearanceForAudio = topLeadingClearance.isActive && worldOverlayTop <= 0.dp
+        val effectiveWorldTopInset = if (showParcelAudioBar && !useTopLeadingClearanceForAudio) {
             maxOf(worldOverlayTop, with(density) { parcelAudioOverlayBottomPx.toDp() })
         } else {
             worldOverlayTop
+        }
+        val effectiveTopLeadingClearance = if (showParcelAudioBar && useTopLeadingClearanceForAudio) {
+            val measuredBottomDp = with(density) { parcelAudioOverlayBottomPx.toDp() }
+            val measuredOccupiedWidthDp = if (parcelAudioOverlayWidthPx > 0) {
+                worldOverlayStart + with(density) { parcelAudioOverlayWidthPx.toDp() }
+            } else {
+                topLeadingClearance.occupiedWidthDp
+            }
+            topLeadingClearance.copy(
+                heightDp = maxOf(topLeadingClearance.heightDp, measuredBottomDp),
+                occupiedWidthDp = maxOf(topLeadingClearance.occupiedWidthDp, measuredOccupiedWidthDp),
+            )
+        } else {
+            topLeadingClearance
+        }
+        val topLeadingClearanceReporter = LocalShellTopLeadingClearanceReporter.current
+        if (useTopLeadingClearanceForAudio && showParcelAudioBar) {
+            DisposableEffect(topLeadingClearanceReporter, effectiveTopLeadingClearance) {
+                topLeadingClearanceReporter?.invoke(effectiveTopLeadingClearance)
+                onDispose {
+                    topLeadingClearanceReporter?.invoke(topLeadingClearance)
+                }
+            }
         }
         val worldContentOverlayInsets = if (effectiveWorldTopInset != worldOverlayTop) {
             PaddingValues(
@@ -333,36 +355,6 @@ internal fun ShellBodyWithOverlayInsets(
             )
         } else {
             overlayInsets
-        }
-        val effectiveTopLeadingClearance = if (showParcelAudioBar && useRegionScopedAudioClearance) {
-            val measuredBottomDp = with(density) { parcelAudioOverlayBottomPx.toDp() }
-            val measuredWidthDp = if (parcelAudioOverlayWidthPx > 0) {
-                worldOverlayStart + with(density) { parcelAudioOverlayWidthPx.toDp() }
-            } else {
-                topLeadingClearance.widthDp
-            }
-            ShellTopLeadingClearance(
-                heightDp = maxOf(topLeadingClearance.heightDp, measuredBottomDp),
-                widthDp = maxOf(topLeadingClearance.widthDp, measuredWidthDp),
-            )
-        } else {
-            topLeadingClearance
-        }
-        DisposableEffect(
-            topLeadingClearanceReporter,
-            showParcelAudioBar,
-            useRegionScopedAudioClearance,
-            topLeadingClearance,
-            effectiveTopLeadingClearance,
-        ) {
-            if (showParcelAudioBar && useRegionScopedAudioClearance) {
-                topLeadingClearanceReporter?.invoke(effectiveTopLeadingClearance)
-            }
-            onDispose {
-                if (showParcelAudioBar && useRegionScopedAudioClearance) {
-                    topLeadingClearanceReporter?.invoke(topLeadingClearance)
-                }
-            }
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             CompositionLocalProvider(
@@ -397,7 +389,7 @@ internal fun ShellBodyWithOverlayInsets(
                 val useStartRail = LocalShellCompactHeightPolicy.current.useStartRail
                 val useOrbitalWideCanopyCap = layout.navChrome == NavChrome.ORBITAL_HUD &&
                     (useStartRail || worldOverlayStart > 0.dp)
-                val parcelAudioTopOffset = if (useRegionScopedAudioClearance) {
+                val parcelAudioTopOffset = if (useTopLeadingClearanceForAudio) {
                     topLeadingClearance.heightDp
                 } else {
                     worldOverlayTop
@@ -492,12 +484,20 @@ internal fun RootDestinationBody(
     onSelectDestination: (NavDestination) -> Unit,
     onReturnToDestination: (NavDestination) -> Unit,
     visibleNavDestinations: List<NavDestination>? = null,
+    worldViewportExitDestination: NavDestination = visibleNavDestinations?.let { visible ->
+        val home = visible.firstOrNull { it != NavDestination.MORE } ?: NavDestination.WORLD
+        if (home != NavDestination.WORLD) {
+            home
+        } else {
+            visible.firstOrNull { it != NavDestination.WORLD } ?: NavDestination.MORE
+        }
+    } ?: resolveWorldViewportExitDestination(),
     destinationBadges: Map<NavDestination, Int> = emptyMap(),
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
         if (currentDestination != NavDestination.WORLD && mountWorldViewport) {
-            worldViewport(false, false, toggleZen) { onSelectDestination(NavDestination.CHAT) }
+            worldViewport(false, false, toggleZen) { onSelectDestination(worldViewportExitDestination) }
         }
         when (currentDestination) {
             NavDestination.CHAT -> {
@@ -567,7 +567,7 @@ internal fun RootDestinationBody(
                             LocalWorldHudExtraBottomClearance provides collapsedVerticalExpandClearance,
                             LocalWorldHudExtraEndClearance provides collapsedHorizontalExpandClearance,
                         ) {
-                            worldViewport(true, isZen, toggleZen) { onSelectDestination(NavDestination.CHAT) }
+                            worldViewport(true, isZen, toggleZen) { onSelectDestination(worldViewportExitDestination) }
                         }
                     }
                     if (!isZen && canSplit && !splitCockpitEnabled) {
@@ -764,15 +764,16 @@ internal fun TopOverlayStack(
             }
             ).toDp()
     }
-    val intersectsTopLeadingClearance = doesCenteredOverlayIntersectTopLeadingClearance(
-        clearance = topLeadingClearance,
-        containerWidthDp = windowWidthDp,
-        overlayWidthDp = 460.dp,
-        containerStartOffsetDp = 0.dp,
-        containerStartPaddingDp = safeStartDp,
-        containerEndPaddingDp = safeEndDp,
-    )
-    val effectiveTopChromeInsetDp = if (intersectsTopLeadingClearance) {
+    val topOverlayMaxWidth = 460.dp
+    val intersectsLeadingClearance = topLeadingClearance.isActive &&
+        doesCenteredOverlayIntersectLeadingClearance(
+            containerWidthDp = windowWidthDp,
+            centeredWidthDp = topOverlayMaxWidth,
+            occupiedLeadingWidthDp = topLeadingClearance.occupiedWidthDp,
+            startPaddingDp = safeStartDp,
+            endPaddingDp = safeEndDp,
+        )
+    val effectiveTopChromeInsetDp = if (intersectsLeadingClearance) {
         maxOf(topChromeInsetDp, topLeadingClearance.heightDp)
     } else {
         topChromeInsetDp
@@ -797,7 +798,7 @@ internal fun TopOverlayStack(
                 },
             )
             .imePadding()
-            .widthIn(max = 460.dp)
+            .widthIn(max = topOverlayMaxWidth)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)

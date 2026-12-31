@@ -428,14 +428,6 @@ internal fun OrbitalHudShell(
     var dockHeightPx by remember { mutableIntStateOf(0) }
     var startRailWidthPx by remember { mutableIntStateOf(0) }
 
-    val isHorizontalSplit = state.isSplitCockpitOpen &&
-        (state.splitMode == SplitCockpitMode.BOOK || state.splitMode == SplitCockpitMode.WIDE_HORIZONTAL)
-    val useRegionScopedTopLeadingClearance = floatOverWorld &&
-        compactPolicy.useStartRail &&
-        !compactPolicy.mergeHeaderIntoRail &&
-        !isHorizontalSplit &&
-        bookLeadingPaneWidthDp == null
-
     val topOverlayInsetDp = when {
         !floatOverWorld -> 0.dp
         compactPolicy.mergeHeaderIntoRail -> if (mergedBannerActive) with(density) { mergedBannerHeightPx.toDp() } else 0.dp
@@ -460,23 +452,37 @@ internal fun OrbitalHudShell(
     } else {
         0.dp
     }
-    val topLeadingClearance = if (useRegionScopedTopLeadingClearance && topOverlayInsetDp > 0.dp) {
-        val canopyOuterWidthDp = if (canopyWidthPx > 0) {
+    val isHorizontalSplit = state.isSplitCockpitOpen &&
+        (state.splitMode == SplitCockpitMode.BOOK || state.splitMode == SplitCockpitMode.WIDE_HORIZONTAL)
+    val useTopLeadingCanopyClearance = floatOverWorld &&
+        compactPolicy.useStartRail &&
+        !compactPolicy.mergeHeaderIntoRail &&
+        !isHorizontalSplit &&
+        bookLeadingPaneWidthDp == null
+    val topLeadingClearance = if (useTopLeadingCanopyClearance && topOverlayInsetDp > 0.dp) {
+        val measuredCanopySpanWidthDp = if (canopyWidthPx > 0) {
             with(density) { canopyWidthPx.toDp() }
         } else {
             ORBITAL_WIDE_CANOPY_MAX_WIDTH + panelGap * 2
         }
         ShellTopLeadingClearance(
             heightDp = topOverlayInsetDp,
-            widthDp = startInset + canopyOuterWidthDp,
+            occupiedWidthDp = startInset + measuredCanopySpanWidthDp,
+            contentStartOffsetDp = startInset,
+            includesTopSafeArea = true,
         )
     } else {
         ShellTopLeadingClearance.Zero
     }
-    val reportedFullWidthTopInsetDp = if (useRegionScopedTopLeadingClearance) 0.dp else topOverlayInsetDp
+    val floatingTopInset = if (useTopLeadingCanopyClearance) 0.dp else topOverlayInsetDp
 
     val topInsetReporter = LocalShellTopOverlayInsetReporter.current
     val topLeadingClearanceReporter = LocalShellTopLeadingClearanceReporter.current
+    val reportedFullWidthTopInsetDp = if (topLeadingClearanceReporter != null) {
+        floatingTopInset
+    } else {
+        topOverlayInsetDp
+    }
     DisposableEffect(topInsetReporter, reportedFullWidthTopInsetDp) {
         topInsetReporter?.invoke(reportedFullWidthTopInsetDp)
         onDispose {
@@ -782,10 +788,9 @@ internal fun OrbitalHudShell(
     }
 
     if (floatOverWorld) {
-        val floatingTopOverlayInsetDp = if (useRegionScopedTopLeadingClearance) 0.dp else topOverlayInsetDp
         val floatingInsets = PaddingValues(
             start = startInset,
-            top = floatingTopOverlayInsetDp,
+            top = floatingTopInset,
             end = 0.dp,
             bottom = bottomInset,
         )
@@ -795,7 +800,7 @@ internal fun OrbitalHudShell(
             state.splitMode == SplitCockpitMode.BOOK &&
             bookDockWidthDp != null
         val coveredSafeAreaSides = resolveFloatingChromeCoveredSafeAreaSides(
-            hasTopOverlayInset = floatingTopOverlayInsetDp > 0.dp,
+            hasTopOverlayInset = floatingTopInset > 0.dp,
             hasBottomOverlayInset = bottomInset > 0.dp,
             hasStartOverlayInset = startInset > 0.dp,
             topCoversLeadingPaneOnly = canopyCoversLeadingPaneOnly,
@@ -876,6 +881,7 @@ internal fun OrbitalHudShell(
                                     Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
                                 },
                             )
+                            .onSizeChanged { canopyWidthPx = it.width }
                             .padding(horizontal = panelGap, vertical = canopyVerticalMargin)
                             .widthIn(max = wideCanopyMaxWidth),
                     ) {

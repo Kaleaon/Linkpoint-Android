@@ -241,7 +241,6 @@ internal fun HudPrecisionLoupeOverlay(
     modifier: Modifier = Modifier,
     safeAreaInsets: WindowInsets = WindowInsets.safeDrawing,
     shellOverlayInsets: PaddingValues = LocalShellOverlayInsets.current,
-    topLeadingClearance: ShellTopLeadingClearance = LocalShellTopLeadingClearance.current,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -265,9 +264,21 @@ internal fun HudPrecisionLoupeOverlay(
         (filteredSafeAreaInsets?.getLeft(density, layoutDirection)?.toFloat() ?: 0f) +
             with(density) { shellOverlayInsets.calculateLeftPadding(layoutDirection).toPx() }
         ).coerceAtLeast(0f)
+    val topLeadingClearance = LocalShellTopLeadingClearance.current
+    val topSafeAreaPx = filteredSafeAreaInsets?.getTop(density)?.toFloat() ?: 0f
+    val topLeadingClearanceExtraPx = if (topLeadingClearance.isActive) {
+        with(density) {
+            topLeadingClearance.resolveUnconsumedTopClearanceDp(topSafeAreaPx.toDp()).toPx()
+        }
+    } else {
+        0f
+    }
     val safeInsetTopPx = (
-        (filteredSafeAreaInsets?.getTop(density)?.toFloat() ?: 0f) +
-            with(density) { shellOverlayInsets.calculateTopPadding().toPx() }
+        topSafeAreaPx +
+            maxOf(
+                with(density) { shellOverlayInsets.calculateTopPadding().toPx() },
+                topLeadingClearanceExtraPx,
+            )
         ).coerceAtLeast(0f)
     val safeInsetRightPx = (
         (filteredSafeAreaInsets?.getRight(density, layoutDirection)?.toFloat() ?: 0f) +
@@ -305,7 +316,7 @@ internal fun HudPrecisionLoupeOverlay(
         val loupeRadiusPx = loupeDiameterPx * 0.5f
         val horizontalHalfExtentPx = maxOf(loupeRadiusPx, measuredGroupWidthPx * 0.5f)
 
-        val rawCenter = computeHudLoupeCenterPx(
+        val (centerX, centerY) = computeHudLoupeCenterPx(
             fingerX = reticleX,
             fingerY = reticleY,
             viewportWidthPx = viewportWidthPx,
@@ -325,39 +336,6 @@ internal fun HudPrecisionLoupeOverlay(
             containerOriginYPx = containerOriginInWindow.y.toFloat(),
             horizontalHalfExtentPx = horizontalHalfExtentPx,
         )
-        val topLeadingHeightPx = with(density) { topLeadingClearance.heightDp.toPx() }
-        val topLeadingWidthPx = with(density) { topLeadingClearance.widthDp.toPx() }
-        val intersectsTopLeading = topLeadingClearance.isActive &&
-            topLeadingHeightPx > safeInsetTopPx &&
-            if (layoutDirection == LayoutDirection.Rtl) {
-                rawCenter.first + horizontalHalfExtentPx > viewportWidthPx - topLeadingWidthPx
-            } else {
-                rawCenter.first - horizontalHalfExtentPx < topLeadingWidthPx
-            }
-        val (centerX, centerY) = if (intersectsTopLeading) {
-            computeHudLoupeCenterPx(
-                fingerX = reticleX,
-                fingerY = reticleY,
-                viewportWidthPx = viewportWidthPx,
-                viewportHeightPx = viewportHeightPx,
-                loupeRadiusPx = loupeRadiusPx,
-                offsetAboveFingerPx = offsetAbovePx,
-                edgeMarginPx = edgeMarginPx,
-                pillClearancePx = pillClearancePx,
-                safeInsetLeftPx = safeInsetLeftPx,
-                safeInsetTopPx = topLeadingHeightPx,
-                safeInsetRightPx = safeInsetRightPx,
-                safeInsetBottomPx = safeInsetBottomPx,
-                posture = windowPosture,
-                layoutDirection = layoutDirection,
-                density = density.density,
-                containerOriginXPx = containerOriginInWindow.x.toFloat(),
-                containerOriginYPx = containerOriginInWindow.y.toFloat(),
-                horizontalHalfExtentPx = horizontalHalfExtentPx,
-            )
-        } else {
-            rawCenter
-        }
 
         val lp = LocalLinkpoint.current
         val isCyberpunk = look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON

@@ -21,11 +21,14 @@ import androidx.camera.core.UseCase
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
@@ -58,8 +61,10 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.AnimDecoder
+import app.linkpoint.core.scene.AvatarSpatialOffset
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
+import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceHeadEulerDeg
@@ -70,6 +75,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.resolveLocaleCatalogFile
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.poser.LiveCameraCapturePreview
 import app.linkpoint.viewer.ui.poser.LiveCaptureBudget
 import app.linkpoint.viewer.ui.poser.POSER_HAND_POSE_OPTIONS
@@ -1771,5 +1777,224 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         } finally {
             dispose()
         }
+    }
+
+    @Test
+    fun timelineDeleteKeyframeShowsUndoSnackbarAndRestoresDeletedKeyframe() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.avatarPoser.resetAvatarPose()
+        host.avatarPoser.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 20f, yawDeg = 5f, rollDeg = 0f))
+        host.avatarPoser.commitAvatarPoseEdit()
+        val firstKf = host.avatarPoser.addTimelineKeyframe(0f)
+        host.avatarPoser.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 35f, yawDeg = -10f, rollDeg = 0f))
+        host.avatarPoser.commitAvatarPoseEdit()
+        val secondKf = host.avatarPoser.addTimelineKeyframe(1.0f)
+        assertEquals(2, host.avatarPoseTimelineState.value.keyframes.size)
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalSnackbarHostState provides snack) {
+                    Box(modifier = Modifier.size(412.dp, 900.dp)) {
+                        PoserDrawer(host = host, onClose = {})
+                        SnackbarHost(hostState = snack)
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("poser_timeline_delete_keyframe_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, host.avatarPoseTimelineState.value.keyframes.size)
+        assertEquals(firstKf.id, host.avatarPoseTimelineState.value.keyframes.single().id)
+
+        val _ = composeRule.onNodeWithText(app.getString(R.string.world_poser_timeline_delete_keyframe_undo))
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action))
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(2, host.avatarPoseTimelineState.value.keyframes.size)
+        assertTrue(host.avatarPoseTimelineState.value.keyframes.any { it.id == secondKf.id })
+        assertFalse(host.avatarPoseTimelineState.value.isPlaying)
+    }
+
+    @Test
+    fun resetJointShowsUndoSnackbarOnlyWhenPosedAndRestoresJoint() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.avatarPoser.resetAvatarPose()
+
+        val snackbarHostState = SnackbarHostState()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                    Box(modifier = Modifier.size(412.dp, 900.dp)) {
+                        PoserDrawer(host = host, onClose = {})
+                        SnackbarHost(hostState = snackbarHostState)
+                    }
+                }
+            }
+        }
+
+        // Tapping Reset Joint with no posed bone must not show an undo snackbar.
+        val _ = composeRule.onNodeWithTag("poser_reset_joint_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(null, snackbarHostState.currentSnackbarData)
+
+        // Pose mHead (default active joint in HEAD_SPINE) and reset it.
+        composeRule.runOnIdle {
+            host.avatarPoser.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 22f, yawDeg = -14f, rollDeg = 6f))
+            host.avatarPoser.commitAvatarPoseEdit()
+        }
+        composeRule.waitForIdle()
+        assertTrue(host.avatarPoseState.value.rotations.containsKey("mHead"))
+
+        val _ = composeRule.onNodeWithTag("poser_reset_joint_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.avatarPoseState.value.rotations.containsKey("mHead"))
+        assertNotNull(snackbarHostState.currentSnackbarData)
+
+        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action)).performClick()
+        composeRule.waitForIdle()
+        val restored = host.avatarPoseState.value.rotations["mHead"]
+        assertNotNull(restored)
+        assertEquals(22f, restored!!.pitchDeg, 1e-3f)
+        assertEquals(-14f, restored.yawDeg, 1e-3f)
+    }
+
+    @Test
+    fun resetTargetAndResetAllRestoreClearedTimelineKeyframesOnUndo() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.avatarPoser.resetAvatarPose()
+
+        val snackbarHostState = SnackbarHostState()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                    Box(modifier = Modifier.size(412.dp, 900.dp)) {
+                        PoserDrawer(host = host, onClose = {})
+                        SnackbarHost(hostState = snackbarHostState)
+                    }
+                }
+            }
+        }
+
+        // Tapping Reset Target with no active pose, offset, or keyframes skips undo snackbar.
+        val _ = composeRule.onNodeWithTag("poser_reset_target_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(null, snackbarHostState.currentSnackbarData)
+
+        // Stage a pose, spatial offset, and two timeline keyframes.
+        composeRule.runOnIdle {
+            host.avatarPoser.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 15f, yawDeg = 0f, rollDeg = 0f))
+            host.avatarPoser.commitAvatarPoseEdit()
+            host.avatarPoser.setAvatarSpatialOffset(AvatarSpatialOffset(deltaX = 0.4f))
+            val _ = host.avatarPoser.addTimelineKeyframe(0f)
+            host.avatarPoser.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 30f, yawDeg = 0f, rollDeg = 0f))
+            host.avatarPoser.commitAvatarPoseEdit()
+            val _ = host.avatarPoser.addTimelineKeyframe(1.2f)
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, host.avatarPoseTimelineState.value.keyframes.size)
+
+        // Reset Target clears pose, offset, and timeline; Undo restores all of them.
+        val _ = composeRule.onNodeWithTag("poser_reset_target_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.avatarPoseTimelineState.value.keyframes.isEmpty())
+        assertTrue(host.avatarPoser.activeTargetSpatialOffset().isZero)
+        val _ = composeRule.onNodeWithText(app.getString(R.string.world_poser_reset_target_undo)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, host.avatarPoseTimelineState.value.keyframes.size)
+        assertEquals(0.4f, host.avatarPoser.activeTargetSpatialOffset().deltaX, 1e-3f)
+
+        // Reset All clears pose and timeline; Undo restores cleared timeline keyframes.
+        val _ = composeRule.onNodeWithTag("poser_reset_all_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.avatarPoseTimelineState.value.keyframes.isEmpty())
+        val _ = composeRule.onNodeWithText(app.getString(R.string.world_poser_reset_all_undo)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, host.avatarPoseTimelineState.value.keyframes.size)
+        assertFalse(host.avatarPoseTimelineState.value.isPlaying)
+    }
+
+    @Test
+    fun exportAnimSanitizesCompileAndSafWriteFailures() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.avatarPoser.resetAvatarPose()
+
+        // Stage a nearby avatar pose while self pose is empty so Export is enabled via active target
+        // bones, causing compileCurrentPoseAnim (which compiles self pose) to fail with an internal error.
+        val partnerId = UUID.randomUUID()
+        host.avatarPoser.selectTargetAvatar(partnerId)
+        host.avatarPoser.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 12f, yawDeg = 0f, rollDeg = 0f))
+        host.avatarPoser.commitAvatarPoseEdit()
+
+        val snackbarHostState = SnackbarHostState()
+        val fakeRegistryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    dispatchResult(requestCode, Uri.parse("content://invalid.linkpoint.test/secret_path.anim"))
+                }
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalSnackbarHostState provides snackbarHostState,
+                    LocalActivityResultRegistryOwner provides fakeRegistryOwner,
+                ) {
+                    Box(modifier = Modifier.size(412.dp, 900.dp)) {
+                        PoserDrawer(host = host, onClose = {})
+                        SnackbarHost(hostState = snackbarHostState)
+                    }
+                }
+            }
+        }
+
+        // Compile failure must display localized world_poser_invalid_pose, not raw exception text.
+        val _ = composeRule.onNodeWithTag("poser_export_anim_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val expectedCompileMsg = app.getString(
+            R.string.world_poser_export_failed,
+            app.getString(R.string.world_poser_invalid_pose),
+        )
+        assertEquals(expectedCompileMsg, snackbarHostState.currentSnackbarData?.visuals?.message)
+        composeRule.runOnIdle { snackbarHostState.currentSnackbarData?.dismiss() }
+
+        // Now pose self so compilation succeeds and SAF write fails on the unopenable URI.
+        composeRule.runOnIdle {
+            host.avatarPoser.selectTargetAvatar(null)
+            host.avatarPoser.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 18f, yawDeg = 4f, rollDeg = 0f))
+            host.avatarPoser.commitAvatarPoseEdit()
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("poser_export_anim_button").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            snackbarHostState.currentSnackbarData != null
+        }
+        val actualIoMsg = snackbarHostState.currentSnackbarData?.visuals?.message.orEmpty()
+        val expectedIoMsg = app.getString(
+            R.string.world_poser_export_failed,
+            app.getString(R.string.world_poser_export_io_error),
+        )
+        assertEquals(expectedIoMsg, actualIoMsg)
+        assertFalse("Export error must not leak raw URI", actualIoMsg.contains("secret_path.anim"))
     }
 }
