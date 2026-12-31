@@ -2299,7 +2299,7 @@
     <string name="settings_mcp_confirm_rotate_token_message">Immediately invalidates the current Bearer token. Connected MCP clients will need the new token to reconnect.</string>
     <string name="settings_mcp_confirm_rotate_token_title">Rotate MCP Bearer Token?</string>
     <string name="settings_mcp_connection_block_http_header">Linkpoint MCP connection - paste this whole block to any agent</string>
-    <string name="settings_mcp_connection_block_http_how_to_connect_line">How to connect: POST JSON-RPC 2.0 to the endpoint with the Authorization header above. Send an MCP initialize request first (protocol 2025-03-26), then tools/list.</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">How to connect: POST JSON-RPC 2.0 to the endpoint with the Authorization header above. Send an MCP initialize request first (protocol 2025-03-26), then tools/list.</string>
     <string name="settings_mcp_connection_block_http_rules_line">Rules: this only works while MCP is enabled in Linkpoint. Tool permissions and approval prompts on this device may apply; the Emergency Kill Switch stops everything. Treat the token like a password: do not share or log it.</string>
     <string name="settings_mcp_connection_block_http_token_lifecycle_line">The Bearer token is fresh every time MCP is switched on; switching MCP off revokes this block.</string>
     <string name="settings_mcp_connection_block_problem_local_only_endpoint">this endpoint is only reachable on this device or home Wi-Fi, not over the internet - select the Internet WSS Relay scope (device dials out to the relay, no PC needed) or a public https tunnel</string>
@@ -2829,7 +2829,10 @@
     <string name="settings_parcel_admin_highlight_group_label">Group</string>
     <string name="settings_parcel_admin_highlight_others_label">Others</string>
     <string name="settings_parcel_admin_highlight_selected">Highlight Selected (%1$d)</string>
-    <string name="settings_parcel_admin_highlight_selected_label">%1$d owners</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="one">%1$d owner</item>
+        <item quantity="other">%1$d owners</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">Keep editing</string>
     <string name="settings_parcel_admin_keep_local_edits">Keep local edits</string>
     <string name="settings_parcel_admin_land_and_parcel">Land &amp; Parcel</string>
@@ -3363,12 +3366,12 @@
     <string name="settings_voice_shortcuts_just_now">just now</string>
     <string name="settings_voice_shortcuts_panel_title">Voice Shortcuts</string>
     <string name="settings_voice_shortcuts_paused_synced">Turn on Sync dynamic shortcuts to expose favorite landmarks and Quick Routines to Google Assistant.</string>
-    <string name="settings_voice_shortcuts_phrase_landmark">"Hey Google, go to %1$s in Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_mute_voice">"Hey Google, mute voice in Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_online_friends">"Hey Google, open online friends in Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_routine">"Hey Google, run %1$s in Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_teleport_home">"Hey Google, teleport home in Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_upload_texture">"Hey Google, upload texture in Linkpoint"</string>
+    <string name="settings_voice_shortcuts_phrase_landmark">\"Hey Google, go to %1$s in Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_mute_voice">\"Hey Google, mute voice in Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_online_friends">\"Hey Google, open online friends in Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_routine">\"Hey Google, run %1$s in Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_teleport_home">\"Hey Google, teleport home in Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_upload_texture">\"Hey Google, upload texture in Linkpoint\"</string>
     <string name="settings_voice_shortcuts_section_core">Core Voice Commands</string>
     <string name="settings_voice_shortcuts_section_synced">Synced Routines &amp; Landmarks</string>
     <string name="settings_voice_shortcuts_status_never">Not synced yet · Static commands ready (%1$d)</string>

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -14,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -22,6 +24,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -47,6 +50,8 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.GroupPowers
@@ -109,6 +114,7 @@ class PressChromeAlignmentRobolectricTest {
         host: ViewerHost,
         isWide: Boolean,
         selected: NavDestination,
+        subscreenHeader: ShellSubscreenHeader? = null,
     ): ShellChromeState = ShellChromeState(
         title = "Local Chat",
         subtitle = "Welcome Island · 128,128",
@@ -124,6 +130,7 @@ class PressChromeAlignmentRobolectricTest {
         onSelectDestination = {},
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
+        subscreenHeader = subscreenHeader,
     )
 
     private fun extractFontFamilies(node: SemanticsNode): List<FontFamily?> {
@@ -1646,6 +1653,38 @@ class PressChromeAlignmentRobolectricTest {
                 hasInventoryContent = true,
             ),
         )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_RADAR,
+                activeSubView = "nearby",
+                isRadarTwoPaneActive = false,
+            ),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.FULL_WORKSPACE,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_RADAR,
+                activeSubView = "nearby",
+                isRadarTwoPaneActive = true,
+            ),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_PEOPLE,
+                activeSubView = "all",
+                isFriendsTwoPaneActive = false,
+            ),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.FULL_WORKSPACE,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_PEOPLE,
+                activeSubView = "all",
+                isFriendsTwoPaneActive = true,
+            ),
+        )
     }
 
     @Test
@@ -1894,9 +1933,164 @@ class PressChromeAlignmentRobolectricTest {
             }
             composeRule.waitForIdle()
             assertCenteredReading("Press SubViewBarHost(INVENTORY grid empty)")
+
+            // SCREEN_RADAR: follows two-pane active state.
+            composeRule.runOnIdle {
+                host.subViews.setRadarTwoPaneActive(false)
+                activeScreenKey = ScreenSubViewRegistry.SCREEN_RADAR
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(RADAR single-pane)")
+
+            composeRule.runOnIdle {
+                host.subViews.setRadarTwoPaneActive(true)
+            }
+            composeRule.waitForIdle()
+            assertFullWidth("Press SubViewBarHost(RADAR two-pane)")
+
+            composeRule.runOnIdle {
+                host.subViews.setRadarTwoPaneActive(false)
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(RADAR single-pane after reset)")
+
+            // SCREEN_PEOPLE: follows Friends two-pane active state.
+            composeRule.runOnIdle {
+                host.subViews.setFriendsTwoPaneActive(false)
+                activeScreenKey = ScreenSubViewRegistry.SCREEN_PEOPLE
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(PEOPLE single-pane)")
+
+            composeRule.runOnIdle {
+                host.subViews.setFriendsTwoPaneActive(true)
+            }
+            composeRule.waitForIdle()
+            assertFullWidth("Press SubViewBarHost(PEOPLE two-pane)")
+
+            composeRule.runOnIdle {
+                host.subViews.setFriendsTwoPaneActive(false)
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(PEOPLE single-pane after reset)")
         } finally {
             setSessionFlow(host.session, "_parcel", null)
             host.selectActiveGrid(previousGridKey)
+            host.subViews.reset()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressSubViewBarHostAlignsWithRadarAndFriendsTwoPaneAndResetsOnDispose() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val friendId = UUID(0L, 42L)
+        var activeScreen by mutableStateOf<String?>(ScreenSubViewRegistry.SCREEN_RADAR)
+        var containerWidthDp by mutableStateOf(1024.dp)
+        var layoutClass by mutableStateOf(classifyWindowLayout(1024f, 768f, WindowPostureState.FLAT))
+
+        try {
+            host.subViews.reset()
+            setSessionFlow(
+                host.session,
+                "_friends",
+                listOf(
+                    Friend(
+                        id = friendId,
+                        name = "Alice Example",
+                        online = true,
+                        rightsGiven = FriendRights.ONLINE,
+                        rightsHas = FriendRights.ONLINE,
+                    ),
+                ),
+            )
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalWindowLayoutClass provides layoutClass) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                        Column(Modifier.size(containerWidthDp, 768.dp)) {
+                            activeScreen?.let { screenKey ->
+                                SubViewBarHost(
+                                    host = host,
+                                    screenKey = screenKey,
+                                    hideOnLcars = false,
+                                )
+                            }
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                when (activeScreen) {
+                                    ScreenSubViewRegistry.SCREEN_RADAR -> RadarScreen(
+                                        host = host,
+                                        showSubViewFilterBar = true,
+                                    )
+
+                                    ScreenSubViewRegistry.SCREEN_PEOPLE -> FriendsScreen(
+                                        host = host,
+                                        showSubViewFilterBar = true,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Radar at 1024dp: two-pane active -> SubViewBarHost spans full width.
+            assertTrue("Expected radarTwoPaneActive=true at 1024dp", host.subViews.radarTwoPaneActive.value)
+            val radarWideBar = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press SubViewBarHost(RADAR two-pane) width (${radarWideBar.width}) >= 900dp",
+                radarWideBar.width >= 900.dp,
+            )
+
+            // Narrowing Radar to 500dp switches to single-pane -> radarTwoPaneActive resets to false.
+            composeRule.runOnIdle {
+                containerWidthDp = 500.dp
+                layoutClass = classifyWindowLayout(500f, 768f, WindowPostureState.FLAT)
+            }
+            composeRule.waitForIdle()
+            assertFalse("Expected radarTwoPaneActive=false at 500dp", host.subViews.radarTwoPaneActive.value)
+
+            // Restore 1024dp and switch to Friends: Radar disposes cleanly, Friends starts single-pane.
+            composeRule.runOnIdle {
+                containerWidthDp = 1024.dp
+                layoutClass = classifyWindowLayout(1024f, 768f, WindowPostureState.FLAT)
+                activeScreen = ScreenSubViewRegistry.SCREEN_PEOPLE
+            }
+            composeRule.waitForIdle()
+            assertFalse("Expected radarTwoPaneActive=false after leaving Radar", host.subViews.radarTwoPaneActive.value)
+            assertFalse("Expected friendsTwoPaneActive=false with no selected friend", host.subViews.friendsTwoPaneActive.value)
+            val friendsSingleBar = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press SubViewBarHost(PEOPLE single-pane) width (${friendsSingleBar.width}) <= 524dp",
+                friendsSingleBar.width <= 524.dp,
+            )
+
+            // Selecting a friend on 1024dp opens two-pane detail -> SubViewBarHost expands to full width.
+            val _ = composeRule.onNodeWithText("Alice Example").performClick()
+            composeRule.waitForIdle()
+            assertTrue("Expected friendsTwoPaneActive=true when friend detail pane is open", host.subViews.friendsTwoPaneActive.value)
+            val friendsTwoPaneBar = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press SubViewBarHost(PEOPLE two-pane) width (${friendsTwoPaneBar.width}) >= 900dp",
+                friendsTwoPaneBar.width >= 900.dp,
+            )
+
+            // Leaving Friends resets friendsTwoPaneActive cleanly on disposal.
+            composeRule.runOnIdle {
+                activeScreen = null
+            }
+            composeRule.waitForIdle()
+            assertFalse("Expected friendsTwoPaneActive=false after leaving Friends", host.subViews.friendsTwoPaneActive.value)
+        } finally {
+            setSessionFlow(host.session, "_friends", emptyList<Friend>())
             host.subViews.reset()
         }
     }
@@ -2236,5 +2430,159 @@ class PressChromeAlignmentRobolectricTest {
         assertFalse(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.INVENTORY))
         assertFalse(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.OUTFITS))
         assertFalse(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.PERFORMANCE_DECK))
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun pressShellHeaderRendersHairlineReturnToTabActionAndNavigatesBack() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var returnedTo: NavDestination? = null
+        var returnDestination by mutableStateOf<NavDestination?>(NavDestination.WORLD)
+
+        composeRule.setContent {
+            val controller = remember { ShellSubscreenHeaderController() }
+            val moreHeaderHostCallback: (ShellSubscreenHeader?) -> Unit = remember(controller) {
+                { header -> controller.set("more_subscreen", header) }
+            }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                CompositionLocalProvider(
+                    LocalShellSubscreenHeaderController provides controller,
+                    LocalMoreSubscreenHeaderHost provides moreHeaderHostCallback,
+                ) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_EDITORIAL,
+                            state = makePressShellState(
+                                host = host,
+                                isWide = false,
+                                selected = NavDestination.MORE,
+                                subscreenHeader = controller.activeHeader,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize()) {
+                                MoreScreen(
+                                    host = host,
+                                    returnDestination = returnDestination,
+                                    onReturnToDestination = { returnedTo = it },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        try {
+            composeRule.runOnUiThread {
+                val _ = host.requestAppNavigation(moreScreen = MoreScreen.SETTINGS.name)
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onAllNodesWithTag("more_return_tab_chip").assertCountEquals(1)
+            val chipBounds = composeRule.onNodeWithTag("more_return_tab_chip")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+            val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot")
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Press shell return-to-tab chip width (${chipBounds.width}) must stay within 176.dp cap",
+                chipBounds.width <= 176.dp + 1.dp,
+            )
+            assertTrue(
+                "Press shell return-to-tab chip (${chipBounds.left}) must not overlap title slot (${titleSlotBounds.right})",
+                titleSlotBounds.right <= chipBounds.left + 1.dp,
+            )
+            assertTrue(
+                "Press shell return-to-tab chip (${chipBounds.right}) must stay within 360.dp viewport",
+                chipBounds.right <= 361.dp,
+            )
+
+            val _ = composeRule.onNodeWithTag("more_return_tab_chip").performClick()
+            composeRule.waitForIdle()
+            assertEquals(NavDestination.WORLD, returnedTo)
+
+            composeRule.runOnUiThread {
+                returnDestination = null
+                val _ = host.requestAppNavigation(moreScreen = MoreScreen.SETTINGS.name)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("more_return_tab_chip").assertDoesNotExist()
+        } finally {
+            host.pendingMoreNavigation.value = null
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pressInlineSubscreenHeaderRendersHairlineReturnToTabActionAtLargeFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var returnedTo: NavDestination? = null
+        var returnDestination by mutableStateOf<NavDestination?>(NavDestination.INVENTORY)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        MoreScreen(
+                            host = host,
+                            returnDestination = returnDestination,
+                            onReturnToDestination = { returnedTo = it },
+                        )
+                    }
+                }
+            }
+        }
+
+        try {
+            composeRule.runOnUiThread {
+                val _ = host.requestAppNavigation(moreScreen = MoreScreen.AVATAR_RENDER_SETTINGS.name)
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onAllNodesWithTag("more_return_tab_chip").assertCountEquals(1)
+            val titleBounds = composeRule.onNodeWithTag("more_subscreen_title")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val chipBounds = composeRule.onNodeWithTag("more_return_tab_chip")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Press inline return-to-tab chip width (${chipBounds.width}) must stay within 176.dp cap",
+                chipBounds.width <= 176.dp + 1.dp,
+            )
+            assertTrue(
+                "Press inline return-to-tab chip (${chipBounds.left}) must not overlap title (${titleBounds.right})",
+                titleBounds.right <= chipBounds.left + 1.dp,
+            )
+            assertTrue(
+                "Press inline return-to-tab chip (${chipBounds.right}) must stay within 360.dp viewport",
+                chipBounds.right <= 361.dp,
+            )
+
+            val _ = composeRule.onNodeWithTag("more_return_tab_chip").performClick()
+            composeRule.waitForIdle()
+            assertEquals(NavDestination.INVENTORY, returnedTo)
+
+            composeRule.runOnUiThread {
+                returnDestination = null
+                val _ = host.requestAppNavigation(moreScreen = MoreScreen.AVATAR_RENDER_SETTINGS.name)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("more_return_tab_chip").assertDoesNotExist()
+        } finally {
+            host.pendingMoreNavigation.value = null
+        }
     }
 }

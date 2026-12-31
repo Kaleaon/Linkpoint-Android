@@ -29,7 +29,7 @@ class FontScaleAdaptiveShellTest {
         return File(".")
     }
 
-    private fun uiFile(relativePath: String): String = File(repoRoot(), "app/src/main/kotlin/app/linkpoint/viewer/ui/$relativePath").readText()
+    private fun uiFile(relativePath: String): String = KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$relativePath", repoRoot())
 
     private fun uiPackageSource(): String = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
@@ -199,7 +199,7 @@ class FontScaleAdaptiveShellTest {
     fun navDestinationCompactShortLabel_usesShortLabelsOnNarrowAndMonospaceNonScrollableBars() {
         assertEquals(R.string.tab_chat_compact, NavDestination.CHAT.compactShortLabelRes)
         assertEquals(R.string.tab_people_compact, NavDestination.FRIENDS.compactShortLabelRes)
-        assertEquals(R.string.tab_inventory, NavDestination.INVENTORY.compactShortLabelRes)
+        assertEquals(R.string.tab_inventory_compact, NavDestination.INVENTORY.compactShortLabelRes)
         val destinationsWithCompactShortLabel = setOf(
             NavDestination.CHAT,
             NavDestination.FRIENDS,
@@ -217,7 +217,7 @@ class FontScaleAdaptiveShellTest {
         assertTrue(shouldUseCompactShortTabLabel(windowWidthDp = 360.dp, isScrollable = false))
         assertTrue(shouldUseCompactShortTabLabel(windowWidthDp = 399.dp, isScrollable = false))
         assertEquals(
-            R.string.tab_inventory,
+            R.string.tab_inventory_compact,
             resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = false, useCompactShortLabel = true),
         )
         assertEquals(

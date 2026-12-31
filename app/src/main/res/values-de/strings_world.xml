@@ -3237,7 +3237,7 @@
     <string name="world_chat_error_usage_mapto">Verwendung: %1$smapto &lt;Region&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Nachricht nach /%1$s eingeben</string>
     <string name="world_chat_error_usage_message_command">Verwendung: /%1$s &lt;Nachricht&gt;</string>
-    <string name="world_chat_error_usage_rezplat">Verwendung: %1$srezplat [0.01-64]</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">Verwendung: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Verwendung: /roll [private] &lt;NdS[+/-M]&gt; (z. B. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Verwendung: /tp x y [z] oder /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Verwendung: %1$stp2 &lt;Name des Bewohners&gt;</string>
@@ -4816,8 +4816,14 @@
     <string name="world_parcel_flag_use_ban_list">Bannliste durchsetzen</string>
     <string name="world_parcel_highlight_banner_clear">Löschen</string>
     <string name="world_parcel_highlight_banner_clear_cd">3D-Parzellenobjekt-Hervorhebung löschen</string>
-    <string name="world_parcel_highlight_banner_default">%1$d Parzellenobjekte hervorgehoben</string>
-    <string name="world_parcel_highlight_banner_label_objects">Hervorgehoben: %1$s · %2$d Objekte</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">%1$d Parzellenobjekte hervorgehoben</item>
+        <item quantity="other">%1$d Parzellenobjekte hervorgehoben</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Hervorgehoben: %1$s · %2$d Objekte</item>
+        <item quantity="other">Hervorgehoben: %1$s · %2$d Objekte</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">Hervorgehoben: %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="one">Hervorgehoben: %1$s · %2$d Prim</item>
@@ -5516,7 +5522,6 @@
     <string name="world_script_debug_tag_object">[Objekt]</string>
     <string name="world_script_debug_tag_owner_say">[Besitzer]</string>
     <string name="world_script_debug_tag_runtime_error">[Laufzeitfehler]</string>
-    <string name="world_script_debug_title">Skript-Debug</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d von %2$d Byte</item>
         <item quantity="other">%1$d von %2$d Bytes</item>

@@ -1786,7 +1786,7 @@
     <string name="settings_estate_telehub_title">إدارة مركز النقل</string>
     <string name="settings_estate_tools_abandon_land">التخلي عن الأرض</string>
     <string name="settings_estate_tools_broadcast">بث</string>
-    <string name="settings_estate_tools_broadcast_region_notice_message">جهاز إرسال</string>
+    <string name="settings_estate_tools_broadcast_region_notice_message">بث رسالة إشعار المنطقة</string>
     <string name="settings_estate_tools_broadcast_sent">تم إرسال بث منطقة العقار.</string>
     <string name="settings_estate_tools_buy_land">شراء أرض</string>
     <string name="settings_estate_tools_buy_pass">شراء تصريح · &#x2066;L$ %1$s&#x2069; (%2$s)</string>
@@ -2505,7 +2505,7 @@
     <string name="settings_mcp_confirm_rotate_token_message">سيؤدي هذا إلى إبطال رمز Bearer الحالي فوراً، وسيحتاج عملاء MCP المتصلون إلى الرمز الجديد لإعادة الاتصال.</string>
     <string name="settings_mcp_confirm_rotate_token_title">تدوير رمز MCP؟</string>
     <string name="settings_mcp_connection_block_http_header">اتصال Linkpoint MCP - الصق هذه الكتلة بالكامل لأي وكيل</string>
-    <string name="settings_mcp_connection_block_http_how_to_connect_line">كيفية الاتصال: أرسل طلب POST بصيغة JSON-RPC 2.0 إلى نقطة النهاية مع ترويسة Authorization أعلاه. أرسل طلب MCP initialize أولاً (بروتوكول &#x2066;2025-03-26&#x2069;)، ثم tools/list.</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">كيفية الاتصال: أرسل طلب POST بصيغة JSON-RPC 2.0 إلى نقطة النهاية مع ترويسة Authorization أعلاه. أرسل طلب MCP initialize أولاً (بروتوكول &#x2066;2025-03-26&#x2069;)، ثم tools/list.</string>
     <string name="settings_mcp_connection_block_http_rules_line">القواعد: يعمل هذا فقط أثناء تمكين MCP في Linkpoint. قد تُطبّق أذونات الأدوات وطلبات الموافقة على هذا الجهاز؛ مفتاح الإيقاف الطارئ يوقف كل شيء. عامل الرمز مثل كلمة مرور: لا تشاركه ولا تسجّله.</string>
     <string name="settings_mcp_connection_block_http_token_lifecycle_line">يتجدد رمز Bearer في كل مرة يتم فيها تشغيل MCP؛ إيقاف MCP يبطل هذه الكتلة.</string>
     <string name="settings_mcp_connection_block_problem_local_only_endpoint">نقطة النهاية هذه قابلة للوصول فقط على هذا الجهاز أو شبكة Wi-Fi المنزلية وليس عبر الإنترنت - اختر نطاق مرحّل WSS عبر الإنترنت (يتصل الجهاز بالمرحّل دون حاجة لحاسوب) أو نفق https عام</string>
@@ -3116,7 +3116,14 @@
     <string name="settings_parcel_admin_highlight_group_label">المجموعة</string>
     <string name="settings_parcel_admin_highlight_others_label">الآخرون</string>
     <string name="settings_parcel_admin_highlight_selected">تمييز المحدد (%1$d)</string>
-    <string name="settings_parcel_admin_highlight_selected_label">%1$d ملاك</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="zero">%1$d ملاك</item>
+        <item quantity="one">%1$d ملاك</item>
+        <item quantity="two">%1$d ملاك</item>
+        <item quantity="few">%1$d ملاك</item>
+        <item quantity="many">%1$d ملاك</item>
+        <item quantity="other">%1$d ملاك</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">متابعة التعديل</string>
     <string name="settings_parcel_admin_keep_local_edits">الاحتفاظ بالتعديلات المحلية</string>
     <string name="settings_parcel_admin_land_and_parcel">الأرض والقطعة</string>
@@ -3658,12 +3665,12 @@
     <string name="settings_voice_shortcuts_just_now">الآن</string>
     <string name="settings_voice_shortcuts_panel_title">الاختصارات الصوتية</string>
     <string name="settings_voice_shortcuts_paused_synced">فعّل مزامنة الاختصارات الديناميكية لمشاركة المعالم المفضلة والروتينات السريعة مع مساعد Google.</string>
-    <string name="settings_voice_shortcuts_phrase_landmark">"مرحباً Google، انتقل إلى %1$s في Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_mute_voice">"مرحباً Google، اكتم الصوت في Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_online_friends">"مرحباً Google، افتح الأصدقاء المتصلين في Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_routine">"مرحباً Google، شغّل %1$s في Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_teleport_home">"مرحباً Google، انتقل إلى المنزل في Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_upload_texture">"مرحباً Google، ارفع نسيجاً في Linkpoint"</string>
+    <string name="settings_voice_shortcuts_phrase_landmark">\"مرحباً Google، انتقل إلى %1$s في Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_mute_voice">\"مرحباً Google، اكتم الصوت في Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_online_friends">\"مرحباً Google، افتح الأصدقاء المتصلين في Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_routine">\"مرحباً Google، شغّل %1$s في Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_teleport_home">\"مرحباً Google، انتقل إلى المنزل في Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_upload_texture">\"مرحباً Google، ارفع نسيجاً في Linkpoint\"</string>
     <string name="settings_voice_shortcuts_section_core">الأوامر الصوتية الأساسية</string>
     <string name="settings_voice_shortcuts_section_synced">الروتينات والمعالم المتزامنة</string>
     <string name="settings_voice_shortcuts_status_never">لم تتم المزامنة بعد · %1$d أوامر ثابتة جاهزة</string>

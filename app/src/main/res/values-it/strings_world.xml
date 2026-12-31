@@ -275,10 +275,10 @@
     <string name="automation_trigger_desc_background">Attivazione: Quando l’app passa in background (ritardo %1$d s.)</string>
     <string name="automation_trigger_desc_battery">Attivazione: Quando si attiva Risparmio batteria</string>
     <string name="automation_trigger_desc_battery_or_thermal">Attivazione: A Risparmio batteria o limitazione termica</string>
-    <string name="automation_trigger_desc_bt_connected">Attivazione: Alla connessione dell\’audio Bluetooth</string>
-    <string name="automation_trigger_desc_bt_connected_device">Attivazione: Alla connessione dell\’audio Bluetooth (%1$s)</string>
-    <string name="automation_trigger_desc_bt_disconnected">Attivazione: Alla disconnessione dell\’audio Bluetooth</string>
-    <string name="automation_trigger_desc_bt_disconnected_device">Attivazione: Alla disconnessione dell\’audio Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_bt_connected">Attivazione: Alla connessione dell’audio Bluetooth</string>
+    <string name="automation_trigger_desc_bt_connected_device">Attivazione: Alla connessione dell’audio Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_bt_disconnected">Attivazione: Alla disconnessione dell’audio Bluetooth</string>
+    <string name="automation_trigger_desc_bt_disconnected_device">Attivazione: Alla disconnessione dell’audio Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">Quando Android Auto si connette</string>
     <string name="automation_trigger_desc_car_disconnected">Quando Android Auto si disconnette</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Trigger: Folla raggiunge %1$d+ avatar</string>
@@ -3383,7 +3383,7 @@
     <string name="world_chat_error_usage_mapto">Uso: %1$smapto &lt;regione&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Inserisci un messaggio dopo /%1$s</string>
     <string name="world_chat_error_usage_message_command">Uso: /%1$s &lt;messaggio&gt;</string>
-    <string name="world_chat_error_usage_rezplat">Uso: %1$srezplat [0.01-64]</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">Uso: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Uso: /roll [private] &lt;NdS[+/-M]&gt; (es. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Uso: /tp x y [z] o /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Uso: %1$stp2 &lt;nome del residente&gt;</string>
@@ -5021,8 +5021,16 @@
     <string name="world_parcel_flag_use_ban_list">Applica l\'elenco dei bannati</string>
     <string name="world_parcel_highlight_banner_clear">Rimuovi</string>
     <string name="world_parcel_highlight_banner_clear_cd">Rimuovi evidenziazione 3D degli oggetti della parcella</string>
-    <string name="world_parcel_highlight_banner_default">Evidenziazione di %1$d oggetti della parcella</string>
-    <string name="world_parcel_highlight_banner_label_objects">Evidenziato: %1$s · %2$d oggetti</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">Evidenziazione di %1$d oggetti della parcella</item>
+        <item quantity="many">Evidenziazione di %1$d oggetti della parcella</item>
+        <item quantity="other">Evidenziazione di %1$d oggetti della parcella</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Evidenziato: %1$s · %2$d oggetti</item>
+        <item quantity="many">Evidenziato: %1$s · %2$d oggetti</item>
+        <item quantity="other">Evidenziato: %1$s · %2$d oggetti</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">Evidenziato: %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="many">Evidenziato: %1$s · %2$d prim</item>
@@ -5734,7 +5742,6 @@
     <string name="world_script_debug_tag_object">[Oggetto]</string>
     <string name="world_script_debug_tag_owner_say">[Proprietario]</string>
     <string name="world_script_debug_tag_runtime_error">[Errore di runtime]</string>
-    <string name="world_script_debug_title">Debug script</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d di %2$d byte</item>
         <item quantity="many">%1$d di %2$d byte</item>

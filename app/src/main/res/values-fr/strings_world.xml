@@ -192,7 +192,7 @@
     <string name="automation_icon_section_title">Icône</string>
     <string name="automation_icon_stealth">Discret</string>
     <string name="automation_landmark_home_chip">Domicile</string>
-    <string name="automation_match_bt_device_label">Filtre de nom d\’appareil Bluetooth (facultatif)</string>
+    <string name="automation_match_bt_device_label">Filtre de nom d’appareil Bluetooth (facultatif)</string>
     <string name="automation_match_parcel_label">Filtre de parcelle (vide pour toutes)</string>
     <string name="automation_match_region_label">Filtre de région (vide pour toutes)</string>
     <string name="automation_maturity_adult">Adulte</string>
@@ -275,10 +275,10 @@
     <string name="automation_trigger_desc_background">Déclencheur : Passage en arrière-plan (délai de %1$d s.)</string>
     <string name="automation_trigger_desc_battery">Déclencheur : À l’activation de l’économie d’énergie</string>
     <string name="automation_trigger_desc_battery_or_thermal">Déclencheur : À l’économie d’énergie ou limitation thermique</string>
-    <string name="automation_trigger_desc_bt_connected">Déclencheur : Lorsque l\’audio Bluetooth se connecte</string>
-    <string name="automation_trigger_desc_bt_connected_device">Déclencheur : Lorsque l\’audio Bluetooth se connecte (%1$s)</string>
-    <string name="automation_trigger_desc_bt_disconnected">Déclencheur : Lorsque l\’audio Bluetooth se déconnecte</string>
-    <string name="automation_trigger_desc_bt_disconnected_device">Déclencheur : Lorsque l\’audio Bluetooth se déconnecte (%1$s)</string>
+    <string name="automation_trigger_desc_bt_connected">Déclencheur : Lorsque l’audio Bluetooth se connecte</string>
+    <string name="automation_trigger_desc_bt_connected_device">Déclencheur : Lorsque l’audio Bluetooth se connecte (%1$s)</string>
+    <string name="automation_trigger_desc_bt_disconnected">Déclencheur : Lorsque l’audio Bluetooth se déconnecte</string>
+    <string name="automation_trigger_desc_bt_disconnected_device">Déclencheur : Lorsque l’audio Bluetooth se déconnecte (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">Lors de la connexion à Android Auto</string>
     <string name="automation_trigger_desc_car_disconnected">Lors de la déconnexion d\'Android Auto</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Déclencheur : La foule atteint %1$d+ avatars</string>
@@ -3383,7 +3383,7 @@
     <string name="world_chat_error_usage_mapto">Utilisation : %1$smapto &lt;région&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Saisissez un message après /%1$s</string>
     <string name="world_chat_error_usage_message_command">Utilisation : /%1$s &lt;message&gt;</string>
-    <string name="world_chat_error_usage_rezplat">Utilisation : %1$srezplat [0.01-64]</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">Utilisation : %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Utilisation : /roll [private] &lt;NdS[+/-M]&gt; (ex. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Utilisation : /tp x y [z] ou /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Utilisation : %1$stp2 &lt;nom du résident&gt;</string>
@@ -5021,8 +5021,16 @@
     <string name="world_parcel_flag_use_ban_list">Appliquer la liste d\'interdiction</string>
     <string name="world_parcel_highlight_banner_clear">Effacer</string>
     <string name="world_parcel_highlight_banner_clear_cd">Effacer la surbrillance 3D des objets de parcelle</string>
-    <string name="world_parcel_highlight_banner_default">%1$d objets de parcelle en surbrillance</string>
-    <string name="world_parcel_highlight_banner_label_objects">Surbrillance : %1$s · %2$d objets</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">%1$d objets de parcelle en surbrillance</item>
+        <item quantity="many">%1$d objets de parcelle en surbrillance</item>
+        <item quantity="other">%1$d objets de parcelle en surbrillance</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Surbrillance : %1$s · %2$d objets</item>
+        <item quantity="many">Surbrillance : %1$s · %2$d objets</item>
+        <item quantity="other">Surbrillance : %1$s · %2$d objets</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">Surbrillance : %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="many">Surbrillance : %1$s · %2$d prims</item>
@@ -5734,7 +5742,6 @@
     <string name="world_script_debug_tag_object">[Objet]</string>
     <string name="world_script_debug_tag_owner_say">[Propriétaire]</string>
     <string name="world_script_debug_tag_runtime_error">[Erreur d\'exécution]</string>
-    <string name="world_script_debug_title">Débogage de script</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d octet</item>
         <item quantity="many">%1$d / %2$d octets</item>
