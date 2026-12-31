@@ -209,7 +209,7 @@ internal class InventoryScreenActionRunners(
             totalToMove,
             true,
             { result ->
-                val succeededIds = (folderIds + itemIds).filterNot { it in result.failedIds }
+                val succeededIds = (folderIds + itemIds).filter { it in result.succeededIds }
                 val movedEntries = succeededIds.mapNotNull { movedId ->
                     val folder = folderMeta[movedId]
                     if (folder != null) {
