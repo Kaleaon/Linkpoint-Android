@@ -792,6 +792,7 @@ fun WorldChatBar(
                             colorScheme = cs,
                             accentColor = if (inputFocused) cs.primary else cs.secondary,
                             surfaceBackground = chatBarSurfaceConfig.containerColor,
+                            highContrast = highContrast || look.highContrast,
                         )
                         Modifier
                             .fillMaxWidth()

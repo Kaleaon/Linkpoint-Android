@@ -556,6 +556,7 @@ internal fun FloaterWindowFrame(
                                     colorScheme = cs,
                                     chamferSize = if (shaded) 4.dp else 6.dp,
                                     showChevronNotches = !shaded && clampedRect.widthDp >= 240,
+                                    highContrast = look.highContrast,
                                 )
                             }
 

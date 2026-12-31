@@ -182,6 +182,7 @@ fun <T> ThemedSegmentedSelector(
                     colorScheme = cs,
                     chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
                     showChevronNotches = false,
+                    highContrast = look.highContrast,
                 )
 
                 isRetroBevel && segStyle == SegStyle.FILL -> Modifier.retroBevelChrome(
