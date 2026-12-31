@@ -2,7 +2,10 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -280,5 +283,35 @@ class ParcelAdminTrafficComposeRobolectricTest {
                 audioTitleBounds.top < audioBadgeBounds.bottom - 0.5.dp &&
                 audioBadgeBounds.top < audioTitleBounds.bottom - 0.5.dp,
         )
+    }
+
+    @Test
+    fun parcelOverviewAndObjectsTabsRender24SegmentPrimCapacityMeters() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "general")
+        configureSession(app.host.session, sampleParcel(dwell = 120f))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ParcelAdminScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedRatio = 412f / 1500f
+        val overviewMeter = composeRule.onNodeWithTag("parcel_prim_usage_meter")
+        val _ = overviewMeter.assertIsDisplayed()
+        val _ = overviewMeter.assertContentDescriptionEquals(app.getString(R.string.parcel_prim_usage_meter_cd))
+        val _ = overviewMeter.assertRangeInfoEquals(ProgressBarRangeInfo(expectedRatio, 0f..1f, 24))
+
+        composeRule.runOnUiThread {
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "objects")
+        }
+        composeRule.waitForIdle()
+
+        val objectsMeter = composeRule.onNodeWithTag("parcel_objects_prim_usage_meter")
+        val _ = objectsMeter.assertIsDisplayed()
+        val _ = objectsMeter.assertContentDescriptionEquals(app.getString(R.string.parcel_prim_usage_meter_cd))
+        val _ = objectsMeter.assertRangeInfoEquals(ProgressBarRangeInfo(expectedRatio, 0f..1f, 24))
     }
 }
