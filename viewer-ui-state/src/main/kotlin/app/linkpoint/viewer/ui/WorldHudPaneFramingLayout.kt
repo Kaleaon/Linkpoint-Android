@@ -122,6 +122,7 @@ fun resolveWorldSideToolbarEdgeBandReserves(
         viewportHeightDp = viewportHeightDp,
     ),
     horizontalGutterDp: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
+    isRtl: Boolean = false,
 ): WorldSideToolbarEdgeBandReserves {
     val clampedScale = HudOverlayLayoutSettings.clampClusterScale(sideToolbarScale)
     val baseMetrics = computeWorldSideToolbarScaledMetrics(
@@ -230,19 +231,34 @@ fun resolveWorldSideToolbarEdgeBandReserves(
         val rect: HudRect
         val reservedWidthDp: Dp
         if (isLeft) {
-            val leftDp = safeEdgePad.coerceIn(0.dp, (viewportWidthDp - effectiveWidth).coerceAtLeast(0.dp))
-            val rightDp = (leftDp + effectiveWidth).coerceAtMost(viewportWidthDp)
+            val startInsetDp = safeEdgePad.coerceIn(0.dp, (viewportWidthDp - effectiveWidth).coerceAtLeast(0.dp))
+            val (leftDp, rightDp) = if (isRtl) {
+                val resolvedRight = (viewportWidthDp - startInsetDp).coerceIn(effectiveWidth, viewportWidthDp)
+                val resolvedLeft = (resolvedRight - effectiveWidth).coerceAtLeast(0.dp)
+                resolvedLeft to resolvedRight
+            } else {
+                val resolvedLeft = startInsetDp
+                val resolvedRight = (resolvedLeft + effectiveWidth).coerceAtMost(viewportWidthDp)
+                resolvedLeft to resolvedRight
+            }
             rect = HudRect(
                 left = leftDp.value,
                 top = topDp.value,
                 right = rightDp.value,
                 bottom = bottomDp.value,
             )
-            reservedWidthDp = leftDp + effectiveWidth + safeGutter
+            reservedWidthDp = startInsetDp + effectiveWidth + safeGutter
         } else {
             val endPad = framing.rightEndPaddingDp.coerceAtLeast(safeEdgePad)
-            val rightDp = (viewportWidthDp - endPad).coerceIn(effectiveWidth, viewportWidthDp)
-            val leftDp = (rightDp - effectiveWidth).coerceAtLeast(0.dp)
+            val (leftDp, rightDp) = if (isRtl) {
+                val resolvedLeft = endPad.coerceIn(0.dp, (viewportWidthDp - effectiveWidth).coerceAtLeast(0.dp))
+                val resolvedRight = (resolvedLeft + effectiveWidth).coerceAtMost(viewportWidthDp)
+                resolvedLeft to resolvedRight
+            } else {
+                val resolvedRight = (viewportWidthDp - endPad).coerceIn(effectiveWidth, viewportWidthDp)
+                val resolvedLeft = (resolvedRight - effectiveWidth).coerceAtLeast(0.dp)
+                resolvedLeft to resolvedRight
+            }
             rect = HudRect(
                 left = leftDp.value,
                 top = topDp.value,

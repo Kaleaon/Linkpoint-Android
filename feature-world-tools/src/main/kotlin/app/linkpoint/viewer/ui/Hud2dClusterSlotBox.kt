@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
@@ -208,6 +210,7 @@ fun BoxScope.Hud2dClusterSlotBox(
     var measuredWidthPx by remember(clusterId) { mutableIntStateOf(0) }
     var measuredHeightPx by remember(clusterId) { mutableIntStateOf(0) }
 
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val safeArea = remember(
         viewportWidthDp,
         viewportHeightDp,
@@ -216,6 +219,7 @@ fun BoxScope.Hud2dClusterSlotBox(
         imeBottomInsetDp,
         sideToolbarStartClearanceDp,
         sideToolbarEndClearanceDp,
+        isRtl,
     ) {
         WorldHudSlotLayout.compute2dSafeArea(
             viewportWidthDp = viewportWidthDp.value,
@@ -225,6 +229,7 @@ fun BoxScope.Hud2dClusterSlotBox(
             imeBottomInsetDp = imeBottomInsetDp.value,
             sideToolbarStartClearanceDp = sideToolbarStartClearanceDp.value,
             sideToolbarEndClearanceDp = sideToolbarEndClearanceDp.value,
+            isRtl = isRtl,
         )
     }
     val effectivePos = customPosition ?: WorldHudSlotLayout.defaultClusterPosition(

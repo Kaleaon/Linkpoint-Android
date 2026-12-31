@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -53,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -331,6 +334,7 @@ internal fun SoundRadarOverlayContent(
     // Fixed outer inset (pack-invariant footprint): do not derive from the
     // density-varying textButtonHorizontalPadding button-interior token.
     val density = LocalDensity.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val startPad = 8.dp + extraHudPadH
     val endPad = maxOf(8.dp + extraHudPadH, trailingDrawerClearance)
     HingeSafeOverlayFrame(
@@ -355,6 +359,7 @@ internal fun SoundRadarOverlayContent(
         } else {
             0f
         }
+        val physicalLeftPad = if (isRtl) effectiveEndPad else startPad
         BoxWithConstraints(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -372,7 +377,7 @@ internal fun SoundRadarOverlayContent(
                 maxHeight,
                 paneOriginXdp,
                 paneOriginYdp,
-                startPad,
+                physicalLeftPad,
                 hudTopClearance,
                 showRadarRing,
                 obstacleRects,
@@ -381,7 +386,7 @@ internal fun SoundRadarOverlayContent(
                 computeSoundRadarObstacleAwareLayout(
                     overlayWidthDp = maxWidth.value,
                     overlayHeightDp = maxHeight.value,
-                    overlayOriginXdp = paneOriginXdp + startPad.value,
+                    overlayOriginXdp = paneOriginXdp + physicalLeftPad.value,
                     overlayOriginYdp = paneOriginYdp + hudTopClearance.value,
                     showRadarRing = showRadarRing,
                     obstacleRects = obstacleRects,
@@ -392,9 +397,9 @@ internal fun SoundRadarOverlayContent(
             if (showRadarRing && ringDiameter > 0.dp) {
                 Box(
                     modifier = Modifier
-                        .padding(
-                            start = obstacleLayout.ringStartInsetDp.dp,
-                            end = obstacleLayout.ringEndInsetDp.dp,
+                        .absolutePadding(
+                            left = obstacleLayout.ringStartInsetDp.dp,
+                            right = obstacleLayout.ringEndInsetDp.dp,
                             top = obstacleLayout.ringTopInsetDp.dp,
                             bottom = obstacleLayout.ringBottomInsetDp.dp,
                         )

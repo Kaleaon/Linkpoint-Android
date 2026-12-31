@@ -1741,6 +1741,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         topBannerLayout = topBannerLayout,
                         measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
                         edgeMarginDp = topBannerStartPadding.value,
+                        isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl,
                     )
                 } else {
                     null

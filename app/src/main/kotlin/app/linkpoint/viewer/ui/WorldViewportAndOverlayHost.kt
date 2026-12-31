@@ -609,6 +609,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
             extraHorizontalInsetDp = extraHudPadH,
             minimapEndPadding = densityTokens.listSpacing,
             sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+            isRtl = isRtl,
         )
     } else {
         null
@@ -619,6 +620,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
             hudTopClearance = hudTopClearance,
             topBannerLayout = desktopMinimapClearance.topBannerLayout,
             measuredBannerHeight = measuredBannerHeightDp,
+            isRtl = isRtl,
         )
     } else {
         null
