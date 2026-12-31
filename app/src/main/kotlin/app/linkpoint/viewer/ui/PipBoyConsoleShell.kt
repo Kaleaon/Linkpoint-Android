@@ -123,6 +123,18 @@ internal fun PipBoyConsoleShell(
     var floatingTelemetryHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val effectiveFontScale = currentEffectiveFontScale()
+    val labelSmallLineHeight = MaterialTheme.typography.labelSmall.lineHeight
+    val telemetryLineHeight = if (labelSmallLineHeight.isSp) {
+        with(density) {
+            maxOf(
+                labelSmallLineHeight.toDp(),
+                1.sp.toDp() * labelSmallLineHeight.value,
+            )
+        }
+    } else {
+        Dp.Unspecified
+    }
+    val telemetrySpacing = LocalLinkpointLook.current.densityTokens.microSpacing
     val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
     val railVerticalPadding = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp)
     val safeVerticalInsets = with(density) {
@@ -152,6 +164,8 @@ internal fun PipBoyConsoleShell(
                     dividerThickness = chromeRuleWidth,
                     fontScale = effectiveFontScale,
                     itemCount = state.navLayout.wideItems.size,
+                    telemetryLineHeight = telemetryLineHeight,
+                    telemetrySpacing = telemetrySpacing,
                 )
             )
         val useFloatingTelemetry = isCompactWorldMode ||
@@ -167,6 +181,8 @@ internal fun PipBoyConsoleShell(
                     dockTelemetryInRail = dockTelemetryInRail,
                     dividerThickness = chromeRuleWidth,
                     fontScale = effectiveFontScale,
+                    telemetryLineHeight = telemetryLineHeight,
+                    telemetrySpacing = telemetrySpacing,
                 )
                 ScrollableShellRail(
                     baseWidth = resolvePackRailBaseWidth(packGeometry),
@@ -197,6 +213,9 @@ internal fun PipBoyConsoleShell(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = cs.primary,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                     )
                     ThemedHorizontalDivider(thickness = chromeRuleWidth, color = pipBoyContrastTokens.sectionDivider)
