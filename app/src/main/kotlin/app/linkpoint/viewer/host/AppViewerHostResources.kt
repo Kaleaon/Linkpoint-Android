@@ -257,6 +257,8 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.LOGIN_LOCAL_REGION_FOREGROUND_SERVICE_FAILED -> R.string.login_local_region_foreground_service_failed
         ViewerHostStringKey.MCP_APPROVAL_NOTIF_COMMAND_PREVIEW -> R.string.mcp_approval_notif_command_preview
         ViewerHostStringKey.MCP_BRIDGE_ACTION_KILL_SWITCH -> R.string.mcp_bridge_action_kill_switch
+        ViewerHostStringKey.MCP_BRIDGE_ERROR_BACKGROUND_START -> R.string.mcp_bridge_error_background_start
+        ViewerHostStringKey.MCP_BRIDGE_ERROR_FOREGROUND_SERVICE_FAILED -> R.string.mcp_bridge_error_foreground_service_failed
         ViewerHostStringKey.MCP_BRIDGE_ERROR_NO_WIFI_IPV4 -> R.string.mcp_bridge_error_no_wifi_ipv4
         ViewerHostStringKey.MCP_BRIDGE_ERROR_SESSION_NOT_INITIALIZED -> R.string.mcp_bridge_error_session_not_initialized
         ViewerHostStringKey.MCP_BRIDGE_ERROR_START_FAILED -> R.string.mcp_bridge_error_start_failed
@@ -1243,6 +1245,27 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL -> R.string.world_build_studio_swatch_default_face_label
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS -> R.string.world_build_studio_swatch_sampled_status
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED -> R.string.world_build_studio_swatch_tray_full_pinned
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW -> R.string.enum_graphics_preset_low
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_SHORT_LABEL -> R.string.enum_graphics_preset_low_short_label
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_SUMMARY -> R.string.enum_graphics_preset_low_summary
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_MID -> R.string.enum_graphics_preset_low_mid
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_MID_SHORT_LABEL -> R.string.enum_graphics_preset_low_mid_short_label
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_MID_SUMMARY -> R.string.enum_graphics_preset_low_mid_summary
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID -> R.string.enum_graphics_preset_mid
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID_SHORT_LABEL -> R.string.enum_graphics_preset_mid_short_label
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID_SUMMARY -> R.string.enum_graphics_preset_mid_summary
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH -> R.string.enum_graphics_preset_mid_high
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH_SHORT_LABEL -> R.string.enum_graphics_preset_mid_high_short_label
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH_SUMMARY -> R.string.enum_graphics_preset_mid_high_summary
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH -> R.string.enum_graphics_preset_high
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH_SHORT_LABEL -> R.string.enum_graphics_preset_high_short_label
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH_SUMMARY -> R.string.enum_graphics_preset_high_summary
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA -> R.string.enum_graphics_preset_high_ultra
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA_SHORT_LABEL -> R.string.enum_graphics_preset_high_ultra_short_label
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA_SUMMARY -> R.string.enum_graphics_preset_high_ultra_summary
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA -> R.string.enum_graphics_preset_ultra
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SHORT_LABEL -> R.string.enum_graphics_preset_ultra_short_label
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SUMMARY -> R.string.enum_graphics_preset_ultra_summary
     }
 
     @PluralsRes

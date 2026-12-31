@@ -992,7 +992,7 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
                     aurora,
                     directToneMap = directToneMap,
                     allowAurora = false,
-                    counters = frameCounters,
+                    counters = offscreenFrameCounters,
                 )
             }
             if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
@@ -1011,7 +1011,7 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
                     lightColorInt = lightColorIntBuf,
                     projectors = activeProjectors,
                     projectorBuffers = projectorUniformBuffers,
-                    counters = frameCounters,
+                    counters = offscreenFrameCounters,
                     skyIbl = skyIblManager,
                     iblAmbiance = localProbeAmbiance.currentAmbiance,
                     waterClipZ = reflectionClipZ,
@@ -1055,7 +1055,7 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
                 cameraPos = reflCamPos,
                 viewProj = reflectionCulling.reflViewProjMat,
                 batches = reflOpaqueBatches,
-                counters = frameCounters,
+                counters = offscreenFrameCounters,
                 suppressUnderwaterCamFog = suppressReflUnderwaterFog,
             )
             drawTransmissiveReflectionBucket(
@@ -1086,7 +1086,7 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
                         isTransparentPass = true,
                         cameraPos = reflCamPos,
                         viewProj = reflectionCulling.reflViewProjMat,
-                        counters = frameCounters,
+                        counters = offscreenFrameCounters,
                         suppressUnderwaterCamFog = suppressReflUnderwaterFog,
                     )
                 } finally {
@@ -1162,7 +1162,7 @@ internal fun GlesWorldRenderer.drawTransmissiveReflectionBucket(
             isTransparentPass = false,
             cameraPos = cameraPos,
             viewProj = viewProj,
-            counters = frameCounters,
+            counters = offscreenFrameCounters,
             suppressUnderwaterCamFog = suppressUnderwaterCamFog,
         )
     } finally {

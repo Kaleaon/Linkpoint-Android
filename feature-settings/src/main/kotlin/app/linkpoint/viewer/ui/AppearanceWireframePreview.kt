@@ -441,6 +441,163 @@ fun computeTerminalWireframeGeometry(
     )
 }
 
+data class PipBoyWireframeColors(
+    val accent: Color,
+    val muted: Color,
+    val scanline: Color,
+)
+
+fun pipBoyWireframeColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+    frameBg: Color = colorScheme.background,
+    highContrast: Boolean = false,
+): PipBoyWireframeColors {
+    val rawAccent = if (selected) colorScheme.primary else colorScheme.secondary
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val resolvedAccent = ColorContrast.ensureMinContrast(
+        rawAccent,
+        frameBg,
+        chromeFloor,
+    )
+    val resolvedMuted = ColorContrast.ensureMinContrast(
+        colorScheme.outlineVariant,
+        frameBg,
+        chromeFloor,
+    )
+    return PipBoyWireframeColors(
+        accent = resolvedAccent,
+        muted = resolvedMuted,
+        scanline = resolvedAccent.copy(alpha = 0.25f),
+    )
+}
+
+/**
+ * Returns whether interior CRT scanlines should be drawn in the [NavChrome.PIP_BOY] wireframe.
+ * Matches [PipBoyConsoleShell] by suppressing scanlines when CRT effects are disabled or High
+ * Contrast mode is active.
+ */
+fun shouldDrawPipBoyWireframeScanlines(
+    crtEnabled: Boolean,
+    highContrast: Boolean,
+): Boolean = crtEnabled && !highContrast
+
+data class PipBoyWireframeTelemetrySegment(
+    val logicalIndex: Int,
+    val topLeft: Offset,
+    val size: Size,
+    val isActive: Boolean,
+)
+
+data class PipBoyWireframeGeometry(
+    val strokeWidth: Float,
+    val scanlineStrokeWidth: Float,
+    val telemetrySegments: List<PipBoyWireframeTelemetrySegment>,
+    val screenTopLeft: Offset,
+    val screenSize: Size,
+    val scanlineStartX: Float,
+    val scanlineEndX: Float,
+    val scanlineYs: List<Float>,
+    val tabBarLeft: Float,
+    val tabBarRight: Float,
+    val tabBarRuleY: Float,
+    val activeTabTopLeft: Offset,
+    val activeTabSize: Size,
+)
+
+/**
+ * Computes density-scaled top telemetry segments, middle CRT viewport, and bottom inverted notched
+ * tab bar geometry for [NavChrome.PIP_BOY], mirrored horizontally when [isRtl] is true and
+ * thickened when [highContrast] is enabled.
+ */
+fun computePipBoyWireframeGeometry(
+    widthPx: Float,
+    heightPx: Float,
+    density: Float = 1f,
+    isRtl: Boolean = false,
+    highContrast: Boolean = false,
+): PipBoyWireframeGeometry {
+    val safeWidth = widthPx.coerceAtLeast(0f)
+    val safeHeight = heightPx.coerceAtLeast(0f)
+    val safeDensity = density.coerceAtLeast(0f)
+
+    val strokeWidth = resolveHighContrastHairlineWidth(highContrast = highContrast).value * safeDensity
+    val scanlineStrokeWidth = 1f * safeDensity
+    val padX = (2f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val padY = (2f * safeDensity).coerceAtMost(safeHeight * 0.5f)
+    val innerLeft = padX
+    val innerRight = (safeWidth - padX).coerceAtLeast(innerLeft)
+    val innerWidth = (innerRight - innerLeft).coerceAtLeast(0f)
+    val availableHeight = (safeHeight - padY * 2f).coerceAtLeast(0f)
+
+    // Top 3 segmented telemetry blocks (matching PipBoyTelemetryStrip at the top of the shell)
+    val telemetryTop = padY
+    val telemetryHeight = (3f * safeDensity).coerceAtMost(availableHeight)
+    val telemetryBottom = telemetryTop + telemetryHeight
+    val segGap = (2f * safeDensity).coerceAtMost(innerWidth * 0.5f)
+    val segWidth = ((innerWidth - segGap * 2f) / 3f).coerceAtLeast(0f)
+    val telemetrySegments = (0..2).map { index ->
+        val ltrLeft = innerLeft + index * (segWidth + segGap)
+        val segLeft = if (isRtl) {
+            (safeWidth - ltrLeft - segWidth).coerceIn(0f, safeWidth)
+        } else {
+            ltrLeft.coerceIn(0f, safeWidth)
+        }
+        PipBoyWireframeTelemetrySegment(
+            logicalIndex = index,
+            topLeft = Offset(segLeft, telemetryTop),
+            size = Size(segWidth, telemetryHeight),
+            isActive = index == 0,
+        )
+    }
+
+    // Bottom inverted notched tab bar opening upward into the CRT viewport
+    val remainingAfterTelemetry = (availableHeight - telemetryHeight).coerceAtLeast(0f)
+    val dockHeight = (5f * safeDensity).coerceAtMost(remainingAfterTelemetry)
+    val dockTop = (safeHeight - padY - dockHeight).coerceAtLeast(telemetryBottom)
+    val activeTabWidth = (innerWidth * 0.30f).coerceAtLeast(0f)
+    val activeTabInset = (2f * safeDensity).coerceAtMost((innerWidth - activeTabWidth).coerceAtLeast(0f))
+    val ltrActiveTabLeft = innerLeft + activeTabInset
+    val activeTabLeft = if (isRtl) {
+        (safeWidth - ltrActiveTabLeft - activeTabWidth).coerceIn(innerLeft, innerRight)
+    } else {
+        ltrActiveTabLeft.coerceIn(innerLeft, innerRight)
+    }
+
+    // Middle CRT screen viewport + interior scanline coordinates
+    val spaceBetween = (dockTop - telemetryBottom).coerceAtLeast(0f)
+    val verticalGap = (2f * safeDensity).coerceAtMost(spaceBetween * 0.5f)
+    val screenTop = telemetryBottom + verticalGap
+    val screenHeight = (dockTop - verticalGap - screenTop).coerceAtLeast(0f)
+    val scanlineInsetX = (1f * safeDensity).coerceAtMost(innerWidth * 0.5f)
+    val scanlineStartX = (innerLeft + scanlineInsetX).coerceIn(innerLeft, innerRight)
+    val scanlineEndX = (innerRight - scanlineInsetX).coerceAtLeast(scanlineStartX)
+    val scanlineYs = if (screenHeight > 0f) {
+        listOf(
+            screenTop + screenHeight * 0.36f,
+            screenTop + screenHeight * 0.64f,
+        )
+    } else {
+        emptyList()
+    }
+
+    return PipBoyWireframeGeometry(
+        strokeWidth = strokeWidth,
+        scanlineStrokeWidth = scanlineStrokeWidth,
+        telemetrySegments = telemetrySegments,
+        screenTopLeft = Offset(innerLeft, screenTop),
+        screenSize = Size(innerWidth, screenHeight),
+        scanlineStartX = scanlineStartX,
+        scanlineEndX = scanlineEndX,
+        scanlineYs = scanlineYs,
+        tabBarLeft = innerLeft,
+        tabBarRight = innerRight,
+        tabBarRuleY = dockTop,
+        activeTabTopLeft = Offset(activeTabLeft, dockTop),
+        activeTabSize = Size(activeTabWidth, dockHeight),
+    )
+}
+
 data class StargateWireframeChevronTrapezoid(
     val logicalIndex: Int,
     val left: Float,
@@ -510,6 +667,7 @@ fun LayoutWireframePreview(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val highContrast = LocalHighContrastEnabled.current
+    val crtEnabled = LocalCrtEffectsEnabled.current
     val frameBg = if (chrome == NavChrome.LCARS_SPLIT_FRAME) cs.scrim else cs.background
     val accent = if (selected) cs.primary else cs.secondary
     val muted = cs.outlineVariant
@@ -747,16 +905,101 @@ fun LayoutWireframePreview(
             }
 
             NavChrome.PIP_BOY -> {
-                // Notched top CRT tab bar + phosphor scanline screen + segmented bottom telemetry footer
-                drawLine(color = accent, start = Offset(2f, 7f), end = Offset(w - 2f, 7f), strokeWidth = 1.5f)
-                drawRect(color = accent, topLeft = Offset(4f, 3f), size = Size(w * 0.28f, 4f))
-                drawRect(color = surface, topLeft = Offset(2f, 9f), size = Size(w - 4f, h - 16f))
-                drawLine(color = accent.copy(alpha = 0.25f), start = Offset(3f, h * 0.42f), end = Offset(w - 3f, h * 0.42f), strokeWidth = 1f)
-                drawLine(color = accent.copy(alpha = 0.25f), start = Offset(3f, h * 0.58f), end = Offset(w - 3f, h * 0.58f), strokeWidth = 1f)
-                // 3 bottom segmented telemetry blocks
-                val segW = (w - 8f) / 3f
-                for (i in 0..2) {
-                    drawRect(color = if (i == 0) accent else muted, topLeft = Offset(2f + i * (segW + 2f), h - 5f), size = Size(segW, 3f))
+                // Top segmented telemetry strip + CRT phosphor viewport + bottom notched tab bar opening upward
+                val isRtl = layoutDirection == LayoutDirection.Rtl
+                val layout = computePipBoyWireframeGeometry(
+                    widthPx = w,
+                    heightPx = h,
+                    density = density,
+                    isRtl = isRtl,
+                    highContrast = highContrast,
+                )
+                val colors = pipBoyWireframeColors(
+                    colorScheme = cs,
+                    selected = selected,
+                    frameBg = frameBg,
+                    highContrast = highContrast,
+                )
+                for (segment in layout.telemetrySegments) {
+                    if (segment.size.width > 0f && segment.size.height > 0f) {
+                        drawRect(
+                            color = if (segment.isActive) colors.accent else colors.muted,
+                            topLeft = segment.topLeft,
+                            size = segment.size,
+                        )
+                    }
+                }
+                if (layout.screenSize.width > 0f && layout.screenSize.height > 0f) {
+                    drawRect(
+                        color = surface,
+                        topLeft = layout.screenTopLeft,
+                        size = layout.screenSize,
+                    )
+                    if (
+                        shouldDrawPipBoyWireframeScanlines(
+                            crtEnabled = crtEnabled,
+                            highContrast = highContrast,
+                        ) &&
+                        layout.scanlineStrokeWidth > 0f &&
+                        layout.scanlineEndX > layout.scanlineStartX
+                    ) {
+                        for (scanlineY in layout.scanlineYs) {
+                            drawLine(
+                                color = colors.scanline,
+                                start = Offset(layout.scanlineStartX, scanlineY),
+                                end = Offset(layout.scanlineEndX, scanlineY),
+                                strokeWidth = layout.scanlineStrokeWidth,
+                            )
+                        }
+                    }
+                }
+                val activeTabLeft = layout.activeTabTopLeft.x
+                val activeTabRight = activeTabLeft + layout.activeTabSize.width
+                val activeTabBottom = layout.activeTabTopLeft.y + layout.activeTabSize.height
+                if (layout.activeTabSize.width > 0f && layout.activeTabSize.height > 0f) {
+                    drawRect(
+                        color = colors.accent.copy(alpha = 0.2f),
+                        topLeft = layout.activeTabTopLeft,
+                        size = layout.activeTabSize,
+                    )
+                }
+                if (layout.strokeWidth > 0f) {
+                    if (activeTabLeft > layout.tabBarLeft) {
+                        drawLine(
+                            color = colors.muted,
+                            start = Offset(layout.tabBarLeft, layout.tabBarRuleY),
+                            end = Offset(activeTabLeft, layout.tabBarRuleY),
+                            strokeWidth = layout.strokeWidth,
+                        )
+                    }
+                    if (layout.tabBarRight > activeTabRight) {
+                        drawLine(
+                            color = colors.muted,
+                            start = Offset(activeTabRight, layout.tabBarRuleY),
+                            end = Offset(layout.tabBarRight, layout.tabBarRuleY),
+                            strokeWidth = layout.strokeWidth,
+                        )
+                    }
+                    if (layout.activeTabSize.width > 0f && layout.activeTabSize.height > 0f) {
+                        drawLine(
+                            color = colors.accent,
+                            start = Offset(activeTabLeft, layout.tabBarRuleY),
+                            end = Offset(activeTabLeft, activeTabBottom),
+                            strokeWidth = layout.strokeWidth,
+                        )
+                        drawLine(
+                            color = colors.accent,
+                            start = Offset(activeTabLeft, activeTabBottom),
+                            end = Offset(activeTabRight, activeTabBottom),
+                            strokeWidth = layout.strokeWidth,
+                        )
+                        drawLine(
+                            color = colors.accent,
+                            start = Offset(activeTabRight, layout.tabBarRuleY),
+                            end = Offset(activeTabRight, activeTabBottom),
+                            strokeWidth = layout.strokeWidth,
+                        )
+                    }
                 }
             }
 

@@ -369,6 +369,8 @@
         <item quantity="other">+%1$d na fila</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">Botão de parada</string>
+    <string name="mcp_bridge_error_background_start">Não foi possível iniciar a ponte MCP em segundo plano; abra o Linkpoint e tente novamente.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Não foi possível iniciar o serviço em primeiro plano da ponte MCP.</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">Nenhum endereço IPv4 de Wi-Fi encontrado. Conecte-se ao Wi-Fi ou use o modo Somente dispositivo / Relay WSS.</string>
     <string name="mcp_bridge_error_session_not_initialized">A sessão do visualizador ainda não foi inicializada.</string>
     <string name="mcp_bridge_error_start_failed">Não foi possível iniciar o servidor MCP</string>

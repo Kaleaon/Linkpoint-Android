@@ -2545,6 +2545,7 @@
         <item quantity="other">%1$d / %2$d tags</item>
     </plurals>
     <string name="outfits_tag_editor_empty">No tags yet. Choose a facet and add a tag above.</string>
+    <string name="outfits_tag_editor_facet_label">Tag category</string>
     <string name="outfits_tag_editor_placeholder">e.g. Maitreya, EvoX, Addams, Casual</string>
     <string name="outfits_tag_editor_remove_cd">Remove tag %1$s</string>
     <string name="outfits_tag_editor_title">Tags for %1$s</string>
@@ -2553,6 +2554,11 @@
     <string name="outfits_tag_facet_head">Head</string>
     <string name="outfits_tag_facet_style">Style</string>
     <string name="outfits_tag_filter_all">All tags</string>
+    <string name="outfits_tag_filter_group_cd">Filter outfits by tag</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="one">%1$d more tag</item>
+        <item quantity="other">%1$d more tags</item>
+    </plurals>
     <string name="outfits_update_in_place_fallback_success">Updated active outfit</string>
     <string name="outfits_updating_folder_status">Updating %1$s…</string>
     <string name="pay_price_load_failed">The region did not report pay options for this object.</string>

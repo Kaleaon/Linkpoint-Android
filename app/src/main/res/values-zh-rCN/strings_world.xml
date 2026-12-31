@@ -1208,7 +1208,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d千 ARC</string>
     <string name="venue_profile_complexity_unlimited">无限制</string>
     <string name="venue_profile_delete_cd">删除场地配置</string>
-    <string name="venue_profile_device_caps_note">设备当前的数据、电量或温控限制仍将作为上限强制生效。</string>
+    <string name="venue_profile_device_caps_note">设备当前的硬件等级、数据、电量或温控限制仍将作为上限强制生效。</string>
     <string name="venue_profile_graphics_custom">自定义</string>
     <string name="venue_profile_graphics_value">%1$s · 绘制 %2$d 米</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -2719,6 +2719,11 @@
     <string name="world_build_studio_remove_from_object_title">从对象中移除吗 ?</string>
     <string name="world_build_studio_repeat_u">重复 U 时</string>
     <string name="world_build_studio_repeat_v">重复五号</string>
+    <string name="world_build_studio_repeats_per_meter">每米重复次数</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">所有面 · 按面尺寸计算</string>
+    <string name="world_build_studio_repeats_per_meter_apply">应用</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">%1$sm × %2$sm 面</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">请输入 0.01 到 100 之间的数值</string>
     <string name="world_build_studio_revolutions">旋转圈数</string>
     <string name="world_build_studio_rgb_channels">红 %1$d  绿 %2$d  蓝 %3$d</string>
     <string name="world_build_studio_rot_x">烂X</string>
@@ -4979,7 +4984,9 @@
     <string name="world_poser_reset_all_avatars_undo">已清除所有编排的虚拟形象姿势与偏移</string>
     <string name="world_poser_reset_all_undo">重置所有浮雕骨头</string>
     <string name="world_poser_reset_joint_chip">重置关节</string>
+    <string name="world_poser_reset_joint_undo">已重置 %1$s 关节</string>
     <string name="world_poser_reset_target">重置目标</string>
+    <string name="world_poser_reset_target_undo">已清除目标虚拟化身的姿势和偏移</string>
     <string name="world_poser_save">保存</string>
     <string name="world_poser_save_group_preset_name">合照预设名称</string>
     <string name="world_poser_save_pose_name">保存 Pose 名称</string>
@@ -5001,6 +5008,7 @@
     <string name="world_poser_target_self">我（自己）</string>
     <string name="world_poser_timeline_add_keyframe">添加关键帧</string>
     <string name="world_poser_timeline_delete_keyframe">删除</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">已删除关键帧</string>
     <string name="world_poser_timeline_duplicate_keyframe">复制</string>
     <string name="world_poser_timeline_empty_hint">添加关键帧或录制相机片段，以构建多帧 Second Life 动画（最长 60 秒）。</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s 秒</string>
@@ -5197,7 +5205,9 @@
     <string name="world_script_debug_command_placeholder">在频道 %1$d 发送命令…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">已复制到剪贴板</string>
-    <string name="world_script_debug_copy_line_cd">复制错误行</string>
+    <string name="world_script_debug_copy_entry_cd">复制 %3$s 来自 %2$s 的 %1$s</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">复制 %2$s 的 %1$s</string>
+    <string name="world_script_debug_copy_outbound_cd">复制 %2$s 频道 %1$d 上的发送命令</string>
     <string name="world_script_debug_empty_body">LSL 运行时错误和 DEBUG_CHANNEL 警告将显示在此处，而不是本地聊天中。</string>
     <string name="world_script_debug_empty_filtered_body">没有符合当前筛选条件的消息。</string>
     <string name="world_script_debug_empty_title">无脚本错误</string>
@@ -5230,6 +5240,8 @@
     <string name="world_script_debug_tag_error">[错误]</string>
     <string name="world_script_debug_tag_object">[物体]</string>
     <string name="world_script_debug_tag_owner_say">[所有者]</string>
+    <string name="world_script_debug_tag_runtime_error">[运行时错误]</string>
+    <string name="world_script_debug_title">脚本调试</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d 字节</item>
     </plurals>
