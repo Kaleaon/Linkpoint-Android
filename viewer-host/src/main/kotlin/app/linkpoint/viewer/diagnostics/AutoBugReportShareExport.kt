@@ -205,7 +205,7 @@ internal fun AutoBugReporter.exportSessionLogToDownloadsImpl(
                 appendLine(
                     "- ${BugReportSanitizer.sanitize(
                         "eventQueue: polls=${net.eventQueuePollCount}, last=$eqLast, avg=$eqAvg, max=$eqMax, " +
-                            "idleTimeouts=${net.eventQueueIdleTimeouts}",
+                            "idleTimeouts=${net.eventQueueIdleTimeouts}, errorPolls=${net.eventQueueErrorPollCount}",
                     )}",
                 )
                 appendLine()
@@ -218,19 +218,43 @@ internal fun AutoBugReporter.exportSessionLogToDownloadsImpl(
                 ctxSnapshot.assetTelemetry?.let { assets ->
                     val ramPct = assets.ramHitRate?.let { "%.1f%%".format(java.util.Locale.US, it * 100f) } ?: "—"
                     val diskPct = assets.diskHitRate?.let { "%.1f%%".format(java.util.Locale.US, it * 100f) } ?: "—"
-                    fun fmtDecode(count: Long, avgMs: Float): String = if (count > 0L) "$count (${"%.2f".format(java.util.Locale.US, avgMs)}ms)" else "—"
+                    val windowErrRatePct = assets.windowHttpErrorRate
+                        .takeIf { it.isFinite() }
+                        ?.coerceIn(0f, 1f)
+                        ?.let { "%.2f%%".format(java.util.Locale.US, it * 100f) }
+                        ?: "—"
+                    fun fmtLatency(count: Long, avgMs: Float, p50Ms: Float, p95Ms: Float): String {
+                        if (count <= 0L || !avgMs.isFinite()) return "—"
+                        val prefix = "$count (${"%.2f".format(java.util.Locale.US, avgMs)}ms)"
+                        val p50 = p50Ms.takeIf { it.isFinite() }?.let { "p50=${"%.2f".format(java.util.Locale.US, it)}ms" }
+                        val p95 = p95Ms.takeIf { it.isFinite() }?.let { "p95=${"%.2f".format(java.util.Locale.US, it)}ms" }
+                        val percentiles = listOfNotNull(p50, p95)
+                        return if (percentiles.isEmpty()) prefix else "$prefix [${percentiles.joinToString(", ")}]"
+                    }
                     appendLine(
                         "- ${BugReportSanitizer.sanitize(
                             "cache: ramHit=$ramPct, diskHit=$diskPct, misses=${assets.totalMisses}, " +
-                                "httpErrors=${assets.totalHttpErrors}, activeHttp=${assets.totalActiveHttp}",
+                                "httpErrors=${assets.totalHttpErrors} " +
+                                "(429=${assets.totalHttpErrors429}, 5xx=${assets.totalHttpErrors5xx}, " +
+                                "4xx=${assets.totalHttpErrors4xx}, timeouts=${assets.totalHttpTimeouts}, " +
+                                "retries=${assets.totalHttpRetries}, windowErrRate=$windowErrRatePct), " +
+                                "activeHttp=${assets.totalActiveHttp}",
                         )}",
                     )
                     appendLine(
                         "- ${BugReportSanitizer.sanitize(
-                            "decodes: textures=${fmtDecode(assets.textures.decodeCount, assets.textures.decodeAvgMs)}, " +
-                                "meshes=${fmtDecode(assets.meshes.decodeCount, assets.meshes.decodeAvgMs)}, " +
-                                "materials=${fmtDecode(assets.materials.decodeCount, assets.materials.decodeAvgMs)}, " +
-                                "sculpts=${fmtDecode(assets.sculpts.decodeCount, assets.sculpts.decodeAvgMs)}",
+                            "decodes: textures=${fmtLatency(assets.textures.decodeCount, assets.textures.decodeAvgMs, assets.textures.decodeP50Ms, assets.textures.decodeP95Ms)}, " +
+                                "meshes=${fmtLatency(assets.meshes.decodeCount, assets.meshes.decodeAvgMs, assets.meshes.decodeP50Ms, assets.meshes.decodeP95Ms)}, " +
+                                "materials=${fmtLatency(assets.materials.decodeCount, assets.materials.decodeAvgMs, assets.materials.decodeP50Ms, assets.materials.decodeP95Ms)}, " +
+                                "sculpts=${fmtLatency(assets.sculpts.decodeCount, assets.sculpts.decodeAvgMs, assets.sculpts.decodeP50Ms, assets.sculpts.decodeP95Ms)}",
+                        )}",
+                    )
+                    appendLine(
+                        "- ${BugReportSanitizer.sanitize(
+                            "httpFetch: textures=${fmtLatency(assets.textures.httpFetchCount, assets.textures.httpFetchAvgMs, assets.textures.httpFetchP50Ms, assets.textures.httpFetchP95Ms)}, " +
+                                "meshes=${fmtLatency(assets.meshes.httpFetchCount, assets.meshes.httpFetchAvgMs, assets.meshes.httpFetchP50Ms, assets.meshes.httpFetchP95Ms)}, " +
+                                "materials=${fmtLatency(assets.materials.httpFetchCount, assets.materials.httpFetchAvgMs, assets.materials.httpFetchP50Ms, assets.materials.httpFetchP95Ms)}, " +
+                                "sculpts=${fmtLatency(assets.sculpts.httpFetchCount, assets.sculpts.httpFetchAvgMs, assets.sculpts.httpFetchP50Ms, assets.sculpts.httpFetchP95Ms)}",
                         )}",
                     )
                 }

@@ -372,8 +372,8 @@ internal suspend fun ViewerSession.enterSimulator(
                 if (previous != null) {
                     pruneDepartedRegionScriptPrompts(survivingPromptObjectIds)
                 }
-                if (departedRlvaObjectIds.isNotEmpty() && rlva.releaseObjects(departedRlvaObjectIds)) {
-                    publishRlvaRestrictionsState()
+                if (departedRlvaObjectIds.isNotEmpty()) {
+                    releaseRlvaObjectsAndDispatch(departedRlvaObjectIds)
                 }
                 teleportAskedAt = 0
                 arrivedAt = monotonicClock()
@@ -404,6 +404,8 @@ internal suspend fun ViewerSession.enterSimulator(
                 _capabilities.value = emptyMap()
                 _capabilitiesSettled.value = false
                 _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
+                eventQueueTelemetry.reset()
+                lastEventQueueUrl = ""
                 val canStartCaps = startCapabilities &&
                     !tearingDown &&
                     _state.value != ConnectionState.DISCONNECTED &&

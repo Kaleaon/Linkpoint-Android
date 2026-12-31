@@ -450,7 +450,10 @@ fun AutoReplaceSettingsScreen(
                             ThemedButton(
                                 onClick = { showNewListDialog = true },
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
+                                contentPadding = PaddingValues(
+                                    horizontal = densityTokens.textButtonHorizontalPadding,
+                                    vertical = densityTokens.microSpacing,
+                                ),
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("auto_replace_new_list_button"),
@@ -460,7 +463,7 @@ fun AutoReplaceSettingsScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.width(densityTokens.microSpacing))
                                 Text(viewerStringResource("settings_auto_replace_new_list", "New List"))
                             }
                         },
@@ -517,7 +520,10 @@ fun AutoReplaceSettingsScreen(
                                     entryEditorRequest = EntryEditorRequest(listName = selectedList.name)
                                 },
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
+                                contentPadding = PaddingValues(
+                                    horizontal = densityTokens.textButtonHorizontalPadding,
+                                    vertical = densityTokens.microSpacing,
+                                ),
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("auto_replace_add_entry_button"),
@@ -527,7 +533,7 @@ fun AutoReplaceSettingsScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.width(densityTokens.microSpacing))
                                 Text(viewerStringResource("settings_auto_replace_add_entry", "Add Entry"))
                             }
                         }
@@ -636,7 +642,7 @@ private fun AutoReplaceListCard(
                     start = densityTokens.cardPadding,
                     top = densityTokens.cardPadding,
                     bottom = densityTokens.cardPadding,
-                    end = 4.dp,
+                    end = densityTokens.microSpacing,
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -720,8 +726,7 @@ private fun AutoReplaceEntriesCard(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedCard(
         modifier = Modifier.fillMaxWidth(),
-        // guardrail-allow-zero-padding: full-bleed dividers between clickable entry rows with per-row padding
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(),
     ) {
         val contentCs = MaterialTheme.colorScheme
         val entryList = selectedList.entries.entries.toList()
@@ -760,7 +765,12 @@ private fun AutoReplaceEntriesCard(
                             ) {
                                 onEditEntry(keyword, replacement)
                             }
-                            .padding(start = densityTokens.sectionSpacing, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                            .padding(
+                                start = densityTokens.sectionSpacing,
+                                end = densityTokens.microSpacing,
+                                top = densityTokens.microSpacing,
+                                bottom = densityTokens.microSpacing,
+                            )
                             .testTag("auto_replace_entry_row_$keyword"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

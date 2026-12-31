@@ -745,6 +745,7 @@ fun ThemedModalDialog(
         SoftKeyAction(
             label = defaultDialogCloseLabel,
             sound = null,
+            allowDuringTextInput = true,
             onInvoke = handleDismiss,
         )
     } else {
@@ -1253,6 +1254,7 @@ fun ThemedDialog(
         app.linkpoint.viewer.ui.SoftKeyAction(
             label = defaultDialogCloseLabel,
             sound = null,
+            allowDuringTextInput = true,
             onInvoke = handleDismiss,
         )
     } else {
