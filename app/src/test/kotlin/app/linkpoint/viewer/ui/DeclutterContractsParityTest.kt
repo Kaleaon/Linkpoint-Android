@@ -455,4 +455,40 @@ class DeclutterContractsParityTest {
             ),
         )
     }
+
+    @Test
+    fun poserDrawerProgressiveDisclosureParityMatchesContract() {
+        val poserCfg = loadContract()
+            .getValue("worldHud")
+            .jsonObject
+            .getValue("poserDrawer")
+            .jsonObject
+        val expectedAlwaysVisible = poserCfg.getValue("alwaysVisibleSections").jsonArray.map { it.jsonPrimitive.content }
+        val expectedDefaultCollapsed = poserCfg.getValue("defaultCollapsedSections").jsonArray.map { it.jsonPrimitive.content }
+        val showActiveOverrideBadges = poserCfg.getValue("showActiveOverrideBadges").jsonPrimitive.boolean
+
+        assertTrue("Contract expects poserDrawer.showActiveOverrideBadges == true", showActiveOverrideBadges)
+        assertEquals(
+            "PoserDrawer always-visible primary sections must match declutter-contracts.v1.json",
+            expectedAlwaysVisible,
+            POSER_ALWAYS_VISIBLE_SECTIONS,
+        )
+        assertEquals(
+            "PoserDrawer default-collapsed secondary sections must match declutter-contracts.v1.json",
+            expectedDefaultCollapsed,
+            POSER_DEFAULT_COLLAPSED_SECTIONS,
+        )
+        expectedAlwaysVisible.forEach { sectionId ->
+            assertTrue(
+                "Expected PoserDrawer section '$sectionId' to be expanded by default per contract",
+                isPoserSectionDefaultExpanded(sectionId),
+            )
+        }
+        expectedDefaultCollapsed.forEach { sectionId ->
+            assertFalse(
+                "Expected PoserDrawer section '$sectionId' to be collapsed by default per contract",
+                isPoserSectionDefaultExpanded(sectionId),
+            )
+        }
+    }
 }

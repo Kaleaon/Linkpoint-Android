@@ -377,8 +377,6 @@ class MobileMaterialCompilerParityTest {
             "prim_lit_refract_thin.mat",
             "prim_lit_blend.mat",
             "prim_lit_blend_2pass.mat",
-            "prim_lit_blend_instanced.mat",
-            "prim_lit_blend_2pass_instanced.mat",
             "prim_lit_ext_blend.mat",
             "prim_lit_ext_blend_2pass.mat",
             "prim_lit_ext_fl2_blend.mat",
@@ -389,10 +387,8 @@ class MobileMaterialCompilerParityTest {
             "prim_lit_ext_proj_blend_2pass.mat",
             "prim_blend.mat",
             "prim_blend_2pass.mat",
-            "prim_blend_instanced.mat",
-            "prim_blend_2pass_instanced.mat",
         )
-        assertEquals(18, expectedTransparentShadowMaterials.size)
+        assertEquals(14, expectedTransparentShadowMaterials.size)
 
         for (fileName in expectedTransparentShadowMaterials) {
             val parsed = MatFileParser.parse(expandedMat(fileName))

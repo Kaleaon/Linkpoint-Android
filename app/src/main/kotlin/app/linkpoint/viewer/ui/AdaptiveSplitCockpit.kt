@@ -315,7 +315,7 @@ internal fun resolveSplitCockpitSubViewKey(
 
     SplitCockpitPane.PARCEL -> ScreenSubViewRegistry.SCREEN_PARCEL
 
-    SplitCockpitPane.SOUND -> null
+    SplitCockpitPane.SOUND -> ScreenSubViewRegistry.SCREEN_SOUND
 }
 
 /**
@@ -596,10 +596,14 @@ fun AdaptiveSplitCockpitPane(
             )
             ThemedHorizontalDivider()
         }
+        val hostedCockpitSubViewKey = cockpitSubViewKey?.takeIf {
+            ScreenSubViewRegistry.hasLiveShellConsumer(it) && !suppressTopSubViewBar
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             CompositionLocalProvider(
                 LocalCockpitDragEnabled provides true,
                 LocalInSplitCockpitPane provides true,
+                LocalShellHostedSubViewKey provides hostedCockpitSubViewKey,
             ) {
                 when (selected) {
                     SplitCockpitPane.CHAT -> ChatScreen(host)

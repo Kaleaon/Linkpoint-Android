@@ -33,6 +33,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -78,6 +81,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
@@ -241,6 +245,7 @@ fun McpControlCenterScreen(
                                 text = stringResource(R.string.settings_mcp_control_center_mcp_server_internet_bridge),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.semantics { heading() },
                             )
                             val statusSummary =
                                 when (val st = status) {
@@ -278,6 +283,13 @@ fun McpControlCenterScreen(
                                 text = statusSummary,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (status is McpRuntimeStatus.Failed) contentCs.error else contentCs.onSurfaceVariant,
+                                modifier = (
+                                    if (status is McpRuntimeStatus.Failed) {
+                                        Modifier.linkpointAssertiveAlert()
+                                    } else {
+                                        Modifier.linkpointPoliteStatus()
+                                    }
+                                    ).testTag("mcp_server_status_text"),
                             )
                         }
                     }
@@ -572,11 +584,21 @@ fun McpControlCenterScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = contentCs.onSurfaceVariant,
                     )
+                    val hiddenBearerTokenLabel = stringResource(R.string.settings_mcp_control_center_bearer_token_hidden_cd)
                     McpCodeBlockSurface {
                         Text(
                             text = if (showToken) token else "••••••••••••••••••••••••••••••••",
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
+                            modifier = Modifier
+                                .padding(LocalLinkpointDensity.current.listSpacing)
+                                .then(
+                                    if (showToken) {
+                                        Modifier
+                                    } else {
+                                        Modifier.semantics { contentDescription = hiddenBearerTokenLabel }
+                                    },
+                                )
+                                .testTag("mcp_bearer_token_value"),
                         )
                     }
 
@@ -586,11 +608,21 @@ fun McpControlCenterScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = contentCs.onSurfaceVariant,
                         )
+                        val hiddenRelayTokenLabel = stringResource(R.string.settings_mcp_control_center_relay_token_hidden_cd)
                         McpCodeBlockSurface {
                             Text(
                                 text = if (showToken) relayToken else "••••••••••••••••••••••••••••••••",
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                                modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
+                                modifier = Modifier
+                                    .padding(LocalLinkpointDensity.current.listSpacing)
+                                    .then(
+                                        if (showToken) {
+                                            Modifier
+                                        } else {
+                                            Modifier.semantics { contentDescription = hiddenRelayTokenLabel }
+                                        },
+                                    )
+                                    .testTag("mcp_relay_token_value"),
                             )
                         }
                         Text(
@@ -804,6 +836,7 @@ fun McpControlCenterScreen(
                         text = stringResource(R.string.settings_mcp_control_center_approval_timeout_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { heading() },
                     )
                     Text(
                         text = stringResource(R.string.settings_mcp_control_center_approval_timeout_summary),
@@ -843,6 +876,7 @@ fun McpControlCenterScreen(
                         text = stringResource(R.string.settings_mcp_control_center_quick_permission_profiles),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { heading() },
                     )
                     Text(
                         text = stringResource(R.string.settings_mcp_control_center_switch_quickly_between_locked_down),
@@ -1126,6 +1160,7 @@ private fun QuickRoutinesMcpCard(host: ViewerHost) {
                 text = stringResource(R.string.quick_routines_section_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() },
             )
             Text(
                 text = stringResource(R.string.quick_routines_mcp_card_summary),
@@ -1167,6 +1202,7 @@ private fun AppFunctionsControlCard(
                         text = stringResource(R.string.settings_mcp_appfunctions_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { heading() },
                     )
                     val syncSummary = when {
                         killEngaged -> pluralStringResource(
@@ -1192,6 +1228,13 @@ private fun AppFunctionsControlCard(
                         text = syncSummary,
                         style = MaterialTheme.typography.bodySmall,
                         color = if (killEngaged) contentCs.error else contentCs.onSurfaceVariant,
+                        modifier = (
+                            if (killEngaged) {
+                                Modifier.linkpointAssertiveAlert()
+                            } else {
+                                Modifier.linkpointPoliteStatus()
+                            }
+                            ).testTag("mcp_app_functions_status_text"),
                     )
                 },
                 trailing = {
@@ -1292,6 +1335,7 @@ private fun ExternalRoutineIntentCard(
                 text = stringResource(R.string.external_routine_intent_card_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() },
             )
             Text(
                 text = stringResource(R.string.external_routine_intent_card_summary),
@@ -1511,6 +1555,7 @@ private fun McpKillSwitchCard(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = if (killEngaged) contentCs.onErrorContainer else contentCs.onSurface,
+                        modifier = Modifier.semantics { heading() },
                     )
                     Text(
                         text = stringResource(
@@ -1522,6 +1567,13 @@ private fun McpKillSwitchCard(
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (killEngaged) contentCs.onErrorContainer else contentCs.onSurfaceVariant,
+                        modifier = (
+                            if (killEngaged) {
+                                Modifier.linkpointAssertiveAlert()
+                            } else {
+                                Modifier.linkpointPoliteStatus()
+                            }
+                            ).testTag("mcp_kill_switch_status_text"),
                     )
                 }
             }
