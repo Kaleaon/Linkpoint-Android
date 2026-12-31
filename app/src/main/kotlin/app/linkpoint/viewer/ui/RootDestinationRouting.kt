@@ -690,6 +690,63 @@ internal fun RootDestinationBody(
 
 // rememberImeVisible and keyboardSafeScaffoldBody live in :viewer-ui-components.
 
+internal fun hasActiveTopOverlayItem(
+    host: ViewerHost,
+    privacyShield: PrivacyShieldState,
+    dismissedRestartId: String?,
+    regionRestartState: app.linkpoint.core.model.RegionRestartState? = host.session.regionRestartState.value,
+): Boolean {
+    val activeRestartBanner = regionRestartState?.takeIf {
+        it.notificationId != dismissedRestartId
+    }
+    val showScreenshotBanner = privacyShield.screenshotNoticeVisible && !privacyShield.isActive
+    return host.activeAlertToasts.value.isNotEmpty() ||
+        host.quickReplyToasts.items.value.isNotEmpty() ||
+        showScreenshotBanner ||
+        activeRestartBanner != null
+}
+
+/**
+ * Dismisses the topmost active top-overlay item in deterministic order:
+ * 1. Alert toast
+ * 2. Quick-reply toast
+ * 3. Privacy shield screenshot banner
+ * 4. Dismissible region restart banner
+ *
+ * Returns `true` when an overlay item was dismissed, or `false` when no active overlay existed.
+ */
+internal fun dismissTopmostOverlayItem(
+    host: ViewerHost,
+    privacyShield: PrivacyShieldState,
+    dismissedRestartId: String?,
+    onDismissRestartId: (String) -> Unit,
+    regionRestartState: app.linkpoint.core.model.RegionRestartState? = host.session.regionRestartState.value,
+): Boolean {
+    val topAlert = host.activeAlertToasts.value.firstOrNull()
+    if (topAlert != null) {
+        host.dismissAlertToast(topAlert.id)
+        return true
+    }
+    val topQuickReply = host.quickReplyToasts.items.value.firstOrNull()
+    if (topQuickReply != null) {
+        val _ = host.quickReplyToasts.dismiss(topQuickReply.coalesceKey)
+        return true
+    }
+    if (privacyShield.screenshotNoticeVisible && !privacyShield.isActive) {
+        host.dismissPrivacyShieldScreenshotNotice()
+        return true
+    }
+    val activeRestartBanner = regionRestartState?.takeIf {
+        it.notificationId != dismissedRestartId
+    }
+    if (activeRestartBanner != null) {
+        onDismissRestartId(activeRestartBanner.notificationId)
+        host.session.dismissNotification(activeRestartBanner.notificationId)
+        return true
+    }
+    return false
+}
+
 /**
  * Shared top-center overlay container that applies safe-area and IME inset padding once,
  * enables vertical scrolling when stacked overlays overflow the safe viewport, and stacks
@@ -704,6 +761,8 @@ internal fun TopOverlayStack(
     topChromeInsetDp: Dp = 0.dp,
     topLeadingClearance: ShellTopLeadingClearance = ShellTopLeadingClearance.Zero,
     maxHeightDp: Dp = Dp.Unspecified,
+    dismissedRestartId: String? = null,
+    onDismissRestartId: ((String) -> Unit)? = null,
 ) {
     val regionRestartState by host.session.regionRestartState.collectAsStateWithLifecycle()
     val activeAlertToasts by host.activeAlertToasts.collectAsStateWithLifecycle()
@@ -711,8 +770,20 @@ internal fun TopOverlayStack(
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-    var dismissedRestartId by rememberSaveable { mutableStateOf<String?>(null) }
-    val activeRestartBanner = regionRestartState?.takeIf { it.notificationId != dismissedRestartId }
+    var localDismissedRestartId by rememberSaveable { mutableStateOf<String?>(null) }
+    val effectiveDismissedRestartId = if (onDismissRestartId != null) {
+        dismissedRestartId
+    } else {
+        localDismissedRestartId
+    }
+    val markRestartDismissed: (String) -> Unit = { notificationId ->
+        if (onDismissRestartId != null) {
+            onDismissRestartId(notificationId)
+        } else {
+            localDismissedRestartId = notificationId
+        }
+    }
+    val activeRestartBanner = regionRestartState?.takeIf { it.notificationId != effectiveDismissedRestartId }
     val showScreenshotBanner = privacyShield.screenshotNoticeVisible && !privacyShield.isActive
     if (
         activeRestartBanner == null &&
@@ -755,7 +826,7 @@ internal fun TopOverlayStack(
     Column(
         modifier = modifier
             .then(
-                if (maxHeightDp != Dp.Unspecified) {
+                if (maxHeightDp != Dp.Unspecified && maxHeightDp.isFinite && maxHeightDp > 0.dp) {
                     Modifier.heightIn(max = maxHeightDp)
                 } else {
                     Modifier
@@ -785,16 +856,16 @@ internal fun TopOverlayStack(
                 isConnected = connectionState == app.linkpoint.core.model.ConnectionState.CONNECTED,
                 onTeleportHome = {
                     if (runConnectedSessionAction(host.session) { host.session.teleportHome() }) {
-                        dismissedRestartId = activeRestartBanner.notificationId
+                        markRestartDismissed(activeRestartBanner.notificationId)
                         host.session.markNotificationRead(activeRestartBanner.notificationId)
                     }
                 },
                 onStay = {
-                    dismissedRestartId = activeRestartBanner.notificationId
+                    markRestartDismissed(activeRestartBanner.notificationId)
                     host.session.markNotificationRead(activeRestartBanner.notificationId)
                 },
                 onDismiss = {
-                    dismissedRestartId = activeRestartBanner.notificationId
+                    markRestartDismissed(activeRestartBanner.notificationId)
                     host.session.dismissNotification(activeRestartBanner.notificationId)
                 },
             )
