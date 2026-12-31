@@ -993,6 +993,7 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
                     directToneMap = directToneMap,
                     allowAurora = false,
                     counters = offscreenFrameCounters,
+                    cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
                 )
             }
             if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {

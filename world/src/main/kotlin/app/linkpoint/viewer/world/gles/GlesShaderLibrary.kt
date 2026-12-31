@@ -12,6 +12,7 @@ enum class GlesShaderProgramId(
     val programName: String,
 ) {
     SKY("gles_sky"),
+    SKY_CLOUDS("gles_sky_clouds"),
     TERRAIN("gles_terrain"),
     PRIM_LIT("gles_prim_lit"),
     PRIM_LIT_EXT("gles_prim_lit_ext"),
@@ -287,6 +288,16 @@ object GlesShaderCatalog {
         indent,
     )
 
+    internal fun toneMapSkySnippet(indent: String): String = indentBlock(
+        """
+            vec3 toneMapSky(vec3 c) {
+                vec3 mapped = vec3(1.0) - exp(-max(c, vec3(0.0)) * 1.2);
+                return pow(max(mapped, vec3(0.0)), vec3(1.0 / 2.2));
+            }
+            """,
+        indent,
+    )
+
     internal fun transformNormalSnippet(indent: String): String = indentBlock(
         """
             vec3 transformNormal(mat4 m, vec3 normal) {
@@ -520,6 +531,7 @@ object GlesShaderCatalog {
         profile: GlesShaderProfile = GlesShaderProfile.STANDARD,
     ): GlesShaderPair = when (id) {
         GlesShaderProgramId.SKY -> GlesEnvironmentShaders.skyShader(useEs3)
+        GlesShaderProgramId.SKY_CLOUDS -> GlesEnvironmentShaders.skyCloudsShader(useEs3)
         GlesShaderProgramId.TERRAIN -> GlesTerrainAndWaterShaders.terrainShader(useEs3)
         GlesShaderProgramId.PRIM_LIT -> GlesLitShaders.primLitShader(useEs3, profile)
         GlesShaderProgramId.PRIM_LIT_EXT -> GlesLitExtShaders.primLitExtShader(useEs3, profile)
@@ -557,7 +569,9 @@ object GlesShaderCatalog {
     }
 
     fun requiredAttributes(id: GlesShaderProgramId): List<String> = when (id) {
-        GlesShaderProgramId.SKY -> {
+        GlesShaderProgramId.SKY,
+        GlesShaderProgramId.SKY_CLOUDS,
+        -> {
             listOf("aPosition")
         }
 
@@ -1450,6 +1464,7 @@ class GlesShaderLibrary(
                 GlesShaderProgramId.GOD_RAYS,
                 GlesShaderProgramId.WEATHER_PRECIP,
                 GlesShaderProgramId.AVATAR_SILHOUETTE,
+                GlesShaderProgramId.SKY_CLOUDS,
                 GlesShaderProgramId.PRIM_LIT_EXT,
                 GlesShaderProgramId.RIGGED_MESH_EXT,
             )

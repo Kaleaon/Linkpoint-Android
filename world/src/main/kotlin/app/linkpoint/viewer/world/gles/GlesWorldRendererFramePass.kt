@@ -940,6 +940,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                 ) &&
                 !pictureInPictureMode,
             counters = frameCounters,
+            cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
         )
     }
 

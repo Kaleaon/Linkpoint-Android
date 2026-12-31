@@ -86,6 +86,8 @@ class GlesEnvironmentPasses(
     internal var moonDir = floatArrayOf(-0.4f, -0.3f, -0.85f)
     internal var cloudTint = floatArrayOf(0.95f, 0.96f, 0.98f, 0.45f)
     internal var starIntensity = 0f
+    internal val eepSkyState = GlesEepSkyState()
+    val hasActiveClouds: Boolean get() = eepSkyState.shouldDrawClouds
     internal var waterNormalId: UUID? = null
     internal var waterNormalGlId = 0
     internal var waterNormalFlipY = false
@@ -659,11 +661,13 @@ class GlesEnvironmentPasses(
         waterHeight: Float,
         camera: FloatArray,
         lighting: Lighting,
+        timeSeconds: Float = Float.NaN,
     ) = updateEnvironmentImpl(
         sample = sample,
         waterHeight = waterHeight,
         camera = camera,
         lighting = lighting,
+        timeSeconds = timeSeconds,
     )
 
     internal fun updateTerrain(
@@ -767,6 +771,7 @@ class GlesEnvironmentPasses(
         directToneMap: Boolean = true,
         allowAurora: Boolean = true,
         counters: GlesFrameCounters? = null,
+        cloudsProgram: GlesProgram? = null,
     ) = drawSkyImpl(
         program = program,
         viewRotProj = viewRotProj,
@@ -774,6 +779,19 @@ class GlesEnvironmentPasses(
         aurora = aurora,
         directToneMap = directToneMap,
         allowAurora = allowAurora,
+        counters = counters,
+        cloudsProgram = cloudsProgram,
+    )
+
+    fun drawSkyClouds(
+        program: GlesProgram?,
+        viewRotProj: FloatArray,
+        directToneMap: Boolean = true,
+        counters: GlesFrameCounters? = null,
+    ) = drawSkyCloudsImpl(
+        program = program,
+        viewRotProj = viewRotProj,
+        directToneMap = directToneMap,
         counters = counters,
     )
 
@@ -1163,6 +1181,7 @@ class GlesEnvironmentPasses(
             }
         }
         waterNormalId?.let { out += it }
+        eepSkyState.collectActiveTextures(out)
     }
 
     fun onBeforeDestroyTexture(
@@ -1170,6 +1189,7 @@ class GlesEnvironmentPasses(
         replacementGlId: Int?,
     ) {
         val replacementFlipY = replacementGlId?.takeIf { it != 0 }?.let { textures.isTopDownGlId(it) } ?: false
+        val replacementIsSrgb = replacementGlId?.takeIf { it != 0 }?.let { textures.isSrgbGlId(it) } ?: false
         handleGlesTerrainDetailTextureDestroy(
             oldGlId = oldGlId,
             replacementGlId = replacementGlId,
@@ -1188,6 +1208,11 @@ class GlesEnvironmentPasses(
                 waterNormalId = null
             }
         }
+        eepSkyState.onBeforeDestroyTexture(
+            oldGlId = oldGlId,
+            replacementGlId = replacementGlId,
+            replacementIsSrgb = replacementIsSrgb,
+        )
     }
 
     /** Drop stale texture UUID and GL handle state after `EGL_CONTEXT_LOST` without issuing GL delete calls. */
@@ -1213,6 +1238,7 @@ class GlesEnvironmentPasses(
         defaultMrArrayTex = 0
         defaultEmissiveArrayTex = 0
         resetEs2TerrainDetailSlots(touchTextures = false)
+        eepSkyState.clearForContextLost()
         waterNormalId = null
         waterNormalGlId = 0
         waterNormalFlipY = false
@@ -1265,6 +1291,7 @@ class GlesEnvironmentPasses(
         terrainPbrState.clearAll { textures.touch(it) }
         releaseDefaultTerrainArrays()
         resetEs2TerrainDetailSlots(touchTextures = true)
+        eepSkyState.clearForDestroy { textures.touch(it) }
         waterNormalId?.let { textures.touch(it) }
         waterNormalId = null
         waterNormalGlId = 0
