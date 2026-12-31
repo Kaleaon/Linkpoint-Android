@@ -243,10 +243,15 @@ fun ChatLogHistorySheet(
                         onSuccess = { exportedCount ->
                             context.resources.getQuantityString(FeatureSocialR.plurals.social_logs_status_saved_lines, exportedCount, exportedCount)
                         },
-                        onFailure = {
+                        onFailure = { err ->
+                            if (err is CancellationException) throw err
                             context.getString(
                                 FeatureSocialR.string.social_logs_status_export_failed,
-                                it.message ?: context.getString(FeatureSocialR.string.social_logs_unknown_error),
+                                err.toUserFacingError(
+                                    context = context,
+                                    fallbackResId = FeatureSocialR.string.social_logs_unknown_error,
+                                    logTag = "ChatLogHistorySheet",
+                                ),
                             )
                         },
                     )
@@ -371,9 +376,13 @@ fun ChatLogHistorySheet(
                                                     statusMessage = context.getString(FeatureSocialR.string.shell_logs_share_unavailable)
                                                 }
                                         },
-                                        onFailure = {
-                                            val errDetail = it.message?.takeIf { m -> m.isNotBlank() }
-                                                ?: context.getString(ViewerResourceBridge.stringResByName("shell_dest_unknown_error", "unknown error"))
+                                        onFailure = { err ->
+                                            if (err is CancellationException) throw err
+                                            val errDetail = err.toUserFacingError(
+                                                context = context,
+                                                fallbackResId = ViewerResourceBridge.stringResByName("shell_dest_unknown_error", "unknown error"),
+                                                logTag = "ChatLogHistorySheet",
+                                            )
                                             statusMessage = context.getString(FeatureSocialR.string.shell_logs_share_failed, errDetail)
                                         },
                                     )

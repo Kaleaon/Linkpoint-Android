@@ -1322,6 +1322,7 @@ private fun PlacesDrawerDialogsHost(
     onFolderExpanded: (UUID) -> Unit,
     onStatus: (isError: Boolean, msg: String) -> Unit,
 ) {
+    val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
 
@@ -1422,7 +1423,14 @@ private fun PlacesDrawerDialogsHost(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            onStatus(true, e.message?.takeIf { it.isNotBlank() } ?: updateFailedMsg)
+                            onStatus(
+                                true,
+                                e.toUserFacingError(
+                                    context = context,
+                                    fallbackMessage = updateFailedMsg,
+                                    logTag = "PlacesDrawer",
+                                ),
+                            )
                         } finally {
                             onMutatingLandmarkChange(false)
                         }
@@ -1473,7 +1481,14 @@ private fun PlacesDrawerDialogsHost(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            onStatus(true, e.message?.takeIf { it.isNotBlank() } ?: deleteFailedMsg)
+                            onStatus(
+                                true,
+                                e.toUserFacingError(
+                                    context = context,
+                                    fallbackMessage = deleteFailedMsg,
+                                    logTag = "PlacesDrawer",
+                                ),
+                            )
                         } finally {
                             onMutatingLandmarkChange(false)
                         }

@@ -46,7 +46,9 @@ sealed interface AccountMaturityError {
     ) : AccountMaturityError
     data object UnsupportedCapabilities : AccountMaturityError
     data class HttpRejected(val statusCode: Int) : AccountMaturityError
-    data class UpdateFailed(val detail: String? = null) : AccountMaturityError
+    data object Timeout : AccountMaturityError
+    data object NetworkUnavailable : AccountMaturityError
+    data object UpdateFailed : AccountMaturityError
 }
 
 /** Server-synced account maturity state initialized from login and updated via capabilities. */
@@ -69,7 +71,8 @@ data class AccountMaturityState(
 sealed interface UserInfoError {
     data object Disconnected : UserInfoError
     data object Timeout : UserInfoError
-    data class UpdateFailed(val detail: String? = null) : UserInfoError
+    data object NetworkUnavailable : UserInfoError
+    data object UpdateFailed : UserInfoError
 }
 
 /** Server-synced account privacy preferences (`UserInfoRequest` / `UserInfoReply` / `UpdateUserInfo`). */

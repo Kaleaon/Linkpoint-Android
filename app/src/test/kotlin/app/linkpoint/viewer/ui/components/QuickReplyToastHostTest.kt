@@ -231,7 +231,7 @@ class QuickReplyToastHostTest {
         val draftStore = ChatDraftStore()
         val controller = QuickReplyToastController(draftStore = draftStore)
         offerToast(controller, kind = QuickReplyToastKind.PRIVATE_IM, targetId = peerId)
-        var nextResult: QuickReplySendResult = QuickReplySendFailure.TransportError("timeout")
+        var nextResult: QuickReplySendResult = QuickReplySendFailure.TransportError
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

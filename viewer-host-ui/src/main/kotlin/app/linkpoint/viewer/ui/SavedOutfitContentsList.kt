@@ -141,7 +141,11 @@ suspend fun executeOutfitItemRemoveFromOutfitAction(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        val reason = e.message?.takeIf { it.isNotBlank() } ?: failureMessage
+        val reason = e.toUserFacingError(
+            context = context,
+            fallbackMessage = failureMessage,
+            logTag = "SavedOutfitContentsList",
+        )
         OutfitStatusMessage(
             text = InventoryActionLogic.formatOutfitActionResult(
                 context,

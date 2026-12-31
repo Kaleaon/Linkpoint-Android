@@ -11,7 +11,15 @@ import app.linkpoint.core.tools.PresenceTransitionReason
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withLock
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.UUID
+import java.util.concurrent.TimeoutException
+import javax.net.ssl.SSLException
 
 /**
  * Immediately apply a quick hover-height adjustment (in meters, clamped to [-2.00, +2.00])
@@ -96,7 +104,7 @@ internal suspend fun ViewerSession.updateAccountMaturityImpl(target: MaturityRat
         ).toByteArray(Charsets.UTF_8)
 
         var lastFailureMessage = "Failed to update account maturity."
-        var lastFailureReason: AccountMaturityError = AccountMaturityError.UpdateFailed()
+        var lastFailureReason: AccountMaturityError = AccountMaturityError.UpdateFailed
         for (endpoint in endpoints) {
             try {
                 val resp = withContext(Dispatchers.IO) {
@@ -135,9 +143,9 @@ internal suspend fun ViewerSession.updateAccountMaturityImpl(target: MaturityRat
                 _accountMaturity.value = previous.copy(updating = false)
                 throw e
             } catch (e: Exception) {
-                val detail = e.message?.trim()?.takeIf { it.isNotEmpty() }
-                lastFailureMessage = detail ?: "Failed to update account maturity."
-                lastFailureReason = AccountMaturityError.UpdateFailed(detail = detail)
+                val diagnosticDetail = e.message?.trim()?.takeIf { it.isNotEmpty() }
+                lastFailureMessage = diagnosticDetail ?: "Failed to update account maturity."
+                lastFailureReason = classifyAccountMaturityException(e)
             }
         }
 
@@ -241,12 +249,12 @@ internal suspend fun ViewerSession.updateUserInfoImpl(
         _userInfo.value = previous.copy(updating = false)
         throw e
     } catch (e: Exception) {
-        val detail = e.message?.trim()?.takeIf { it.isNotEmpty() }
-        val msg = detail ?: "Failed to update account privacy."
+        val diagnosticDetail = e.message?.trim()?.takeIf { it.isNotEmpty() }
+        val msg = diagnosticDetail ?: "Failed to update account privacy."
         _userInfo.value = previous.copy(
             updating = false,
             lastError = msg,
-            lastErrorReason = UserInfoError.UpdateFailed(detail = detail),
+            lastErrorReason = classifyUserInfoException(e),
         )
         Result.failure(e)
     } finally {
@@ -254,6 +262,56 @@ internal suspend fun ViewerSession.updateUserInfoImpl(
             userInfoReplyWait = null
         }
     }
+}
+
+private fun classifyAccountMaturityException(error: Throwable): AccountMaturityError {
+    val visited = HashSet<Throwable>()
+    var current: Throwable? = error
+    var depth = 0
+    while (current != null && depth < 6 && visited.add(current)) {
+        when (current) {
+            is SocketTimeoutException,
+            is TimeoutCancellationException,
+            is TimeoutException,
+            is InterruptedIOException,
+            -> return AccountMaturityError.Timeout
+
+            is UnknownHostException,
+            is ConnectException,
+            is NoRouteToHostException,
+            is SocketException,
+            is SSLException,
+            -> return AccountMaturityError.NetworkUnavailable
+        }
+        current = current.cause
+        depth++
+    }
+    return AccountMaturityError.UpdateFailed
+}
+
+private fun classifyUserInfoException(error: Throwable): UserInfoError {
+    val visited = HashSet<Throwable>()
+    var current: Throwable? = error
+    var depth = 0
+    while (current != null && depth < 6 && visited.add(current)) {
+        when (current) {
+            is SocketTimeoutException,
+            is TimeoutCancellationException,
+            is TimeoutException,
+            is InterruptedIOException,
+            -> return UserInfoError.Timeout
+
+            is UnknownHostException,
+            is ConnectException,
+            is NoRouteToHostException,
+            is SocketException,
+            is SSLException,
+            -> return UserInfoError.NetworkUnavailable
+        }
+        current = current.cause
+        depth++
+    }
+    return UserInfoError.UpdateFailed
 }
 
 /** Start or stop one or more avatar animations via `AgentAnimation` (used by client-side AO & presence). */

@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import app.linkpoint.core.diagnostics.NetworkDiagnosticsTelemetry
 import app.linkpoint.core.diagnostics.TextureDecodeTelemetry
 import app.linkpoint.core.env.WeatherSettings
@@ -95,11 +96,16 @@ fun startMcpForegroundService(
         ) {
             updateStatus(McpRuntimeStatus.Failed(McpRuntimeFailureReason.BackgroundStartRestricted))
         } else {
-            updateStatus(
-                McpRuntimeStatus.Failed(
-                    McpRuntimeFailureReason.ForegroundServiceStartFailed(detail = e.message?.takeIf { it.isNotBlank() }),
-                ),
-            )
+            try {
+                val _ = Log.w(
+                    "ViewerHostMcpController",
+                    "Failed to start MCP foreground service (${e::class.java.simpleName}): ${e.message}",
+                    e,
+                )
+            } catch (_: Throwable) {
+                // Non-Android unit tests without android.util.Log stubbing.
+            }
+            updateStatus(McpRuntimeStatus.Failed(McpRuntimeFailureReason.ForegroundServiceStartFailed))
         }
     }
 }
@@ -282,14 +288,23 @@ class ViewerHostMcpController(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
+                            host.bugReporter.recordBreadcrumb(
+                                "mcp",
+                                "Failed to prepare MCP server start (${e::class.java.simpleName}): ${e.message}",
+                            )
+                            try {
+                                val _ = Log.w(
+                                    "ViewerHostMcpController",
+                                    "Failed to prepare MCP server start (${e::class.java.simpleName}): ${e.message}",
+                                    e,
+                                )
+                            } catch (_: Throwable) {
+                                // Non-Android unit tests without android.util.Log stubbing.
+                            }
                             if (startGeneration.get() == generation) {
                                 host.prefs.mcpEnabled = false
                                 McpRuntime.updateStatus(
-                                    McpRuntimeStatus.Failed(
-                                        McpRuntimeFailureReason.ForegroundServiceStartFailed(
-                                            detail = e.message?.takeIf { it.isNotBlank() },
-                                        ),
-                                    ),
+                                    McpRuntimeStatus.Failed(McpRuntimeFailureReason.ForegroundServiceStartFailed),
                                 )
                             }
                         } finally {
