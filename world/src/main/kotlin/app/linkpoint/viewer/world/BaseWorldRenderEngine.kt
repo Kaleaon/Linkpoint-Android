@@ -62,6 +62,7 @@ import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
+import app.linkpoint.viewer.world.shared.SunShadowCullingVolume
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoController
@@ -158,6 +159,8 @@ abstract class BaseWorldRenderEngine internal constructor(
         var budgetedCandidates: List<SceneDrawCandidate> = emptyList()
             internal set
         var secondaryBudget: Int = 0
+            internal set
+        var shadowBudget: Int = 0
             internal set
     }
 
@@ -628,7 +631,7 @@ abstract class BaseWorldRenderEngine internal constructor(
         meshes,
         sculpts,
         sharedPool,
-        lodFactorProvider = { lodFactor },
+        lodFactorProvider = { effectiveLodFactor() },
         animeshPoseProvider = { animeshPoseFor(it) },
         avatarPoseProvider = { avatarPoseFor(it) },
         heightmapProvider = { session.heightmap },
@@ -1269,6 +1272,10 @@ abstract class BaseWorldRenderEngine internal constructor(
         localProbeVolume: LocalProbeCullingVolume? = null,
         planarMirrorCuller: FrustumCuller? = null,
         planarMirrorLocalId: Long? = null,
+        sunShadowVolume: SunShadowCullingVolume? = null,
+        projectorShadowFrustums: List<FrustumCuller> = emptyList(),
+        maxShadowOnlyObjects: Int = 0,
+        useNonDestructiveBackgroundPrepPeek: Boolean = false,
     ): SceneCullingOutcome {
         val camVec = cullingParams.camPos
         val vpHeight = cullingParams.viewportHeightPx
@@ -1276,6 +1283,39 @@ abstract class BaseWorldRenderEngine internal constructor(
         val culling = (
             if (cullingParams.bypassBackgroundPrepCache) {
                 null
+            } else if (useNonDestructiveBackgroundPrepPeek) {
+                backgroundPrepWorker().peekIfFresh(
+                    sceneVersion = sceneVersion,
+                    camPos = camVec,
+                    drawDistanceMeters = drawDistanceMeters,
+                    isMouselook = isMouselook,
+                    filter = filter,
+                    selfLocalId = selfLocalId,
+                    blacklistVersion = blacklistVersion,
+                    camForward = camForward,
+                    minScreenSizePx = minScreenSizePx,
+                    viewportHeightPx = vpHeight,
+                    fovYDegrees = currentFov,
+                    exemptLocalIds = exemptLocalIds,
+                    meshDecodeVersion = meshDecodeVersion,
+                    jellyDollStateVersion = jellyDollStateVersion,
+                    cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
+                    maxDrawnObjects = maxDrawnObjects,
+                    minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+                    reflectionEnabled = reflectionCuller != null,
+                    waterHeight = waterHeight,
+                    localProbeLocalId = localProbeVolume?.probeLocalId,
+                    planarMirrorLocalId = planarMirrorLocalId,
+                    friendIdsVersion = friendIdsVersion.get(),
+                    maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+                    maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+                    alwaysShowFriends = alwaysShowFriends,
+                    retainMouselookSelfForReflections = retainMouselookSelfForReflections,
+                    avatarOverridesVersion = avatarOverridesVersion,
+                    occlusionEnabled = occlusionEnabled,
+                    sunShadowVolume = sunShadowVolume,
+                    projectorShadowFrustums = projectorShadowFrustums,
+                )
             } else {
                 backgroundPrepWorker().consumeIfFresh(
                     sceneVersion = sceneVersion,
@@ -1306,6 +1346,8 @@ abstract class BaseWorldRenderEngine internal constructor(
                     retainMouselookSelfForReflections = retainMouselookSelfForReflections,
                     avatarOverridesVersion = avatarOverridesVersion,
                     occlusionEnabled = occlusionEnabled,
+                    sunShadowVolume = sunShadowVolume,
+                    projectorShadowFrustums = projectorShadowFrustums,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -1333,6 +1375,8 @@ abstract class BaseWorldRenderEngine internal constructor(
             mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
             localProbeVolume = localProbeVolume,
             planarMirrorCuller = planarMirrorCuller,
+            sunShadowVolume = sunShadowVolume,
+            projectorShadowFrustums = projectorShadowFrustums,
             scratch = sceneCullerScratch,
             occlusionConfig = occlusionConfig,
             friendAvatarIds = friendAvatarIds,
@@ -1363,10 +1407,12 @@ abstract class BaseWorldRenderEngine internal constructor(
             maxDrawnObjects = maxDrawnObjects,
             minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
             maxSecondaryReflectionObjects = secondaryBudget,
+            maxShadowOnlyObjects = maxShadowOnlyObjects,
         )
         sceneCullingOutcome.culling = culling
         sceneCullingOutcome.budgetedCandidates = budgetedCandidates
         sceneCullingOutcome.secondaryBudget = secondaryBudget
+        sceneCullingOutcome.shadowBudget = maxShadowOnlyObjects
         return sceneCullingOutcome
     }
 
@@ -1395,6 +1441,8 @@ abstract class BaseWorldRenderEngine internal constructor(
         localProbeVolume: LocalProbeCullingVolume? = null,
         planarMirrorCuller: FrustumCuller? = null,
         planarMirrorLocalId: Long? = null,
+        sunShadowVolume: SunShadowCullingVolume? = null,
+        projectorShadowFrustums: List<FrustumCuller> = emptyList(),
     ) {
         if (destroyed || cullingParams.bypassBackgroundPrepCache) return
         backgroundPrepWorker().scheduleIfStale(
@@ -1433,6 +1481,8 @@ abstract class BaseWorldRenderEngine internal constructor(
             retainMouselookSelfForReflections = retainMouselookSelfForReflections,
             avatarOverrides = avatarOverrides,
             avatarOverridesVersion = avatarOverridesVersion,
+            sunShadowVolume = sunShadowVolume,
+            projectorShadowFrustums = projectorShadowFrustums,
         )
     }
 
@@ -1489,6 +1539,8 @@ abstract class BaseWorldRenderEngine internal constructor(
     protected abstract fun currentDrawnObjectCount(): Int
 
     protected abstract fun applyResolvedBudgetOnRenderThread(budget: MemoryBudgetProfile)
+
+    internal abstract fun effectiveLodFactor(): Float
 
     protected abstract fun resolveEffectiveStereoPreviewActive(): Boolean
 

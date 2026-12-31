@@ -11,11 +11,14 @@
 #
 # Rollout phases and scopes:
 #   --phase phase1       Enforce deletion, non_fast_forward, and pull_request on main
-#                        (omitting required_status_checks and merge_queue while CI stabilizes),
-#                        plus shared-branches, sync-branches, delete_branch_on_merge=true,
+#                        (omitting merge_queue while it is deferred), plus
+#                        shared-branches, sync-branches, delete_branch_on_merge=true,
 #                        and the target environment main-only deployment branch policy.
 #   --phase phase2       Full declarative rulesets from .github/rulesets/ (default),
 #                        plus delete_branch_on_merge=true and target environment policy.
+# CI status checks are informational only: main-protection.json declares no
+# required_status_checks rule in either phase, and --verify/--verify-effective
+# reject a live required_status_checks rule as unexpected drift.
 #   --sync-branches-only Limit dry-run, apply, --verify, and --verify-effective to
 #                        .github/rulesets/sync-branches-protection.json only (skipping
 #                        main-protection.json, shared-branches-protection.json,
@@ -33,6 +36,13 @@
 # `GET /repos/<owner>/<repo>/rules/branches/{main,import-build,tests-only}`
 # (when not `--environments-only`) and
 # `GET /repos/<owner>/<repo>/environments/<name>{,/deployment-branch-policies}`.
+#
+# Merge queues are only available in organization-owned repositories (public,
+# or private on Enterprise Cloud); a personal-account repository rejects the
+# `merge_queue` rule with HTTP 422 "Invalid rule 'merge_queue'". The
+# declarative main-protection.json keeps the rule for a future org move, but
+# apply/verify/verify-effective strip it from the effective payload when
+# `GET /repos/<owner>/<repo>` reports owner.type == "User".
 
 set -euo pipefail
 
@@ -152,10 +162,14 @@ fi
 
 EFFECTIVE_MAIN_RULESET_FILE="$MAIN_RULESET_FILE"
 PHASE1_TEMP_FILE=""
+PERSONAL_OWNER_TEMP_FILE=""
 ENV_PAYLOAD_TEMP_FILE=""
 cleanup_temp_files() {
     if [ -n "$PHASE1_TEMP_FILE" ] && [ -f "$PHASE1_TEMP_FILE" ]; then
         rm -f "$PHASE1_TEMP_FILE"
+    fi
+    if [ -n "$PERSONAL_OWNER_TEMP_FILE" ] && [ -f "$PERSONAL_OWNER_TEMP_FILE" ]; then
+        rm -f "$PERSONAL_OWNER_TEMP_FILE"
     fi
     if [ -n "$ENV_PAYLOAD_TEMP_FILE" ] && [ -f "$ENV_PAYLOAD_TEMP_FILE" ]; then
         rm -f "$ENV_PAYLOAD_TEMP_FILE"
@@ -227,12 +241,28 @@ args = sys.argv[2:]
 
 if cmd == "phase1":
     data = json.loads(Path(args[0]).read_text(encoding="utf-8"))
-    phase2_only = {"required_status_checks", "merge_queue"}
+    phase2_only = {"merge_queue"}
     data["rules"] = [
         r for r in (data.get("rules") or [])
         if not (isinstance(r, dict) and r.get("type") in phase2_only)
     ]
     Path(args[1]).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+elif cmd == "strip_merge_queue":
+    data = json.loads(Path(args[0]).read_text(encoding="utf-8"))
+    data["rules"] = [
+        r for r in (data.get("rules") or [])
+        if not (isinstance(r, dict) and r.get("type") == "merge_queue")
+    ]
+    Path(args[1]).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+elif cmd == "owner_type":
+    try:
+        data = json.loads(sys.stdin.read())
+    except json.JSONDecodeError:
+        data = {}
+    owner = data.get("owner") if isinstance(data, dict) else None
+    print(owner.get("type") or "" if isinstance(owner, dict) else "")
 
 elif cmd == "ruleset_name":
     data = json.loads(Path(args[0]).read_text(encoding="utf-8"))
@@ -305,14 +335,15 @@ elif cmd == "verify_live_ruleset":
                     errors.append(
                         f"pull_request.{key}={ruby_inspect(params.get(key))} (expected {ruby_inspect(exp_params[key])})"
                     )
-            for req_true in (
+            for req_false in (
                 "dismiss_stale_reviews_on_push",
-                "require_code_owner_review",
                 "required_review_thread_resolution",
+                "require_code_owner_review",
+                "require_last_push_approval",
             ):
-                if params.get(req_true) is not True:
+                if params.get(req_false) is not False:
                     errors.append(
-                        f"pull_request.{req_true} must be true, got {ruby_inspect(params.get(req_true))}"
+                        f"pull_request.{req_false} must be false, got {ruby_inspect(params.get(req_false))}"
                     )
 
     exp_rsc = next((r for r in exp_rules if r.get("type") == "required_status_checks"), None)
@@ -543,7 +574,7 @@ elif cmd == "verify_effective_branch_rules":
         if req_type not in live_types:
             errors.append(f"missing effective rule type {req_type}")
 
-    for forbidden_type in ("deletion", "pull_request", "non_fast_forward"):
+    for forbidden_type in ("deletion", "pull_request", "non_fast_forward", "required_status_checks", "merge_queue"):
         if forbidden_type not in exp_types and forbidden_type in live_types:
             errors.append(f"unexpected effective rule type {forbidden_type} (must be excluded)")
 
@@ -766,6 +797,28 @@ API_HEADERS=(
     -H "X-GitHub-Api-Version: 2022-11-28"
 )
 
+# Personal-account repositories cannot use merge queues (organization-owned
+# only); GitHub rejects the rule with HTTP 422. Strip it from the effective
+# main ruleset payload/expectation when the owner is a User. An unreadable
+# owner type keeps the declarative payload unchanged (fail closed on drift).
+if [ "$ENVIRONMENTS_ONLY" != true ] && [ "$SYNC_BRANCHES_ONLY" != true ] && [ "$PHASE" != "phase1" ]; then
+    REPO_OWNER_TYPE=""
+    if REPO_JSON_FOR_OWNER="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}" 2>/dev/null)"; then
+        REPO_OWNER_TYPE="$(printf '%s' "$REPO_JSON_FOR_OWNER" | run_json_helper owner_type)"
+    fi
+    if [ "$REPO_OWNER_TYPE" = "User" ]; then
+        PERSONAL_OWNER_TEMP_FILE="$(mktemp)"
+        run_json_helper strip_merge_queue "$EFFECTIVE_MAIN_RULESET_FILE" "$PERSONAL_OWNER_TEMP_FILE"
+        EFFECTIVE_MAIN_RULESET_FILE="$PERSONAL_OWNER_TEMP_FILE"
+        RULESET_FILES=(
+            "$EFFECTIVE_MAIN_RULESET_FILE"
+            "$SHARED_RULESET_FILE"
+            "$SYNC_RULESET_FILE"
+        )
+        echo "[apply_main_ruleset] ${REPO} is personal-account owned; merge_queue is organization-only, so it is excluded from the effective main ruleset."
+    fi
+fi
+
 RULESETS_LIST_CACHE=""
 RULESETS_LIST_CACHED=false
 
@@ -926,12 +979,21 @@ apply_ruleset() {
 
     local existing_id
     existing_id="$(find_existing_ruleset_id "$ruleset_name")"
+    # Capture the response so an HTTP error body (e.g. 422 validation detail)
+    # is surfaced instead of being discarded with the success payload.
+    local write_output
     if [ -n "$existing_id" ]; then
         echo "[apply_main_ruleset] Updating existing ruleset #${existing_id} ('${ruleset_name}') on ${REPO}..."
-        gh api --method PUT "${API_HEADERS[@]}" "/repos/${REPO}/rulesets/${existing_id}" --input "$ruleset_file" > /dev/null
+        if ! write_output="$(gh api --method PUT "${API_HEADERS[@]}" "/repos/${REPO}/rulesets/${existing_id}" --input "$ruleset_file" 2>&1)"; then
+            echo "apply_main_ruleset error: updating ruleset '${ruleset_name}' on ${REPO} failed: ${write_output}" >&2
+            return 1
+        fi
     else
         echo "[apply_main_ruleset] Creating ruleset '${ruleset_name}' on ${REPO}..."
-        gh api --method POST "${API_HEADERS[@]}" "/repos/${REPO}/rulesets" --input "$ruleset_file" > /dev/null
+        if ! write_output="$(gh api --method POST "${API_HEADERS[@]}" "/repos/${REPO}/rulesets" --input "$ruleset_file" 2>&1)"; then
+            echo "apply_main_ruleset error: creating ruleset '${ruleset_name}' on ${REPO} failed: ${write_output}" >&2
+            return 1
+        fi
     fi
 }
 

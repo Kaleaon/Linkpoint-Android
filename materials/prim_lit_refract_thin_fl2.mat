@@ -1,0 +1,36 @@
+// Second Life prim, mesh, and GPU-skinned avatar faces, FEATURE LEVEL 2 LIT REFRACTIVE (THIN-WALLED)
+// (Filament metallic-roughness with thin-walled screen-space refraction for glTF 2.0
+// KHR_materials_transmission when thicknessFactor <= 0 plus oriented local reflection probe
+// parallax within FL2's 11-user-sampler / 16-total-sampler budget: 10 user samplers =
+// 9 refractive samplers + uLocalProbeMap). Default vertexDomain : object; variantFilter
+// strips only unused stereo and built-in fog variants so GPU skinning, VSM/PCSS, and
+// screen-space refraction remain enabled.
+//!define PBR_LIT_REFRACT_THIN
+material {
+    name : prim_lit_refract_thin_fl2,
+    featureLevel : 2,
+    shadingModel : lit,
+    blending : opaque,
+    refractionMode : screenspace,
+    // Filament excludes MaterialInputs.dispersion for thin refraction
+    // (solid-only, v1.82.0); pbr_lit_refract_fragment.glsl guards the
+    // dispersion write with an ifndef PBR_LIT_REFRACT_THIN guard, defined
+    // above, so thin-walled faces keep thin-sphere refraction.
+    refractionType : thin,
+    transparentShadow : true,
+    doubleSided : false,
+    postLightingBlending : transparent,
+    specularAntiAliasing : true,
+    variantFilter : [ stereo, fog ],
+    parameters : [
+//!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
+//!include pbr_lit_refract_params.glsl
+//!include pbr_lit_params.glsl
+    ],
+    requires : [ uv0, tangents ]
+}
+
+fragment {
+//!include pbr_lit_refract_fragment.glsl
+}

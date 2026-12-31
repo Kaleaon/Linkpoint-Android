@@ -53,6 +53,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.ManualUuidDisclosure
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
@@ -147,7 +148,7 @@ fun WearableTextureThumbnail(
                 if (hasTex && !textureViewLocked) cs.surfaceContainerHigh else cs.surfaceContainerLow,
                 shape,
             )
-            .themedBorder(color = cs.outlineVariant, shape = shape),
+            .themedBorder(shape = shape),
     ) {
         val bmp = if (textureViewLocked) null else imageBitmap
         if (bmp != null) {
@@ -200,6 +201,16 @@ fun AppearanceTexturePickerDialog(
     val cs = MaterialTheme.colorScheme
     val textureViewLocked = rememberRlvaTextureViewLocked(host)
     val slotLabel = wearableTextureSlotLabel(activeTextureSlot)
+    var showManualUuid by remember(activeTextureSlot) { mutableStateOf(false) }
+    val trimmedManualUuid = manualTextureUuid.trim()
+    val manualUuidError = if (
+        trimmedManualUuid.isNotEmpty() &&
+        runCatching { UUID.fromString(trimmedManualUuid) }.isFailure
+    ) {
+        stringResource(UiComponentsR.string.manual_uuid_error_invalid)
+    } else {
+        null
+    }
     ThemedDialog(
         title = stringResource(UiComponentsR.string.settings_outfits_appearance_pick_texture_title, slotLabel),
         onDismissRequest = onDismiss,
@@ -278,7 +289,7 @@ fun AppearanceTexturePickerDialog(
                         .fillMaxWidth()
                         .adaptiveDialogListHeight(
                             columnScope = this,
-                            unifiedScrollMaxHeight = 220.dp,
+                            unifiedScrollMaxHeight = 148.dp,
                         ),
                 ) {
                     items(inventoryTextures, key = { it.id }) { texItem ->
@@ -301,12 +312,6 @@ fun AppearanceTexturePickerDialog(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
-                            supportingContent = {
-                                Text(
-                                    texItem.assetId.toString().take(8),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
                             modifier = Modifier.themedEnabledState(canEditTextures),
                             enabled = canEditTextures,
                             role = Role.Button,
@@ -318,17 +323,26 @@ fun AppearanceTexturePickerDialog(
                     }
                 }
             }
-            ThemedTextField(
-                value = manualTextureUuid,
-                onValueChange = { onManualTextureUuidChange(it.trim()) },
-                label = { Text(stringResource(UiComponentsR.string.settings_outfits_appearance_texture_uuid_label)) },
-                singleLine = true,
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("appearance_texture_uuid_input"),
-            )
+            ManualUuidDisclosure(
+                expanded = showManualUuid,
+                onExpandedChange = { showManualUuid = it },
+                hasError = manualUuidError != null,
+                toggleTestTag = "appearance_texture_manual_uuid_toggle",
+            ) {
+                ThemedTextField(
+                    value = manualTextureUuid,
+                    onValueChange = { onManualTextureUuidChange(it.trim()) },
+                    label = { Text(stringResource(UiComponentsR.string.settings_outfits_appearance_texture_uuid_label)) },
+                    isError = manualUuidError != null,
+                    errorMessage = manualUuidError,
+                    singleLine = true,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("appearance_texture_uuid_input"),
+                )
+            }
         }
     }
 }
@@ -451,10 +465,14 @@ fun discardAppearanceEditorSlot(
     onClearError: () -> Unit,
 ) {
     val current = host.appearanceDraft.state.value
+    val settled = if (slot == WearableType.SHAPE) current.onSliderDragFinished() else current
     val previousWearable = current.activeWearableFor(slot, itemId)
     val previousParams = current.params.copyOf()
     val wasSlotDirty = current.isSlotDirty(slot, itemId)
+    val previousUndoStack = if (slot == WearableType.SHAPE) settled.undoStack else null
+    val previousRedoStack = if (slot == WearableType.SHAPE) settled.redoStack else null
     val nextState = host.appearanceDraft.onWearableDiscarded(slot, itemId)
+    val expectedSlotRevision = nextState.slotRevisionFor(slot, itemId)
     host.appearanceBomPreview.clearForWearableType(slot, recompositeRemainingDirty = true)
     onStatus(context.getString(UiComponentsR.string.social_outfits_status_discarded))
     onClearError()
@@ -464,13 +482,18 @@ fun discardAppearanceEditorSlot(
     val undoLabel = context.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
     scope.launch {
         val _ = showUndoSnackbar(snack, msg, undoLabel) {
+            val beforeRestore = host.appearanceDraft.state.value
             val restored = host.appearanceDraft.restoreSlotSnapshot(
                 slot = slot,
                 previousWearable = previousWearable,
                 previousParams = previousParams,
                 wasSlotDirty = wasSlotDirty,
                 itemId = itemId,
+                expectedSlotRevision = expectedSlotRevision,
+                previousUndoStack = previousUndoStack,
+                previousRedoStack = previousRedoStack,
             )
+            if (restored === beforeRestore) return@showUndoSnackbar
             onStatus(context.getString(UiComponentsR.string.settings_outfits_restored_slot_edits, slotLabel))
             onClearError()
             applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)

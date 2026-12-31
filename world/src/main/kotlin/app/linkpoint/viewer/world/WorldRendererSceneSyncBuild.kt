@@ -504,11 +504,15 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                     }
                     if (staticExtPlan.hasAnyId) {
                         staticExtPlan.clearcoatId?.let { referencedTextures += it }
+                        staticExtPlan.clearcoatRoughnessId?.let { referencedTextures += it }
                         staticExtPlan.clearcoatNormalId?.let { referencedTextures += it }
                         staticExtPlan.sheenId?.let { referencedTextures += it }
+                        staticExtPlan.sheenRoughnessId?.let { referencedTextures += it }
                         staticExtPlan.anisotropyId?.let { referencedTextures += it }
                         staticExtPlan.iridescenceId?.let { referencedTextures += it }
                         staticExtPlan.iridescenceThicknessId?.let { referencedTextures += it }
+                        staticExtPlan.diffuseTransmissionId?.let { referencedTextures += it }
+                        staticExtPlan.diffuseTransmissionColorId?.let { referencedTextures += it }
                         val _ = fetchExtendedPbrTextures(
                             plan = staticExtPlan,
                             prioritize = false,
@@ -629,6 +633,38 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                         liveStaticExtPbr.hasPreviewMip || staticRefractSel.texture?.isPreviewMip == true
                     ) {
                         hasPreviewMip = true
+                    }
+                    val isFoliageCard = FoliageMeshGenerator.isFoliageCardFace(o.pcode, f.faceIndex)
+                    val effectivePbrAlphaMode = pbr?.alphaMode ?: if (isFoliageCard && legacyMat?.diffuseAlphaMode == null) AlphaMode.MASK else null
+                    val effectivePbrAlphaCutoff = if (pbr?.alphaMode != null) pbr.alphaCutoff else FoliageMeshGenerator.FOLIAGE_ALPHA_CUTOFF
+                    val resolvedAlpha = AlphaResolver.resolve(
+                        hud = false,
+                        isInvisibleTexture = resolvedBase.isInvisible,
+                        faceAlpha = faceAlpha,
+                        isBom = false,
+                        textureHasAlpha = liveTex?.hasAlpha == true,
+                        textureFullyTransparent = liveTex?.isFullyTransparent == true,
+                        pbrAlphaMode = effectivePbrAlphaMode,
+                        pbrAlphaCutoff = effectivePbrAlphaCutoff,
+                        legacyAlphaMode = legacyMat?.diffuseAlphaMode,
+                        legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
+                    )
+                    val allowExtendedPbrPasses = resolveExtendedPbrPassesAllowed(o, hud = false)
+                    val faceShader = WorldRenderOptimization.selectFilamentFaceShader(
+                        resolvedAlpha = resolvedAlpha,
+                        fullbright = app?.fullbright == true,
+                        glow = app?.glow ?: 0f,
+                        hud = false,
+                        allowLitBlend = allowLitBlend,
+                        allowLit = litMaterialSupported,
+                        isUnlit = pbr?.unlit == true,
+                        transmissionFactor = if (allowExtendedPbrPasses) pbr?.transmissionFactor ?: 0f else 0f,
+                        allowLitRefraction = isLitRefractionAllowed() && allowExtendedPbrPasses,
+                        thicknessFactor = if (allowExtendedPbrPasses) pbr?.thicknessFactor ?: 0f else 0f,
+                    )
+                    if (!StaticInstancingPolicy.isFaceShaderEligibleForStaticInstancing(faceShader)) {
+                        preparedStaticCandidateCache.remove(o.localId)
+                        return null
                     }
                     val resolvedPair = instanceForWithLabel(
                         o = o,
@@ -809,7 +845,10 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
             val app = faceApp(o, f)
             apps += app
             val pbr = if (o.isAvatar) null else resolvePbr(o, f, sceneStore)
-            val mediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+            val rawMediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+            val mediaId = resolveResidentMediaTextureId(rawMediaId) {
+                gpuTextures.getResidentMedia(it, TextureColorSpace.SRGB)
+            }
             val rawTexId = effectiveBaseColorTexture(pbr, if (app?.hasTexture == true) app.textureId else null, mediaId)
             val resolvedBase = if (o.isAvatar) {
                 null

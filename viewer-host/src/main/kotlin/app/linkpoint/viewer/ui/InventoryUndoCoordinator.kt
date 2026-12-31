@@ -446,21 +446,28 @@ class InventoryUndoCoordinator(
                 val errors = ArrayList<String>()
                 val groupedByDest = validEntries.groupBy { it.previousParentId }
                 for ((destId, group) in groupedByDest) {
-                    if (group.size == 1) {
-                        val single = group.first()
-                        if (single.isFolder) {
-                            executor.moveFolder(single.id, destId)
+                    try {
+                        if (group.size == 1) {
+                            val single = group.first()
+                            if (single.isFolder) {
+                                executor.moveFolder(single.id, destId)
+                            } else {
+                                executor.moveItem(single.id, destId)
+                            }
+                            applied++
                         } else {
-                            executor.moveItem(single.id, destId)
+                            val folderIds = group.filter { it.isFolder }.map { it.id }
+                            val itemIds = group.filterNot { it.isFolder }.map { it.id }
+                            val bulk = executor.moveBulk(folderIds, itemIds, destId)
+                            applied += bulk.succeeded
+                            failed += bulk.failed
+                            errors.addAll(bulk.errors)
                         }
-                        applied++
-                    } else {
-                        val folderIds = group.filter { it.isFolder }.map { it.id }
-                        val itemIds = group.filterNot { it.isFolder }.map { it.id }
-                        val bulk = executor.moveBulk(folderIds, itemIds, destId)
-                        applied += bulk.succeeded
-                        failed += bulk.failed
-                        errors.addAll(bulk.errors)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failed += group.size
+                        e.message?.let(errors::add)
                     }
                 }
                 buildBulkOutcome(
@@ -494,38 +501,54 @@ class InventoryUndoCoordinator(
                 val errors = ArrayList<String>()
                 val groupedDirect = directRestore.groupBy { it.previousParentId }
                 for ((destId, group) in groupedDirect) {
-                    if (group.size == 1) {
-                        val single = group.first()
-                        if (single.isFolder) {
-                            executor.moveFolder(single.id, destId)
+                    try {
+                        if (group.size == 1) {
+                            val single = group.first()
+                            if (single.isFolder) {
+                                executor.moveFolder(single.id, destId)
+                            } else {
+                                executor.moveItem(single.id, destId)
+                            }
+                            applied++
                         } else {
-                            executor.moveItem(single.id, destId)
+                            val folderIds = group.filter { it.isFolder }.map { it.id }
+                            val itemIds = group.filterNot { it.isFolder }.map { it.id }
+                            val bulk = executor.moveBulk(folderIds, itemIds, destId)
+                            applied += bulk.succeeded
+                            failed += bulk.failed
+                            errors.addAll(bulk.errors)
                         }
-                        applied++
-                    } else {
-                        val folderIds = group.filter { it.isFolder }.map { it.id }
-                        val itemIds = group.filterNot { it.isFolder }.map { it.id }
-                        val bulk = executor.moveBulk(folderIds, itemIds, destId)
-                        applied += bulk.succeeded
-                        failed += bulk.failed
-                        errors.addAll(bulk.errors)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failed += group.size
+                        e.message?.let(errors::add)
                     }
                 }
-                if (fallbackRestore.size == 1) {
-                    val single = fallbackRestore.first()
-                    if (single.isFolder) {
-                        val _ = executor.restoreFolderFromTrash(single.id)
-                    } else {
-                        val _ = executor.restoreFromTrash(single.id)
+                if (fallbackRestore.isNotEmpty()) {
+                    try {
+                        if (fallbackRestore.size == 1) {
+                            val single = fallbackRestore.first()
+                            if (single.isFolder) {
+                                val _ = executor.restoreFolderFromTrash(single.id)
+                            } else {
+                                val _ = executor.restoreFromTrash(single.id)
+                            }
+                            applied++
+                        } else {
+                            val folderIds = fallbackRestore.filter { it.isFolder }.map { it.id }
+                            val itemIds = fallbackRestore.filterNot { it.isFolder }.map { it.id }
+                            val bulk = executor.restoreBulkFromTrash(folderIds, itemIds)
+                            applied += bulk.succeeded
+                            failed += bulk.failed
+                            errors.addAll(bulk.errors)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failed += fallbackRestore.size
+                        e.message?.let(errors::add)
                     }
-                    applied++
-                } else if (fallbackRestore.size > 1) {
-                    val folderIds = fallbackRestore.filter { it.isFolder }.map { it.id }
-                    val itemIds = fallbackRestore.filterNot { it.isFolder }.map { it.id }
-                    val bulk = executor.restoreBulkFromTrash(folderIds, itemIds)
-                    applied += bulk.succeeded
-                    failed += bulk.failed
-                    errors.addAll(bulk.errors)
                 }
                 buildBulkOutcome(
                     command = command,
@@ -544,29 +567,36 @@ class InventoryUndoCoordinator(
             var failed = 0
             val errors = ArrayList<String>()
             for (subCommand in command.commands.asReversed()) {
-                val currentInv = executor.currentInventory()
-                when (val subOutcome = executeInverse(subCommand, currentInv, executor)) {
-                    is InventoryUndoOutcome.Applied -> {
-                        applied += subOutcome.appliedCount
-                        skipped += subOutcome.skippedMissingCount
-                        failed += subOutcome.failedCount
-                        errors.addAll(subOutcome.failureDetails)
-                    }
-
-                    is InventoryUndoOutcome.StaleTarget -> {
-                        skipped++
-                    }
-
-                    is InventoryUndoOutcome.Failed -> {
-                        failed += subOutcome.failedCount.coerceAtLeast(1)
-                        if (subOutcome.failureDetails.isNotEmpty()) {
+                try {
+                    val currentInv = executor.currentInventory()
+                    when (val subOutcome = executeInverse(subCommand, currentInv, executor)) {
+                        is InventoryUndoOutcome.Applied -> {
+                            applied += subOutcome.appliedCount
+                            skipped += subOutcome.skippedMissingCount
+                            failed += subOutcome.failedCount
                             errors.addAll(subOutcome.failureDetails)
-                        } else {
-                            subOutcome.cause.message?.let(errors::add)
                         }
-                    }
 
-                    InventoryUndoOutcome.NothingToApply -> Unit
+                        is InventoryUndoOutcome.StaleTarget -> {
+                            skipped++
+                        }
+
+                        is InventoryUndoOutcome.Failed -> {
+                            failed += subOutcome.failedCount.coerceAtLeast(1)
+                            if (subOutcome.failureDetails.isNotEmpty()) {
+                                errors.addAll(subOutcome.failureDetails)
+                            } else {
+                                subOutcome.cause.message?.let(errors::add)
+                            }
+                        }
+
+                        InventoryUndoOutcome.NothingToApply -> Unit
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failed++
+                    e.message?.let(errors::add)
                 }
             }
             buildBulkOutcome(
@@ -675,29 +705,36 @@ class InventoryUndoCoordinator(
             var failed = 0
             val errors = ArrayList<String>()
             for (subCommand in command.commands) {
-                val currentInv = executor.currentInventory()
-                when (val subOutcome = executeForward(subCommand, currentInv, executor)) {
-                    is InventoryUndoOutcome.Applied -> {
-                        applied += subOutcome.appliedCount
-                        skipped += subOutcome.skippedMissingCount
-                        failed += subOutcome.failedCount
-                        errors.addAll(subOutcome.failureDetails)
-                    }
-
-                    is InventoryUndoOutcome.StaleTarget -> {
-                        skipped++
-                    }
-
-                    is InventoryUndoOutcome.Failed -> {
-                        failed += subOutcome.failedCount.coerceAtLeast(1)
-                        if (subOutcome.failureDetails.isNotEmpty()) {
+                try {
+                    val currentInv = executor.currentInventory()
+                    when (val subOutcome = executeForward(subCommand, currentInv, executor)) {
+                        is InventoryUndoOutcome.Applied -> {
+                            applied += subOutcome.appliedCount
+                            skipped += subOutcome.skippedMissingCount
+                            failed += subOutcome.failedCount
                             errors.addAll(subOutcome.failureDetails)
-                        } else {
-                            subOutcome.cause.message?.let(errors::add)
                         }
-                    }
 
-                    InventoryUndoOutcome.NothingToApply -> Unit
+                        is InventoryUndoOutcome.StaleTarget -> {
+                            skipped++
+                        }
+
+                        is InventoryUndoOutcome.Failed -> {
+                            failed += subOutcome.failedCount.coerceAtLeast(1)
+                            if (subOutcome.failureDetails.isNotEmpty()) {
+                                errors.addAll(subOutcome.failureDetails)
+                            } else {
+                                subOutcome.cause.message?.let(errors::add)
+                            }
+                        }
+
+                        InventoryUndoOutcome.NothingToApply -> Unit
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failed++
+                    e.message?.let(errors::add)
                 }
             }
             buildBulkOutcome(

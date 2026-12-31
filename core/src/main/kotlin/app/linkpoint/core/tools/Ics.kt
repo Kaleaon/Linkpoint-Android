@@ -53,7 +53,6 @@ data class IcsLabels(
 
 object Ics {
     private val FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
-    private val SLT_ZONE: ZoneId = ZoneId.of("America/Los_Angeles")
     private val ISO_DATE_TIME = Regex("""\b(20\d{2})-(\d{1,2})-(\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2}))?\b""")
     private val US_DATE_TIME = Regex("""\b(\d{1,2})/(\d{1,2})/(20\d{2})(?:\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|AM|PM)?)?\b""")
     private val TIME_AMPM = Regex("""\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|AM|PM)\s*(SLT|PST|PDT|UTC|GMT)?\b""")
@@ -133,7 +132,7 @@ object Ics {
     ): IcsEvent {
         val combined = "${notice.subject}\n${notice.body}"
         val effectiveZone = when {
-            Regex("""\b(SLT|PST|PDT)\b""", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> SLT_ZONE
+            Regex("""\b(SLT|PST|PDT)\b""", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> SecondLifeTime.ZONE
             Regex("""\b(UTC|GMT)\b""", RegexOption.IGNORE_CASE).containsMatchIn(combined) -> ZoneOffset.UTC
             else -> defaultZone
         }
@@ -187,18 +186,19 @@ object Ics {
                 runCatching { return LocalDateTime.of(y, mo!!, d!!, hh, mm).atZone(zone).toInstant() }.getOrNull()
             }
         }
+        SecondLifeTime.parseNextTaggedTimeInstant(text, now)?.let { return it }
         TIME_AMPM.find(text)?.let { m ->
             val rawHour = m.groupValues[1].toIntOrNull()
             val mm = m.groupValues[2].toIntOrNull() ?: 0
             val ampm = m.groupValues[3]
             val tzToken = m.groupValues[4].uppercase()
             val timeZone = when (tzToken) {
-                "SLT", "PST", "PDT" -> SLT_ZONE
+                "SLT", "PST", "PDT" -> SecondLifeTime.ZONE
                 "UTC", "GMT" -> ZoneOffset.UTC
                 else -> zone
             }
             if (rawHour != null && rawHour in 1..12 && mm in 0..59) {
-                val hh = to24Hour(rawHour, ampm)
+                val hh = SecondLifeTime.to24Hour(rawHour, ampm)
                 val zNow = ZonedDateTime.ofInstant(now, timeZone)
                 var candidate = ZonedDateTime.of(LocalDate.from(zNow), LocalTime.of(hh, mm), timeZone)
                 if (!candidate.toInstant().isAfter(now)) candidate = candidate.plusDays(1)

@@ -18,8 +18,11 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlaybackState
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.core.scene.effectiveSlotTexture
 import app.linkpoint.viewer.world.gles.GlesDrawItem
+import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
 import app.linkpoint.viewer.world.gles.GlesHudDrawPlanner
 import app.linkpoint.viewer.world.gles.GlesHudFaceCandidate
 import app.linkpoint.viewer.world.gles.GlesTexture
@@ -555,6 +558,135 @@ class GlesMediaFramePipelineTest {
             )
             assertNull(missingNormalTex)
             assertEquals("Ordinary face texture miss must still mark pending texture", 1, pendingCalls)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun glesWorldPrimFallsBackToDiffuseAndPbrUntilMediaFrameIsResidentAndRevertsOnEviction() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val requestedUrls = ArrayList<String>()
+        try {
+            val fetcher = TextureFetcher(
+                http = recordingHttp(requestedUrls),
+                capability = { "https://caps.invalid/texture" },
+                scope = scope,
+            )
+            val syntheticMediaId = UUID.randomUUID()
+            val diffuseTexId = UUID.randomUUID()
+            val pbrBaseTexId = UUID.randomUUID()
+            val pbrEmissiveTexId = UUID.randomUUID()
+            val pbr = ResolvedPbr.resolve(
+                null,
+                app.linkpoint.core.scene.MaterialOverride(
+                    textures = listOf(pbrBaseTexId, null, null, pbrEmissiveTexId),
+                ),
+            )
+            val sharedPool = app.linkpoint.viewer.world.shared.SharedRenderResourcePool()
+            val sampleTex = app.linkpoint.core.image.TextureData(
+                width = 4,
+                height = 4,
+                hasAlpha = false,
+                levels = listOf(ByteArray(4 * 4 * 4) { 0xFF.toByte() }),
+                targetMaxDimension = 512,
+            )
+            sharedPool.putTexture(diffuseTexId, sampleTex)
+            sharedPool.putTexture(pbrBaseTexId, sampleTex)
+            sharedPool.putTexture(pbrEmissiveTexId, sampleTex)
+            val glIdByUuid = hashMapOf(
+                diffuseTexId to 201,
+                pbrBaseTexId to 202,
+                pbrEmissiveTexId to 203,
+            )
+            val textures = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = sharedPool,
+                uploadOverride = { id, data ->
+                    GlesTexture(
+                        glId = glIdByUuid[id] ?: 299,
+                        hasAlpha = data.hasAlpha,
+                        width = data.width,
+                        height = data.height,
+                        targetMaxDimension = data.targetMaxDimension,
+                    )
+                },
+                deleteOverride = { _ -> },
+                createMediaTextureIdOverride = { _, _, _ -> 808 },
+                uploadMediaSubRectOverride = { _, _ -> },
+                clockNs = { 1_000_000L },
+            )
+            textures.beginFrame()
+            var pendingCalls = 0
+
+            fun resolveWorldFace(material: ResolvedPbr?): Pair<GlesTexture?, GlesTexture?> {
+                val gatedMediaId = resolveResidentMediaTextureId(syntheticMediaId) {
+                    textures.getResidentMedia(it, TextureColorSpace.SRGB)
+                }
+                val baseId = effectiveBaseColorTexture(material, diffuseTexId, gatedMediaId)
+                val emissiveId = effectiveSlotTexture(material, TextureSlot.EMISSIVE, gatedMediaId)
+                val baseTex = resolveGlesFaceBaseTexture(
+                    textures = textures,
+                    effectiveTexId = baseId,
+                    mediaId = gatedMediaId,
+                    isJelly = false,
+                    isInvisibleTex = false,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 4f,
+                    targetMaxDimension = 512,
+                    highPriority = false,
+                    colorSpace = TextureColorSpace.SRGB,
+                    onPendingTexture = { pendingCalls++ },
+                )
+                val emissiveTex = resolveGlesFaceSlotTexture(
+                    textures = textures,
+                    slotTexId = emissiveId,
+                    mediaId = gatedMediaId,
+                    isJelly = false,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 4f,
+                    targetMaxDimension = 512,
+                    highPriority = false,
+                    colorSpace = TextureColorSpace.SRGB,
+                    onPendingTexture = { pendingCalls++ },
+                )
+                return baseTex to emissiveTex
+            }
+
+            // 1. Idle Shared Media face falls back to diffuse (no PBR) and PBR base-color/emissive.
+            val (idleDiffuseTex, idleNoPbrEmissive) = resolveWorldFace(material = null)
+            assertEquals(201, idleDiffuseTex?.glId)
+            assertNull(idleNoPbrEmissive)
+
+            val (idlePbrBaseTex, idlePbrEmissiveTex) = resolveWorldFace(material = pbr)
+            assertEquals(202, idlePbrBaseTex?.glId)
+            assertEquals(203, idlePbrEmissiveTex?.glId)
+            assertEquals(0, pendingCalls)
+            assertTrue("Idle media fallback must never fetch synthetic media UUID over HTTP", requestedUrls.isEmpty())
+
+            // 2. First media frame upload switches both base-color and PBR emissive to the media texture.
+            assertTrue(textures.updateMediaFrame(syntheticMediaId, mediaFrame(64, 64), 0xFFFFFFFF.toInt(), clearFirst = true))
+            val (liveDiffuseBase, _) = resolveWorldFace(material = null)
+            assertEquals(808, liveDiffuseBase?.glId)
+            assertTrue(liveDiffuseBase?.isTopDown == true)
+
+            val (livePbrBase, livePbrEmissive) = resolveWorldFace(material = pbr)
+            assertEquals(808, livePbrBase?.glId)
+            assertEquals(808, livePbrEmissive?.glId)
+            assertTrue("Live media bind must never fetch synthetic media UUID over HTTP", requestedUrls.isEmpty())
+
+            // 3. Eviction reverts both diffuse and PBR faces back to their fallback textures.
+            textures.clearMediaTextures()
+            val (revertedDiffuseTex, _) = resolveWorldFace(material = null)
+            assertEquals(201, revertedDiffuseTex?.glId)
+
+            val (revertedPbrBaseTex, revertedPbrEmissiveTex) = resolveWorldFace(material = pbr)
+            assertEquals(202, revertedPbrBaseTex?.glId)
+            assertEquals(203, revertedPbrEmissiveTex?.glId)
+            assertEquals(0, pendingCalls)
+            assertTrue("Evicted media fallback must never fetch synthetic media UUID over HTTP", requestedUrls.isEmpty())
+            sharedPool.shutdown()
         } finally {
             scope.cancel()
         }
@@ -1584,5 +1716,164 @@ class GlesMediaFramePipelineTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun glesHudDrawPlannerAppliesAutoScaleUvTransformWithTopDownFlipAndPreservesDisabledOrPot() {
+        val mediaId = UUID.randomUUID()
+        val nonPotTex = GlesTexture(glId = 901, hasAlpha = false, width = 1024, height = 512, isTopDown = true)
+        val potTex = GlesTexture(glId = 902, hasAlpha = false, width = 512, height = 256, isTopDown = true)
+        val faceApp = FaceAppearance(
+            textureId = mediaId,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+
+        val candidates = listOf(
+            // 1. autoScale = true on non-PoT 1000x500 in 1024x512 top-down media texture.
+            GlesHudFaceCandidate(
+                orderIndex = 0,
+                viewZ = 0f,
+                modelMatrix = identityMatrix,
+                mesh = "hud-auto-scale",
+                appearance = faceApp,
+                mediaTextureId = mediaId,
+                mediaAutoScale = true,
+                mediaWidthPx = 1000,
+                mediaHeightPx = 500,
+            ),
+            // 2. autoScale = false on non-PoT 1000x500 -> leaves khrBase null.
+            GlesHudFaceCandidate(
+                orderIndex = 1,
+                viewZ = 0f,
+                modelMatrix = identityMatrix,
+                mesh = "hud-no-auto-scale",
+                appearance = faceApp,
+                mediaTextureId = mediaId,
+                mediaAutoScale = false,
+                mediaWidthPx = 1000,
+                mediaHeightPx = 500,
+            ),
+            // 3. autoScale = true on PoT 512x256 in 512x256 -> identity, khrBase stays null.
+            GlesHudFaceCandidate(
+                orderIndex = 2,
+                viewZ = 0f,
+                modelMatrix = identityMatrix,
+                mesh = "hud-pot",
+                appearance = faceApp,
+                mediaTextureId = mediaId,
+                mediaAutoScale = true,
+                mediaWidthPx = 512,
+                mediaHeightPx = 256,
+            ),
+        )
+
+        val planned = GlesHudDrawPlanner.plan(
+            candidates = candidates,
+            whiteTextureId = 1,
+            resolveTexture = { id -> if (id == mediaId) nonPotTex else null },
+        )
+
+        assertEquals(3, planned.opaque.size)
+        val scaledKhr = planned.opaque[0].khrBase
+        assertNotNull("autoScale=true non-PoT HUD media must produce khrBase", scaledKhr)
+        val expectedScaleU = 1000f / 1024f
+        val expectedScaleV = 500f / 512f
+        val expectedOffsetV = 1f - expectedScaleV
+        assertEquals(0f, scaledKhr!!.offsetU, 1e-6f)
+        assertEquals(expectedOffsetV, scaledKhr.offsetV, 1e-6f)
+        assertEquals(expectedScaleU, scaledKhr.scaleU, 1e-6f)
+        assertEquals(expectedScaleV, scaledKhr.scaleV, 1e-6f)
+
+        // Verify shader sampling math: baseUv.y = vUv.y * scaleV + offsetV, sampleUv.y = 1 - baseUv.y
+        val topSampleY = 1f - (1f * scaledKhr.scaleV + scaledKhr.offsetV)
+        val bottomSampleY = 1f - (0f * scaledKhr.scaleV + scaledKhr.offsetV)
+        assertEquals("Top of HUD quad must sample top of WebView content (y=0)", 0f, topSampleY, 1e-6f)
+        assertEquals("Bottom of HUD quad must sample bottom of WebView content (y=scaleV)", expectedScaleV, bottomSampleY, 1e-6f)
+
+        assertNull("autoScale=false must not inject khrBase", planned.opaque[1].khrBase)
+
+        // Verify PoT texture produces no UV transform when resident texture matches 512x256.
+        val plannedPot = GlesHudDrawPlanner.plan(
+            candidates = listOf(candidates[2]),
+            whiteTextureId = 1,
+            resolveTexture = { id -> if (id == mediaId) potTex else null },
+        )
+        assertNull("PoT media texture must not inject redundant khrBase", plannedPot.opaque.single().khrBase)
+    }
+
+    @Test
+    fun resolveFaceMediaAutoScaleAndGlesFullbrightRoutingWorkForNonPbrAndPbrMedia() {
+        val objectId = UUID.randomUUID()
+        val mediaId = UUID.randomUUID()
+        val mediaEntry = app.linkpoint.core.scene.MediaEntry(
+            homeUrl = "https://example.invalid/moap",
+            currentUrl = "https://example.invalid/moap",
+            autoScale = true,
+            widthPx = 1000,
+            heightPx = 500,
+        )
+        val obj = app.linkpoint.core.scene.SimObject(
+            localId = 42L,
+            fullId = objectId,
+            mediaEntries = listOf(mediaEntry),
+            mediaTextureIds = listOf(mediaId),
+        )
+        val impl = ObjectMediaPlayback.newImpl(
+            objectId = objectId,
+            faceIndex = 0,
+            mediaTextureId = mediaId,
+            entry = mediaEntry,
+        )
+
+        // Filament (flipV = false) with no base PBR transform.
+        val filamentUv = resolveFaceMediaAutoScaleTransform(
+            obj = obj,
+            faceIndex = 0,
+            mediaImpl = impl,
+            residentTextureWidth = 1024,
+            residentTextureHeight = 512,
+            flipV = false,
+            baseTransform = null,
+        )
+        assertNotNull(filamentUv)
+        assertEquals(0f, filamentUv!!.offsetV, 1e-6f)
+        assertEquals(1000f / 1024f, filamentUv.scaleU, 1e-6f)
+        assertEquals(500f / 512f, filamentUv.scaleV, 1e-6f)
+
+        // GLES top-down (flipV = true) composing with existing PBR transform.
+        val pbrBase = TextureTransform(offsetU = 0.05f, offsetV = 0.1f, scaleU = 0.5f, scaleV = 0.5f)
+        val glesUv = resolveFaceMediaAutoScaleTransform(
+            obj = obj,
+            faceIndex = 0,
+            mediaImpl = impl,
+            residentTextureWidth = 1024,
+            residentTextureHeight = 512,
+            flipV = true,
+            baseTransform = pbrBase,
+        )
+        assertNotNull(glesUv)
+        assertEquals(0.05f * (1000f / 1024f), glesUv!!.offsetU, 1e-6f)
+        assertEquals((1f - 500f / 512f) + 0.1f * (500f / 512f), glesUv.offsetV, 1e-6f)
+        assertEquals(0.5f * (1000f / 1024f), glesUv.scaleU, 1e-6f)
+        assertEquals(0.5f * (500f / 512f), glesUv.scaleV, 1e-6f)
+
+        // Non-PBR fullbright media item with baseKhr != null must route through lit fullbright shader so baseKhr applies.
+        val nonPbrFullbrightMedia = GlesDrawItem(
+            localId = 42L,
+            mesh = "moap-prim",
+            modelMatrix = identityMatrix,
+            textureGlId = 901,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 1f,
+            fullbright = true,
+            isPbr = false,
+            baseKhr = glesUv,
+        )
+        assertTrue(GlesDrawListPlanner.requiresLitFullbright(nonPbrFullbrightMedia))
     }
 }

@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.Ics
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -49,6 +50,7 @@ import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
+import app.linkpoint.viewer.calendar.EventReminderSyncState
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -229,12 +231,13 @@ internal fun CalendarScreen(
         modifier = Modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("calendar_screen_content"),
     ) {
+        val hostedInShell = LocalShellHostedSubViewKey.current == ScreenSubViewRegistry.SCREEN_CALENDAR
         val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(density.cardPadding),
         ) {
-            if (host != null) {
+            if (host != null && !hostedInShell) {
                 val selectedTabIndex = if (activeTabId == "watchdog") 1 else 0
                 ThemedTabRow(
                     selectedTabIndex = selectedTabIndex,
@@ -413,6 +416,10 @@ internal fun CalendarScreen(
                                     },
                                     onCancel = {
                                         EventReminderScheduler.cancelReminder(ctx, reminder.id)
+                                        val gridEventId = reminder.gridEventId
+                                        if (gridEventId != null && host?.session?.state?.value == ConnectionState.CONNECTED) {
+                                            val _ = host.session.unsubscribeEventNotification(gridEventId)
+                                        }
                                         statusFeedback = reminderCanceledLabel
                                         showExactAlarmSettingsAction = false
                                     },
@@ -675,7 +682,27 @@ internal fun CalendarScreen(
             draft = draft,
             existingReminder = existing,
             onSelectLeadTime = { lead ->
-                val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = existing?.readyKit)
+                val gridEventId = draft.gridEventId ?: existing?.gridEventId
+                val syncedToGrid = if (gridEventId != null && host?.session?.state?.value == ConnectionState.CONNECTED) {
+                    host.session.subscribeEventNotification(
+                        eventId = gridEventId,
+                        eventName = draft.title,
+                        eventDateUtc = draft.startTimeUtcMs / 1_000L,
+                    )
+                } else {
+                    false
+                }
+                val syncState = if (syncedToGrid) {
+                    EventReminderSyncState.GRID_SYNCED
+                } else {
+                    existing?.syncState ?: draft.syncState
+                }
+                val reminder = ScheduledEventReminder.fromDraft(
+                    draft = draft,
+                    leadTime = lead,
+                    readyKit = existing?.readyKit,
+                    syncState = syncState,
+                )
                 val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
                 val feedback = resolveReminderScheduleFeedback(
                     usedExactAlarm = usedExact,
@@ -691,7 +718,27 @@ internal fun CalendarScreen(
                 showNewEventSheet = false
             },
             onSaveReminder = { lead, kit ->
-                val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = kit)
+                val gridEventId = draft.gridEventId ?: existing?.gridEventId
+                val syncedToGrid = if (gridEventId != null && host?.session?.state?.value == ConnectionState.CONNECTED) {
+                    host.session.subscribeEventNotification(
+                        eventId = gridEventId,
+                        eventName = draft.title,
+                        eventDateUtc = draft.startTimeUtcMs / 1_000L,
+                    )
+                } else {
+                    false
+                }
+                val syncState = if (syncedToGrid) {
+                    EventReminderSyncState.GRID_SYNCED
+                } else {
+                    existing?.syncState ?: draft.syncState
+                }
+                val reminder = ScheduledEventReminder.fromDraft(
+                    draft = draft,
+                    leadTime = lead,
+                    readyKit = kit,
+                    syncState = syncState,
+                )
                 val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
                 val feedback = resolveReminderScheduleFeedback(
                     usedExactAlarm = usedExact,
@@ -708,6 +755,10 @@ internal fun CalendarScreen(
             },
             onCancelReminder = {
                 EventReminderScheduler.cancelReminder(ctx, draft.id)
+                val gridEventId = draft.gridEventId ?: existing?.gridEventId
+                if (gridEventId != null && host?.session?.state?.value == ConnectionState.CONNECTED) {
+                    val _ = host.session.unsubscribeEventNotification(gridEventId)
+                }
                 statusFeedback = reminderCanceledLabel
                 showExactAlarmSettingsAction = false
                 reminderDraft = null
@@ -821,6 +872,27 @@ private fun UpcomingReminderCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (reminder.isGridSynced) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("calendar_reminder_sync_badge_${reminder.id}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Status.CloudSynced,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.event_reminder_synced_with_grid),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
             val locationLabel = when {
                 reminder.regionName.isNotBlank() ->
                     "${reminder.regionName} (${reminder.localX}, ${reminder.localY}, ${reminder.localZ})"

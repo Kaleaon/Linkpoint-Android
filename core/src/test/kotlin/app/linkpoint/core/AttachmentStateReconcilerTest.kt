@@ -1328,7 +1328,7 @@ class AttachmentStateReconcilerTest {
                 val _ = session.inventory.awaitState(what = "world attachment linked in COF") { inv ->
                     inv.items[cofId].orEmpty().any { it.assetType == ViewerSession.AT_LINK && it.assetId == worldItemId }
                 }
-                assertFalse(
+                assertNull(
                     "Confirmed world attach must consume its pendingWorldAttaches entry",
                     session.attachmentStateReconciler.consumePendingWorldAttach(worldLocalId, worldObjFullId),
                 )

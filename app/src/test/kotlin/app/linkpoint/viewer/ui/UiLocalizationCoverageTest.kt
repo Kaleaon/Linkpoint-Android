@@ -1759,6 +1759,7 @@ class UiLocalizationCoverageTest {
     private val zhTrailingNameArtifactRegex = Regex("""Name\s*$""")
     private val zhBaseSeparatorRegex = Regex("""[·→]""")
     private val zhCorruptedSeparatorRegex = Regex("""\^|\\(?!['"ntr@?u])""")
+    private val hallucinatedDesktopMnemonicRegex = Regex("""[\(（](?:\s+[A-Za-z]\s*|\s*[A-Za-z]\s+)[\)）]""")
 
     private fun compileManifestRegex(pattern: String, ignoreCase: Boolean): Regex = if (ignoreCase) Regex(pattern, RegexOption.IGNORE_CASE) else Regex(pattern)
 
@@ -1846,8 +1847,29 @@ class UiLocalizationCoverageTest {
     )
     private val uriStripRegex = Regex("""(?:https?|wss?|secondlife|hop|sl)://\S+|mailto:\S+""", RegexOption.IGNORE_CASE)
     private val exemptEnglishPhrasesRegex = Regex(
-        """\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|AES-GCM Keystore|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|SendUserReportWithScreenshot|Multi-LOD LLMesh|kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android|YYYY-MM-DD\s+HH:MM)\b""",
+        """\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|Multi-LOD LLMesh|kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android|YYYY-MM-DD\s+HH:MM)\b""",
         RegexOption.IGNORE_CASE,
+    )
+
+    // Kept 1:1 with tools/ci/check_xml_localization_guardrails.py.
+    private val protocolJargonDenylistRegex = Regex(
+        """\b(?:SendUserReportWithScreenshot|GroupBanList|ModifyMaterialParams|ObjectMedia|ModifyRegion|UpdateMaterialAgentInventory|RetrieveNavMeshSrc|SimConsoleAsync|SimConsole|RenderMaterials|GetObjectCost|UDP|LLSD\s+XML|Schema\s+v1\s+JSON|AES-GCM\s+Keystore)\b""",
+    )
+    private val protocolJargonKeyAllowlist = setOf(
+        "diagnostics_network_panel_subtitle",
+        "diagnostics_udp_inbound_label",
+        "diagnostics_udp_outbound_label",
+        "settings_cellular_data_saver_breakdown_udp",
+        "settings_connection_max_bandwidth_summary",
+        "settings_proxy_error_other_http_requires_socks5",
+        "settings_proxy_socks5_enable_summary",
+        "settings_proxy_socks5_enable_title",
+        "settings_proxy_socks5_section",
+        "settings_proxy_status_socks5",
+        "settings_proxy_status_socks5_and_http",
+        "technical_details_missing_capability",
+        "world_perf_overlay_network_resend_rate",
+        "world_perf_overlay_network_udp",
     )
     private val embeddedEnglishRunRegex = Regex("""\b[A-Za-z]{2,}(?:[\s\-/]+[A-Za-z]{2,}){2,}\b""")
     private val baseAsciiLetterRegex = Regex("""[A-Za-z]""")
@@ -2227,6 +2249,13 @@ class UiLocalizationCoverageTest {
             zhCorruptedSeparatorRegex.find(localizedText) != null
         ) {
             violations += "$localeDirName/$fileName:$resourceLabel [zh_separator_corruption] (\"$localizedText\")"
+        }
+
+        // 12d. Hallucinated spaced desktop accelerator tokens such as "( A)" or "( E)" absent from base English text
+        if (hallucinatedDesktopMnemonicRegex.find(localizedText) != null &&
+            hallucinatedDesktopMnemonicRegex.find(baseText) == null
+        ) {
+            violations += "$localeDirName/$fileName:$resourceLabel [hallucinated_desktop_mnemonic] (\"$localizedText\")"
         }
 
         // 13. Base-text-conditioned domain glossary and NMT jargon guardrails
@@ -3650,6 +3679,85 @@ class UiLocalizationCoverageTest {
                 violations,
             )
         }
+    }
+
+    @Test
+    fun desktopMnemonicGuardrailRejectsSpacedLatinTokensAndAllowsMaturityAndUnitTags() {
+        val badZh = findSemanticQualityViolations(
+            localeDirName = "values-zh-rCN",
+            fileName = "strings_shell.xml",
+            localizedStrings = mapOf(
+                "all_tab" to "全部( A)",
+                "group_everyone" to "组( E)",
+                "cam_hover_fullwidth" to "相机高频（ H）",
+                "refresh_trailing_space" to "刷新(R )",
+            ),
+            localizedPlurals = mapOf(
+                "items_plural" to mapOf(
+                    "other" to "%1\$d 个项目( A)",
+                ),
+            ),
+            baseStrings = mapOf(
+                "all_tab" to "All",
+                "group_everyone" to "Group & Everyone",
+                "cam_hover_fullwidth" to "Camera & Hover",
+                "refresh_trailing_space" to "Refresh",
+            ),
+            basePlurals = mapOf(
+                "items_plural" to "%1\$d items",
+            ),
+            allowlist = emptyMap(),
+        )
+        assertEquals(
+            setOf(
+                """values-zh-rCN/strings_shell.xml:string:all_tab [hallucinated_desktop_mnemonic] ("全部( A)")""",
+                """values-zh-rCN/strings_shell.xml:string:group_everyone [hallucinated_desktop_mnemonic] ("组( E)")""",
+                """values-zh-rCN/strings_shell.xml:string:cam_hover_fullwidth [hallucinated_desktop_mnemonic] ("相机高频（ H）")""",
+                """values-zh-rCN/strings_shell.xml:string:refresh_trailing_space [hallucinated_desktop_mnemonic] ("刷新(R )")""",
+                """values-zh-rCN/strings_shell.xml:plurals:items_plural[other] [hallucinated_desktop_mnemonic] ("%1${'$'}d 个项目( A)")""",
+            ),
+            badZh.toSet(),
+        )
+
+        val goodZh = findSemanticQualityViolations(
+            localeDirName = "values-zh-rCN",
+            fileName = "strings_settings.xml",
+            localizedStrings = mapOf(
+                "maturity_adult" to "成人 (A)",
+                "maturity_general" to "大众 (G)",
+                "maturity_moderate" to "适度 (M)",
+                "unit_meter" to "单位 (m)",
+                "clean_amp" to "群组与所有人",
+                "base_has_spaced" to "示例 ( A)",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "maturity_adult" to "Adult",
+                "maturity_general" to "General (G)",
+                "maturity_moderate" to "Moderate",
+                "unit_meter" to "Grid units (m)",
+                "clean_amp" to "Group & Everyone",
+                "base_has_spaced" to "Example ( A)",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(emptyList<String>(), goodZh)
+
+        val goodJa = findSemanticQualityViolations(
+            localeDirName = "values-ja",
+            fileName = "strings_world.xml",
+            localizedStrings = mapOf(
+                "size_meters" to "サイズ（m）",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "size_meters" to "Size (m)",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(emptyList<String>(), goodJa)
     }
 
     @Test
@@ -6892,61 +7000,52 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun baseStringCatalogsAvoidPluralSuffixAndCountablePluralsCandidateSuppressions() {
-        val valuesDir = resolveAppFile("src/main/res/values")
-        val allXmlFiles = discoverBaseStringCatalogs(valuesDir)
         val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
 
         // Matches plural suffix "(s)" attached directly to a word (e.g. "asset(s)", "face(s)"),
         // while keeping standalone unit symbols like "Ease-In (s)" exempt.
         val pluralSuffixRegex = Regex("""\b[A-Za-z]+\(s\)""")
         val countableNounRegex = Regex(
-            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:angles?|assets?|bytes?|demos?|faces?|folders?|frames?|groups?|layers?|linksets?|notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|wearables?)\b""",
+            """%\d+\$[ds]\+?\s+(?:[A-Za-z]+\s+){0,2}(?:angles?|assets?|avatars?|bytes?|contents?|demos?|faces?|folders?|frames?|groups?|items?|layers?|linksets?|notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|uploads?|wearables?)\b""",
             RegexOption.IGNORE_CASE,
         )
         val unsuppressedIntegerCountPluralRegex = Regex(
-            """%\d+[$]d\s+(?:[A-Za-z]+\s+){0,2}(?:angles|assets|bytes|demos|faces|folders|frames|groups|layers|linksets|notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|wearables)\b""",
+            """%\d+[$]d\+?\s+(?:[A-Za-z]+\s+){0,2}(?:angles|assets|avatars|bytes|contents|demos|faces|folders|frames|groups|items|layers|linksets|notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|uploads|wearables)\b""",
             RegexOption.IGNORE_CASE,
         )
         val knownMultiCountExemptions = setOf(
             "world_build_rez_studio_plan_failed_missing_asset_payload",
             "world_lsl_preproc_diag_output_size_limit_exceeded",
-            "world_oxp_backup_cancelled_summary",
-            "world_oxp_backup_completed_summary",
-            "world_oxp_backup_completed_with_skips",
-            "world_oxp_backup_failed_downloads_detail",
-            "world_oxp_backup_failed_summary",
-            "world_oxp_backup_interrupted_summary",
-            "world_oxp_backup_limit_exceeded_summary",
-            "world_oxp_backup_summary_counts",
-            "world_oxp_import_cancelled_summary",
-            "world_oxp_import_completed_linked",
-            "world_oxp_import_completed_unlinked",
-            "world_oxp_import_confirm_fee_message",
-            "world_oxp_import_interrupted_summary",
         )
 
         val violations = mutableListOf<String>()
-        for (fileName in allXmlFiles) {
-            val xmlFile = File(valuesDir, fileName)
-            val doc = factory.newDocumentBuilder().parse(xmlFile)
-            val children = doc.documentElement.childNodes
-            for (i in 0 until children.length) {
-                val node = children.item(i) as? Element ?: continue
-                if (node.tagName != "string") continue
-                val name = node.getAttribute("name")
-                val text = node.textContent ?: ""
-                if (pluralSuffixRegex.find(text) != null) {
-                    violations += "$fileName/$name embeds literal plural suffix '(s)': \"$text\""
-                }
-                val ignoredChecks = node.getAttributeNS("http://schemas.android.com/tools", "ignore")
-                    .split(',')
-                    .map { it.trim() }
-                val ignoresPluralsCandidate = ignoredChecks.any { it == "PluralsCandidate" }
-                if (name !in knownMultiCountExemptions) {
-                    if (ignoresPluralsCandidate && countableNounRegex.find(text) != null) {
-                        violations += "$fileName/$name suppresses PluralsCandidate on countable noun: \"$text\""
-                    } else if (!ignoresPluralsCandidate && unsuppressedIntegerCountPluralRegex.find(text) != null) {
-                        violations += "$fileName/$name uses fixed-plural <string> for integer count: \"$text\""
+        for (resDir in allModuleResDirs()) {
+            val valuesDir = File(resDir, "values")
+            if (!valuesDir.isDirectory) continue
+            val allXmlFiles = discoverBaseStringCatalogs(valuesDir)
+            val moduleLabel = resDir.parentFile?.parentFile?.parentFile?.name ?: "app"
+            for (fileName in allXmlFiles) {
+                val xmlFile = File(valuesDir, fileName)
+                val doc = factory.newDocumentBuilder().parse(xmlFile)
+                val children = doc.documentElement.childNodes
+                for (i in 0 until children.length) {
+                    val node = children.item(i) as? Element ?: continue
+                    if (node.tagName != "string") continue
+                    val name = node.getAttribute("name")
+                    val text = node.textContent ?: ""
+                    if (pluralSuffixRegex.find(text) != null) {
+                        violations += "$moduleLabel/$fileName/$name embeds literal plural suffix '(s)': \"$text\""
+                    }
+                    val ignoredChecks = node.getAttributeNS("http://schemas.android.com/tools", "ignore")
+                        .split(',')
+                        .map { it.trim() }
+                    val ignoresPluralsCandidate = ignoredChecks.any { it == "PluralsCandidate" }
+                    if (name !in knownMultiCountExemptions) {
+                        if (ignoresPluralsCandidate && countableNounRegex.find(text) != null) {
+                            violations += "$moduleLabel/$fileName/$name suppresses PluralsCandidate on countable noun: \"$text\""
+                        } else if (!ignoresPluralsCandidate && unsuppressedIntegerCountPluralRegex.find(text) != null) {
+                            violations += "$moduleLabel/$fileName/$name uses fixed-plural <string> for integer count: \"$text\""
+                        }
                     }
                 }
             }
@@ -7678,6 +7777,48 @@ class UiLocalizationCoverageTest {
                     "shell_stargate_sector_operations",
                 ),
             )
+            // Floorplan editor and local-lights names that previously resolved to 0.
+            addAll(
+                listOf(
+                    "settings_graphics_local_attached_lights_synced",
+                    "settings_graphics_local_attached_lights_title",
+                    "settings_graphics_max_local_lights_auto",
+                    "settings_graphics_max_local_lights_label",
+                    "settings_graphics_max_local_lights_off",
+                    "settings_graphics_max_local_lights_summary",
+                    "settings_graphics_render_attached_lights_summary",
+                    "settings_graphics_render_attached_lights_title",
+                    "world_build_floorplan_auto_partition",
+                    "world_build_floorplan_budget_summary",
+                    "world_build_floorplan_canvas_cd",
+                    "world_build_floorplan_ceiling_slab",
+                    "world_build_floorplan_clear",
+                    "world_build_floorplan_dimensions_summary",
+                    "world_build_floorplan_editor_chip",
+                    "world_build_floorplan_export_pfs",
+                    "world_build_floorplan_floor_slab",
+                    "world_build_floorplan_grid_badge",
+                    "world_build_floorplan_insert_scene",
+                    "world_build_floorplan_new_chain",
+                    "world_build_floorplan_preflight_ready",
+                    "world_build_floorplan_preset_room",
+                    "world_build_floorplan_queue_outbox",
+                    "world_build_floorplan_redo",
+                    "world_build_floorplan_reset_view",
+                    "world_build_floorplan_rez_plan",
+                    "world_build_floorplan_rlva_blocked",
+                    "world_build_floorplan_subtitle",
+                    "world_build_floorplan_title",
+                    "world_build_floorplan_tool_door",
+                    "world_build_floorplan_tool_erase",
+                    "world_build_floorplan_tool_pan",
+                    "world_build_floorplan_tool_wall",
+                    "world_build_floorplan_tool_window",
+                    "world_build_floorplan_undo",
+                    "world_build_floorplan_wall_height",
+                    "world_build_floorplan_wall_thickness",
+                ),
+            )
         }
         for (key in dynamicStringKeys) {
             assertTrue(
@@ -7818,5 +7959,142 @@ class UiLocalizationCoverageTest {
         assertTrue(curlyViolations.all { "[escaped_curly_apostrophe]" in it })
         assertTrue(curlyViolations.any { "string:fr_bad" in it })
         assertTrue(curlyViolations.any { "plurals:plural_curly[one]" in it })
+    }
+
+    internal fun findProtocolJargonViolations(
+        text: String,
+        key: String,
+        location: String,
+    ): List<String> {
+        if (key in protocolJargonKeyAllowlist) return emptyList()
+        val matches = protocolJargonDenylistRegex.findAll(text).map { it.value }.distinct().sorted().toList()
+        if (matches.isEmpty()) return emptyList()
+        return listOf("[protocol_jargon] $location: exposes raw protocol/capability jargon (${matches.joinToString(", ")})")
+    }
+
+    @Test
+    fun nonDiagnosticStringsDoNotExposeProtocolJargon() {
+        // Synthetic violations must be caught while allowlisted diagnostic keys remain exempt.
+        val syntheticCapViolation = findProtocolJargonViolations(
+            text = "Uploads via SendUserReportWithScreenshot.",
+            key = "synthetic_abuse_hint",
+            location = "values/strings_shell.xml:string:synthetic_abuse_hint",
+        )
+        assertTrue("Expected violation for SendUserReportWithScreenshot", syntheticCapViolation.isNotEmpty())
+        val syntheticPbrViolation = findProtocolJargonViolations(
+            text = "PBR unavailable (ModifyMaterialParams missing).",
+            key = "synthetic_pbr_hint",
+            location = "values/strings.xml:string:synthetic_pbr_hint",
+        )
+        assertTrue("Expected violation for ModifyMaterialParams", syntheticPbrViolation.isNotEmpty())
+        assertEquals(
+            emptyList<String>(),
+            findProtocolJargonViolations(
+                text = "UDP inbound",
+                key = "diagnostics_udp_inbound_label",
+                location = "values/strings.xml:string:diagnostics_udp_inbound_label",
+            ),
+        )
+
+        val resDirs = listOf(
+            "app" to resolveAppFile("src/main/res"),
+            "feature-social" to resolveModuleResDir("feature-social"),
+            "feature-build-studio" to resolveModuleResDir("feature-build-studio"),
+            "feature-world-tools" to resolveModuleResDir("feature-world-tools"),
+            "feature-settings" to resolveModuleResDir("feature-settings"),
+            "viewer-ui-components" to resolveModuleResDir("viewer-ui-components"),
+        )
+        val localeDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val violations = mutableListOf<String>()
+        for ((moduleName, resDir) in resDirs) {
+            if (!resDir.isDirectory) continue
+            val xmlFiles = discoverBaseStringCatalogs(File(resDir, "values"))
+            for (localeDirName in localeDirs) {
+                val localeDir = File(resDir, localeDirName)
+                if (!localeDir.isDirectory) continue
+                for (fileName in xmlFiles) {
+                    val xmlFile = File(localeDir, fileName)
+                    if (!xmlFile.isFile) continue
+                    val parsed = parseStringsXmlEntries(xmlFile)
+                    for ((key, text) in parsed.strings) {
+                        violations += findProtocolJargonViolations(
+                            text = text,
+                            key = key,
+                            location = "$moduleName/$localeDirName/$fileName:string:$key",
+                        )
+                    }
+                    for ((key, quantities) in parsed.plurals) {
+                        for ((qty, itemText) in quantities) {
+                            violations += findProtocolJargonViolations(
+                                text = itemText,
+                                key = key,
+                                location = "$moduleName/$localeDirName/$fileName:plurals:$key[$qty]",
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals(
+            "Unallowlisted protocol jargon found in user-facing string resources:\n${violations.joinToString("\n")}",
+            emptyList<String>(),
+            violations,
+        )
+    }
+
+    private fun resolveModuleResDir(moduleName: String): File {
+        val candidates = listOf(
+            File("../$moduleName/src/main/res"),
+            File("$moduleName/src/main/res"),
+        )
+        return candidates.firstOrNull { it.isDirectory } ?: candidates.first()
+    }
+
+    private data class ParsedXmlStrings(
+        val strings: Map<String, String>,
+        val plurals: Map<String, Map<String, String>>,
+    )
+
+    private fun parseStringsXmlEntries(xmlFile: File): ParsedXmlStrings {
+        val factory = DocumentBuilderFactory.newInstance()
+        val doc = factory.newDocumentBuilder().parse(xmlFile)
+        val root = doc.documentElement
+        val strings = linkedMapOf<String, String>()
+        val plurals = linkedMapOf<String, Map<String, String>>()
+        val children = root.childNodes
+        for (i in 0 until children.length) {
+            val node = children.item(i)
+            if (node.nodeType != org.w3c.dom.Node.ELEMENT_NODE) continue
+            val el = node as Element
+            val name = el.getAttribute("name")
+            if (name.isBlank() || el.getAttribute("translatable") == "false") continue
+            when (el.tagName) {
+                "string" -> strings[name] = el.textContent
+
+                "plurals" -> {
+                    val items = linkedMapOf<String, String>()
+                    val itemNodes = el.getElementsByTagName("item")
+                    for (j in 0 until itemNodes.length) {
+                        val itemEl = itemNodes.item(j) as Element
+                        val qty = itemEl.getAttribute("quantity")
+                        if (qty.isNotBlank()) items[qty] = itemEl.textContent
+                    }
+                    plurals[name] = items
+                }
+            }
+        }
+        return ParsedXmlStrings(strings = strings, plurals = plurals)
     }
 }

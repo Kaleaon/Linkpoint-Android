@@ -67,6 +67,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.CapabilityTechnicalDetailsDisclosure
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -284,7 +285,7 @@ fun RegionDebugConsoleSheet(
         }
     }
 
-    val monoStyle = MaterialTheme.typography.bodySmall.copy(
+    val footerMonoStyle = MaterialTheme.typography.bodySmall.copy(
         fontFamily = look.monoFontFamily,
     )
     val isCompactViewport = rememberIsCompactViewport()
@@ -296,6 +297,7 @@ fun RegionDebugConsoleSheet(
         sheetState = sheetState,
         onClose = onDismiss,
         closeTestTag = "region_debug_console_close_button",
+        enableReaderTypographyToggle = true,
         scrollableBody = false,
         // Reserve covers fixed body content above the transcript (48dp quick
         // chips + list spacing + panel body padding, plus the optional
@@ -403,11 +405,11 @@ fun RegionDebugConsoleSheet(
                     onValueChange = { commandInput = it },
                     enabled = canSubmit,
                     singleLine = true,
-                    textStyle = monoStyle.copy(color = frostedCs.onSurface),
+                    textStyle = footerMonoStyle.copy(color = frostedCs.onSurface),
                     placeholder = {
                         Text(
                             text = stringResource(FeatureWorldToolsR.string.region_debug_console_input_placeholder),
-                            style = monoStyle,
+                            style = footerMonoStyle,
                             color = frostedCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -485,6 +487,9 @@ fun RegionDebugConsoleSheet(
         },
     ) {
         val innerCs = MaterialTheme.colorScheme
+        val bodyMonoStyle = MaterialTheme.typography.bodySmall.copy(
+            fontFamily = look.monoFontFamily,
+        )
         val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         val windowHeight = rememberWindowHeightDp()
         LaunchedEffect(state.entries.size, unifiedScroll) {
@@ -499,10 +504,21 @@ fun RegionDebugConsoleSheet(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             if (unavailableReason != null) {
+                val showCapabilityDetails = isConnected && canManageEstate && capability == RegionDebugConsoleCapability.NONE
                 ThemedInlineStatusBanner(
                     message = unavailableReason,
                     tone = StatusBadgeTone.NEUTRAL,
                     icon = null,
+                    bottomAction = if (showCapabilityDetails) {
+                        {
+                            CapabilityTechnicalDetailsDisclosure(
+                                missingCapability = "SimConsoleAsync / SimConsole",
+                                testTagPrefix = "region_debug_console_capability_details",
+                            )
+                        }
+                    } else {
+                        null
+                    },
                     modifier = Modifier.testTag("region_debug_console_unavailable_banner"),
                 )
             }
@@ -568,7 +584,7 @@ fun RegionDebugConsoleSheet(
                             emptyContent = {
                                 Text(
                                     text = stringResource(FeatureWorldToolsR.string.region_debug_console_empty_hint),
-                                    style = monoStyle,
+                                    style = bodyMonoStyle,
                                     color = innerCs.onSurfaceVariant,
                                     modifier = Modifier.testTag("region_debug_console_empty_state"),
                                 )
@@ -594,7 +610,7 @@ fun RegionDebugConsoleSheet(
                                     }
                                     Text(
                                         text = promptLine,
-                                        style = monoStyle,
+                                        style = bodyMonoStyle,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(top = density.microSpacing)
@@ -605,7 +621,7 @@ fun RegionDebugConsoleSheet(
                                 RegionDebugConsoleEntryKind.RESPONSE -> {
                                     Text(
                                         text = entry.text,
-                                        style = monoStyle,
+                                        style = bodyMonoStyle,
                                         color = innerCs.onSurface,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -644,7 +660,7 @@ fun RegionDebugConsoleSheet(
                                         )
                                         Text(
                                             text = (entry.errorReason ?: RegionDebugConsoleError.Unknown).formatLocalized(),
-                                            style = monoStyle,
+                                            style = bodyMonoStyle,
                                             color = innerCs.error,
                                             modifier = Modifier.weight(1f),
                                         )
@@ -683,31 +699,28 @@ fun RegionDebugConsoleSheet(
                 }
             }
 
-            if (unifiedScroll) {
-                val clampedMin = clampHeightBoundsToViewport(
-                    availableMaxHeight = windowHeight,
-                    minHeight = 120.dp,
-                ).first
-                transcriptContent(
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = true)),
+            ) {
+                val transcriptModifier = if (unifiedScroll) {
+                    val clampedMin = clampHeightBoundsToViewport(
+                        availableMaxHeight = windowHeight,
+                        minHeight = 120.dp,
+                    ).first
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = maxOf(clampedMin, 72.dp)),
-                )
-            } else {
-                BoxWithConstraints(
-                    modifier = Modifier
+                        .heightIn(min = maxOf(clampedMin, 72.dp))
+                } else {
+                    Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = true),
-                ) {
-                    transcriptContent(
-                        Modifier
-                            .fillMaxWidth()
-                            .viewportBoundedHeightIn(
-                                availableMaxHeight = maxHeight,
-                                minHeight = 220.dp,
-                            ),
-                    )
+                        .viewportBoundedHeightIn(
+                            availableMaxHeight = maxHeight,
+                            minHeight = 220.dp,
+                        )
                 }
+                transcriptContent(transcriptModifier)
             }
         }
     }

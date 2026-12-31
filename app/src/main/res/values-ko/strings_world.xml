@@ -504,7 +504,7 @@
     <string name="world_action_arc_triage_over_limit">한도 초과</string>
     <string name="world_action_attach_blocked_rlva">RLVa에 의해 부착이 차단되었습니다</string>
     <string name="world_action_attached_object">%1$s을(를) 부착했습니다</string>
-    <string name="world_action_backup_object_chip">오브젝트 백업</string>
+    <string name="world_action_backup_object_chip">오브젝트 내보내기</string>
     <string name="world_action_block_particle_owner">파티클 소유자 차단</string>
     <string name="world_action_build_chip">빌드</string>
     <string name="world_action_buy_linden">L$%1$d 구매</string>
@@ -559,6 +559,43 @@
     <string name="world_action_touched_object">오브젝트를 터치했습니다</string>
     <string name="world_action_unblock_particle_owner">파티클 소유자 차단 해제</string>
     <string name="world_action_unpack_chip">압축 풀기</string>
+    <string name="world_action_wheel_back">뒤로</string>
+    <string name="world_action_wheel_camera_default">기본 카메라</string>
+    <string name="world_action_wheel_camera_front">정면 시점</string>
+    <string name="world_action_wheel_camera_left">왼쪽 시점</string>
+    <string name="world_action_wheel_camera_rear">후면 시점</string>
+    <string name="world_action_wheel_camera_right">오른쪽 시점</string>
+    <string name="world_action_wheel_cancel">취소</string>
+    <string name="world_action_wheel_category_audio_mute">오디오</string>
+    <string name="world_action_wheel_category_camera_presets">카메라</string>
+    <string name="world_action_wheel_category_gestures">제스처</string>
+    <string name="world_action_wheel_category_landmarks">랜드마크</string>
+    <string name="world_action_wheel_category_outfits">의상</string>
+    <string name="world_action_wheel_category_quick_tools">빠른 도구</string>
+    <string name="world_action_wheel_category_sit_stand">앉기 / 서기</string>
+    <string name="world_action_wheel_category_voice">음성</string>
+    <string name="world_action_wheel_cd">게임패드 액션 휠</string>
+    <string name="world_action_wheel_hint_hold">오른쪽 스틱으로 선택 · 놓아 확정</string>
+    <string name="world_action_wheel_hint_toggle">스틱 선택 · A 확정 · B 뒤로</string>
+    <string name="world_action_wheel_landmark_home">홈으로 이동</string>
+    <string name="world_action_wheel_slice_mute_audio">음소거</string>
+    <string name="world_action_wheel_slice_mute_mic">마이크 끄기</string>
+    <string name="world_action_wheel_slice_open_all">%1$s 열기</string>
+    <string name="world_action_wheel_slice_rlva_locked">RLVa로 제한됨</string>
+    <string name="world_action_wheel_slice_sit">앉기</string>
+    <string name="world_action_wheel_slice_stand">일어서기</string>
+    <string name="world_action_wheel_slice_unmute_audio">음소거 해제</string>
+    <string name="world_action_wheel_slice_unmute_mic">마이크 켜기</string>
+    <string name="world_action_wheel_slice_voice_controls">음성 패널</string>
+    <string name="world_action_wheel_title">액션 휠</string>
+    <string name="world_action_wheel_tool_ao">애니메이션 AO</string>
+    <string name="world_action_wheel_tool_build">빌드 스튜디오</string>
+    <string name="world_action_wheel_tool_gestures">제스처</string>
+    <string name="world_action_wheel_tool_outfits">의상</string>
+    <string name="world_action_wheel_tool_phototools">포토툴</string>
+    <string name="world_action_wheel_tool_places">장소</string>
+    <string name="world_action_wheel_tool_quick_prefs">빠른 설정</string>
+    <string name="world_action_wheel_tool_tools">도구 메뉴</string>
     <string name="world_always_run_locked_cd">항상 달리기가 RLVa에 의해 잠겨 있습니다</string>
     <string name="world_always_run_off_cd">항상 비활성화를 실행합니다. 실행 탭</string>
     <string name="world_always_run_on_cd">항상 실행 가능. 탭을 걸어</string>
@@ -1333,6 +1370,7 @@
     <string name="world_hud_rlva_hidden_notice">RLVa 제한 활성: 착용 중인 HUD가 숨겨졌습니다(@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa 제한 활성: HUD 상호작용이 잠겼습니다(@touchhud=n).</string>
     <string name="world_hud_show_all">모두보기</string>
+    <string name="world_hud_slt_clock_cd">Second Life 시간 %1$s, 현지 시간 %2$s. 탭하여 시계 표시 모드를 전환합니다.</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="other">%1$d 파티클</item>
     </plurals>
@@ -1596,12 +1634,14 @@
     <string name="world_map_pan_west_cd">서쪽으로 이동</string>
     <string name="world_map_photo_memory_captured_at">촬영: %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">SLURL 복사</string>
+    <string name="world_map_photo_memory_copy_style_card">스타일 카드 복사</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="other">사진 %1$d장</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">원본 사진이 기기 갤러리에서 삭제되었습니다. 캐시된 미리보기를 표시합니다.</string>
     <string name="world_map_photo_memory_item_label">사진 %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">사진 추억 열기</string>
+    <string name="world_map_photo_memory_outfit_credits_title">의상 크레딧</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="other">%1$s, 사진 추억 %2$d개</item>
     </plurals>
@@ -1752,9 +1792,11 @@
     <string name="world_oxp_backup_badge_blocked">내보내기 차단됨</string>
     <string name="world_oxp_backup_badge_full">전체 내보내기 허용</string>
     <string name="world_oxp_backup_badge_partial">부분 내보내기(제한 항목 제외)</string>
-    <string name="world_oxp_backup_cancelled_summary">내보내기 취소됨(%1$d/%2$d개 에셋 다운로드 완료).</string>
-    <string name="world_oxp_backup_completed_summary">프림 %1$d개, 에셋 %2$d개, 콘텐츠 %3$d개를 .oxp 아카이브에 저장했습니다.</string>
-    <string name="world_oxp_backup_completed_with_skips">제한된 에셋 %1$d개와 콘텐츠 %2$d개를 제외했습니다.</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="other">내보내기 취소됨(%1$d/%2$d개 에셋 다운로드 완료).</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">%1$s, %2$s, %3$s를 .oxp 아카이브에 저장했습니다.</string>
+    <string name="world_oxp_backup_completed_with_skips">%1$s와 %2$s를 제외했습니다.</string>
     <string name="world_oxp_backup_deny_not_creator">다른 주민이 제작함</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="other">에셋 %1$d개 다운로드 실패</item>
@@ -1763,10 +1805,16 @@
         <item quantity="other">콘텐츠 항목 %1$d개 다운로드 실패</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s, %2$s.</string>
-    <string name="world_oxp_backup_failed_summary">내보내기 실패(%1$d/%2$d개 에셋 다운로드됨): %3$s</string>
-    <string name="world_oxp_backup_interrupted_summary">내보내기 중 연결 끊김(%1$d/%2$d개 에셋 다운로드됨).</string>
-    <string name="world_oxp_backup_limit_exceeded_summary">내보내기 중지됨: 아카이브가 이 기기의 %1$d MB 한도를 초과했습니다(%2$d/%3$d개 에셋 다운로드됨).</string>
-    <string name="world_oxp_backup_summary_counts">프림 %1$d/%2$d · 에셋 %3$d/%4$d · 콘텐츠 %5$d/%6$d 허용됨</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="other">내보내기 실패(%1$d/%2$d개 에셋 다운로드됨): %3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="other">내보내기 중 연결 끊김(%1$d/%2$d개 에셋 다운로드됨).</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="other">내보내기 중지됨: 아카이브가 이 기기의 %1$d MB 한도를 초과했습니다(%2$d/%3$d개 에셋 다운로드됨).</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s 허용됨</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="other">PBR 재질 %1$d개</item>
     </plurals>
@@ -1785,18 +1833,54 @@
     <plurals name="world_oxp_count_textures">
         <item quantity="other">텍스처 %1$d개</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="other">에셋 %1$d개</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="other">에셋 %1$d/%2$d</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="other">포함된 에셋 %1$d개</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="other">콘텐츠 %1$d개</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="other">콘텐츠 %1$d/%2$d</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="other">항목 %1$d개</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="other">연결된 프림 %1$d개</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="other">프림 %1$d개</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="other">프림 %1$d/%2$d</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="other">제한된 에셋 %1$d개</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="other">제한된 콘텐츠 %1$d개</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="other">업로드 %1$d건</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">전체 내보내기 허용</string>
-    <string name="world_oxp_import_cancelled_summary">프림 %1$d개, 업로드 %2$d건, 항목 %3$d개 후 가져오기 취소됨.</string>
-    <string name="world_oxp_import_completed_linked">연결된 프림 %1$d개 가져오기 완료(에셋 %2$d개 업로드, 항목 %3$d개 복원).</string>
-    <string name="world_oxp_import_completed_unlinked">프림 %1$d개 가져오기 완료(에셋 %2$d개 업로드, 항목 %3$d개 복원).</string>
-    <string name="world_oxp_import_confirm_fee_message">포함된 에셋 %1$d개를 이 그리드에 업로드하는 예상 비용은 L$ %2$d입니다. 확인하면 업로드를 시작하고 프림 %3$d개를 레즈합니다.</string>
+    <string name="world_oxp_import_cancelled_summary">%1$s, %2$s, %3$s 후 가져오기 취소됨.</string>
+    <string name="world_oxp_import_completed_linked">%1$s 가져오기 완료(%2$s 업로드, %3$s 복원).</string>
+    <string name="world_oxp_import_completed_unlinked">%1$s 가져오기 완료(%2$s 업로드, %3$s 복원).</string>
+    <string name="world_oxp_import_confirm_fee_message">%1$s를 이 그리드에 업로드하는 예상 비용은 L$ %2$d입니다. 확인하면 업로드를 시작하고 %3$s를 레즈합니다.</string>
     <string name="world_oxp_import_empty_hint">Firestorm .oxp v2 아카이브를 선택해 프림, 에셋 및 업로드 비용을 미리 확인하세요.</string>
     <string name="world_oxp_import_error_too_large">아카이브가 이 기기의 %1$d MB 한도를 초과합니다.</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
     <plurals name="world_oxp_import_failed_summary">
         <item quantity="other">프림 %1$d개 후 가져오기 실패: %2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary">프림 %1$d개, 업로드 %2$d건, 항목 %3$d개 후 연결 끊김.</string>
+    <string name="world_oxp_import_interrupted_summary">%1$s, %2$s, %3$s 후 연결 끊김.</string>
     <string name="world_oxp_import_load_error">.oxp 아카이브를 불러올 수 없습니다: %1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">메모리를 확보하기 위해 불러온 아카이브를 지웠습니다. 계속하려면 .oxp 파일을 다시 선택하세요.</string>
     <string name="world_oxp_import_permission_allowed">오브젝트 생성: 허용됨</string>
@@ -1878,6 +1962,12 @@
     <string name="world_phototools_camera_preset_name">카메라 프리셋 이름</string>
     <string name="world_phototools_camera_roll">카메라 롤</string>
     <string name="world_phototools_cinematic_look_studio">영화 보기 &amp; 스튜디오</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">저장된 카메라 프리셋 \"%1$s\"을(를) 영구적으로 삭제합니다.</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">카메라 프리셋을 삭제할까요?</string>
+    <string name="world_phototools_confirm_delete_look_message">저장된 룩 \"%1$s\"을(를) 영구적으로 삭제합니다.</string>
+    <string name="world_phototools_confirm_delete_look_title">저장된 룩을 삭제할까요?</string>
+    <string name="world_phototools_confirm_delete_rail_message">저장된 카메라 레일 \"%1$s\"을(를) 영구적으로 삭제합니다.</string>
+    <string name="world_phototools_confirm_delete_rail_title">카메라 레일을 삭제할까요?</string>
     <string name="world_phototools_contrast_label">대비</string>
     <string name="world_phototools_delete_look">룩 삭제</string>
     <string name="world_phototools_delete_preset">프리셋 삭제</string>
@@ -1906,6 +1996,7 @@
     <string name="world_phototools_lightning_activity">Lightning 활동</string>
     <string name="world_phototools_look_name">룩 이름</string>
     <string name="world_phototools_midtones">중간 톤</string>
+    <string name="world_phototools_overwrite_bookmark_undo">카메라 프리셋 \"%1$s\"이(가) 업데이트되었습니다</string>
     <string name="world_phototools_overwrite_preset">프리셋 덮어쓰기</string>
     <string name="world_phototools_panel_subtitle">EEP 조명 · 카메라 리그 · 2D 및 360° 스냅샷</string>
     <string name="world_phototools_panel_title">포토툴 스튜디오</string>
@@ -1932,12 +2023,15 @@
     <string name="world_phototools_quality_thermal_note">발열 보호가 활성화된 동안 SSAO, TAA 및 SSR이 일시 중지됩니다.</string>
     <string name="world_phototools_reset_cam">리셋 캠</string>
     <string name="world_phototools_reset_cam_feedback">카메라가 표준 프레이밍으로 재설정되었습니다(FOV 60°, 롤 0°).</string>
+    <string name="world_phototools_reset_cam_undo">카메라가 기본 프레이밍으로 초기화되었습니다</string>
     <string name="world_phototools_reset_look">재설정 보기</string>
+    <string name="world_phototools_reset_look_undo">룩이 기본값으로 초기화되었습니다</string>
     <string name="world_phototools_saturation_label">채도</string>
     <string name="world_phototools_save_look">룩 저장</string>
     <string name="world_phototools_save_preset">저장 Preset</string>
     <string name="world_phototools_saved_camera_presets">저장된 사진기 Presets</string>
     <string name="world_phototools_saved_looks">저장된 룩</string>
+    <string name="world_phototools_scene_lights_title">장면 조명</string>
     <string name="world_phototools_section_camera_lens">카메라 렌즈 및 리그</string>
     <string name="world_phototools_section_capture_export">캡처 및 내보내기</string>
     <string name="world_phototools_section_eep_sky">EEP 하늘 및 조명</string>
@@ -2113,12 +2207,33 @@
     <string name="world_poser_export_failed">.anim 파일을 내보낼 수 없습니다: %1$s</string>
     <string name="world_poser_export_io_error">입출력 오류</string>
     <string name="world_poser_export_open_failed">쓰기용 대상 문서를 열 수 없습니다.</string>
+    <string name="world_poser_export_pose_action">포즈 내보내기</string>
+    <string name="world_poser_export_pose_dialog_body">현재 관절 회전과 위치 오프셋을 저장할 형식을 선택하세요.</string>
+    <string name="world_poser_export_pose_dialog_title">편집 가능한 포즈 내보내기</string>
+    <string name="world_poser_export_pose_failed">포즈 파일을 내보낼 수 없습니다: %1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="other">포즈 파일을 내보냈습니다(본 %1$d개).</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="other">검증된 .anim v1.0 파일을 내보냈습니다(관절 %1$d개).</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">관절 반전</string>
+    <string name="world_poser_flip_pose_chip">포즈 반전</string>
     <string name="world_poser_group_preset_apply_summary">나와 주변 아바타에게 로컬로 역할을 적용합니다</string>
+    <string name="world_poser_import_pose_action">포즈 가져오기</string>
+    <string name="world_poser_import_pose_failed">포즈를 가져올 수 없습니다: %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="other">본 %1$d개를 가져왔습니다(실행 취소로 되돌리기).</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="other">본 %1$d개를 가져왔습니다(미지원 %2$d개 건너뜀).</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">포즈 파일이 2 MiB 크기 제한을 초과합니다.</string>
     <string name="world_poser_invalid_pose">유효하지 않은 포즈입니다</string>
     <string name="world_poser_joint_pitch">%1$s 피치</string>
+    <string name="world_poser_joint_pos_x">%1$s X (앞뒤)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (좌우)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (상하)</string>
     <string name="world_poser_joint_roll">%1$s 롤</string>
     <string name="world_poser_joint_yaw">%1$s 요</string>
     <string name="world_poser_mirror_lr_summary">쌍을 이루는 팔다리에 대칭 요/롤을 적용합니다.</string>
@@ -2200,6 +2315,8 @@
     <string name="world_poser_spatial_offset_y">오프셋 Y</string>
     <string name="world_poser_spatial_offset_yaw">회전 (Yaw)</string>
     <string name="world_poser_spatial_offset_z">높이 Z</string>
+    <string name="world_poser_symmetrize_lr_chip">좌 → 우</string>
+    <string name="world_poser_symmetrize_rl_chip">우 → 좌</string>
     <string name="world_poser_target_jellydoll_badge">%1$s (단순화)</string>
     <string name="world_poser_target_jellydoll_notice">이 아바타는 현재 단순화(JellyDoll) 상태입니다. 로컬 공간 정렬은 계속 적용되며, 관절 포즈를 보려면 복잡도 제한을 높이거나 항상 렌더링으로 설정하세요.</string>
     <string name="world_poser_target_self">나 (본인)</string>
@@ -2225,6 +2342,8 @@
     <plurals name="world_poser_timeline_summary">
         <item quantity="other">키프레임 %1$d개 · %2$s초</item>
     </plurals>
+    <string name="world_poser_transform_position">위치</string>
+    <string name="world_poser_transform_rotation">회전</string>
     <string name="world_posture_controls_cd">자세 제어</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · 크기 %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s은(는) 판매 중이 아닙니다</string>
@@ -2351,6 +2470,7 @@
     <string name="world_screen_parcel_media_no_media_on">%1$s에 사용 가능한 미디어가 없습니다</string>
     <string name="world_screen_parcel_media_none_available">필지 미디어를 사용할 수 없습니다</string>
     <string name="world_screen_parcel_media_opening">필지 미디어 여는 중</string>
+    <string name="world_screen_parcel_media_paused">구획 미디어가 일시정지됨</string>
     <string name="world_screen_parcel_media_playing">필지 미디어 재생 중</string>
     <string name="world_screen_parcel_media_stopped">필지 미디어 중지됨</string>
     <string name="world_screen_parcel_media_unable_open">필지 미디어를 열 수 없습니다</string>
@@ -2458,12 +2578,15 @@
     <string name="world_sound_media_kind_audio">오디오</string>
     <string name="world_sound_media_kind_video_or_web">비디오 또는 웹 페이지</string>
     <string name="world_sound_media_meta_loops">%1$s · 반복</string>
+    <string name="world_sound_mute_in_world">비디오 음소거</string>
     <string name="world_sound_mute_world_audio">월드 오디오 음소거</string>
     <string name="world_sound_open_externally">외부로 열기</string>
     <string name="world_sound_parcel_media_none_subtitle">구획에 미디어 없음</string>
     <string name="world_sound_parcel_media_panel_title">구획 미디어 (오디오 및 비디오)</string>
     <string name="world_sound_parcel_media_volume_label">구획 미디어 볼륨</string>
     <string name="world_sound_parcel_video_stream_title">구획 비디오 스트림</string>
+    <string name="world_sound_pause_in_world">인월드 일시정지</string>
+    <string name="world_sound_play_in_world">인월드 재생</string>
     <string name="world_sound_play_media">미디어 재생</string>
     <string name="world_sound_radar_blip_cd">%1$s, %2$s 거리. 탭하여 빠른 음량 및 음소거 제어를 엽니다.</string>
     <string name="world_sound_radar_open_mixer">믹서 열기</string>
@@ -2497,6 +2620,7 @@
     <string name="world_sound_texture_only_no_url">(텍스처 전용, URL 없음)</string>
     <string name="world_sound_this_parcel_has_no_media">이 구획에는 미디어 스트림이 없습니다.</string>
     <string name="world_sound_underwater_rolloff_factor">수중 감쇠</string>
+    <string name="world_sound_unmute_in_world">비디오 음소거 해제</string>
     <string name="world_sound_unmute_world_audio">월드 오디오 음소거 해제</string>
     <string name="world_sound_uuid_clip_label">사운드 UUID</string>
     <string name="world_sound_video_playback_error">동영상 재생 오류: %1$s</string>
@@ -2551,6 +2675,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">안전 및 통합</string>
     <string name="world_tools_sheet_title">세계 도구</string>
+    <string name="world_tools_teleport_history_back">뒤로</string>
+    <string name="world_tools_teleport_history_open_full">전체 기록 열기</string>
+    <string name="world_tools_teleport_history_rlva_blocked">오프라인이거나 RLVa 제한으로 텔레포트할 수 없습니다</string>
+    <string name="world_tools_teleport_history_title">텔레포트 기록</string>
     <string name="world_touch_cockpit_disconnected_state">연결 끊김</string>
     <string name="world_touch_cockpit_exit">시어터 종료</string>
     <string name="world_touch_cockpit_exit_cd">시어터 모드를 종료하고 이 화면으로 3D 월드 복귀</string>

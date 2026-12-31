@@ -4,6 +4,7 @@ import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.ParcelEnvironmentTracker
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.land.LandHoldingsController
+import app.linkpoint.core.login.LoginEventNotification
 import app.linkpoint.core.model.*
 import app.linkpoint.core.model.CategoryDefaultPermissions
 import app.linkpoint.core.model.PrimPreset
@@ -57,6 +58,7 @@ internal class ViewerSessionWorldState(
     val _inForeground = MutableStateFlow(true)
     val _agentPaused = MutableStateFlow(false)
     val _pocketModeEnabled = MutableStateFlow(false)
+    val _guestHandoffActive = MutableStateFlow(false)
     val watchdogWake = Channel<Unit>(Channel.CONFLATED)
     val _watchdogWakeCount = MutableStateFlow(0L)
     val watchdogWakeCount: StateFlow<Long> = _watchdogWakeCount
@@ -107,6 +109,9 @@ internal class ViewerSessionWorldState(
     val _nearby = MutableStateFlow<List<NearbyAvatar>>(emptyList())
     val _region = MutableStateFlow<RegionInfo?>(null)
     val _accountMaturity = MutableStateFlow(AccountMaturityState())
+    val _subscribedEventNotifications = MutableStateFlow<List<LoginEventNotification>>(emptyList())
+    val _eventNotificationsSupported = MutableStateFlow(false)
+    val _userInfo = MutableStateFlow(UserInfoState())
     val _objectOwners = MutableStateFlow<Map<UUID, UUID>>(emptyMap())
 
     @Volatile var activeRegionSizeX: Float = RegionInfo.DEFAULT_SIZE_METERS
@@ -288,6 +293,10 @@ internal class ViewerSessionWorldState(
         initialYawRadians = session.bodyYaw,
         monotonicClock = session.monotonicClock,
     )
+    val regionBorderMonitor = RegionBorderMonitor(
+        monotonicClock = session.monotonicClock,
+    )
+    val _regionCrossingFailureCount = MutableStateFlow(0L)
 
     @Volatile var sitOnGroundLatchUntilMs = 0L
 
@@ -301,6 +310,7 @@ internal val ViewerSession.pauseSerial get() = worldState.pauseSerial
 internal val ViewerSession.pauseLock get() = worldState.pauseLock
 internal val ViewerSession._inForeground get() = worldState._inForeground
 internal val ViewerSession._pocketModeEnabled get() = worldState._pocketModeEnabled
+internal val ViewerSession._guestHandoffActive get() = worldState._guestHandoffActive
 internal val ViewerSession.watchdogWake get() = worldState.watchdogWake
 internal val ViewerSession._watchdogWakeCount get() = worldState._watchdogWakeCount
 internal val ViewerSession.watchdogWakeCount get() = worldState.watchdogWakeCount
@@ -377,6 +387,7 @@ internal var ViewerSession.unreadLocalCount: Int
         worldState.unreadLocalCount = value
     }
 internal val ViewerSession._accountMaturity get() = worldState._accountMaturity
+internal val ViewerSession._userInfo get() = worldState._userInfo
 internal val ViewerSession._objectOwners get() = worldState._objectOwners
 internal var ViewerSession.activeRegionSizeX: Float
     get() = worldState.activeRegionSizeX
@@ -627,6 +638,8 @@ internal val ViewerSession.materialWriter get() = worldState.materialWriter
 internal val ViewerSession.terrainRawXferManager get() = worldState.terrainRawXferManager
 internal val ViewerSession.agentUpdateCoordinator get() = worldState.agentUpdateCoordinator
 internal val ViewerSession.headingTracker get() = worldState.headingTracker
+internal val ViewerSession.regionBorderMonitor get() = worldState.regionBorderMonitor
+internal val ViewerSession._regionCrossingFailureCount get() = worldState._regionCrossingFailureCount
 internal var ViewerSession.sitOnGroundLatchUntilMs: Long
     get() = worldState.sitOnGroundLatchUntilMs
     set(value) {

@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.ViewerHost
@@ -63,6 +62,7 @@ import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedHudActionChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
@@ -132,6 +132,9 @@ fun BoxScope.WorldCamFlyActionCluster(
     onRemoveToolbarButton: ((HudToolbarDockEdge, String) -> Unit)? = null,
     onChangeToolbarDisplayMode: ((HudToolbarDockEdge, HudToolbarDisplayMode) -> Unit)? = null,
     onOpenToolbarButtonsPicker: ((HudToolbarDockEdge) -> Unit)? = null,
+    postureExpanded: Boolean = false,
+    onPostureExpandedChange: ((Boolean) -> Unit)? = null,
+    movementActionDispatcher: HudMovementActionDispatcher? = null,
 ) {
     val hostWindowView = LocalView.current
     val performHaptic = rememberHapticPerformer()
@@ -401,20 +404,51 @@ fun BoxScope.WorldCamFlyActionCluster(
             }
         }
 
-        var postureExpanded by rememberSaveable { mutableStateOf(false) }
-        LaunchedEffect(isFlying, isSeated) {
-            if (isFlying || isSeated) {
-                postureExpanded = false
+        var localPostureExpanded by rememberSaveable { mutableStateOf(false) }
+        val effectivePostureExpanded = if (onPostureExpandedChange != null) postureExpanded else localPostureExpanded
+        val setPostureExpanded: (Boolean) -> Unit = { next ->
+            if (onPostureExpandedChange != null) {
+                onPostureExpandedChange(next)
+            } else {
+                localPostureExpanded = next
             }
         }
-        val showPostureExpander = !isSeated && !isFlying
+        LaunchedEffect(isFlying, isSeated) {
+            if (isFlying || isSeated) {
+                setPostureExpanded(false)
+            }
+        }
+        val locomotion by host.session.locomotion.collectAsStateWithLifecycle()
+        val movementActionState = HudMovementActionState(
+            isConnected = isConnected,
+            isSeated = isSeated,
+            isGroundSitting = isGroundSitting,
+            isFlying = isFlying,
+            isLocomotionFlying = locomotion.isFlying || locomotion.isFlyingSlow,
+            isFalling = locomotion.isFalling,
+            isJumping = locomotion.isJumping,
+            parcelAllowsFly = parcelAllowsFly,
+            rlvaCanFly = rlvaCanFly,
+            rlvaCanSitGround = rlvaCanSitGround,
+            rlvaCanUnsit = rlvaCanUnsit,
+            postureExpanded = effectivePostureExpanded,
+        )
+        val effectiveMovementDispatcher = movementActionDispatcher ?: createHudMovementActionDispatcher(
+            host = host,
+            stateProvider = { movementActionState },
+            onSetPostureExpanded = setPostureExpanded,
+            onCancelVerticalStep = onCancelVerticalStep,
+            onPostureHaptic = { performHaptic(HapticEffect.CHIP_TAP) },
+            onFlyToggleHaptic = { nextFly -> LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled) },
+        )
+        val showPostureExpander = movementActionState.postureEnabled
         val autoExpandVertical = isFlying || (isSeated && shouldShowVerticalButtons(isSeated, scriptControls))
 
         if (shouldShowVerticalButtons(isSeated, scriptControls)) {
             val useFlightLabels = shouldUseFlightVerticalLabels(isFlying, isSeated, scriptControls)
             val upLabel = stringResource(if (useFlightLabels) ViewerResourceBridge.stringResByName("world_world_up", "Up") else ViewerResourceBridge.stringResByName("world_world_jump", "Jump"))
             val downLabel = stringResource(if (useFlightLabels) ViewerResourceBridge.stringResByName("world_world_down", "Down") else ViewerResourceBridge.stringResByName("world_world_crouch", "Crouch"))
-            if (autoExpandVertical || postureExpanded) {
+            if (autoExpandVertical || effectivePostureExpanded) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(actionSpacing),
                     verticalAlignment = Alignment.CenterVertically,
@@ -524,30 +558,15 @@ fun BoxScope.WorldCamFlyActionCluster(
         val renderSitChip: @Composable () -> Unit = {
             var sitMenuExpanded by remember { mutableStateOf(false) }
             val sitLockedState = stringResource(ViewerResourceBridge.stringResByName("world_rlva_locked_state", "Locked by RLVa"))
-            val locomotion by host.session.locomotion.collectAsStateWithLifecycle()
-            val sitEnabled = isSitChipEnabled(
-                isConnected = isConnected,
-                isSeated = isSeated,
-                rlvaCanSitGround = rlvaCanSitGround,
-                rlvaCanUnsit = rlvaCanUnsit,
-                isFlying = isFlying || locomotion.isFlying || locomotion.isFlyingSlow,
-                isFalling = locomotion.isFalling,
-                isJumping = locomotion.isJumping,
-            )
-            val sitRlvaLocked = isSitChipRlvaLocked(
-                isSeated = isSeated,
-                rlvaCanSitGround = rlvaCanSitGround,
-                rlvaCanUnsit = rlvaCanUnsit,
-            )
+            val sitEnabled = movementActionState.sitEnabled
+            val sitRlvaLocked = movementActionState.sitRlvaLocked
             Box {
-                ThemedHudChip(
+                ThemedHudActionChip(
                     label = stringResource(ViewerResourceBridge.stringResByName("world_world_sit", "Sit")),
                     icon = if (showBottomLabels) null else LinkpointIcons.Avatar.Sit,
                     showLabel = showBottomLabels,
                     onClick = {
-                        if (host.session.state.value == ConnectionState.CONNECTED) {
-                            val _ = host.session.sitOnGround()
-                        }
+                        val _ = effectiveMovementDispatcher.toggleSit()
                     },
                     onLongClick = if (hasToolbarContextMenu) {
                         { sitMenuExpanded = true }
@@ -555,7 +574,6 @@ fun BoxScope.WorldCamFlyActionCluster(
                         null
                     },
                     onLongClickLabel = longPressHint,
-                    selected = false,
                     enabled = inputEnabled && sitEnabled,
                     stateDescription = if (sitRlvaLocked) sitLockedState else null,
                     recessed = chatMiniFeedExpanded,
@@ -582,15 +600,8 @@ fun BoxScope.WorldCamFlyActionCluster(
             if (!isSeated) {
                 var flyMenuExpanded by remember { mutableStateOf(false) }
                 val flyLockedState = stringResource(ViewerResourceBridge.stringResByName("world_rlva_locked_state", "Locked by RLVa"))
-                val flyEnabled = isFlyChipEnabled(
-                    isConnected = isConnected,
-                    isFlying = isFlying,
-                    rlvaCanFly = rlvaCanFly,
-                )
-                val flyRlvaLocked = isFlyChipRlvaLocked(
-                    isFlying = isFlying,
-                    rlvaCanFly = rlvaCanFly,
-                )
+                val flyEnabled = movementActionState.flyEnabled
+                val flyRlvaLocked = movementActionState.flyRlvaLocked
                 val flyContentDescription = if (!parcelAllowsFly) {
                     stringResource(ViewerResourceBridge.stringResByName("world_fly_parcel_restricted_cd", "Fly (parcel restricts flying)"))
                 } else {
@@ -602,16 +613,7 @@ fun BoxScope.WorldCamFlyActionCluster(
                         icon = if (showBottomLabels) null else LinkpointIcons.Avatar.Fly,
                         showLabel = showBottomLabels,
                         onClick = {
-                            if (host.session.state.value == ConnectionState.CONNECTED) {
-                                val nextFly = !host.session.isFlying.value
-                                host.session.setFlying(nextFly)
-                                if (host.session.isFlying.value == nextFly) {
-                                    LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
-                                    if (!nextFly) {
-                                        onCancelVerticalStep()
-                                    }
-                                }
-                            }
+                            val _ = effectiveMovementDispatcher.toggleFly()
                         },
                         onLongClick = if (hasToolbarContextMenu) {
                             { flyMenuExpanded = true }
@@ -688,7 +690,7 @@ fun BoxScope.WorldCamFlyActionCluster(
         val renderPostureToggleButton: @Composable () -> Unit = {
             if (showPostureExpander) {
                 val postureStateText = stringResource(
-                    if (postureExpanded) {
+                    if (effectivePostureExpanded) {
                         ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded")
                     } else {
                         ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed")
@@ -696,11 +698,10 @@ fun BoxScope.WorldCamFlyActionCluster(
                 )
                 ThemedHudIconButton(
                     onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        postureExpanded = !postureExpanded
+                        val _ = effectiveMovementDispatcher.togglePosture()
                     },
                     enabled = inputEnabled,
-                    active = postureExpanded,
+                    active = effectivePostureExpanded,
                     recessed = chatMiniFeedExpanded,
                     modifier = Modifier
                         .size(resolvedActionChipMinHeight)
@@ -711,7 +712,7 @@ fun BoxScope.WorldCamFlyActionCluster(
                         .testTag("world_posture_toggle"),
                 ) {
                     Icon(
-                        imageVector = if (postureExpanded) {
+                        imageVector = if (effectivePostureExpanded) {
                             LinkpointIcons.Nav.ChevronDown
                         } else {
                             LinkpointIcons.Avatar.Stand
@@ -733,7 +734,7 @@ fun BoxScope.WorldCamFlyActionCluster(
                 HudToolbarActionIds.CORE_CAM -> renderCamChip()
 
                 HudToolbarActionIds.CORE_SIT -> {
-                    if (!isGroundSitting && !isFlying && (isSeated || postureExpanded || !isDefaultBottomOrder)) {
+                    if (!isGroundSitting && !isFlying && (isSeated || effectivePostureExpanded || !isDefaultBottomOrder)) {
                         renderSitChip()
                     }
                 }
@@ -770,7 +771,7 @@ fun BoxScope.WorldCamFlyActionCluster(
         if (isDefaultBottomOrder && useCompactActionRows) {
             // Stack bottom-end action chips into compact rows on narrow phones (< 430dp) or one-handed mode.
             val showSitChip = !isGroundSitting && !isFlying
-            val showSitRow = showSitChip && (isSeated || postureExpanded)
+            val showSitRow = showSitChip && (isSeated || effectivePostureExpanded)
             val showHudChip = wornHuds.isNotEmpty() || detachedSessionHuds.isNotEmpty()
             if (showSitRow || showHudChip) {
                 Row(

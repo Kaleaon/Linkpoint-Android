@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.CapabilityTechnicalDetailsDisclosure
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -204,6 +205,7 @@ fun BuildStudioMediaSection(
         MediaErrorBanner(
             message = unavailableReason,
             testTag = "build_media_unavailable_banner",
+            missingCapability = if (isConnected && canModifyObject && !hasObjectMediaCap) "ObjectMedia" else null,
         )
     }
     validationError?.let { err ->
@@ -293,7 +295,11 @@ fun BuildStudioMediaSection(
                             onStatus(
                                 context.getString(
                                     BuildStudioR.string.world_build_studio_media_status_apply_failed,
-                                    err.message ?: capabilityUnavailableMsg,
+                                    err.toUserFacingError(
+                                        context,
+                                        fallbackMessage = capabilityUnavailableMsg,
+                                        logTag = "BuildStudioMediaSection",
+                                    ),
                                 ),
                                 true,
                             )
@@ -450,7 +456,11 @@ fun BuildStudioMediaSection(
                                 onStatus(
                                     context.getString(
                                         BuildStudioR.string.world_build_studio_media_status_remove_failed,
-                                        err.message ?: capabilityUnavailableMsg,
+                                        err.toUserFacingError(
+                                            context,
+                                            fallbackMessage = capabilityUnavailableMsg,
+                                            logTag = "BuildStudioMediaSection",
+                                        ),
                                     ),
                                     true,
                                 )
@@ -470,12 +480,21 @@ fun BuildStudioMediaSection(
 fun MediaErrorBanner(
     message: String,
     testTag: String,
+    missingCapability: String? = null,
 ) {
     ThemedInlineStatusBanner(
         message = message,
         tone = StatusBadgeTone.ERROR,
         icon = null,
         textStyle = MaterialTheme.typography.labelMedium,
+        bottomAction = missingCapability?.let { cap ->
+            {
+                CapabilityTechnicalDetailsDisclosure(
+                    missingCapability = cap,
+                    testTagPrefix = "build_media_capability_details",
+                )
+            }
+        },
         modifier = Modifier.testTag(testTag),
     )
 }

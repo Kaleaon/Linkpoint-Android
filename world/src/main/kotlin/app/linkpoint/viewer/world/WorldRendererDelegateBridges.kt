@@ -49,6 +49,28 @@ internal fun WorldRenderer.executeOffscreenHiResSnapshotPass(
     request: PendingHiResSnapshotRequest,
 ) = hudDelegate.executeOffscreenHiResSnapshotPass(request)
 
+internal fun WorldRenderer.needsIsolatedAspectSnapshotRefresh(
+    request: PendingHiResSnapshotRequest,
+    liveWidth: Int,
+    liveHeight: Int,
+): Boolean = hudDelegate.needsIsolatedAspectSnapshotRefresh(request, liveWidth, liveHeight)
+
+internal fun WorldRenderer.executeIsolatedAspectOffscreenHiResSnapshotPass(
+    request: PendingHiResSnapshotRequest,
+    liveWidth: Int,
+    liveHeight: Int,
+    liveAspect: Double,
+    prepared: PreparedOffscreenFrame,
+    frameTimeNanos: Long,
+) = hudDelegate.executeIsolatedAspectOffscreenHiResSnapshotPass(
+    request = request,
+    liveWidth = liveWidth,
+    liveHeight = liveHeight,
+    liveAspect = liveAspect,
+    prepared = prepared,
+    frameTimeNanos = frameTimeNanos,
+)
+
 internal fun WorldRenderer.effectiveDrawDistanceMeters(): Float = hudDelegate.effectiveDrawDistanceMeters()
 
 internal fun WorldRenderer.effectiveMaxDrawnObjects(): Int = hudDelegate.effectiveMaxDrawnObjects()
@@ -600,6 +622,11 @@ internal fun WorldRenderer.syncStudioLight(
     maxFilamentLocalLights = maxFilamentLocalLights,
     powerPolicy = powerPolicy,
 )
+
+internal fun WorldRenderer.syncAdaptiveExposure(
+    dt: Float,
+    pose: CameraPose,
+) = environmentDelegate.syncAdaptiveExposure(dt, pose)
 
 internal fun WorldRenderer.syncCameraExposure() = environmentDelegate.syncCameraExposure()
 

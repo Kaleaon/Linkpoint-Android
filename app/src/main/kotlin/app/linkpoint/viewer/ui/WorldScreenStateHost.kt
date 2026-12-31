@@ -9,7 +9,6 @@ import android.view.View
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
@@ -17,6 +16,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
@@ -32,6 +32,9 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.PhototoolsSkyPresets
+import app.linkpoint.core.env.SkyHyperlapsePreset
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRail
@@ -40,8 +43,12 @@ import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.TimelapseConfig
 import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VideoCaptureMode
+import app.linkpoint.core.tools.AoLocomotionState
+import app.linkpoint.viewer.PhototoolsSkyState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeLayoutPack
@@ -51,6 +58,7 @@ import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.PredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.poser.LiveFacePuppeteerState
@@ -287,6 +295,17 @@ internal class WorldScreenState(
     initialLifecycleResumed: Boolean,
     activeToolState: MutableState<ActiveWorldTool> = mutableStateOf(ActiveWorldTool.NONE),
     buildStudioTargetState: MutableState<Pair<PickHit?, BuildStudioTab>?> = mutableStateOf(null),
+    selectedVideoCaptureModeState: MutableState<VideoCaptureMode> = mutableStateOf(VideoCaptureMode.VIDEO),
+    selectedTimelapseIntervalMsState: MutableState<Long> = mutableStateOf(TimelapseConfig.DEFAULT_INTERVAL_MS),
+    selectedTimelapseOutputFpsState: MutableIntState = mutableIntStateOf(TimelapseConfig.DEFAULT_OUTPUT_FPS),
+    dimScreenDuringTimelapseState: MutableState<Boolean> = mutableStateOf(false),
+    skyHyperlapseStartPresetState: MutableState<SkyHyperlapsePreset> = mutableStateOf(SkyHyperlapsePreset.SUNSET),
+    skyHyperlapseEndPresetState: MutableState<SkyHyperlapsePreset> = mutableStateOf(SkyHyperlapsePreset.MIDNIGHT),
+    skyHyperlapseDurationSecondsState: MutableIntState = mutableIntStateOf(10),
+    skyHyperlapseCustomStartAzimuthState: MutableState<Float> = mutableFloatStateOf(SkyHyperlapsePreset.SUNSET.azimuthDeg),
+    skyHyperlapseCustomStartElevationState: MutableState<Float> = mutableFloatStateOf(SkyHyperlapsePreset.SUNSET.elevationDeg),
+    skyHyperlapseCustomEndAzimuthState: MutableState<Float> = mutableFloatStateOf(SkyHyperlapsePreset.MIDNIGHT.azimuthDeg),
+    skyHyperlapseCustomEndElevationState: MutableState<Float> = mutableFloatStateOf(SkyHyperlapsePreset.MIDNIGHT.elevationDeg),
 ) {
     var isActive by mutableStateOf(initialIsActive)
     var zenMode by mutableStateOf(false)
@@ -366,6 +385,41 @@ internal class WorldScreenState(
     var selectedVideoResolution by selectedVideoResolutionState
     var selectedVideoAudioMode by selectedVideoAudioModeState
     var selectedReplayWindowSeconds by selectedReplayWindowSecondsState
+    var selectedVideoCaptureMode by selectedVideoCaptureModeState
+    var selectedTimelapseIntervalMs by selectedTimelapseIntervalMsState
+    var selectedTimelapseOutputFps by selectedTimelapseOutputFpsState
+    var dimScreenDuringTimelapse by dimScreenDuringTimelapseState
+    var timelapseDimScreenDismissed by mutableStateOf(false)
+    var skyHyperlapseStartPreset by skyHyperlapseStartPresetState
+    var skyHyperlapseEndPreset by skyHyperlapseEndPresetState
+    var skyHyperlapseDurationSeconds by skyHyperlapseDurationSecondsState
+    var skyHyperlapseCustomStartAzimuthDeg by skyHyperlapseCustomStartAzimuthState
+    var skyHyperlapseCustomStartElevationDeg by skyHyperlapseCustomStartElevationState
+    var skyHyperlapseCustomEndAzimuthDeg by skyHyperlapseCustomEndAzimuthState
+    var skyHyperlapseCustomEndElevationDeg by skyHyperlapseCustomEndElevationState
+    var skyHyperlapseRestoreState by mutableStateOf<PhototoolsSkyState?>(null)
+
+    fun restoreSkyHyperlapseEnvironment() {
+        val prior = skyHyperlapseRestoreState ?: return
+        skyHyperlapseRestoreState = null
+        if (rlvaEnabled && !host.session.rlva.canSetEnvironment()) return
+        val restoredSky = PhototoolsSkyPresets.resolveSkyForState(
+            activePreset = prior.activePreset,
+            sunAzimuthDeg = prior.sunAzimuthDeg,
+            sunElevationDeg = prior.sunElevationDeg,
+        )
+        if (restoredSky == null) {
+            host.session.clearFixedEnvironment()
+        } else {
+            host.session.setFixedEnvironment(restoredSky, Env.DEFAULT_WATER)
+        }
+        host.auroraWeather.setPhototoolsSkyPreset(
+            preset = prior.activePreset,
+            azimuthDeg = prior.sunAzimuthDeg,
+            elevationDeg = prior.sunElevationDeg,
+            activeAssetId = prior.activeAssetId,
+        )
+    }
     var dockedDetent by dockedDetentState
     var lastNonPeekDetent by lastNonPeekDetentState
 
@@ -481,6 +535,7 @@ internal class WorldScreenState(
     }
     var poserSelectedGroup by mutableStateOf(PoseBoneGroup.HEAD_SPINE)
     var poserSelectedBone by mutableStateOf(PoseBoneGroup.HEAD_SPINE.joints.first().boneName)
+    var poserIkMode by mutableStateOf(false)
     val buildBatchPositionHistory = BuildBatchPositionHistory()
     var buildExternalTransformSyncRevision by mutableIntStateOf(0)
     var quickTouchBanner by mutableStateOf<Pair<PickHit, String>?>(null)
@@ -521,6 +576,7 @@ internal class WorldScreenState(
     var contactSheetStudioBackdrop by mutableStateOf(StudioBackdropMode.WORLD)
     var contactSheetMetadata by mutableStateOf(SnapshotMetadata())
     var contactSheetCanDismiss by mutableStateOf(true)
+    var contactSheetTrimPending by mutableStateOf(false)
     var retakingTurnaroundTileIndex by mutableStateOf<Int?>(null)
     internal var turnaroundCaptureJob: Job? = null
 
@@ -626,6 +682,7 @@ internal class WorldScreenState(
     var prevActiveTool by mutableStateOf(ActiveWorldTool.NONE)
     var camControlsExpanded by mutableStateOf(false)
     var prevCamControlsExpanded by mutableStateOf(false)
+    var postureExpanded by mutableStateOf(false)
     var desktopCameraHudVisible by mutableStateOf(host.desktopCameraHudVisible.value)
     var hasDesktopTaskbar by mutableStateOf(false)
     var onToggleDesktopCameraHud: () -> Unit = host::toggleDesktopCameraHudVisible
@@ -736,6 +793,11 @@ internal class WorldScreenState(
     var isSeated by mutableStateOf(host.session.isSeated.value)
     var isGroundSitting by mutableStateOf(host.session.isGroundSitting.value)
     var scriptControls by mutableStateOf(host.session.scriptControls.value)
+    var regionBorderGuard by mutableStateOf(host.session.regionBorderGuard.value)
+    var regionCrossingFailureCount by mutableLongStateOf(host.session.regionCrossingFailureCount.value)
+    var agentPosition by mutableStateOf(host.session.agentPosition.value)
+    var headingDegrees by mutableStateOf(host.session.headingDegrees.value)
+    var vehicleCockpitState by mutableStateOf(VehicleCockpitControlState())
     var isFlying by mutableStateOf(host.session.isFlying.value)
     var alwaysRun by mutableStateOf(host.session.alwaysRun.value)
     var parcelAllowsFly by mutableStateOf(host.session.parcelAllowsFly.value)
@@ -871,6 +933,7 @@ internal class WorldScreenState(
         quickBuyTarget != null ||
         activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
         hudMenuOpen ||
+        toolbarButtonsPickerEdge != null ||
         hudLoupeActive ||
         hudEditLayoutMode ||
         chatMiniFeedExpanded ||
@@ -1192,7 +1255,8 @@ internal class WorldScreenState(
                 selectedPick = null
                 camControlsExpanded = false
                 if (activeTool == ActiveWorldTool.VOICE_MIXER) openTool(ActiveWorldTool.NONE)
-                onOpenDockedPane(SplitCockpitPane.VOICE)
+                host.openSoundTargetKey.value = SOUND_VOICE_PANEL_KEY
+                onOpenDockedPane(SplitCockpitPane.SOUND)
             }
 
             toggle -> toggleTool(ActiveWorldTool.VOICE_MIXER)
@@ -1290,7 +1354,66 @@ internal class WorldScreenState(
         touchFirePressed = pressed
     }
 
+    fun currentVehicleTelemetrySnapshot(): VehicleTelemetrySnapshot = VehicleTelemetrySnapshot(
+        horizontalSpeedMps = regionBorderGuard.horizontalSpeedMps,
+        headingDegrees = headingDegrees,
+        altitudeMeters = agentPosition?.z,
+    )
+
+    fun resetVehicleCockpitInputs(clearStandardPadPreference: Boolean = false) {
+        vehicleCockpitState = applyVehicleCockpitReset(
+            controlState = vehicleCockpitState,
+            clearStandardPadPreference = clearStandardPadPreference,
+        )
+    }
+
+    fun toggleVehicleThrottleLatch(direction: Int) {
+        vehicleCockpitState = applyVehicleThrottleLatchToggle(vehicleCockpitState, direction)
+    }
+
+    fun stopVehicleThrottle() {
+        vehicleCockpitState = vehicleCockpitState.copy(
+            latchedThrottle = 0,
+            autoSlowTriggered = false,
+        )
+        fwdStepJob?.cancel()
+        stepFwd = 0
+    }
+
+    fun toggleVehicleThrottleMode() {
+        val nextMode = if (vehicleCockpitState.throttleMode == VehicleThrottleMode.CONTINUOUS_LATCH) {
+            VehicleThrottleMode.GEAR_STEP
+        } else {
+            VehicleThrottleMode.CONTINUOUS_LATCH
+        }
+        vehicleCockpitState = applyVehicleThrottleModeChange(vehicleCockpitState, nextMode)
+    }
+
+    fun nudgeVehicleSteeringTrim(direction: Int) {
+        vehicleCockpitState = applyVehicleSteeringTrimNudge(vehicleCockpitState, direction)
+        pulseTurnStep(direction)
+    }
+
+    fun centerVehicleSteeringTrim() {
+        vehicleCockpitState = vehicleCockpitState.copy(steeringTrim = 0)
+    }
+
+    fun toggleVehicleAutoSlow() {
+        vehicleCockpitState = vehicleCockpitState.copy(
+            autoSlowEnabled = !vehicleCockpitState.autoSlowEnabled,
+            autoSlowTriggered = false,
+        )
+    }
+
+    fun setVehiclePreferStandardPad(preferStandard: Boolean) {
+        vehicleCockpitState = vehicleCockpitState.copy(
+            preferStandardPad = preferStandard,
+            latchedThrottle = if (preferStandard) 0 else vehicleCockpitState.latchedThrottle,
+        )
+    }
+
     fun releaseScriptControlsWithHaptic() {
+        resetVehicleCockpitInputs(clearStandardPadPreference = true)
         if (host.session.state.value == ConnectionState.CONNECTED) {
             performHaptic(HapticEffect.CHIP_TAP)
             host.session.releaseScriptControls()
@@ -1350,6 +1473,80 @@ internal class WorldScreenState(
         }
     }
 
+    fun cancelVerticalStep() {
+        upStepJob?.cancel()
+        upStepJob = null
+        stepUp = 0
+    }
+
+    fun currentHudMovementActionState(
+        locomotion: AoLocomotionState = host.session.locomotion.value,
+    ): HudMovementActionState = HudMovementActionState(
+        isConnected = isConnected,
+        isSeated = isSeated,
+        isGroundSitting = isGroundSitting,
+        isFlying = isFlying,
+        isLocomotionFlying = locomotion.isFlying || locomotion.isFlyingSlow,
+        isFalling = locomotion.isFalling,
+        isJumping = locomotion.isJumping,
+        parcelAllowsFly = parcelAllowsFly,
+        rlvaCanFly = rlvaCanFly,
+        rlvaCanSitGround = rlvaCanSitGround,
+        rlvaCanUnsit = rlvaCanUnsit,
+        postureExpanded = postureExpanded,
+    )
+
+    fun currentHudToolbarActiveIndicators(): HudToolbarActiveIndicators = HudToolbarActiveIndicators(
+        activeTool = activeTool,
+        postureExpanded = postureExpanded,
+        camControlsExpanded = camControlsExpanded,
+        isSeated = isSeated,
+        isFlying = isFlying,
+        hasVisibleWornHuds = visibleHudIds.isNotEmpty(),
+        miniMapVisible = miniMapState.visible,
+        aoEnabled = aoRuntime.enabled,
+        poserEnabled = avatarPoseState.enabled,
+    )
+
+    fun createHudMovementActionDispatcher(
+        locomotionProvider: () -> AoLocomotionState = { host.session.locomotion.value },
+    ): HudMovementActionDispatcher = createHudMovementActionDispatcher(
+        host = host,
+        stateProvider = { currentHudMovementActionState(locomotionProvider()) },
+        onSetPostureExpanded = { postureExpanded = it },
+        onCancelVerticalStep = ::cancelVerticalStep,
+        onPostureHaptic = { performHaptic(HapticEffect.CHIP_TAP) },
+        onFlyToggleHaptic = { nextFly -> LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled) },
+    )
+
+    fun dispatchHudToolbarAction(actionId: String) {
+        val movementDispatcher = createHudMovementActionDispatcher()
+        dispatchHudToolbarCatalogAction(
+            actionId = actionId,
+            host = host,
+            onOpenMoreDestination = onOpenMoreDestination,
+            onOpenWorldMap = onOpenWorldMap,
+            onToggleWorldTool = { tool ->
+                if (activeTool == tool) {
+                    activeTool = ActiveWorldTool.NONE
+                } else {
+                    openTool(tool)
+                }
+            },
+            onToggleCameraControls = { setCameraControlsExpanded(!camControlsExpanded) },
+            onToggleFly = {
+                val _ = movementDispatcher.toggleFly()
+            },
+            onToggleSit = {
+                val _ = movementDispatcher.toggleSit()
+            },
+            onOpenHudMenu = { hudMenuOpen = true },
+            onTogglePosture = {
+                val _ = movementDispatcher.togglePosture()
+            },
+        )
+    }
+
     fun currentSnapshotMetadata(): SnapshotMetadata {
         val region = host.session.region.value
         val pos = host.session.agentPosition.value
@@ -1364,6 +1561,8 @@ internal class WorldScreenState(
             photographerName = host.session.selfName,
             includeLocation = true,
             includePhotographer = false,
+            includeOutfitCredits = false,
+            outfitCredits = captureSnapshotOutfitCredits(host.session),
         )
     }
 

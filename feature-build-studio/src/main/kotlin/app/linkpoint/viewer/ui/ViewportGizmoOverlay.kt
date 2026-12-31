@@ -1,7 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,8 +14,13 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -28,6 +33,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -35,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -59,6 +66,7 @@ import app.linkpoint.viewer.world.shared.ProjectedAxisHandle
 import app.linkpoint.viewer.world.shared.ProjectedClearanceSpan
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedHiddenSelectionOutline
+import app.linkpoint.viewer.world.shared.ProjectedIkEffector
 import app.linkpoint.viewer.world.shared.ProjectedJointPin
 import app.linkpoint.viewer.world.shared.ProjectedLightRadiusSphere
 import app.linkpoint.viewer.world.shared.ProjectedMeasurePin
@@ -153,6 +161,158 @@ fun resolveViewportGizmoColors(
     )
 }
 
+data class ViewportGizmoCompositionMetrics(
+    var overlayCompositions: Int = 0,
+)
+
+val LocalViewportGizmoCompositionMetrics =
+    staticCompositionLocalOf<ViewportGizmoCompositionMetrics?> { null }
+
+private data class LightRadiusBadgeModel(
+    val localId: Long,
+    val radiusMeters: Float,
+    val colorR: Float,
+    val colorG: Float,
+    val colorB: Float,
+)
+
+private data class MeasureRulerBadgeModel(
+    val totalMeters: Float,
+    val deltaX: Float,
+    val deltaY: Float,
+    val deltaZ: Float,
+)
+
+private data class ClearanceBadgeModel(
+    val index: Int,
+    val axis: GizmoAxis,
+    val gapMeters: Float,
+)
+
+private data class AvatarSilhouetteBadgeModel(
+    val heightMeters: Float,
+    val clearanceInsufficient: Boolean,
+    val measuredVerticalClearanceMeters: Float?,
+)
+
+private data class TerrainBrushBadgeModel(
+    val isBlocked: Boolean,
+    val isSampleMode: Boolean,
+    val sampleCenterZ: Float,
+    val lockedHeightMeters: Float?,
+    val actionLabel: String,
+    val radiusMeters: Float,
+)
+
+private data class GizmoModeBarModel(
+    val mode: GizmoMode,
+    val coordFrame: GizmoCoordFrame,
+    val snapEnabled: Boolean,
+    val showAvatarSilhouette: Boolean,
+    val avatarHeightMeters: Float,
+    val hasBothMeasurePins: Boolean,
+    val hasAnyMeasurePin: Boolean,
+)
+
+private data class GizmoStructuralUiState(
+    val lightRadiusBadges: List<LightRadiusBadgeModel>,
+    val deltaText: String?,
+    val measureRulerBadge: MeasureRulerBadgeModel?,
+    val showMeasurePinAHint: Boolean,
+    val clearanceBadges: List<ClearanceBadgeModel>,
+    val avatarSilhouetteBadge: AvatarSilhouetteBadgeModel?,
+    val terrainBrushBadge: TerrainBrushBadgeModel?,
+    val modeBar: GizmoModeBarModel?,
+)
+
+private fun buildGizmoStructuralUiState(state: ProjectedGizmoState): GizmoStructuralUiState {
+    val lightRadiusBadges = if (state.lightRadiusSpheres.isEmpty()) {
+        emptyList()
+    } else {
+        state.lightRadiusSpheres.mapNotNull { sphere ->
+            if (sphere.labelScreenX == null || sphere.labelScreenY == null) {
+                null
+            } else {
+                LightRadiusBadgeModel(
+                    localId = sphere.localId,
+                    radiusMeters = sphere.radiusMeters,
+                    colorR = sphere.colorR,
+                    colorG = sphere.colorG,
+                    colorB = sphere.colorB,
+                )
+            }
+        }
+    }
+    val deltaText = state.deltaLabel?.takeIf { it.isNotBlank() }
+    val isMeasureMode = state.mode == GizmoMode.MEASURE && !state.isPoserMode
+    val measure = if (isMeasureMode) state.measureState else null
+    val ruler = measure?.ruler
+    val measureRulerBadge = if (ruler != null && ruler.hasSegment && deltaText == null) {
+        MeasureRulerBadgeModel(
+            totalMeters = ruler.totalMeters,
+            deltaX = ruler.deltaX,
+            deltaY = ruler.deltaY,
+            deltaZ = ruler.deltaZ,
+        )
+    } else {
+        null
+    }
+    val showMeasurePinAHint = ruler != null && !ruler.hasSegment && ruler.pointA != null && deltaText == null
+    val clearanceBadges = if (measure == null || measure.clearanceSpans.isEmpty()) {
+        emptyList()
+    } else {
+        measure.clearanceSpans.take(MAX_VISIBLE_CLEARANCE_BADGES).mapIndexed { index, span ->
+            ClearanceBadgeModel(
+                index = index,
+                axis = span.axis,
+                gapMeters = span.gapMeters,
+            )
+        }
+    }
+    val avatarSilhouetteBadge = measure?.avatarSilhouette?.let { silhouette ->
+        AvatarSilhouetteBadgeModel(
+            heightMeters = silhouette.heightMeters,
+            clearanceInsufficient = silhouette.clearanceInsufficient,
+            measuredVerticalClearanceMeters = silhouette.measuredVerticalClearanceMeters,
+        )
+    }
+    val terrainBrushBadge = state.terrainBrush?.let { brush ->
+        TerrainBrushBadgeModel(
+            isBlocked = brush.isBlocked,
+            isSampleMode = brush.isSampleMode,
+            sampleCenterZ = if (brush.isSampleMode) brush.centerWorld.z else 0f,
+            lockedHeightMeters = brush.lockedHeightMeters,
+            actionLabel = brush.actionLabel,
+            radiusMeters = brush.radiusMeters,
+        )
+    }
+    val modeBar = if (!state.isPoserMode && state.terrainBrush == null) {
+        val barMeasure = if (state.mode == GizmoMode.MEASURE) state.measureState else null
+        GizmoModeBarModel(
+            mode = state.mode,
+            coordFrame = state.coordFrame,
+            snapEnabled = state.snapEnabled,
+            showAvatarSilhouette = barMeasure?.showAvatarSilhouette == true,
+            avatarHeightMeters = barMeasure?.avatarHeightMeters
+                ?: app.linkpoint.viewer.world.shared.ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS,
+            hasBothMeasurePins = barMeasure?.ruler?.hasSegment == true,
+            hasAnyMeasurePin = barMeasure?.ruler != null,
+        )
+    } else {
+        null
+    }
+    return GizmoStructuralUiState(
+        lightRadiusBadges = lightRadiusBadges,
+        deltaText = deltaText,
+        measureRulerBadge = measureRulerBadge,
+        showMeasurePinAHint = showMeasurePinAHint,
+        clearanceBadges = clearanceBadges,
+        avatarSilhouetteBadge = avatarSilhouetteBadge,
+        terrainBrushBadge = terrainBrushBadge,
+        modeBar = modeBar,
+    )
+}
+
 /**
  * Shared screen-projected 3D gizmo overlay layered beside `ProjectedWorldLabelOverlay` and
  * `StylusHoverReticleOverlay` in `WorldScreen`.
@@ -180,8 +340,19 @@ fun ViewportGizmoOverlay(
     horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.LEADING,
 ) {
     if (!visible) return
-    val state by stateFlow.collectAsStateWithLifecycle()
-    if (!state.active) return
+    val compositionMetrics = LocalViewportGizmoCompositionMetrics.current
+    if (compositionMetrics != null) {
+        compositionMetrics.overlayCompositions++
+    }
+    val stateHolder = stateFlow.collectAsStateWithLifecycle()
+    val isActive by remember(stateHolder) {
+        derivedStateOf { stateHolder.value.active }
+    }
+    if (!isActive) return
+
+    val structuralState by remember(stateHolder) {
+        derivedStateOf { buildGizmoStructuralUiState(stateHolder.value) }
+    }
 
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -231,21 +402,21 @@ fun ViewportGizmoOverlay(
     val blockedTerrainRingColor = gizmoColors.blockedTerrainRingColor
     val densitySpacing = LocalLinkpointDensity.current
 
-    BoxWithConstraints(
+    val marginPx = with(density) { 12.dp.toPx() }
+    val badgeOffsetYPx = with(density) { 44.dp.toPx() }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .testTag("viewport_gizmo_overlay"),
     ) {
-        val maxWidthPx = with(density) { maxWidth.toPx() }
-        val maxHeightPx = with(density) { maxHeight.toPx() }
-        val marginPx = with(density) { 12.dp.toPx() }
-        val badgeOffsetYPx = with(density) { 44.dp.toPx() }
-
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("viewport_gizmo_canvas"),
         ) {
+            val state = stateHolder.value
+            if (!state.active) return@Canvas
             val activeAxis = (state.activeHandle as? GizmoHandleId.Axis)?.axis
             val hoveredAxis = (state.hoveredHandle as? GizmoHandleId.Axis)?.axis
             val alphaMultiplier = if (state.locked) 0.4f else 1f
@@ -391,6 +562,21 @@ fun ViewportGizmoOverlay(
                             selectedPinRadiusPx = selectedPinRadiusPx,
                         )
                     }
+                    val activeIkLimb = (state.activeHandle as? GizmoHandleId.IkEffector)?.limb
+                    val hoveredIkLimb = (state.hoveredHandle as? GizmoHandleId.IkEffector)?.limb
+                    for (effector in state.ikEffectors) {
+                        drawProjectedIkEffector(
+                            effector = effector,
+                            isActive = activeIkLimb == effector.limb,
+                            isHovered = hoveredIkLimb == effector.limb,
+                            activeColor = highlightColor,
+                            selectedColor = selectedPinColor,
+                            groundedColor = cs.tertiary,
+                            idleColor = cs.secondary,
+                            haloColor = haloColor,
+                            radiusPx = selectedPinRadiusPx * 1.45f,
+                        )
+                    }
                 } else {
                     val pivot = Offset(state.pivotScreenX, state.pivotScreenY)
                     drawCircle(
@@ -408,59 +594,69 @@ fun ViewportGizmoOverlay(
             }
         }
 
-        for (sphere in state.lightRadiusSpheres) {
-            val labelX = sphere.labelScreenX ?: continue
-            val labelY = sphere.labelScreenY ?: continue
-            val radiusLabel = "${LocaleFormatters.formatDecimal(sphere.radiusMeters, decimals = 1)} m"
-            val badgeTint = resolveLightSphereTintColor(sphere, fallbackColor = highlightColor)
-            ThemedSurface(
-                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                modifier = Modifier
-                    .clampedFloatingBadgeLayout(
-                        targetX = labelX,
-                        targetY = labelY,
-                        safeLeftPx = safeLeftPx,
-                        safeTopPx = safeTopPx,
-                        safeRightPx = safeRightPx,
-                        safeBottomPx = safeBottomPx,
-                        marginPx = marginPx,
-                        maxWidthPx = maxWidthPx,
-                        maxHeightPx = maxHeightPx,
-                    )
-                    .testTag("viewport_gizmo_light_radius_badge_${sphere.localId}"),
-            ) {
-                Text(
-                    text = radiusLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = badgeTint,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(
-                        horizontal = densitySpacing.compactSpacing,
-                        vertical = densitySpacing.compactSpacing / 2,
-                    ),
+        for (badge in structuralState.lightRadiusBadges) {
+            key(badge.localId) {
+                val radiusLabel = "${LocaleFormatters.formatDecimal(badge.radiusMeters, decimals = 1)} m"
+                val badgeTint = resolveLightSphereTintColor(
+                    colorR = badge.colorR,
+                    colorG = badge.colorG,
+                    colorB = badge.colorB,
+                    fallbackColor = highlightColor,
                 )
+                ThemedSurface(
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    modifier = Modifier
+                        .clampedFloatingBadgeLayout(
+                            targetPosition = {
+                                val sphere = stateHolder.value.lightRadiusSpheres.firstOrNull {
+                                    it.localId == badge.localId
+                                }
+                                val labelX = sphere?.labelScreenX
+                                val labelY = sphere?.labelScreenY
+                                if (labelX != null && labelY != null) Offset(labelX, labelY) else null
+                            },
+                            safeLeftPx = safeLeftPx,
+                            safeTopPx = safeTopPx,
+                            safeRightPx = safeRightPx,
+                            safeBottomPx = safeBottomPx,
+                            marginPx = marginPx,
+                        )
+                        .testTag("viewport_gizmo_light_radius_badge_${badge.localId}"),
+                ) {
+                    Text(
+                        text = radiusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = badgeTint,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(
+                            horizontal = densitySpacing.compactSpacing,
+                            vertical = densitySpacing.compactSpacing / 2,
+                        ),
+                    )
+                }
             }
         }
 
-        val deltaText = state.deltaLabel?.takeIf { it.isNotBlank() }
+        val deltaText = structuralState.deltaText
         if (deltaText != null) {
-            val targetX = state.pivotScreenX
-            val targetY = (state.pivotScreenY - badgeOffsetYPx).coerceAtLeast(safeTopPx + marginPx)
             ThemedSurface(
                 role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 modifier = Modifier
                     .clampedFloatingBadgeLayout(
-                        targetX = targetX,
-                        targetY = targetY,
+                        targetPosition = {
+                            val current = stateHolder.value
+                            Offset(
+                                x = current.pivotScreenX,
+                                y = (current.pivotScreenY - badgeOffsetYPx).coerceAtLeast(safeTopPx + marginPx),
+                            )
+                        },
                         safeLeftPx = safeLeftPx,
                         safeTopPx = safeTopPx,
                         safeRightPx = safeRightPx,
                         safeBottomPx = safeBottomPx,
                         marginPx = marginPx,
-                        maxWidthPx = maxWidthPx,
-                        maxHeightPx = maxHeightPx,
                     )
                     .linkpointPoliteStatus(mergeDescendants = true)
                     .testTag("viewport_gizmo_delta_badge"),
@@ -479,222 +675,238 @@ fun ViewportGizmoOverlay(
             }
         }
 
-        if (state.mode == GizmoMode.MEASURE && !state.isPoserMode) {
-            val measure = state.measureState
-            val ruler = measure?.ruler
-            if (ruler != null && ruler.hasSegment && deltaText == null) {
-                val totalLabel = "${LocaleFormatters.formatDecimal(ruler.totalMeters, decimals = 2)} m"
-                val deltaXLabel = LocaleFormatters.formatSignedMeters(ruler.deltaX)
-                val deltaYLabel = LocaleFormatters.formatSignedMeters(ruler.deltaY)
-                val deltaZLabel = LocaleFormatters.formatSignedMeters(ruler.deltaZ)
-                val deltasLine = viewerStringResource(
-                    "world_build_studio_measure_deltas",
-                    "ΔX %1\$s · ΔY %2\$s · ΔZ %3\$s",
-                    deltaXLabel,
-                    deltaYLabel,
-                    deltaZLabel,
+        val measureRulerBadge = structuralState.measureRulerBadge
+        if (measureRulerBadge != null) {
+            val totalLabel = "${LocaleFormatters.formatDecimal(measureRulerBadge.totalMeters, decimals = 2)} m"
+            val deltaXLabel = LocaleFormatters.formatSignedMeters(measureRulerBadge.deltaX)
+            val deltaYLabel = LocaleFormatters.formatSignedMeters(measureRulerBadge.deltaY)
+            val deltaZLabel = LocaleFormatters.formatSignedMeters(measureRulerBadge.deltaZ)
+            val deltasLine = viewerStringResource(
+                "world_build_studio_measure_deltas",
+                "ΔX %1\$s · ΔY %2\$s · ΔZ %3\$s",
+                deltaXLabel,
+                deltaYLabel,
+                deltaZLabel,
+            )
+            ThemedSurface(
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                modifier = Modifier
+                    .clampedFloatingBadgeLayout(
+                        targetPosition = {
+                            val ruler = stateHolder.value.measureState?.ruler ?: return@clampedFloatingBadgeLayout null
+                            Offset(
+                                x = ruler.midpointScreenX,
+                                y = (ruler.midpointScreenY - badgeOffsetYPx).coerceAtLeast(safeTopPx + marginPx),
+                            )
+                        },
+                        safeLeftPx = safeLeftPx,
+                        safeTopPx = safeTopPx,
+                        safeRightPx = safeRightPx,
+                        safeBottomPx = safeBottomPx,
+                        marginPx = marginPx,
+                    )
+                    .linkpointPoliteStatus(mergeDescendants = true)
+                    .testTag("viewport_gizmo_measure_badge"),
+            ) {
+                val frostedCs = MaterialTheme.colorScheme
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(
+                        horizontal = densitySpacing.listSpacing,
+                        vertical = densitySpacing.compactSpacing,
+                    ),
+                ) {
+                    Text(
+                        text = totalLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = frostedCs.onSurface,
+                    )
+                    Text(
+                        text = deltasLine,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = frostedCs.onSurfaceVariant,
+                    )
+                }
+            }
+        } else if (structuralState.showMeasurePinAHint) {
+            ThemedSurface(
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                modifier = Modifier
+                    .clampedFloatingBadgeLayout(
+                        targetPosition = {
+                            val pinA = stateHolder.value.measureState?.ruler?.pointA
+                                ?: return@clampedFloatingBadgeLayout null
+                            Offset(
+                                x = pinA.screenX,
+                                y = (pinA.screenY - badgeOffsetYPx).coerceAtLeast(safeTopPx + marginPx),
+                            )
+                        },
+                        safeLeftPx = safeLeftPx,
+                        safeTopPx = safeTopPx,
+                        safeRightPx = safeRightPx,
+                        safeBottomPx = safeBottomPx,
+                        marginPx = marginPx,
+                    )
+                    .linkpointPoliteStatus(mergeDescendants = true)
+                    .testTag("viewport_gizmo_measure_hint"),
+            ) {
+                val innerCs = MaterialTheme.colorScheme
+                Text(
+                    text = stringResource(BuildStudioR.string.world_build_studio_measure_pin_a_hint),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = innerCs.onSurface,
+                    modifier = Modifier.padding(
+                        horizontal = densitySpacing.listSpacing,
+                        vertical = densitySpacing.compactSpacing,
+                    ),
+                )
+            }
+        }
+
+        for (badge in structuralState.clearanceBadges) {
+            key(badge.index) {
+                val axisLetter = when (badge.axis) {
+                    GizmoAxis.X -> "X"
+                    GizmoAxis.Y -> "Y"
+                    GizmoAxis.Z -> "Z"
+                }
+                val gapFormatted = "${LocaleFormatters.formatDecimal(badge.gapMeters, decimals = 2)} m"
+                val badgeText = stringResource(
+                    BuildStudioR.string.world_build_studio_measure_clearance_badge,
+                    axisLetter,
+                    gapFormatted,
                 )
                 ThemedSurface(
                     role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     modifier = Modifier
                         .clampedFloatingBadgeLayout(
-                            targetX = ruler.midpointScreenX,
-                            targetY = (ruler.midpointScreenY - badgeOffsetYPx).coerceAtLeast(safeTopPx + marginPx),
+                            targetPosition = {
+                                val span = stateHolder.value.measureState?.clearanceSpans?.getOrNull(badge.index)
+                                    ?: return@clampedFloatingBadgeLayout null
+                                Offset(span.midpointScreenX, span.midpointScreenY)
+                            },
                             safeLeftPx = safeLeftPx,
                             safeTopPx = safeTopPx,
                             safeRightPx = safeRightPx,
                             safeBottomPx = safeBottomPx,
                             marginPx = marginPx,
-                            maxWidthPx = maxWidthPx,
-                            maxHeightPx = maxHeightPx,
                         )
                         .linkpointPoliteStatus(mergeDescendants = true)
-                        .testTag("viewport_gizmo_measure_badge"),
+                        .testTag("viewport_gizmo_clearance_badge_${badge.index}"),
                 ) {
-                    val frostedCs = MaterialTheme.colorScheme
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(
-                            horizontal = densitySpacing.listSpacing,
-                            vertical = densitySpacing.compactSpacing,
-                        ),
-                    ) {
-                        Text(
-                            text = totalLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = frostedCs.onSurface,
-                        )
-                        Text(
-                            text = deltasLine,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = frostedCs.onSurfaceVariant,
-                        )
-                    }
-                }
-            } else if (ruler != null && !ruler.hasSegment && ruler.pointA != null && deltaText == null) {
-                val pinA = ruler.pointA!!
-                ThemedSurface(
-                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                    modifier = Modifier
-                        .clampedFloatingBadgeLayout(
-                            targetX = pinA.screenX,
-                            targetY = (pinA.screenY - badgeOffsetYPx).coerceAtLeast(safeTopPx + marginPx),
-                            safeLeftPx = safeLeftPx,
-                            safeTopPx = safeTopPx,
-                            safeRightPx = safeRightPx,
-                            safeBottomPx = safeBottomPx,
-                            marginPx = marginPx,
-                            maxWidthPx = maxWidthPx,
-                            maxHeightPx = maxHeightPx,
-                        )
-                        .linkpointPoliteStatus(mergeDescendants = true)
-                        .testTag("viewport_gizmo_measure_hint"),
-                ) {
-                    val innerCs = MaterialTheme.colorScheme
+                    val surfaceCs = MaterialTheme.colorScheme
                     Text(
-                        text = stringResource(BuildStudioR.string.world_build_studio_measure_pin_a_hint),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = innerCs.onSurface,
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = surfaceCs.onSurface,
                         modifier = Modifier.padding(
                             horizontal = densitySpacing.listSpacing,
                             vertical = densitySpacing.compactSpacing,
                         ),
                     )
-                }
-            }
-
-            if (measure != null) {
-                measure.clearanceSpans.take(MAX_VISIBLE_CLEARANCE_BADGES).forEachIndexed { index, span ->
-                    val axisLetter = when (span.axis) {
-                        GizmoAxis.X -> "X"
-                        GizmoAxis.Y -> "Y"
-                        GizmoAxis.Z -> "Z"
-                    }
-                    val gapFormatted = "${LocaleFormatters.formatDecimal(span.gapMeters, decimals = 2)} m"
-                    val badgeText = stringResource(
-                        BuildStudioR.string.world_build_studio_measure_clearance_badge,
-                        axisLetter,
-                        gapFormatted,
-                    )
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                        modifier = Modifier
-                            .clampedFloatingBadgeLayout(
-                                targetX = span.midpointScreenX,
-                                targetY = span.midpointScreenY,
-                                safeLeftPx = safeLeftPx,
-                                safeTopPx = safeTopPx,
-                                safeRightPx = safeRightPx,
-                                safeBottomPx = safeBottomPx,
-                                marginPx = marginPx,
-                                maxWidthPx = maxWidthPx,
-                                maxHeightPx = maxHeightPx,
-                            )
-                            .linkpointPoliteStatus(mergeDescendants = true)
-                            .testTag("viewport_gizmo_clearance_badge_$index"),
-                    ) {
-                        val surfaceCs = MaterialTheme.colorScheme
-                        Text(
-                            text = badgeText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = surfaceCs.onSurface,
-                            modifier = Modifier.padding(
-                                horizontal = densitySpacing.listSpacing,
-                                vertical = densitySpacing.compactSpacing,
-                            ),
-                        )
-                    }
-                }
-
-                measure.avatarSilhouette?.let { silhouette ->
-                    val targetHeightFormatted = LocaleFormatters.formatMeters(silhouette.heightMeters)
-                    val avatarBadgeText = if (silhouette.clearanceInsufficient && silhouette.measuredVerticalClearanceMeters != null) {
-                        val measuredFormatted = "${LocaleFormatters.formatDecimal(silhouette.measuredVerticalClearanceMeters!!, decimals = 2)} m"
-                        stringResource(
-                            BuildStudioR.string.world_build_studio_measure_avatar_low_clearance,
-                            measuredFormatted,
-                            targetHeightFormatted,
-                        )
-                    } else {
-                        targetHeightFormatted
-                    }
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                        modifier = Modifier
-                            .clampedFloatingBadgeLayout(
-                                targetX = silhouette.headScreenX,
-                                targetY = (silhouette.headScreenY - badgeOffsetYPx * 0.6f).coerceAtLeast(safeTopPx + marginPx),
-                                safeLeftPx = safeLeftPx,
-                                safeTopPx = safeTopPx,
-                                safeRightPx = safeRightPx,
-                                safeBottomPx = safeBottomPx,
-                                marginPx = marginPx,
-                                maxWidthPx = maxWidthPx,
-                                maxHeightPx = maxHeightPx,
-                            )
-                            .linkpointPoliteStatus(mergeDescendants = true)
-                            .testTag("viewport_gizmo_avatar_badge"),
-                    ) {
-                        val sheetCs = MaterialTheme.colorScheme
-                        Text(
-                            text = avatarBadgeText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (silhouette.clearanceInsufficient) avatarWarnColor else sheetCs.onSurface,
-                            modifier = Modifier.padding(
-                                horizontal = densitySpacing.listSpacing,
-                                vertical = densitySpacing.compactSpacing,
-                            ),
-                        )
-                    }
                 }
             }
         }
 
-        val terrainBrush = state.terrainBrush
-        if (terrainBrush != null) {
-            val radiusFormatted = LocaleFormatters.formatDecimal(terrainBrush.radiusMeters, decimals = 1)
-            val badgeText = when {
-                terrainBrush.isBlocked -> stringResource(BuildStudioR.string.world_terrain_sculpt_ring_blocked)
+        val avatarSilhouetteBadge = structuralState.avatarSilhouetteBadge
+        if (avatarSilhouetteBadge != null) {
+            val targetHeightFormatted = LocaleFormatters.formatMeters(avatarSilhouetteBadge.heightMeters)
+            val avatarBadgeText = if (
+                avatarSilhouetteBadge.clearanceInsufficient &&
+                avatarSilhouetteBadge.measuredVerticalClearanceMeters != null
+            ) {
+                val measuredFormatted =
+                    "${LocaleFormatters.formatDecimal(avatarSilhouetteBadge.measuredVerticalClearanceMeters, decimals = 2)} m"
+                stringResource(
+                    BuildStudioR.string.world_build_studio_measure_avatar_low_clearance,
+                    measuredFormatted,
+                    targetHeightFormatted,
+                )
+            } else {
+                targetHeightFormatted
+            }
+            ThemedSurface(
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                modifier = Modifier
+                    .clampedFloatingBadgeLayout(
+                        targetPosition = {
+                            val silhouette = stateHolder.value.measureState?.avatarSilhouette
+                                ?: return@clampedFloatingBadgeLayout null
+                            Offset(
+                                x = silhouette.headScreenX,
+                                y = (silhouette.headScreenY - badgeOffsetYPx * 0.6f).coerceAtLeast(safeTopPx + marginPx),
+                            )
+                        },
+                        safeLeftPx = safeLeftPx,
+                        safeTopPx = safeTopPx,
+                        safeRightPx = safeRightPx,
+                        safeBottomPx = safeBottomPx,
+                        marginPx = marginPx,
+                    )
+                    .linkpointPoliteStatus(mergeDescendants = true)
+                    .testTag("viewport_gizmo_avatar_badge"),
+            ) {
+                val sheetCs = MaterialTheme.colorScheme
+                Text(
+                    text = avatarBadgeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (avatarSilhouetteBadge.clearanceInsufficient) avatarWarnColor else sheetCs.onSurface,
+                    modifier = Modifier.padding(
+                        horizontal = densitySpacing.listSpacing,
+                        vertical = densitySpacing.compactSpacing,
+                    ),
+                )
+            }
+        }
 
-                terrainBrush.isSampleMode -> stringResource(
+        val terrainBrushBadge = structuralState.terrainBrushBadge
+        if (terrainBrushBadge != null) {
+            val radiusFormatted = LocaleFormatters.formatDecimal(terrainBrushBadge.radiusMeters, decimals = 1)
+            val badgeText = when {
+                terrainBrushBadge.isBlocked -> stringResource(BuildStudioR.string.world_terrain_sculpt_ring_blocked)
+
+                terrainBrushBadge.isSampleMode -> stringResource(
                     BuildStudioR.string.world_terrain_sculpt_ring_sample_badge,
-                    LocaleFormatters.formatDecimal(terrainBrush.centerWorld.z, decimals = 1),
+                    LocaleFormatters.formatDecimal(terrainBrushBadge.sampleCenterZ, decimals = 1),
                 )
 
-                terrainBrush.lockedHeightMeters != null -> stringResource(
+                terrainBrushBadge.lockedHeightMeters != null -> stringResource(
                     BuildStudioR.string.world_terrain_sculpt_ring_locked_badge,
-                    terrainBrush.actionLabel,
+                    terrainBrushBadge.actionLabel,
                     radiusFormatted,
-                    LocaleFormatters.formatDecimal(terrainBrush.lockedHeightMeters!!, decimals = 1),
+                    LocaleFormatters.formatDecimal(terrainBrushBadge.lockedHeightMeters, decimals = 1),
                 )
 
                 else -> stringResource(
                     BuildStudioR.string.world_terrain_sculpt_ring_badge,
-                    terrainBrush.actionLabel,
+                    terrainBrushBadge.actionLabel,
                     radiusFormatted,
                 )
             }
             val badgeColor = when {
-                terrainBrush.isBlocked -> blockedTerrainRingColor
-                terrainBrush.isSampleMode -> highlightColor
+                terrainBrushBadge.isBlocked -> blockedTerrainRingColor
+                terrainBrushBadge.isSampleMode -> highlightColor
                 else -> cs.primary
             }
             ThemedSurface(
                 role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 modifier = Modifier
                     .clampedFloatingBadgeLayout(
-                        targetX = terrainBrush.centerScreenX,
-                        targetY = (terrainBrush.centerScreenY - badgeOffsetYPx * 1.45f).coerceAtLeast(safeTopPx + marginPx),
+                        targetPosition = {
+                            val brush = stateHolder.value.terrainBrush ?: return@clampedFloatingBadgeLayout null
+                            Offset(
+                                x = brush.centerScreenX,
+                                y = (brush.centerScreenY - badgeOffsetYPx * 1.45f).coerceAtLeast(safeTopPx + marginPx),
+                            )
+                        },
                         safeLeftPx = safeLeftPx,
                         safeTopPx = safeTopPx,
                         safeRightPx = safeRightPx,
                         safeBottomPx = safeBottomPx,
                         marginPx = marginPx,
-                        maxWidthPx = maxWidthPx,
-                        maxHeightPx = maxHeightPx,
                     )
                     .linkpointPoliteStatus(mergeDescendants = true)
                     .testTag("viewport_terrain_brush_badge"),
@@ -712,9 +924,30 @@ fun ViewportGizmoOverlay(
             }
         }
 
-        if (!state.isPoserMode && state.terrainBrush == null) {
+        val modeBar = structuralState.modeBar
+        if (modeBar != null) {
             val densityTokens = LocalLinkpointLook.current.densityTokens
             val screenPadding = LocalLinkpointDensity.current.screenPadding
+            val topLeadingClearance = LocalShellTopLeadingClearance.current
+            val topSafeAreaInsetDp = with(density) { safeDrawingInsets.getTop(this).toDp() }
+            val safeStartDp = with(density) {
+                (
+                    if (layoutDirection == LayoutDirection.Rtl) {
+                        safeDrawingInsets.getRight(this, layoutDirection)
+                    } else {
+                        safeDrawingInsets.getLeft(this, layoutDirection)
+                    }
+                    ).toDp()
+            }
+            val safeEndDp = with(density) {
+                (
+                    if (layoutDirection == LayoutDirection.Rtl) {
+                        safeDrawingInsets.getLeft(this, layoutDirection)
+                    } else {
+                        safeDrawingInsets.getRight(this, layoutDirection)
+                    }
+                    ).toDp()
+            }
             HingeSafeOverlayFrame(
                 verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
                 horizontalAnchor = horizontalAnchor,
@@ -729,14 +962,34 @@ fun ViewportGizmoOverlay(
                 } else {
                     Modifier
                 }
+                var modeBarWidthPx by remember { mutableIntStateOf(0) }
+                val effectiveModeBarWidthDp = if (modeBarWidthPx > 0) {
+                    with(density) { modeBarWidthPx.toDp() }
+                } else {
+                    320.dp
+                }
+                val effectiveModeBarTopClearance = topLeadingClearance.resolveCenteredOverlayTopClearanceDp(
+                    baseTopClearanceDp = topHudClearance,
+                    topSafeAreaInsetDp = topSafeAreaInsetDp,
+                    containerWidthDp = overlayMetrics.paneWidthDp,
+                    centeredWidthDp = effectiveModeBarWidthDp,
+                    startPaddingDp = safeStartDp + screenPadding,
+                    endPaddingDp = safeEndDp + screenPadding,
+                    clearanceGapDp = densityTokens.listSpacing,
+                )
                 ThemedFlowActionRow(
                     horizontalSpacing = densityTokens.listSpacing,
                     fillMaxWidth = false,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .windowInsetsPadding(safeDrawingInsets)
-                        .padding(top = topHudClearance, start = screenPadding, end = screenPadding)
+                        .padding(top = effectiveModeBarTopClearance, start = screenPadding, end = screenPadding)
                         .then(constrainedWidthModifier)
+                        .onSizeChanged { size ->
+                            if (size.width != modeBarWidthPx) {
+                                modeBarWidthPx = size.width
+                            }
+                        }
                         .testTag("viewport_gizmo_mode_bar"),
                 ) {
                     ThemedFlowActionRow(
@@ -749,7 +1002,7 @@ fun ViewportGizmoOverlay(
                         ThemedHudChip(
                             label = viewerStringResource("inventory_bulk_move", "Move"),
                             icon = LinkpointIcons.Action.MoveObject,
-                            selected = state.mode == GizmoMode.TRANSLATE,
+                            selected = modeBar.mode == GizmoMode.TRANSLATE,
                             role = Role.RadioButton,
                             allowHairlineTab = false,
                             onClick = { onModeChange(GizmoMode.TRANSLATE) },
@@ -758,7 +1011,7 @@ fun ViewportGizmoOverlay(
                         ThemedHudChip(
                             label = viewerStringResource("world_build_studio_rotation", "Rotation"),
                             icon = LinkpointIcons.Action.RotateRight,
-                            selected = state.mode == GizmoMode.ROTATE,
+                            selected = modeBar.mode == GizmoMode.ROTATE,
                             role = Role.RadioButton,
                             allowHairlineTab = false,
                             onClick = { onModeChange(GizmoMode.ROTATE) },
@@ -767,7 +1020,7 @@ fun ViewportGizmoOverlay(
                         ThemedHudChip(
                             label = stringResource(BuildStudioR.string.world_build_studio_size_section),
                             icon = LinkpointIcons.Action.Straighten,
-                            selected = state.mode == GizmoMode.SCALE,
+                            selected = modeBar.mode == GizmoMode.SCALE,
                             role = Role.RadioButton,
                             allowHairlineTab = false,
                             onClick = { onModeChange(GizmoMode.SCALE) },
@@ -776,7 +1029,7 @@ fun ViewportGizmoOverlay(
                         ThemedHudChip(
                             label = stringResource(BuildStudioR.string.world_build_studio_measure_mode),
                             icon = LinkpointIcons.Action.Pin,
-                            selected = state.mode == GizmoMode.MEASURE,
+                            selected = modeBar.mode == GizmoMode.MEASURE,
                             role = Role.RadioButton,
                             allowHairlineTab = false,
                             onClick = { onModeChange(GizmoMode.MEASURE) },
@@ -784,7 +1037,7 @@ fun ViewportGizmoOverlay(
                         )
                     }
                     val frameLabel = stringResource(
-                        when (state.coordFrame) {
+                        when (modeBar.coordFrame) {
                             GizmoCoordFrame.WORLD -> BuildStudioR.string.world_build_studio_grid_frame_world
                             GizmoCoordFrame.LOCAL -> BuildStudioR.string.world_build_studio_grid_frame_local
                             GizmoCoordFrame.REFERENCE -> BuildStudioR.string.world_build_studio_grid_frame_reference
@@ -793,7 +1046,7 @@ fun ViewportGizmoOverlay(
                     ThemedHudChip(
                         label = frameLabel,
                         icon = LinkpointIcons.World.PublicGlobe,
-                        active = state.coordFrame != GizmoCoordFrame.WORLD,
+                        active = modeBar.coordFrame != GizmoCoordFrame.WORLD,
                         role = Role.Button,
                         contentDescription = stringResource(BuildStudioR.string.world_build_studio_grid_frame_cd),
                         stateDescription = frameLabel,
@@ -803,26 +1056,22 @@ fun ViewportGizmoOverlay(
                     ThemedHudChip(
                         label = stringResource(BuildStudioR.string.world_build_studio_grid_snap_off),
                         icon = LinkpointIcons.World.GridNetwork,
-                        checked = state.snapEnabled,
+                        checked = modeBar.snapEnabled,
                         role = Role.Switch,
                         onClick = onSnapToggle,
                         modifier = Modifier.testTag("gizmo_snap_toggle"),
                     )
-                    if (state.mode == GizmoMode.MEASURE) {
-                        val measure = state.measureState
-                        val showAvatar = measure?.showAvatarSilhouette == true
-                        val avatarHeight = measure?.avatarHeightMeters
-                            ?: app.linkpoint.viewer.world.shared.ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS
+                    if (modeBar.mode == GizmoMode.MEASURE) {
                         ThemedHudChip(
                             label = viewerStringResource("world_build_studio_measure_avatar_toggle", "Avatar"),
                             icon = LinkpointIcons.Avatar.Stand,
-                            checked = showAvatar,
+                            checked = modeBar.showAvatarSilhouette,
                             role = Role.Switch,
                             onClick = onMeasureAvatarSilhouetteToggle,
                             modifier = Modifier.testTag("gizmo_measure_avatar_toggle"),
                         )
-                        if (showAvatar) {
-                            val heightLabel = LocaleFormatters.formatMeters(avatarHeight)
+                        if (modeBar.showAvatarSilhouette) {
+                            val heightLabel = LocaleFormatters.formatMeters(modeBar.avatarHeightMeters)
                             ThemedHudChip(
                                 label = heightLabel,
                                 icon = LinkpointIcons.Action.UploadToTop,
@@ -833,12 +1082,10 @@ fun ViewportGizmoOverlay(
                                 modifier = Modifier.testTag("gizmo_measure_avatar_height"),
                             )
                         }
-                        val hasBothPins = measure?.ruler?.hasSegment == true
-                        val hasAnyPin = measure?.ruler != null
                         ThemedHudChip(
                             label = stringResource(BuildStudioR.string.world_build_studio_measure_swap),
                             icon = LinkpointIcons.Action.Refresh,
-                            enabled = hasBothPins,
+                            enabled = modeBar.hasBothMeasurePins,
                             role = Role.Button,
                             onClick = onMeasureSwapPins,
                             modifier = Modifier.testTag("gizmo_measure_swap"),
@@ -846,7 +1093,7 @@ fun ViewportGizmoOverlay(
                         ThemedHudChip(
                             label = stringResource(BuildStudioR.string.world_build_studio_measure_reset),
                             icon = LinkpointIcons.Action.ResetUndo,
-                            enabled = hasAnyPin,
+                            enabled = modeBar.hasAnyMeasurePin,
                             role = Role.Button,
                             onClick = onMeasureReset,
                             modifier = Modifier.testTag("gizmo_measure_reset"),
@@ -861,17 +1108,16 @@ fun ViewportGizmoOverlay(
 private const val MAX_VISIBLE_CLEARANCE_BADGES: Int = 6
 
 private fun Modifier.clampedFloatingBadgeLayout(
-    targetX: Float,
-    targetY: Float,
+    targetPosition: () -> Offset?,
     safeLeftPx: Float,
     safeTopPx: Float,
     safeRightPx: Float,
     safeBottomPx: Float,
     marginPx: Float,
-    maxWidthPx: Float,
-    maxHeightPx: Float,
 ): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
+    val maxWidthPx = if (constraints.hasBoundedWidth) constraints.maxWidth.toFloat() else placeable.width.toFloat()
+    val maxHeightPx = if (constraints.hasBoundedHeight) constraints.maxHeight.toFloat() else placeable.height.toFloat()
     val minX = (safeLeftPx + marginPx).roundToInt()
     val maxX = (maxWidthPx - safeRightPx - marginPx - placeable.width)
         .roundToInt()
@@ -880,9 +1126,10 @@ private fun Modifier.clampedFloatingBadgeLayout(
     val maxY = (maxHeightPx - safeBottomPx - marginPx - placeable.height)
         .roundToInt()
         .coerceAtLeast(minY)
-    val px = (targetX - placeable.width / 2f).roundToInt().coerceIn(minX, maxX)
-    val py = (targetY - placeable.height / 2f).roundToInt().coerceIn(minY, maxY)
     layout(placeable.width, placeable.height) {
+        val target = targetPosition() ?: return@layout
+        val px = (target.x - placeable.width / 2f).roundToInt().coerceIn(minX, maxX)
+        val py = (target.y - placeable.height / 2f).roundToInt().coerceIn(minY, maxY)
         placeable.place(px, py)
     }
 }
@@ -1257,13 +1504,71 @@ private fun DrawScope.drawProjectedJointPin(
     )
 }
 
+private fun DrawScope.drawProjectedIkEffector(
+    effector: ProjectedIkEffector,
+    isActive: Boolean,
+    isHovered: Boolean,
+    activeColor: Color,
+    selectedColor: Color,
+    groundedColor: Color,
+    idleColor: Color,
+    haloColor: Color,
+    radiusPx: Float,
+) {
+    val center = Offset(effector.screenX, effector.screenY)
+    val r = when {
+        isActive -> radiusPx * 1.25f
+        isHovered -> radiusPx * 1.12f
+        else -> radiusPx
+    }
+    val fillColor = when {
+        isActive -> activeColor
+        effector.grounded -> groundedColor
+        effector.selected || isHovered -> selectedColor
+        else -> idleColor
+    }
+    val diamond = Path().apply {
+        moveTo(center.x, center.y - r)
+        lineTo(center.x + r, center.y)
+        lineTo(center.x, center.y + r)
+        lineTo(center.x - r, center.y)
+        close()
+    }
+    drawPath(
+        path = diamond,
+        color = haloColor.copy(alpha = 0.92f),
+        style = Stroke(width = 4.5f, join = StrokeJoin.Round),
+    )
+    drawPath(path = diamond, color = fillColor)
+    if (effector.grounded) {
+        drawCircle(
+            color = groundedColor,
+            radius = r + 5f,
+            center = center,
+            style = Stroke(width = 2.5f),
+        )
+    }
+}
+
 private fun resolveLightSphereTintColor(
     sphere: ProjectedLightRadiusSphere,
     fallbackColor: Color,
+): Color = resolveLightSphereTintColor(
+    colorR = sphere.colorR,
+    colorG = sphere.colorG,
+    colorB = sphere.colorB,
+    fallbackColor = fallbackColor,
+)
+
+private fun resolveLightSphereTintColor(
+    colorR: Float,
+    colorG: Float,
+    colorB: Float,
+    fallbackColor: Color,
 ): Color {
-    val r = sphere.colorR.coerceIn(0f, 1f)
-    val g = sphere.colorG.coerceIn(0f, 1f)
-    val b = sphere.colorB.coerceIn(0f, 1f)
+    val r = colorR.coerceIn(0f, 1f)
+    val g = colorG.coerceIn(0f, 1f)
+    val b = colorB.coerceIn(0f, 1f)
     val maxChannel = maxOf(r, g, b)
     if (maxChannel < 0.15f) return fallbackColor
     val boost = if (maxChannel < 0.65f) 0.65f / maxChannel else 1f

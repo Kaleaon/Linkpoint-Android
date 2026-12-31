@@ -404,6 +404,8 @@ internal class WorldRendererFrameLoopDelegate(
                 val frameCubemapToken = cubemapCapture.beginFrame()
                 activeFrameCubemapToken = frameCubemapToken
                 var cubemapRenderedThisFrame = false
+                var deferredAspectSnapshotRequest: PendingHiResSnapshotRequest? = null
+                var deferredAspectSnapshotPrepared: PreparedOffscreenFrame? = null
                 WorldFrameTrace.frame {
                     try {
                         update(dt, frameTimeNanos)
@@ -715,7 +717,12 @@ internal class WorldRendererFrameLoopDelegate(
                             }
                             val hiResSnapshotRequest = pendingHiResSnapshotCapture.getAndSet(null)
                             if (hiResSnapshotRequest != null) {
-                                executeOffscreenHiResSnapshotPass(hiResSnapshotRequest)
+                                if (needsIsolatedAspectSnapshotRefresh(hiResSnapshotRequest, viewportWidth, viewportHeight)) {
+                                    deferredAspectSnapshotRequest = hiResSnapshotRequest
+                                    deferredAspectSnapshotPrepared = preparedOffscreen
+                                } else {
+                                    executeOffscreenHiResSnapshotPass(hiResSnapshotRequest)
+                                }
                             }
                         }
                     } finally {
@@ -808,6 +815,18 @@ internal class WorldRendererFrameLoopDelegate(
                     displayAspect = aspect,
                     frameTimeNanos = frameTimeNanos,
                 )
+                val aspectSnapshotReq = deferredAspectSnapshotRequest
+                val aspectSnapshotPrepared = deferredAspectSnapshotPrepared
+                if (aspectSnapshotReq != null && aspectSnapshotPrepared != null) {
+                    executeIsolatedAspectOffscreenHiResSnapshotPass(
+                        request = aspectSnapshotReq,
+                        liveWidth = viewportWidth,
+                        liveHeight = viewportHeight,
+                        liveAspect = aspect,
+                        prepared = aspectSnapshotPrepared,
+                        frameTimeNanos = frameTimeNanos,
+                    )
+                }
                 completePostFrameDeferredDestruction()
                 val frameResult = framePacing.recordRenderedFrame(
                     frameTimeNanos = frameTimeNanos,

@@ -69,6 +69,10 @@
     <string name="enum_action_category_interaction">交互</string>
     <string name="enum_action_category_interface">界面</string>
     <string name="enum_action_category_movement">移动</string>
+    <string name="enum_action_wheel_mode_hold">按住打开</string>
+    <string name="enum_action_wheel_mode_hold_summary">按住触发键打开，用右摇杆瞄准，松开以确认。</string>
+    <string name="enum_action_wheel_mode_toggle">点按切换</string>
+    <string name="enum_action_wheel_mode_toggle_summary">按一次打开，用右摇杆或方向键选择，按 A 确认或按 B 取消。</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -131,7 +135,7 @@
     <string name="enum_graphics_settings_tab_hardware">硬件与 XR</string>
     <string name="enum_joystick_horizontal_mode_strafe">左右平移</string>
     <string name="enum_joystick_horizontal_mode_turn">向左 / 向右转</string>
-    <string name="enum_layer_manager_category_all">全部( A)</string>
+    <string name="enum_layer_manager_category_all">全部</string>
     <string name="enum_layer_manager_category_attachments">附着物</string>
     <string name="enum_layer_manager_category_body_parts">身体部位</string>
     <string name="enum_layer_manager_category_bom">BoM 图层</string>
@@ -194,6 +198,7 @@
     <string name="enum_world_action_jump_fly_up">跳跃 / 向上飞行</string>
     <string name="enum_world_action_move_backward">向后移动</string>
     <string name="enum_world_action_move_forward">向前移动</string>
+    <string name="enum_world_action_open_action_wheel">动作轮盘</string>
     <string name="enum_world_action_open_quick_menu">打开快捷菜单</string>
     <string name="enum_world_action_orbit_down">相机向下环绕</string>
     <string name="enum_world_action_orbit_left">相机向左环绕</string>
@@ -250,7 +255,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] 错误：%2$s</string>
     <string name="region_debug_console_copy_region_divider">— 已进入 %1$s —</string>
     <string name="region_debug_console_error_badge">错误</string>
-    <string name="region_debug_console_error_capability_unavailable">模拟器未提供 SimConsoleAsync 或 SimConsole 功能。</string>
+    <string name="region_debug_console_error_capability_unavailable">此区域不支持调试控制台。</string>
     <string name="region_debug_console_error_http">%1$s 失败（HTTP %2$d）。</string>
     <string name="region_debug_console_error_not_connected">未连接到模拟器。</string>
     <string name="region_debug_console_error_permission_denied">需要领地管理员或区域所有者权限。</string>
@@ -424,7 +429,7 @@
     <string name="settings_color_vision_preview_online">在线 (Alex)</string>
     <string name="settings_connection_bandwidth_kbps">%1$s kbps</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
-    <string name="settings_connection_panel_title">连接背景( B)</string>
+    <string name="settings_connection_panel_title">连接与后台</string>
     <string name="settings_connection_subtitle_battery_optimized">电池优化</string>
     <string name="settings_connection_subtitle_battery_restricted">电池受限</string>
     <string name="settings_connection_subtitle_battery_unrestricted">电池不受限制</string>
@@ -436,7 +441,7 @@
     <string name="settings_controller_button_y">Y / 三角</string>
     <string name="settings_controller_map_button_action">映射 %1$s</string>
     <string name="settings_controller_mapping_dia_actions">行动</string>
-    <string name="settings_controller_mapping_dia_all">全部( A)</string>
+    <string name="settings_controller_mapping_dia_all">全部</string>
     <string name="settings_controller_mapping_dia_d_pad">D-PAD</string>
     <string name="settings_controller_mapping_state_pressed">已按下</string>
     <string name="settings_controller_mapping_unbound">未绑定</string>
@@ -577,7 +582,13 @@
     <string name="settings_graphics_god_rays_summary_constrained">受限设备已限制可选后处理特效，因此不可开启</string>
     <string name="settings_graphics_god_rays_summary_thermal">温控保护生效期间已暂停以降低 GPU 发热</string>
     <string name="settings_graphics_governor_priority_title">负载优先级</string>
+    <string name="settings_graphics_local_attached_lights_synced">与快捷偏好和摄影工具同步</string>
+    <string name="settings_graphics_local_attached_lights_title">本地与附着灯光</string>
     <string name="settings_graphics_max_attachments_per_avatar_label">每个化身最大附着物数</string>
+    <string name="settings_graphics_max_local_lights_auto">自动</string>
+    <string name="settings_graphics_max_local_lights_label">最大本地灯光数</string>
+    <string name="settings_graphics_max_local_lights_off">关闭 (0)</string>
+    <string name="settings_graphics_max_local_lights_summary">限制附近的世界灯光数量。设为关闭 (0) 可禁用世界点光源/聚光灯，同时保持摄影工具影棚灯可用。</string>
     <string name="settings_graphics_max_non_impostor_avatars_label">最大完整细节化身上限</string>
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">无限制</string>
     <plurals name="settings_graphics_panel_subtitle">
@@ -594,6 +605,8 @@
     <string name="settings_graphics_preset_high">高</string>
     <string name="settings_graphics_preset_low">低</string>
     <string name="settings_graphics_preset_mid">中</string>
+    <string name="settings_graphics_render_attached_lights_summary">渲染佩戴在虚拟形象上的灯光，如面部补光和手持灯。HUD 灯光始终排除。</string>
+    <string name="settings_graphics_render_attached_lights_title">附着灯光（面部补光）</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">省电模式开启时已暂停以延长续航</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">受限设备已限制可选后处理特效，因此不可开启</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">温控保护生效期间已暂停以降低 GPU 发热</string>
@@ -846,6 +859,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">底栏与侧边栏</string>
     <string name="settings_nav_layout_status_bottom_bar_only">仅底栏</string>
     <string name="settings_nav_layout_status_compact_bar">紧凑栏与侧边栏</string>
+    <string name="settings_nav_layout_status_compact_bar_only">仅紧凑栏</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">顶部枢轴栏、底栏与侧边栏</string>
     <string name="settings_nav_layout_status_dual_bars_only">顶部枢轴栏与底栏</string>
     <string name="settings_nav_layout_status_more_hub">更多中心</string>
@@ -855,6 +869,7 @@
     <string name="settings_nav_layout_status_protected">必需 · 始终可访问</string>
     <string name="settings_nav_layout_status_rail_only">宽侧边栏与溢出菜单</string>
     <string name="settings_nav_layout_status_saved_compact_bar">已保存 · 紧凑栏与侧边栏</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">已保存 · 仅紧凑栏</string>
     <string name="settings_nav_layout_status_saved_more_hub">已保存 · 更多中心</string>
     <string name="settings_nav_layout_status_saved_wide_rail">已保存 · 宽侧边栏</string>
     <string name="settings_nav_layout_status_swap_source">已选为互换项 · 请选择另一个导航项</string>
@@ -1002,9 +1017,10 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">请输入有效的居民 UUID（例如 00000000-0000-0000-0000-000000000000）。</string>
     <string name="settings_parcel_admin_error_select_resident">请先搜索并选择一位居民。</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">隐藏高级 UUID 条目</string>
-    <string name="settings_parcel_admin_hide_owner_cd">清除 %1$s 的 3D 高亮</string>
+    <string name="settings_parcel_admin_hide_owner_cd">显示 %1$s 的 3D 物体：清除高亮</string>
     <string name="settings_parcel_admin_highlight_group_label">群组</string>
     <string name="settings_parcel_admin_highlight_others_label">其他</string>
+    <string name="settings_parcel_admin_highlight_owner_label">所有者</string>
     <string name="settings_parcel_admin_highlight_selected">高亮所选 (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="other">%1$d 位所有者</item>
@@ -1085,7 +1101,7 @@
     <string name="settings_parcel_admin_show_group">显示群组</string>
     <string name="settings_parcel_admin_show_others">显示其他</string>
     <string name="settings_parcel_admin_show_owner">显示</string>
-    <string name="settings_parcel_admin_show_owner_cd">在 3D 中高亮 %1$s 的物体</string>
+    <string name="settings_parcel_admin_show_owner_cd">显示 %1$s 的 3D 物体</string>
     <string name="settings_parcel_admin_sound_local_summary">将手势和物体声音限制在地块边界内</string>
     <string name="settings_parcel_admin_sound_local_title">将声音限制在此地块</string>
     <string name="settings_parcel_admin_subtitle">区域：%1$s · %2$d m² · 图元 %3$s/%4$s</string>

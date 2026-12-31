@@ -49,6 +49,7 @@ import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHudActionChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -796,9 +797,8 @@ private fun WorldInlineCamPresetRow(
         verticalSpacing = chipSpacing,
         modifier = Modifier.testTag("world_inline_cam_row"),
     ) {
-        ThemedHudChip(
+        ThemedHudActionChip(
             label = stringResource(ViewerResourceBridge.stringResByName("world_inline_cam_front")),
-            selected = false,
             accent = cs.primary,
             contentDescription = stringResource(FeatureWorldToolsR.string.world_inline_cam_front_cd),
             onClick = onSnapFront,

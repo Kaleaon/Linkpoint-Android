@@ -119,6 +119,16 @@ interface WorldRenderEngine :
         get() = EffectsBudgetTier.DEFAULT
         set(_) {}
 
+    /** Whether body-attached avatar point/spot lights (e.g. face lights) are rendered. */
+    var renderAttachedLights: Boolean
+        get() = RenderSettingBounds.DEFAULT_RENDER_ATTACHED_LIGHTS
+        set(_) {}
+
+    /** User local light cap (`-1` = Auto, `0` = Off, `1..24` = explicit cap). */
+    var maxLocalLights: Int
+        get() = RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO
+        set(_) {}
+
     /**
      * Whether glTF 2.0 PBR prim/mesh materials and PBR terrain layers are active.
      * When false, renderers fall back cleanly to standard non-PBR legacy diffuse rendering.
@@ -465,6 +475,9 @@ interface WorldRenderEngine :
         resolution: VideoResolution,
         metadata: SnapshotMetadata? = null,
         audioMode: VideoAudioMode = VideoAudioMode.WORLD_AUDIO,
+        captureMode: app.linkpoint.core.scene.VideoCaptureMode = app.linkpoint.core.scene.VideoCaptureMode.VIDEO,
+        timelapseConfig: app.linkpoint.core.scene.TimelapseConfig? = null,
+        onTimelapseFrameEncoded: ((Int) -> Unit)? = null,
     ): Boolean = false
 
     fun stopVideoRecording(reason: VideoStopReason = VideoStopReason.USER_STOPPED) = Unit

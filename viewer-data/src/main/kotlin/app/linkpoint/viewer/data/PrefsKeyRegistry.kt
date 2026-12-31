@@ -83,6 +83,21 @@ enum class PrefValueType(val wireName: String) {
     }
 }
 
+/** Scoping dimension for dynamic SharedPreferences key prefixes. */
+enum class PrefKeyScope {
+    /** Keyed by `<prefix><gridScope>` (exact grid cache scope). */
+    GRID,
+
+    /** Keyed by `<prefix><gridScope>_<fixedSuffix>` (e.g. agent or avatar UUID). */
+    GRID_FIXED_SUFFIX,
+
+    /** Keyed by `<prefix><accountScope>` (canonical `<gridScope>_<accountHash>` or legacy `<grid>_<name>`). */
+    ACCOUNT,
+
+    /** Not scoped to a grid or account (e.g. notification channel IDs or credential keys handled separately). */
+    UNSCOPED,
+}
+
 /** Registry entry for a single fixed SharedPreferences key. */
 data class ExactPrefKeySpec(
     val key: String,
@@ -95,6 +110,13 @@ data class PrefixPrefKeySpec(
     val prefix: String,
     val category: SettingsCategory,
     val valueType: PrefValueType,
+    val scope: PrefKeyScope,
+)
+
+/** Registry entry for an excluded dynamic key prefix and its cleanup scope. */
+data class ExcludedPrefixSpec(
+    val prefix: String,
+    val scope: PrefKeyScope,
 )
 
 /** Resolved allowlist match for a concrete SharedPreferences key. */
@@ -149,6 +171,7 @@ object PrefsKeyRegistry {
         Prefs.KEY_BIOMETRIC_PAYMENT_CONFIRM,
         Prefs.KEY_BIOMETRIC_PAYMENT_THRESHOLD,
         Prefs.KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK,
+        Prefs.KEY_GUEST_HANDOFF_SCREEN_PINNING,
         "mcp_enabled",
         "mcp_app_functions_enabled",
         "external_routine_intent_enabled",
@@ -195,23 +218,29 @@ object PrefsKeyRegistry {
         KEY_PENDING_GRID_STORAGE_PURGES,
     )
 
-    /** Key prefixes that must NEVER be exported, overwritten, or reset. */
-    val EXCLUDED_PREFIXES: Set<String> = setOf(
-        AccountKey.PASSWORD_KEY_PREFIX,
-        "mfa:",
-        "tos_accepted_",
-        "mute_raw_",
-        "mute_crc_",
-        "notifications_",
-        "cached_favorites_",
-        Prefs.KEY_OUTFIT_METADATA_PREFIX,
-        Prefs.KEY_NOTIFY_REVISION_PREFIX,
-        Prefs.KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX,
-        Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX,
-        Prefs.KEY_RLVA_TRUST_POLICY_V1_PREFIX,
-        Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX,
-        Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX,
+    /** Excluded dynamic key prefixes with their cleanup scope metadata. */
+    val EXCLUDED_PREFIX_SPECS: List<ExcludedPrefixSpec> = listOf(
+        ExcludedPrefixSpec(AccountKey.PASSWORD_KEY_PREFIX, PrefKeyScope.UNSCOPED),
+        ExcludedPrefixSpec("mfa:", PrefKeyScope.UNSCOPED),
+        ExcludedPrefixSpec("tos_accepted_", PrefKeyScope.UNSCOPED),
+        ExcludedPrefixSpec("mute_raw_", PrefKeyScope.GRID_FIXED_SUFFIX),
+        ExcludedPrefixSpec("mute_crc_", PrefKeyScope.GRID_FIXED_SUFFIX),
+        ExcludedPrefixSpec("notifications_", PrefKeyScope.GRID_FIXED_SUFFIX),
+        ExcludedPrefixSpec("cached_favorites_", PrefKeyScope.ACCOUNT),
+        ExcludedPrefixSpec(Prefs.KEY_OUTFIT_METADATA_PREFIX, PrefKeyScope.ACCOUNT),
+        ExcludedPrefixSpec(Prefs.KEY_NOTIFY_REVISION_PREFIX, PrefKeyScope.UNSCOPED),
+        ExcludedPrefixSpec(Prefs.KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX, PrefKeyScope.ACCOUNT),
+        ExcludedPrefixSpec(Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX, PrefKeyScope.GRID),
+        ExcludedPrefixSpec(Prefs.KEY_RLVA_ENABLED_V1_PREFIX, PrefKeyScope.ACCOUNT),
+        ExcludedPrefixSpec(Prefs.KEY_RLVA_OWNER_VERIFICATION_MODE_V1_PREFIX, PrefKeyScope.ACCOUNT),
+        ExcludedPrefixSpec(Prefs.KEY_RLVA_TRUSTED_OWNERS_V3_PREFIX, PrefKeyScope.ACCOUNT),
+        ExcludedPrefixSpec(Prefs.KEY_RLVA_TRUST_POLICY_V1_PREFIX, PrefKeyScope.GRID),
+        ExcludedPrefixSpec(Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX, PrefKeyScope.GRID),
+        ExcludedPrefixSpec(Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX, PrefKeyScope.ACCOUNT),
     )
+
+    /** Key prefixes that must NEVER be exported, overwritten, or reset. */
+    val EXCLUDED_PREFIXES: Set<String> = EXCLUDED_PREFIX_SPECS.mapTo(LinkedHashSet()) { it.prefix }
 
     /** Exhaustive allowlist of fixed non-secret keys in [Prefs]. */
     val EXACT_KEYS: List<ExactPrefKeySpec> = buildList {
@@ -239,6 +268,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_CHAT_FONT_SIZE, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMPS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMP_SECONDS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_CLOCK_DISPLAY_MODE, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_IMS_IN_LOCAL_CHAT, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_GROUP_CHAT_IN_LOCAL_CHAT, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         for (source in ChatColorSource.entries) {
@@ -373,6 +403,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("effects_budget_tier", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("bounce_light_level", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("adaptive_exposure", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("render_attached_lights", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("max_local_lights", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("vram_budget_mb", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("max_texture_dimension", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("max_avatar_complexity", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
@@ -544,6 +576,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_DATA_SAVER_MODE, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_DATA_SAVER_PRESET, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_DATA_BUDGET_MB, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.INT))
+        add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_HOURLY_DATA_BUDGET_MB, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.INT))
+        add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_THERMAL_COORDINATION_ENABLED, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_HTTP_ENABLED, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_HTTP_HOST, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
         add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_HTTP_PORT, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.INT))
@@ -606,6 +640,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_LOCAL_CHAT, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_TOAST, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_SOUND, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_YOUNG_AVATAR_ENABLED, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS, SettingsCategory.SOCIAL_AO, PrefValueType.INT))
         add(ExactPrefKeySpec(Prefs.KEY_FRIEND_PRESENCE_TOAST, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_FRIEND_PRESENCE_LOCAL_CHAT, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_FRIEND_PRESENCE_SOUND, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
@@ -657,33 +693,87 @@ object PrefsKeyRegistry {
 
     /** Allowlisted dynamic prefixes for per-grid, per-account, or per-avatar preference keys. */
     val PREFIX_KEYS: List<PrefixPrefKeySpec> = listOf(
-        PrefixPrefKeySpec("avatar_overrides_v2_", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_MULTI_HUD_STATE_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_HUD_TAP_MACROS_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_MEDIA_FILTER_V1_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING),
-        PrefixPrefKeySpec("recent_teleports_", SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_FAVORITES_ORDER_V1_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_PARCEL_VENUE_PROFILES_V1_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_CONTACTS_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_GROUP_CHAT_MUTE_RULES_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_GROUP_NOTIFICATION_RULES_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_AUTOMATION_RULES_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec("ao_profile_", SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec("asset_blacklist_v1_", SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_OUTFIT_PINNED_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_PROTECTED_FOLDERS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_CONTACT_SETS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_VIP_FRIENDS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_RECENT_PEOPLE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_ROLEPLAY_PERSONAS_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec("avatar_hover_z_", SettingsCategory.SOCIAL_AO, PrefValueType.FLOAT),
-        PrefixPrefKeySpec(Prefs.KEY_NOTIFY_TONE_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec("avatar_overrides_v2_", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING, PrefKeyScope.GRID),
+        PrefixPrefKeySpec(Prefs.KEY_MULTI_HUD_STATE_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING, PrefKeyScope.GRID_FIXED_SUFFIX),
+        PrefixPrefKeySpec(Prefs.KEY_HUD_TAP_MACROS_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING, PrefKeyScope.GRID_FIXED_SUFFIX),
+        PrefixPrefKeySpec(Prefs.KEY_MEDIA_FILTER_V1_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING, PrefKeyScope.GRID),
+        PrefixPrefKeySpec(Prefs.KEY_CHAT_AUTO_REPLACE_ENABLED_V1_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML_V1_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec("recent_teleports_", SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING, PrefKeyScope.GRID),
+        PrefixPrefKeySpec(Prefs.KEY_FAVORITES_ORDER_V1_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING, PrefKeyScope.GRID),
+        PrefixPrefKeySpec(Prefs.KEY_PARCEL_VENUE_PROFILES_V1_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING, PrefKeyScope.GRID),
+        PrefixPrefKeySpec(Prefs.KEY_CONTACTS_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.GRID),
+        PrefixPrefKeySpec(Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.GRID),
+        PrefixPrefKeySpec(Prefs.KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.GRID),
+        PrefixPrefKeySpec(Prefs.KEY_GROUP_CHAT_MUTE_RULES_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.GRID),
+        PrefixPrefKeySpec(Prefs.KEY_GROUP_NOTIFICATION_RULES_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.GRID),
+        PrefixPrefKeySpec(Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.GRID),
+        PrefixPrefKeySpec(Prefs.KEY_AUTOMATION_RULES_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.GRID),
+        PrefixPrefKeySpec("ao_profile_", SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec("asset_blacklist_v1_", SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_OUTFIT_PINNED_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_PROTECTED_FOLDERS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_CONTACT_SETS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_VIP_FRIENDS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_RECENT_PEOPLE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_ROLEPLAY_PERSONAS_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.GRID_FIXED_SUFFIX),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_ENABLED_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_LIST_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_NEGATIVE_LIST_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_WHOLE_WORDS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_WATCH_LOCAL_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_WATCH_GROUP_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AWAY_MESSAGE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_BUSY_MESSAGE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_BUSY_AUTO_DECLINE_TP_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_ACCEPT_FRIEND_TP_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_BUSY_EXEMPT_FRIENDS_TP_DECLINE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_BUSY_AUTO_DECLINE_INVENTORY_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_AWAY_TIMEOUT_SECONDS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.INT, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_AWAY_ON_BACKGROUND_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_SYNC_ANDROID_DND_TO_BUSY_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_VIP_FRIENDS_SKIP_AUTO_REPLY_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_RESPONSE_ENABLED_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_RESPONSE_MESSAGE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_RESPONSE_NON_FRIENDS_ENABLED_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_RESPONSE_NON_FRIENDS_MESSAGE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_RESPONSE_MUTED_ENABLED_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_RESPONSE_MUTED_MESSAGE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.ACCOUNT),
+        PrefixPrefKeySpec("avatar_hover_z_", SettingsCategory.SOCIAL_AO, PrefValueType.FLOAT, PrefKeyScope.GRID_FIXED_SUFFIX),
+        PrefixPrefKeySpec(Prefs.KEY_NOTIFY_TONE_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING, PrefKeyScope.UNSCOPED),
     )
+
+    /** All registered dynamic prefixes (allowlisted + excluded) grouped by [PrefKeyScope]. */
+    val SCOPED_PREFIXES_BY_SCOPE: Map<PrefKeyScope, Set<String>> by lazy {
+        val byScope = LinkedHashMap<PrefKeyScope, LinkedHashSet<String>>()
+        for (scope in PrefKeyScope.entries) {
+            byScope[scope] = LinkedHashSet()
+        }
+        for (spec in PREFIX_KEYS) {
+            val _ = byScope.getValue(spec.scope).add(spec.prefix)
+        }
+        for (spec in EXCLUDED_PREFIX_SPECS) {
+            val _ = byScope.getValue(spec.scope).add(spec.prefix)
+        }
+        byScope
+    }
+
+    /** Dynamic prefixes keyed by `<prefix><gridScope>`. */
+    val GRID_SCOPED_PREFIXES: Set<String>
+        get() = SCOPED_PREFIXES_BY_SCOPE.getValue(PrefKeyScope.GRID)
+
+    /** Dynamic prefixes keyed by `<prefix><gridScope>_<fixedSuffix>`. */
+    val GRID_FIXED_SUFFIX_PREFIXES: Set<String>
+        get() = SCOPED_PREFIXES_BY_SCOPE.getValue(PrefKeyScope.GRID_FIXED_SUFFIX)
+
+    /** Dynamic prefixes keyed by `<prefix><accountScope>`. */
+    val ACCOUNT_SCOPED_PREFIXES: Set<String>
+        get() = SCOPED_PREFIXES_BY_SCOPE.getValue(PrefKeyScope.ACCOUNT)
 
     private val exactByKey: Map<String, ExactPrefKeySpec> = EXACT_KEYS.associateBy { it.key }
 

@@ -76,6 +76,15 @@ data class HudSharedMediaFaceKey(
 }
 
 /**
+ * Captured RGBA8 pixel buffer paired with an optional [onRelease] callback that returns a pooled
+ * buffer once the frame has been uploaded or dropped.
+ */
+class CapturedRgbaFrame(
+    val rgba: ByteArray,
+    val onRelease: ((ByteArray) -> Unit)? = null,
+)
+
+/**
  * Offscreen rendering surface backing a single Shared Media face (worn HUD, non-HUD attachment,
  * or nearby in-world prim).
  *
@@ -102,12 +111,19 @@ interface HudSharedMediaSurface {
      */
     fun captureRgba(backgroundColorArgb: Int): ByteArray?
 
+    /**
+     * Captures the current surface contents as a [CapturedRgbaFrame] whose [CapturedRgbaFrame.onRelease]
+     * callback returns pooled buffers once the frame is uploaded or dropped.
+     */
+    fun captureRgbaFrame(backgroundColorArgb: Int): CapturedRgbaFrame? = captureRgba(backgroundColorArgb)?.let { CapturedRgbaFrame(rgba = it, onRelease = null) }
+
     fun destroy()
 }
 
 /**
  * Production offscreen [WebView] surface that draws into a reusable [Bitmap.Config.ARGB_8888]
- * [Bitmap] and extracts RGBA8 bytes for [ViewerSession.submitMediaFrame].
+ * [Bitmap] and extracts RGBA8 bytes into a bounded [BoundedRgbaBufferPool] for
+ * [ViewerSession.submitMediaFrame].
  */
 class AndroidOffscreenWebViewSurface(
     private val context: Context,
@@ -122,6 +138,7 @@ class AndroidOffscreenWebViewSurface(
     private val onInterceptNavigation: (String) -> Boolean = DEFAULT_INTERCEPT_NAVIGATION,
     private val onRenderProcessGone: () -> Unit = {},
     private val webViewFactory: (Context) -> WebView = MediaAudioHostBridge::createGuardedWebView,
+    maxPooledRgbaBuffers: Int = BoundedRgbaBufferPool.DEFAULT_MAX_POOLED_BUFFERS,
 ) : HudSharedMediaSurface {
     private var _width: Int = initialWidth.coerceAtLeast(1)
     private var _height: Int = initialHeight.coerceAtLeast(1)
@@ -134,11 +151,16 @@ class AndroidOffscreenWebViewSurface(
     private var canvas: Canvas? = null
     private var scratchRgba: ByteArray? = null
     private var scratchBuffer: ByteBuffer? = null
+    private val rgbaBufferPool = BoundedRgbaBufferPool(maxPooledBuffers = maxPooledRgbaBuffers)
     private var hasSubmittedFrame: Boolean = false
     private var lastSubmittedWidth: Int = 0
     private var lastSubmittedHeight: Int = 0
     private var lastSubmittedPrimaryDigest: Long = 0L
     private var lastSubmittedSecondaryDigest: Long = 0L
+
+    /** Number of idle RGBA buffers currently retained in this surface's bounded buffer pool. */
+    val pooledRgbaBufferCount: Int
+        get() = rgbaBufferPool.idleCount
 
     override val width: Int
         get() = _width
@@ -248,7 +270,9 @@ class AndroidOffscreenWebViewSurface(
         wv.loadUrl(url, headers)
     }
 
-    override fun captureRgba(backgroundColorArgb: Int): ByteArray? {
+    override fun captureRgba(backgroundColorArgb: Int): ByteArray? = captureRgbaFrame(backgroundColorArgb)?.rgba
+
+    override fun captureRgbaFrame(backgroundColorArgb: Int): CapturedRgbaFrame? {
         if (_destroyed) return null
         val wv = webView ?: return null
         if (hostContainer != null && !wv.isAttachedToWindow) {
@@ -278,18 +302,23 @@ class AndroidOffscreenWebViewSurface(
         ) {
             return null
         }
-        val output = runCatching { scratch.copyOf(byteCount) }.getOrNull() ?: return null
+        val lease = rgbaBufferPool.acquire(byteCount) ?: return null
+        System.arraycopy(scratch, 0, lease.bytes, 0, byteCount)
         hasSubmittedFrame = true
         lastSubmittedWidth = w
         lastSubmittedHeight = h
         lastSubmittedPrimaryDigest = primaryDigest
         lastSubmittedSecondaryDigest = secondaryDigest
-        return output
+        return CapturedRgbaFrame(
+            rgba = lease.bytes,
+            onRelease = { bytes -> rgbaBufferPool.release(bytes, lease.generation) },
+        )
     }
 
     override fun destroy() {
         if (_destroyed) return
         _destroyed = true
+        rgbaBufferPool.close()
         val wv = webView
         webView = null
         if (wv != null) {
@@ -334,6 +363,7 @@ class AndroidOffscreenWebViewSurface(
         canvas = null
         scratchRgba = null
         scratchBuffer = null
+        rgbaBufferPool.clear()
         hasSubmittedFrame = false
         lastSubmittedWidth = 0
         lastSubmittedHeight = 0
@@ -403,7 +433,7 @@ class AndroidOffscreenWebViewSurface(
  * [MediaPlaybackState.PLAYING] state, ranks them in strict priority order (focused face first,
  * worn HUD faces second, nearby in-world/body-attachment faces third with spatial stickiness
  * hysteresis), renders each selected face into a single device-tier bounded offscreen [WebView]
- * pool (2/3/4 slots), and submits throttled RGBA8 frames to [ViewerSession.submitMediaFrame]
+ * pool (1/3/4 slots), and submits throttled RGBA8 frames to [ViewerSession.submitMediaFrame]
  * while respecting [RenderTierPolicy.maxMediaTextureDimension], [ObjectMediaPlayback.LOW_PRIORITY_MAX_SIZE]
  * for unfocused in-world faces, and [DeviceTierDefaults.mediaFrameQueueMaxBytes] backpressure.
  */
@@ -433,6 +463,7 @@ class HudSharedMediaWebViewProducer(
     private val mediaEnabledProvider: () -> Boolean = { true },
     private val powerModeProvider: () -> SharedMediaPowerMode = { SharedMediaPowerMode.NORMAL },
     aggressiveTrimCooldownMs: Long = DEFAULT_AGGRESSIVE_TRIM_COOLDOWN_MS,
+    normalTrimThrottleMs: Long = DEFAULT_NORMAL_TRIM_THROTTLE_MS,
 ) {
     private class SlotGeneration {
         @Volatile var active: Boolean = false
@@ -459,6 +490,9 @@ class HudSharedMediaWebViewProducer(
     /** Cooldown duration (ms) after an aggressive memory trim before offscreen polling resumes. */
     val effectiveAggressiveTrimCooldownMs: Long = aggressiveTrimCooldownMs.coerceAtLeast(0L)
 
+    /** Throttle duration (ms) after a [MemoryTrimTier.NORMAL] trim holding a 1-slot cap and reduced cadence. */
+    val effectiveNormalTrimThrottleMs: Long = normalTrimThrottleMs.coerceAtLeast(0L)
+
     /** Maximum distance (meters) from camera/avatar for admitting unfocused in-world faces. */
     val effectiveMaxWorldMediaDistanceMeters: Float =
         if (maxWorldMediaDistanceMeters.isNaN()) {
@@ -479,6 +513,7 @@ class HudSharedMediaWebViewProducer(
     private val worldPosScratch = FloatArray(3)
     private var disposed: Boolean = false
     private var trimCooldownUntilMs: Long = Long.MIN_VALUE
+    private var normalTrimThrottleUntilMs: Long = Long.MIN_VALUE
 
     val activePoolSize: Int
         get() = slots.size
@@ -489,20 +524,33 @@ class HudSharedMediaWebViewProducer(
     /** Returns `true` when an aggressive trim cooldown window is currently suppressing polling. */
     fun isInTrimCooldown(nowMs: Long = clockMs()): Boolean = nowMs < trimCooldownUntilMs
 
+    /** Returns `true` when a [MemoryTrimTier.NORMAL] trim throttle window is active. */
+    fun isInNormalTrimThrottle(nowMs: Long = clockMs()): Boolean = nowMs < normalTrimThrottleUntilMs
+
     /**
-     * Returns the current per-face capture interval accounting for active power/thermal throttling.
+     * Returns the current per-face capture interval accounting for [DeviceTier], active
+     * power/thermal throttling, and [MemoryTrimTier.NORMAL] memory pressure.
      */
-    fun currentCaptureIntervalMs(lowPriority: Boolean = false): Long {
-        val throttled = powerModeProvider() == SharedMediaPowerMode.THROTTLED
-        return if (throttled) {
-            if (lowPriority) {
+    fun currentCaptureIntervalMs(
+        lowPriority: Boolean = false,
+        nowMs: Long = clockMs(),
+    ): Long {
+        val throttled = powerModeProvider() == SharedMediaPowerMode.THROTTLED || isInNormalTrimThrottle(nowMs)
+        if (throttled) {
+            return if (lowPriority) {
                 maxOf(effectiveLowPriorityCaptureIntervalMs, THROTTLED_LOW_PRIORITY_CAPTURE_INTERVAL_MS)
             } else {
                 maxOf(effectiveCaptureIntervalMs, THROTTLED_CAPTURE_INTERVAL_MS)
             }
-        } else {
-            if (lowPriority) effectiveLowPriorityCaptureIntervalMs else effectiveCaptureIntervalMs
         }
+        if (deviceTierProvider() == DeviceTier.CONSTRAINED) {
+            return if (lowPriority) {
+                maxOf(effectiveLowPriorityCaptureIntervalMs, CONSTRAINED_LOW_PRIORITY_CAPTURE_INTERVAL_MS)
+            } else {
+                maxOf(effectiveCaptureIntervalMs, CONSTRAINED_CAPTURE_INTERVAL_MS)
+            }
+        }
+        return if (lowPriority) effectiveLowPriorityCaptureIntervalMs else effectiveCaptureIntervalMs
     }
 
     /**
@@ -548,6 +596,14 @@ class HudSharedMediaWebViewProducer(
                         slot.surface.destroy()
                     }
                 }
+                if (effectiveNormalTrimThrottleMs > 0L) {
+                    val until = if (nowMs > Long.MAX_VALUE - effectiveNormalTrimThrottleMs) {
+                        Long.MAX_VALUE
+                    } else {
+                        nowMs + effectiveNormalTrimThrottleMs
+                    }
+                    normalTrimThrottleUntilMs = maxOf(normalTrimThrottleUntilMs, until)
+                }
             }
 
             MemoryTrimTier.AGGRESSIVE -> {
@@ -592,7 +648,7 @@ class HudSharedMediaWebViewProducer(
         val tier = deviceTierProvider()
         val maxDim = RenderTierPolicy.forTier(tier).maxMediaTextureDimension
         val baseMaxPoolSize = maxPoolSizeProvider(tier).coerceAtLeast(1)
-        val maxPoolSize = if (powerMode == SharedMediaPowerMode.THROTTLED) {
+        val maxPoolSize = if (powerMode == SharedMediaPowerMode.THROTTLED || isInNormalTrimThrottle(nowMs)) {
             minOf(baseMaxPoolSize, THROTTLED_MAX_WEBVIEW_POOL_SIZE)
         } else {
             baseMaxPoolSize
@@ -640,12 +696,14 @@ class HudSharedMediaWebViewProducer(
         var submittedBytesThisTick = 0L
         val queueBudget = queueByteBudgetProvider(tier).coerceAtLeast(1L)
         for (candidate in selected) {
-            val (targetWidth, targetHeight) = resolveCappedDimensions(
+            val dims = resolveCappedDimensions(
                 impl = candidate.impl,
                 maxMediaTextureDimension = maxDim,
                 lowPriority = candidate.isLowPriority,
             )
-            val slot = getOrCreateSlot(candidate.key, targetWidth, targetHeight) ?: continue
+            val contentWidth = dims.contentWidth
+            val contentHeight = dims.contentHeight
+            val slot = getOrCreateSlot(candidate.key, contentWidth, contentHeight) ?: continue
             slot.isFocused = candidate.impl.focused
             slot.isHud = candidate.isHud
 
@@ -653,8 +711,8 @@ class HudSharedMediaWebViewProducer(
             // Only the user-visible Shared Media overlay may acquire audio focus and play audio.
             slot.surface.ensureMuted()
 
-            if (slot.surface.width != targetWidth || slot.surface.height != targetHeight) {
-                slot.surface.resize(targetWidth, targetHeight)
+            if (slot.surface.width != contentWidth || slot.surface.height != contentHeight) {
+                slot.surface.resize(contentWidth, contentHeight)
                 slot.lastCaptureMs = null
             }
             if (slot.surface.loadedUrl != candidate.url) {
@@ -662,7 +720,10 @@ class HudSharedMediaWebViewProducer(
                 slot.lastCaptureMs = null
             }
 
-            val captureInterval = currentCaptureIntervalMs(lowPriority = candidate.isLowPriority)
+            val captureInterval = currentCaptureIntervalMs(
+                lowPriority = candidate.isLowPriority,
+                nowMs = nowMs,
+            )
             val lastCapture = slot.lastCaptureMs
             if (lastCapture != null && nowMs - lastCapture < captureInterval) {
                 continue
@@ -671,25 +732,28 @@ class HudSharedMediaWebViewProducer(
             // Respect DeviceTierDefaults.mediaFrameQueueMaxBytes (matching ViewerSession's
             // effectiveMaxMediaFrameQueueBytes) before rasterizing; ViewerSession.submitMediaFrame
             // also enforces the queue byte budget with drop-oldest semantics if the renderer stalls.
-            val frameBytes = targetWidth.toLong() * targetHeight.toLong() * 4L
+            val frameBytes = contentWidth.toLong() * contentHeight.toLong() * 4L
             if (frameBytes > queueBudget || submittedBytesThisTick + frameBytes > queueBudget) {
                 continue
             }
 
             slot.lastCaptureMs = nowMs
-            val rgba = slot.surface.captureRgba(candidate.impl.backgroundColorArgb) ?: continue
+            val captured = slot.surface.captureRgbaFrame(candidate.impl.backgroundColorArgb) ?: continue
             val frame = ObjectMediaPlayback.MediaFrame(
-                textureWidth = targetWidth,
-                textureHeight = targetHeight,
+                textureWidth = dims.textureWidth,
+                textureHeight = dims.textureHeight,
                 dirtyX = 0,
                 dirtyY = 0,
-                dirtyWidth = targetWidth,
-                dirtyHeight = targetHeight,
-                rgba = rgba,
+                dirtyWidth = contentWidth,
+                dirtyHeight = contentHeight,
+                rgba = captured.rgba,
+                onRelease = captured.onRelease,
             )
             if (session.submitMediaFrame(candidate.impl.objectId, candidate.impl.faceIndex, frame)) {
                 submittedBytesThisTick += frameBytes
                 submittedCount++
+            } else {
+                frame.release()
             }
         }
         return submittedCount
@@ -711,6 +775,8 @@ class HudSharedMediaWebViewProducer(
     /** Permanently disposes this producer and destroys all pooled offscreen surfaces. */
     fun dispose() {
         disposed = true
+        trimCooldownUntilMs = Long.MIN_VALUE
+        normalTrimThrottleUntilMs = Long.MIN_VALUE
         clear()
     }
 
@@ -894,21 +960,30 @@ class HudSharedMediaWebViewProducer(
         /** Default spatial stickiness hysteresis (meters) to avoid WebView slot churn on small motion. */
         const val DEFAULT_DISTANCE_HYSTERESIS_METERS: Float = 3f
 
-        const val CONSTRAINED_MAX_WEBVIEW_POOL_SIZE: Int = 2
+        const val CONSTRAINED_MAX_WEBVIEW_POOL_SIZE: Int = 1
         const val STANDARD_MAX_WEBVIEW_POOL_SIZE: Int = 3
         const val HIGH_END_MAX_WEBVIEW_POOL_SIZE: Int = 4
 
-        /** Maximum concurrent offscreen WebViews while mild power/thermal throttling is active. */
+        /** Reduced capture cadence (5 Hz) for focused/HUD faces on [DeviceTier.CONSTRAINED]. */
+        const val CONSTRAINED_CAPTURE_INTERVAL_MS: Long = 200L
+
+        /** Reduced capture cadence (1 Hz) for unfocused in-world faces on [DeviceTier.CONSTRAINED]. */
+        const val CONSTRAINED_LOW_PRIORITY_CAPTURE_INTERVAL_MS: Long = 1_000L
+
+        /** Maximum concurrent offscreen WebViews while mild power/thermal or NORMAL trim throttling is active. */
         const val THROTTLED_MAX_WEBVIEW_POOL_SIZE: Int = 1
 
-        /** Slowed capture cadence (2 Hz) for focused/HUD faces while power/thermal throttling is active. */
+        /** Slowed capture cadence (2 Hz) for focused/HUD faces while power/thermal or NORMAL trim throttling is active. */
         const val THROTTLED_CAPTURE_INTERVAL_MS: Long = 500L
 
-        /** Slowed capture cadence for unfocused in-world faces while power/thermal throttling is active. */
+        /** Slowed capture cadence for unfocused in-world faces while power/thermal or NORMAL trim throttling is active. */
         const val THROTTLED_LOW_PRIORITY_CAPTURE_INTERVAL_MS: Long = 1_500L
 
         /** Default cooldown window (15 s) after an aggressive memory trim before polling respawns WebViews. */
         const val DEFAULT_AGGRESSIVE_TRIM_COOLDOWN_MS: Long = 15_000L
+
+        /** Default throttle window (15 s) after a [MemoryTrimTier.NORMAL] trim holding a 1-slot cap and 2 Hz cadence. */
+        const val DEFAULT_NORMAL_TRIM_THROTTLE_MS: Long = 15_000L
 
         fun defaultMaxPoolSizeForTier(tier: DeviceTier): Int = when (tier) {
             DeviceTier.CONSTRAINED -> CONSTRAINED_MAX_WEBVIEW_POOL_SIZE
@@ -920,37 +995,14 @@ class HudSharedMediaWebViewProducer(
             impl: MediaImplState,
             maxMediaTextureDimension: Int,
             lowPriority: Boolean = false,
-        ): Pair<Int, Int> {
-            val safeMax = maxMediaTextureDimension.coerceIn(1, ObjectMediaPlayback.MAX_TEXTURE_SIZE)
-            val effectiveCap = if (lowPriority) {
-                minOf(safeMax, ObjectMediaPlayback.LOW_PRIORITY_MAX_SIZE)
-            } else {
-                safeMax
-            }
-            val baseW = if (impl.textureWidth > 0) impl.textureWidth else impl.widthPx
-            val baseH = if (impl.textureHeight > 0) impl.textureHeight else impl.heightPx
-            val (resolvedW, resolvedH) = if (baseW > 0 && baseH > 0) {
-                var w = baseW
-                var h = baseH
-                if (lowPriority) {
-                    while (maxOf(w, h) > effectiveCap) {
-                        w = (w / 2).coerceAtLeast(1)
-                        h = (h / 2).coerceAtLeast(1)
-                    }
-                }
-                w.coerceAtMost(effectiveCap) to h.coerceAtMost(effectiveCap)
-            } else {
-                ObjectMediaPlayback.resolveTextureSize(
-                    entryWidth = impl.widthPx,
-                    entryHeight = impl.heightPx,
-                    naturalWidth = 0,
-                    naturalHeight = 0,
-                    lowPriority = lowPriority,
-                    maxTextureDimension = effectiveCap,
-                )
-            }
-            return resolvedW.coerceIn(1, effectiveCap) to resolvedH.coerceIn(1, effectiveCap)
-        }
+        ): ObjectMediaPlayback.MediaSurfaceDimensions = ObjectMediaPlayback.resolveSurfaceDimensions(
+            entryWidth = impl.widthPx,
+            entryHeight = impl.heightPx,
+            naturalWidth = if (impl.widthPx <= 0) impl.textureWidth else 0,
+            naturalHeight = if (impl.heightPx <= 0) impl.textureHeight else 0,
+            lowPriority = lowPriority,
+            maxTextureDimension = maxMediaTextureDimension,
+        )
 
         /** Production factory creating offscreen Android [WebView] surfaces via [MediaAudioHostBridge]. */
         fun createAndroid(
@@ -974,6 +1026,7 @@ class HudSharedMediaWebViewProducer(
             mediaEnabledProvider: () -> Boolean = { true },
             powerModeProvider: () -> SharedMediaPowerMode = { SharedMediaPowerMode.NORMAL },
             aggressiveTrimCooldownMs: Long = DEFAULT_AGGRESSIVE_TRIM_COOLDOWN_MS,
+            normalTrimThrottleMs: Long = DEFAULT_NORMAL_TRIM_THROTTLE_MS,
         ): HudSharedMediaWebViewProducer = HudSharedMediaWebViewProducer(
             session = session,
             deviceTierProvider = deviceTierProvider,
@@ -1006,6 +1059,7 @@ class HudSharedMediaWebViewProducer(
             mediaEnabledProvider = mediaEnabledProvider,
             powerModeProvider = powerModeProvider,
             aggressiveTrimCooldownMs = aggressiveTrimCooldownMs,
+            normalTrimThrottleMs = normalTrimThrottleMs,
         )
     }
 }

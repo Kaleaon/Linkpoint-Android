@@ -97,8 +97,8 @@ class ViewerSession private constructor(
     initialChatOutboundOptions: ChatOutboundOptions,
     initialTypingSettings: OutgoingTypingSettings,
     val studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore?,
-    internal val onBeforeInventoryReset: ((InventoryState) -> Unit)?,
-    internal val onNotecardCached: ((assetId: UUID) -> Unit)?,
+    internal val onBeforeInventoryReset: ((InventoryResetSnapshot) -> Unit)?,
+    internal val onNotecardCached: ((NotecardCachedEvent) -> Unit)?,
     initialLocalMeshMaxTotalBytes: Long?,
     initialSettingsAssetCacheBytes: Long?,
     private val runtime: ViewerSessionDelegateRuntime,
@@ -192,8 +192,8 @@ class ViewerSession private constructor(
         initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
         initialTypingSettings: OutgoingTypingSettings = OutgoingTypingSettings.DEFAULT,
         studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
-        onBeforeInventoryReset: ((InventoryState) -> Unit)? = null,
-        onNotecardCached: ((assetId: UUID) -> Unit)? = null,
+        onBeforeInventoryReset: ((InventoryResetSnapshot) -> Unit)? = null,
+        onNotecardCached: ((NotecardCachedEvent) -> Unit)? = null,
         initialLocalMeshMaxTotalBytes: Long? = null,
         initialSettingsAssetCacheBytes: Long? = null,
     ) : this(
@@ -343,6 +343,10 @@ class ViewerSession private constructor(
     internal val _regionExperiences = worldState._regionExperiences
 
     internal val _state = worldState._state
+
+    internal val _subscribedEventNotifications = worldState._subscribedEventNotifications
+
+    internal val _eventNotificationsSupported = worldState._eventNotificationsSupported
 
     internal val _telehubState = worldState._telehubState
 

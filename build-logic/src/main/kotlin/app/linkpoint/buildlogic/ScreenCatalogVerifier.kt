@@ -19,16 +19,13 @@ object ScreenCatalogVerifier {
             "overlayArchetypes",
             "androidOverlays",
         )
-    private const val EXPECTED_CANONICAL_SCREEN_COUNT = 23
-    private const val EXPECTED_ANDROID_UNMODELED_SCREEN_COUNT = 23
-    private const val EXPECTED_OVERLAY_ARCHETYPE_COUNT = 4
-    private const val EXPECTED_ANDROID_OVERLAY_COUNT = 22
 
     @Suppress("UNCHECKED_CAST")
     fun verify(
         screenCatalogFile: File,
         upstreamDesignRepoDir: File? = null,
         verifyUpstreamRemote: Boolean = false,
+        requireDesignHead: Boolean = false,
     ) {
         val errors = mutableListOf<String>()
 
@@ -95,33 +92,22 @@ object ScreenCatalogVerifier {
             declaredSourceHash != null &&
             contentHashRegex.matches(declaredSourceHash)
         ) {
-            val upstreamParsed =
-                SkinContractsVerifier.loadUpstreamDesignJson(
-                    repoRelativePath = "docs/screen-catalog.json",
-                    sourceCommit = sourceCommit,
-                    upstreamDesignRepoDir = upstreamDesignRepoDir,
-                    verifyUpstreamRemote = verifyUpstreamRemote,
-                    errors = errors,
-                )
-            if (upstreamParsed != null) {
-                val upstreamHash = SkinContractsVerifier.computeContentHash(upstreamParsed)
-                if (declaredSourceHash != upstreamHash) {
-                    errors +=
-                        "upstream provenance mismatch: sourceContentHash '$declaredSourceHash' does not match " +
-                        "canonical SHA-256 '$upstreamHash' of linkpoint-design@$sourceCommit docs/screen-catalog.json. " +
-                        "Update linkpoint-design/docs/screen-catalog.json first and re-sync Android."
-                }
-            }
+            SkinContractsVerifier.verifyUpstreamDesignProvenance(
+                repoRelativePath = "docs/screen-catalog.json",
+                sourceCommit = sourceCommit,
+                declaredSourceHash = declaredSourceHash,
+                upstreamDesignRepoDir = upstreamDesignRepoDir,
+                verifyUpstreamRemote = verifyUpstreamRemote,
+                requireDesignHead = requireDesignHead,
+                errors = errors,
+            )
         }
 
         val screens = parsed["screens"] as? List<Map<String, Any?>>
-        if (screens == null) {
-            errors += "'screens' must be a JSON array"
+        val seenScreenIds = linkedSetOf<String>()
+        if (screens == null || screens.isEmpty()) {
+            errors += "'screens' must be a non-empty JSON array"
         } else {
-            if (screens.size != EXPECTED_CANONICAL_SCREEN_COUNT) {
-                errors += "screens must contain $EXPECTED_CANONICAL_SCREEN_COUNT entries (found ${screens.size})"
-            }
-            val seenScreenIds = linkedSetOf<String>()
             for (entry in screens) {
                 val id = entry["id"] as? String
                 if (id.isNullOrBlank()) {
@@ -132,36 +118,68 @@ object ScreenCatalogVerifier {
             }
         }
 
+        val seenExtendedIds = linkedSetOf<String>()
+        if (parsed.containsKey("extendedScreens")) {
+            val extendedScreens = parsed["extendedScreens"] as? List<Map<String, Any?>>
+            if (extendedScreens == null) {
+                errors += "'extendedScreens' must be a JSON array when present"
+            } else {
+                for (entry in extendedScreens) {
+                    val id = entry["id"] as? String
+                    if (id.isNullOrBlank()) {
+                        errors += "extendedScreens entry missing non-blank 'id'"
+                    } else {
+                        if (!seenExtendedIds.add(id)) {
+                            errors += "duplicate extendedScreens entry '$id'"
+                        }
+                        if (id in seenScreenIds) {
+                            errors += "extendedScreens entry '$id' overlaps with screens"
+                        }
+                    }
+                    if (entry.containsKey("androidSource") && entry["androidSource"] != null) {
+                        val androidSource = entry["androidSource"] as? String
+                        if (androidSource.isNullOrBlank() || !androidSource.endsWith(".kt")) {
+                            errors += "extendedScreens '$id' must declare a .kt androidSource (found '$androidSource')"
+                        }
+                    }
+                }
+            }
+        }
+
         val androidUnmodeledScreens = parsed["androidUnmodeledScreens"] as? List<Map<String, Any?>>
         if (androidUnmodeledScreens == null) {
             errors += "'androidUnmodeledScreens' must be a JSON array"
         } else {
-            if (androidUnmodeledScreens.size != EXPECTED_ANDROID_UNMODELED_SCREEN_COUNT) {
-                errors +=
-                    "androidUnmodeledScreens must contain $EXPECTED_ANDROID_UNMODELED_SCREEN_COUNT entries " +
-                    "(found ${androidUnmodeledScreens.size})"
-            }
             val seenUnmodeledIds = linkedSetOf<String>()
             for (entry in androidUnmodeledScreens) {
                 val id = entry["id"] as? String
                 if (id.isNullOrBlank()) {
                     errors += "androidUnmodeledScreens entry missing non-blank 'id'"
-                } else if (!seenUnmodeledIds.add(id)) {
-                    errors += "duplicate androidUnmodeledScreens entry '$id'"
+                } else {
+                    if (!seenUnmodeledIds.add(id)) {
+                        errors += "duplicate androidUnmodeledScreens entry '$id'"
+                    }
+                    if (id in seenScreenIds) {
+                        errors += "androidUnmodeledScreens entry '$id' overlaps with screens"
+                    }
+                    if (id in seenExtendedIds) {
+                        errors += "androidUnmodeledScreens entry '$id' overlaps with extendedScreens"
+                    }
+                }
+                if (entry.containsKey("androidSource") && entry["androidSource"] != null) {
+                    val androidSource = entry["androidSource"] as? String
+                    if (androidSource.isNullOrBlank() || !androidSource.endsWith(".kt")) {
+                        errors += "androidUnmodeledScreens '$id' must declare a .kt androidSource (found '$androidSource')"
+                    }
                 }
             }
         }
 
         val overlayArchetypes = parsed["overlayArchetypes"] as? List<Map<String, Any?>>
         val seenArchetypeIds = linkedSetOf<String>()
-        if (overlayArchetypes == null) {
-            errors += "'overlayArchetypes' must be a JSON array"
+        if (overlayArchetypes == null || overlayArchetypes.isEmpty()) {
+            errors += "'overlayArchetypes' must be a non-empty JSON array"
         } else {
-            if (overlayArchetypes.size != EXPECTED_OVERLAY_ARCHETYPE_COUNT) {
-                errors +=
-                    "overlayArchetypes must contain $EXPECTED_OVERLAY_ARCHETYPE_COUNT entries " +
-                    "(found ${overlayArchetypes.size})"
-            }
             for (entry in overlayArchetypes) {
                 val id = entry["id"] as? String
                 if (id.isNullOrBlank()) {
@@ -173,14 +191,9 @@ object ScreenCatalogVerifier {
         }
 
         val androidOverlays = parsed["androidOverlays"] as? List<Map<String, Any?>>
-        if (androidOverlays == null) {
-            errors += "'androidOverlays' must be a JSON array"
+        if (androidOverlays == null || androidOverlays.isEmpty()) {
+            errors += "'androidOverlays' must be a non-empty JSON array"
         } else {
-            if (androidOverlays.size != EXPECTED_ANDROID_OVERLAY_COUNT) {
-                errors +=
-                    "androidOverlays must contain $EXPECTED_ANDROID_OVERLAY_COUNT entries " +
-                    "(found ${androidOverlays.size})"
-            }
             val seenOverlayIds = linkedSetOf<String>()
             for (entry in androidOverlays) {
                 val id = entry["id"] as? String

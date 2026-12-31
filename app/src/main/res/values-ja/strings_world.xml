@@ -504,7 +504,7 @@
     <string name="world_action_arc_triage_over_limit">上限超過</string>
     <string name="world_action_attach_blocked_rlva">RLVaにより装着が制限されています</string>
     <string name="world_action_attached_object">%1$s を装着しました</string>
-    <string name="world_action_backup_object_chip">オブジェクトをバックアップ</string>
+    <string name="world_action_backup_object_chip">オブジェクトをエクスポート</string>
     <string name="world_action_block_particle_owner">パーティクル所有者をブロック</string>
     <string name="world_action_build_chip">ビルド</string>
     <string name="world_action_buy_linden">L$%1$dを購入する</string>
@@ -559,6 +559,43 @@
     <string name="world_action_touched_object">オブジェクトにタッチしました</string>
     <string name="world_action_unblock_particle_owner">パーティクル所有者のブロック解除</string>
     <string name="world_action_unpack_chip">展開</string>
+    <string name="world_action_wheel_back">戻る</string>
+    <string name="world_action_wheel_camera_default">標準カメラ</string>
+    <string name="world_action_wheel_camera_front">正面ビュー</string>
+    <string name="world_action_wheel_camera_left">左側ビュー</string>
+    <string name="world_action_wheel_camera_rear">背面ビュー</string>
+    <string name="world_action_wheel_camera_right">右側ビュー</string>
+    <string name="world_action_wheel_cancel">キャンセル</string>
+    <string name="world_action_wheel_category_audio_mute">オーディオ</string>
+    <string name="world_action_wheel_category_camera_presets">カメラ</string>
+    <string name="world_action_wheel_category_gestures">ジェスチャー</string>
+    <string name="world_action_wheel_category_landmarks">ランドマーク</string>
+    <string name="world_action_wheel_category_outfits">アウトフィット</string>
+    <string name="world_action_wheel_category_quick_tools">クイックツール</string>
+    <string name="world_action_wheel_category_sit_stand">座る / 立つ</string>
+    <string name="world_action_wheel_category_voice">ボイス</string>
+    <string name="world_action_wheel_cd">ゲームパッドアクションホイール</string>
+    <string name="world_action_wheel_hint_hold">右スティックで選択・離して確定</string>
+    <string name="world_action_wheel_hint_toggle">スティック選択・A 確定・B 戻る</string>
+    <string name="world_action_wheel_landmark_home">ホームへ移動</string>
+    <string name="world_action_wheel_slice_mute_audio">ミュート</string>
+    <string name="world_action_wheel_slice_mute_mic">マイク切</string>
+    <string name="world_action_wheel_slice_open_all">%1$sを開く</string>
+    <string name="world_action_wheel_slice_rlva_locked">RLVaにより制限</string>
+    <string name="world_action_wheel_slice_sit">座る</string>
+    <string name="world_action_wheel_slice_stand">立つ</string>
+    <string name="world_action_wheel_slice_unmute_audio">ミュート解除</string>
+    <string name="world_action_wheel_slice_unmute_mic">マイク入</string>
+    <string name="world_action_wheel_slice_voice_controls">ボイスパネル</string>
+    <string name="world_action_wheel_title">アクションホイール</string>
+    <string name="world_action_wheel_tool_ao">アニメ上書き</string>
+    <string name="world_action_wheel_tool_build">ビルドスタジオ</string>
+    <string name="world_action_wheel_tool_gestures">ジェスチャー</string>
+    <string name="world_action_wheel_tool_outfits">アウトフィット</string>
+    <string name="world_action_wheel_tool_phototools">フォトツール</string>
+    <string name="world_action_wheel_tool_places">場所</string>
+    <string name="world_action_wheel_tool_quick_prefs">クイック設定</string>
+    <string name="world_action_wheel_tool_tools">ツールメニュー</string>
     <string name="world_always_run_locked_cd">常に走るはRLVaによりロックされています</string>
     <string name="world_always_run_off_cd">常に無効に実行します。 タップして実行します</string>
     <string name="world_always_run_on_cd">常に実行可能。 タップして歩く</string>
@@ -1333,6 +1370,7 @@
     <string name="world_hud_rlva_hidden_notice">RLVa制限が有効です：装着中のHUDは非表示です（@showhud=n）。</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa制限が有効です：HUDの操作はロックされています（@touchhud=n）。</string>
     <string name="world_hud_show_all">すべて表示</string>
+    <string name="world_hud_slt_clock_cd">Second Life 時刻 %1$s、現地時刻 %2$s。タップして時計表示モードを切り替えます。</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="other">%1$d パーティクル</item>
     </plurals>
@@ -1596,12 +1634,14 @@
     <string name="world_map_pan_west_cd">西へ移動</string>
     <string name="world_map_photo_memory_captured_at">撮影日時: %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">SLURLをコピー</string>
+    <string name="world_map_photo_memory_copy_style_card">スタイルカードをコピー</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="other">%1$d枚の写真</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">元の写真はギャラリーから削除されました。キャッシュされたプレビューを表示しています。</string>
     <string name="world_map_photo_memory_item_label">写真 %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">フォトメモリーを開く</string>
+    <string name="world_map_photo_memory_outfit_credits_title">アウトフィットクレジット</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="other">%1$s、%2$d件のフォトメモリー</item>
     </plurals>
@@ -1752,9 +1792,11 @@
     <string name="world_oxp_backup_badge_blocked">エクスポート不可</string>
     <string name="world_oxp_backup_badge_full">完全エクスポート許可</string>
     <string name="world_oxp_backup_badge_partial">部分エクスポート（制限項目を除外）</string>
-    <string name="world_oxp_backup_cancelled_summary">エクスポートをキャンセルしました（%1$d/%2$d 件のアセットをダウンロード済み）。</string>
-    <string name="world_oxp_backup_completed_summary">%1$d プリム、%2$d アセット、%3$d コンテンツを .oxp アーカイブに保存しました。</string>
-    <string name="world_oxp_backup_completed_with_skips">制限されたアセット %1$d 件とコンテンツ %2$d 件を除外しました。</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="other">エクスポートをキャンセルしました（%1$d/%2$d 件のアセットをダウンロード済み）。</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">%1$s、%2$s、%3$sを .oxp アーカイブに保存しました。</string>
+    <string name="world_oxp_backup_completed_with_skips">%1$sと%2$sを除外しました。</string>
     <string name="world_oxp_backup_deny_not_creator">他の住人が作成しました</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="other">%1$d 件のアセットのダウンロードに失敗しました</item>
@@ -1763,10 +1805,16 @@
         <item quantity="other">%1$d 件のコンテンツのダウンロードに失敗しました</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s。%2$s。</string>
-    <string name="world_oxp_backup_failed_summary">エクスポート失敗（%1$d/%2$d 件のアセットをダウンロード済み）: %3$s</string>
-    <string name="world_oxp_backup_interrupted_summary">エクスポート中に切断されました（%1$d/%2$d 件のアセットをダウンロード済み）。</string>
-    <string name="world_oxp_backup_limit_exceeded_summary">エクスポートを停止しました: アーカイブがこの端末の上限 %1$d MB を超えました（%2$d/%3$d 件のアセットをダウンロード済み）。</string>
-    <string name="world_oxp_backup_summary_counts">プリム %1$d/%2$d · アセット %3$d/%4$d · 内容 %5$d/%6$d 件許可</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="other">エクスポート失敗（%1$d/%2$d 件のアセットをダウンロード済み）: %3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="other">エクスポート中に切断されました（%1$d/%2$d 件のアセットをダウンロード済み）。</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="other">エクスポートを停止しました: アーカイブがこの端末の上限 %1$d MB を超えました（%2$d/%3$d 件のアセットをダウンロード済み）。</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s許可</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="other">%1$d PBRマテリアル</item>
     </plurals>
@@ -1785,18 +1833,54 @@
     <plurals name="world_oxp_count_textures">
         <item quantity="other">%1$d テクスチャ</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="other">%1$d アセット</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="other">アセット %1$d/%2$d</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="other">同梱された %1$d 件のアセット</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="other">%1$d コンテンツ</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="other">内容 %1$d/%2$d 件</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="other">%1$d 項目</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="other">%1$d 個のリンク済みプリム</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="other">%1$d プリム</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="other">プリム %1$d/%2$d</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="other">制限されたアセット %1$d 件</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="other">制限されたコンテンツ %1$d 件</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="other">%1$d アップロード</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">完全エクスポート許可</string>
-    <string name="world_oxp_import_cancelled_summary">%1$d プリム、%2$d アップロード、%3$d 項目後にインポートをキャンセルしました。</string>
-    <string name="world_oxp_import_completed_linked">%1$d 個のリンク済みプリムをインポートしました（アセット %2$d 件送信、項目 %3$d 件復元）。</string>
-    <string name="world_oxp_import_completed_unlinked">%1$d 個のプリムをインポートしました（アセット %2$d 件送信、項目 %3$d 件復元）。</string>
-    <string name="world_oxp_import_confirm_fee_message">同梱された %1$d 件のアセットをこのグリッドへアップロードする見積額は L$ %2$d です。承認すると送信と %3$d プリムの Rez を開始します。</string>
+    <string name="world_oxp_import_cancelled_summary">%1$s、%2$s、%3$s後にインポートをキャンセルしました。</string>
+    <string name="world_oxp_import_completed_linked">%1$sをインポートしました（%2$s送信、%3$s復元）。</string>
+    <string name="world_oxp_import_completed_unlinked">%1$sをインポートしました（%2$s送信、%3$s復元）。</string>
+    <string name="world_oxp_import_confirm_fee_message">%1$sをこのグリッドへアップロードする見積額は L$ %2$d です。承認すると送信と %3$sの Rez を開始します。</string>
     <string name="world_oxp_import_empty_hint">Firestorm .oxp v2 アーカイブを選択してプリム・アセット・アップロード料金を確認します。</string>
     <string name="world_oxp_import_error_too_large">アーカイブがこの端末の上限 %1$d MB を超えています。</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
     <plurals name="world_oxp_import_failed_summary">
         <item quantity="other">%1$d プリム後にインポート失敗: %2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary">%1$d プリム、%2$d アップロード、%3$d 項目後に切断されました。</string>
+    <string name="world_oxp_import_interrupted_summary">%1$s、%2$s、%3$s後に切断されました。</string>
     <string name="world_oxp_import_load_error">.oxp アーカイブを読み込めませんでした: %1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">メモリを解放するため読み込み済みのアーカイブをクリアしました。続行するには .oxp ファイルをもう一度選択してください。</string>
     <string name="world_oxp_import_permission_allowed">オブジェクト作成: 許可</string>
@@ -1878,6 +1962,12 @@
     <string name="world_phototools_camera_preset_name">カメラプリセット名</string>
     <string name="world_phototools_camera_roll">カメラロール</string>
     <string name="world_phototools_cinematic_look_studio">シネマティックルック&amp;スタジオ</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">保存済みカメラプリセット「%1$s」を完全に削除します。</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">カメラプリセットを削除しますか？</string>
+    <string name="world_phototools_confirm_delete_look_message">保存済みルック「%1$s」を完全に削除します。</string>
+    <string name="world_phototools_confirm_delete_look_title">保存済みルックを削除しますか？</string>
+    <string name="world_phototools_confirm_delete_rail_message">保存済みカメラレール「%1$s」を完全に削除します。</string>
+    <string name="world_phototools_confirm_delete_rail_title">カメラレールを削除しますか？</string>
     <string name="world_phototools_contrast_label">コントラスト</string>
     <string name="world_phototools_delete_look">ルックを削除</string>
     <string name="world_phototools_delete_preset">プリセットを削除</string>
@@ -1906,6 +1996,7 @@
     <string name="world_phototools_lightning_activity">避雷活動</string>
     <string name="world_phototools_look_name">ルック名</string>
     <string name="world_phototools_midtones">ミッドトーン</string>
+    <string name="world_phototools_overwrite_bookmark_undo">カメラプリセット「%1$s」を更新しました</string>
     <string name="world_phototools_overwrite_preset">プリセットを上書き</string>
     <string name="world_phototools_panel_subtitle">EEP照明 · カメラリグ · 2Dおよび360°撮影</string>
     <string name="world_phototools_panel_title">フォトツールスタジオ</string>
@@ -1932,12 +2023,15 @@
     <string name="world_phototools_quality_thermal_note">熱保護が有効な間、SSAO、TAA、SSR は一時停止します。</string>
     <string name="world_phototools_reset_cam">リセットカム</string>
     <string name="world_phototools_reset_cam_feedback">カメラを標準フレーミングにリセットしました（FOV 60°、ロール 0°）。</string>
+    <string name="world_phototools_reset_cam_undo">カメラを標準フレーミングにリセットしました</string>
     <string name="world_phototools_reset_look">リセットルック</string>
+    <string name="world_phototools_reset_look_undo">ルックをデフォルトにリセットしました</string>
     <string name="world_phototools_saturation_label">彩度</string>
     <string name="world_phototools_save_look">ルックを保存</string>
     <string name="world_phototools_save_preset">プリセットを保存</string>
     <string name="world_phototools_saved_camera_presets">保存されたカメラプリセット</string>
     <string name="world_phototools_saved_looks">保存済みルック</string>
+    <string name="world_phototools_scene_lights_title">シーンライト</string>
     <string name="world_phototools_section_camera_lens">カメラレンズとリグ</string>
     <string name="world_phototools_section_capture_export">撮影とエクスポート</string>
     <string name="world_phototools_section_eep_sky">EEP スカイとライティング</string>
@@ -2113,12 +2207,33 @@
     <string name="world_poser_export_failed">.anim ファイルを書き出せませんでした: %1$s</string>
     <string name="world_poser_export_io_error">入出力エラー</string>
     <string name="world_poser_export_open_failed">書き込み用の保存先ドキュメントを開けませんでした。</string>
+    <string name="world_poser_export_pose_action">ポーズを書き出す</string>
+    <string name="world_poser_export_pose_dialog_body">現在の関節の回転と位置オフセットを保存する形式を選択してください。</string>
+    <string name="world_poser_export_pose_dialog_title">編集可能なポーズを書き出す</string>
+    <string name="world_poser_export_pose_failed">ポーズファイルを書き出せませんでした: %1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="other">ポーズファイルを書き出しました（%1$d ボーン）。</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="other">検証済み .anim v1.0 を書き出しました（%1$d 関節）。</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">関節を反転</string>
+    <string name="world_poser_flip_pose_chip">ポーズ反転</string>
     <string name="world_poser_group_preset_apply_summary">自分と近くのアバターにロールをローカル適用します</string>
+    <string name="world_poser_import_pose_action">ポーズを読み込む</string>
+    <string name="world_poser_import_pose_failed">ポーズを読み込めませんでした: %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="other">%1$d ボーンを読み込みました（元に戻すで取り消せます）。</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="other">%1$d ボーンを読み込みました（未対応 %2$d 件をスキップ）。</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">ポーズファイルが 2 MiB のサイズ上限を超えています。</string>
     <string name="world_poser_invalid_pose">無効なポーズです</string>
     <string name="world_poser_joint_pitch">%1$s ピッチ</string>
+    <string name="world_poser_joint_pos_x">%1$s X (前後)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (左右)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (上下)</string>
     <string name="world_poser_joint_roll">%1$s ロール</string>
     <string name="world_poser_joint_yaw">%1$s ヨー</string>
     <string name="world_poser_mirror_lr_summary">対になる手足へ対称なヨー/ロールを適用します。</string>
@@ -2200,6 +2315,8 @@
     <string name="world_poser_spatial_offset_y">Y オフセット</string>
     <string name="world_poser_spatial_offset_yaw">向き (Yaw)</string>
     <string name="world_poser_spatial_offset_z">高さ Z</string>
+    <string name="world_poser_symmetrize_lr_chip">左 → 右</string>
+    <string name="world_poser_symmetrize_rl_chip">右 → 左</string>
     <string name="world_poser_target_jellydoll_badge">%1$s（簡易表示）</string>
     <string name="world_poser_target_jellydoll_notice">このアバターは現在簡易表示（JellyDoll）です。ローカル空間配置は適用されますが、関節ポーズを見るには複雑度上限を上げるか常時表示にしてください。</string>
     <string name="world_poser_target_self">自分</string>
@@ -2225,6 +2342,8 @@
     <plurals name="world_poser_timeline_summary">
         <item quantity="other">%1$dキーフレーム · %2$s秒</item>
     </plurals>
+    <string name="world_poser_transform_position">位置</string>
+    <string name="world_poser_transform_rotation">回転</string>
     <string name="world_posture_controls_cd">姿勢コントロール</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · スケール %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s は販売されていません</string>
@@ -2351,6 +2470,7 @@
     <string name="world_screen_parcel_media_no_media_on">%1$s に利用可能なメディアはありません</string>
     <string name="world_screen_parcel_media_none_available">区画メディアは利用できません</string>
     <string name="world_screen_parcel_media_opening">区画メディアを開いています</string>
+    <string name="world_screen_parcel_media_paused">区画メディアを一時停止しました</string>
     <string name="world_screen_parcel_media_playing">区画メディアを再生中</string>
     <string name="world_screen_parcel_media_stopped">区画メディアを停止しました</string>
     <string name="world_screen_parcel_media_unable_open">区画メディアを開けませんでした</string>
@@ -2458,12 +2578,15 @@
     <string name="world_sound_media_kind_audio">オーディオ</string>
     <string name="world_sound_media_kind_video_or_web">動画またはウェブページ</string>
     <string name="world_sound_media_meta_loops">%1$s · ループ</string>
+    <string name="world_sound_mute_in_world">ビデオをミュート</string>
     <string name="world_sound_mute_world_audio">ワールドオーディオをミュート</string>
     <string name="world_sound_open_externally">外部に開く</string>
     <string name="world_sound_parcel_media_none_subtitle">区画にメディアなし</string>
     <string name="world_sound_parcel_media_panel_title">区画メディア (音声と動画)</string>
     <string name="world_sound_parcel_media_volume_label">区画メディア音量</string>
     <string name="world_sound_parcel_video_stream_title">区画ビデオストリーム</string>
+    <string name="world_sound_pause_in_world">インワールド一時停止</string>
+    <string name="world_sound_play_in_world">インワールド再生</string>
     <string name="world_sound_play_media">メディアを再生</string>
     <string name="world_sound_radar_blip_cd">%1$s、距離 %2$s。タップしてクイック音量・ミュート操作を開きます。</string>
     <string name="world_sound_radar_open_mixer">ミキサーを開く</string>
@@ -2497,6 +2620,7 @@
     <string name="world_sound_texture_only_no_url">(テクスチャのみ、URLなし)</string>
     <string name="world_sound_this_parcel_has_no_media">メディアストリームはありません。</string>
     <string name="world_sound_underwater_rolloff_factor">水中減衰</string>
+    <string name="world_sound_unmute_in_world">ビデオのミュート解除</string>
     <string name="world_sound_unmute_world_audio">ワールドオーディオのミュート解除</string>
     <string name="world_sound_uuid_clip_label">サウンドUUID</string>
     <string name="world_sound_video_playback_error">動画再生エラー: %1$s</string>
@@ -2551,6 +2675,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">安全と統合</string>
     <string name="world_tools_sheet_title">ワールドツール</string>
+    <string name="world_tools_teleport_history_back">戻る</string>
+    <string name="world_tools_teleport_history_open_full">すべての履歴を開く</string>
+    <string name="world_tools_teleport_history_rlva_blocked">オフラインまたはRLVa制限のためテレポートできません</string>
+    <string name="world_tools_teleport_history_title">テレポート履歴</string>
     <string name="world_touch_cockpit_disconnected_state">未接続</string>
     <string name="world_touch_cockpit_exit">シアター終了</string>
     <string name="world_touch_cockpit_exit_cd">シアターモードを終了してこの画面に3Dワールドを戻す</string>

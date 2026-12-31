@@ -18,6 +18,7 @@ import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldRenderOptimization.RenderResolutionProfile
+import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.isParcelOverlayActive
 import app.linkpoint.viewer.world.resizeAndSweepGpuGeometryCaches
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
@@ -310,7 +311,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             isEs3 = es3Pipeline,
             supportsUintIndices = glContext.supportsUintIndices,
             sharedPool = sharedPool,
-            lodFactorProvider = { lodFactor },
+            lodFactorProvider = { effectiveWorldLodFactor(lodFactor, 1f, deviceTier) },
             geometrySignature = { objectSignature(it, null, 0L) },
             onHudMediaPickProvider = { onHudMediaPick },
             onHudClickActionProvider = { onHudClickAction },
@@ -320,10 +321,10 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             materialFetcher = materialFetcher,
             legacyMaterialFetcher = legacyMaterialFetcher,
         ).also {
-            it.pbrMaterialsEnabled = pbrMaterialsEnabled
+            it.pbrMaterialsEnabled = effectivePbrMaterialsEnabled()
             it.setViewport(viewportWidth, viewportHeight)
         }
-    val post = GlesPostBloomPass(isEs3 = es3Pipeline).also { it.initGpuResources() }
+    val post = GlesPostBloomPass(isEs3 = es3Pipeline, maxSamples = glContext.maxSamples).also { it.initGpuResources() }
     val waterRefl = GlesWaterPlanarReflectionPass(
         isEs3 = es3Pipeline,
         gpuMipmapsSupported = softwareRendererCaps.allowGpuMipmapGeneration,
@@ -444,6 +445,10 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     lastInteriorSyncNanos = 0L
     lastStructuralVersion = -1L
     lastJellyDollStateVersion = -1L
+    lastSyncedMeshDecodeVersion = -1L
+    lastSyncedMaterialCompletionVersion = -1L
+    lastSyncedLegacyMaterialCompletionVersion = -1L
+    bgPrepWorker.invalidate()
     renderScaleController.reset()
     syncAppliedRenderScaleStats(scale = 1.0f, dynamicResActive = false)
     renderScaleDirty = true
@@ -458,16 +463,17 @@ internal fun GlesWorldRenderer.handleContextLost(recoverySurface: Surface?) {
     releaseGlBackedStateWithoutContext()
 
     glContext.destroy()
+    val allowEs2WindowMsaa = shouldAllowEs2WindowMsaa()
     val surface =
         recoverySurface?.takeIf { it.isValid }
             ?: attachedSurface?.holder?.surface?.takeIf { it.isValid }
     if (surface != null) {
-        if (glContext.attachWindowSurface(surface)) {
+        if (glContext.attachWindowSurface(surface, allowEs2WindowMsaa = allowEs2WindowMsaa)) {
             ensureGlInitialized()
             surfaceFrameRateApplier.reset()
             vsyncDirty = true
         }
-    } else if (glContext.initialize()) {
+    } else if (glContext.initialize(allowEs2WindowMsaa = allowEs2WindowMsaa)) {
         ensureGlInitialized()
     }
 }
@@ -490,7 +496,12 @@ internal fun GlesWorldRenderer.handleSurfaceError() {
             presentationPacing.reset()
         },
         detachWindowSurface = { glContext.detachWindowSurface() },
-        attachWindowSurface = { glContext.attachWindowSurfaceStatus(checkNotNull(surface)) },
+        attachWindowSurface = {
+            glContext.attachWindowSurfaceStatus(
+                checkNotNull(surface),
+                allowEs2WindowMsaa = shouldAllowEs2WindowMsaa(),
+            )
+        },
         onRecovered = {
             surfaceFrameRateApplier.reset()
             vsyncDirty = true
@@ -1081,6 +1092,7 @@ internal fun GlesWorldRenderer.drainPendingTrim(
         releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
         releaseTerrainStagingBuffers = { envPasses?.trimTerrainMemory(trimTier) },
         releaseGeometryScratchBuffers = { GlesGeometryBuilder.releaseScratchBuffers() },
+        onScratchLifecycleTrim = scratchLifecycleCoordinator::onMemoryTrim,
         clearSculptFaceCache = { pickingSupport.clearSculptFaceCache() },
         releasePostTargets = ::releaseOffscreenPostTargets,
         releaseShadowTargets = { envPasses?.releaseShadowTargets() },
@@ -1446,6 +1458,7 @@ internal fun GlesWorldRenderer.evictInactiveCachesOnRegionChange() {
         releaseParticleBuffers = { envPasses?.releaseParticleBuffers() },
         releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
         releaseGeometryScratchBuffers = { GlesGeometryBuilder.releaseScratchBuffers() },
+        onScratchLifecycleRegionChange = scratchLifecycleCoordinator::onRegionChange,
     )
 }
 
@@ -1634,7 +1647,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
     cachedHeightmapSnapshotVersion = -1
     pickingSupport.clearSculptFaceCache()
     viewportPicker.shutdown()
-    bgPrepWorker.shutdown()
+    scratchLifecycleCoordinator.onDestroy()
     performanceHintController.close()
     surfaceScaleState.reset()
     attachedSurface?.holder?.removeCallback(this)
@@ -1722,6 +1735,9 @@ internal fun GlesWorldRenderer.destroyImpl() {
     lightSyncGate.invalidate()
     lastMaterialCompletionVersion = -1L
     lastLegacyMaterialCompletionVersion = -1L
+    lastSyncedMeshDecodeVersion = -1L
+    lastSyncedMaterialCompletionVersion = -1L
+    lastSyncedLegacyMaterialCompletionVersion = -1L
     lastBomMaterialVersion = -1L
     lastSplitSpecularReadyGeneration = -1L
     lastSplitTransmissionThicknessReadyGeneration = -1L

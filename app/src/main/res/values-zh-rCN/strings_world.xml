@@ -504,7 +504,7 @@
     <string name="world_action_arc_triage_over_limit">超出上限</string>
     <string name="world_action_attach_blocked_rlva">RLVa 限制了附加操作</string>
     <string name="world_action_attached_object">已附加 %1$s</string>
-    <string name="world_action_backup_object_chip">备份对象</string>
+    <string name="world_action_backup_object_chip">导出对象</string>
     <string name="world_action_block_particle_owner">屏蔽粒子所有者</string>
     <string name="world_action_build_chip">建造</string>
     <string name="world_action_buy_linden">购买 %1$d 美元</string>
@@ -559,6 +559,43 @@
     <string name="world_action_touched_object">已触摸物体</string>
     <string name="world_action_unblock_particle_owner">取消屏蔽粒子所有者</string>
     <string name="world_action_unpack_chip">解包</string>
+    <string name="world_action_wheel_back">返回</string>
+    <string name="world_action_wheel_camera_default">默认镜头</string>
+    <string name="world_action_wheel_camera_front">前方视角</string>
+    <string name="world_action_wheel_camera_left">左侧视角</string>
+    <string name="world_action_wheel_camera_rear">后方视角</string>
+    <string name="world_action_wheel_camera_right">右侧视角</string>
+    <string name="world_action_wheel_cancel">取消</string>
+    <string name="world_action_wheel_category_audio_mute">音频</string>
+    <string name="world_action_wheel_category_camera_presets">镜头</string>
+    <string name="world_action_wheel_category_gestures">手势</string>
+    <string name="world_action_wheel_category_landmarks">地标</string>
+    <string name="world_action_wheel_category_outfits">穿搭</string>
+    <string name="world_action_wheel_category_quick_tools">快捷工具</string>
+    <string name="world_action_wheel_category_sit_stand">坐下 / 站起</string>
+    <string name="world_action_wheel_category_voice">语音</string>
+    <string name="world_action_wheel_cd">手柄动作轮盘</string>
+    <string name="world_action_wheel_hint_hold">右摇杆瞄准 · 松开确认</string>
+    <string name="world_action_wheel_hint_toggle">摇杆选择 · A 确认 · B 返回</string>
+    <string name="world_action_wheel_landmark_home">传送回家</string>
+    <string name="world_action_wheel_slice_mute_audio">静音</string>
+    <string name="world_action_wheel_slice_mute_mic">静音麦克风</string>
+    <string name="world_action_wheel_slice_open_all">打开%1$s</string>
+    <string name="world_action_wheel_slice_rlva_locked">受 RLVa 限制</string>
+    <string name="world_action_wheel_slice_sit">坐下</string>
+    <string name="world_action_wheel_slice_stand">站起</string>
+    <string name="world_action_wheel_slice_unmute_audio">取消静音</string>
+    <string name="world_action_wheel_slice_unmute_mic">开启麦克风</string>
+    <string name="world_action_wheel_slice_voice_controls">语音面板</string>
+    <string name="world_action_wheel_title">动作轮盘</string>
+    <string name="world_action_wheel_tool_ao">动作覆盖</string>
+    <string name="world_action_wheel_tool_build">建造工作室</string>
+    <string name="world_action_wheel_tool_gestures">手势</string>
+    <string name="world_action_wheel_tool_outfits">穿搭</string>
+    <string name="world_action_wheel_tool_phototools">摄影工具</string>
+    <string name="world_action_wheel_tool_places">地点</string>
+    <string name="world_action_wheel_tool_quick_prefs">快捷偏好</string>
+    <string name="world_action_wheel_tool_tools">工具菜单</string>
     <string name="world_always_run_locked_cd">始终奔跑已被 RLVa 锁定</string>
     <string name="world_always_run_off_cd">始终奔跑已禁用。点击以奔跑</string>
     <string name="world_always_run_on_cd">始终奔跑已启用。点击切换行走</string>
@@ -690,7 +727,7 @@
     <string name="world_area_search_refresh">刷新</string>
     <string name="world_area_search_scripted">脚本</string>
     <string name="world_area_search_search_name_hover_text_owner">搜索名称 悬空文本 拥有者 UUID…</string>
-    <string name="world_area_search_search_nearby_objects_avatars">搜索附近的对象( A)</string>
+    <string name="world_area_search_search_nearby_objects_avatars">搜索附近的对象与虚拟化身</string>
     <plurals name="world_area_search_selected_count">
         <item quantity="other">已选择 %1$d 项</item>
     </plurals>
@@ -1041,7 +1078,7 @@
         <item quantity="other">按名称或 # 筛选 %1$d 个部件</item>
     </plurals>
     <string name="world_build_studio_pbr_alpha_opaque">不透明</string>
-    <string name="world_build_studio_pbr_alpha_rendering">阿尔法渲染( R)</string>
+    <string name="world_build_studio_pbr_alpha_rendering">Alpha 与渲染</string>
     <string name="world_build_studio_pbr_blank_material">空白材质</string>
     <string name="world_build_studio_pbr_tex_normal_short">常规</string>
     <string name="world_build_studio_perm_copy">复制</string>
@@ -1123,7 +1160,7 @@
     <string name="world_cam_reset_pill_flycam">飞行相机 · 重置</string>
     <string name="world_cam_section_hover">侧高</string>
     <string name="world_cam_sheet_close_cd">关闭相机控制</string>
-    <string name="world_cam_sheet_title">相机高频( H)</string>
+    <string name="world_cam_sheet_title">相机与悬停</string>
     <string name="world_cam_state_flycam">飞行相机已启用</string>
     <string name="world_chat_channel_label">频道 %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">除以零</string>
@@ -1333,6 +1370,7 @@
     <string name="world_hud_rlva_hidden_notice">RLVa 限制已启用：已穿戴的 HUD 已被隐藏（@showhud=n）。</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa 限制已启用：HUD 交互已被锁定（@touchhud=n）。</string>
     <string name="world_hud_show_all">全部显示</string>
+    <string name="world_hud_slt_clock_cd">Second Life 时间 %1$s，本地时间 %2$s。点按可切换时钟显示模式。</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="other">%1$d 粒子</item>
     </plurals>
@@ -1478,17 +1516,17 @@
     <string name="world_lsl_script_editor_reset">重设</string>
     <string name="world_lsl_script_editor_retry">重试</string>
     <string name="world_lsl_script_editor_running">运行</string>
-    <string name="world_lsl_script_editor_save_compile">保存编译( C)</string>
+    <string name="world_lsl_script_editor_save_compile">保存并编译</string>
     <string name="world_lsl_script_editor_saving">正在保存…</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_snippets">插入代码片段</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="other">编译失败( %1$d 错误)</item>
     </plurals>
-    <string name="world_lsl_script_editor_status_compiled_inventory">编译后保存到库存( S)</string>
-    <string name="world_lsl_script_editor_status_compiled_running">已编译的干净运行( R)</string>
+    <string name="world_lsl_script_editor_status_compiled_inventory">已编译并保存到物品栏</string>
+    <string name="world_lsl_script_editor_status_compiled_running">编译无误并正在运行</string>
     <string name="world_lsl_script_editor_status_compiled_stopped">编译干净( 已停止)</string>
-    <string name="world_lsl_script_editor_status_compiling">正在编译上传脚本( U)…</string>
+    <string name="world_lsl_script_editor_status_compiling">正在编译并上传脚本…</string>
     <string name="world_lsl_script_editor_status_inventory">库存脚本 · %1$s</string>
     <string name="world_lsl_script_editor_status_reset_sent">已发送脚本重置</string>
     <string name="world_lsl_script_editor_status_running">· %1$s 运行中</string>
@@ -1533,7 +1571,7 @@
     <string name="world_map_friend_dismiss">开除</string>
     <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · 网格 %4$s, %5$s</string>
     <string name="world_map_friend_locating">将 %1$s 定位在地图上…</string>
-    <string name="world_map_friend_refresh">刷新( R)</string>
+    <string name="world_map_friend_refresh">刷新</string>
     <string name="world_map_friend_teleport">传送到 %1$s</string>
     <string name="world_map_friend_unavailable">%1$s已下线或没有共享地图位置.</string>
     <string name="world_map_fwd">前进</string>
@@ -1596,12 +1634,14 @@
     <string name="world_map_pan_west_cd">向西平移</string>
     <string name="world_map_photo_memory_captured_at">拍摄于 %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">复制 SLURL</string>
+    <string name="world_map_photo_memory_copy_style_card">复制穿搭卡片</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="other">%1$d 张照片</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">原始照片已从设备相册中删除，正在显示缓存预览。</string>
     <string name="world_map_photo_memory_item_label">照片 %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">打开照片回忆</string>
+    <string name="world_map_photo_memory_outfit_credits_title">穿搭署名</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="other">%1$s，%2$d 条照片回忆</item>
     </plurals>
@@ -1752,9 +1792,11 @@
     <string name="world_oxp_backup_badge_blocked">禁止导出</string>
     <string name="world_oxp_backup_badge_full">允许完整导出</string>
     <string name="world_oxp_backup_badge_partial">部分导出（已排除受限项）</string>
-    <string name="world_oxp_backup_cancelled_summary">导出已取消（已下载 %1$d/%2$d 项资产）。</string>
-    <string name="world_oxp_backup_completed_summary">已将 %1$d 个图元、%2$d 项资产和 %3$d 项内容保存到 .oxp 压缩包。</string>
-    <string name="world_oxp_backup_completed_with_skips">已排除 %1$d 项受限资产和 %2$d 项受限内容。</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="other">导出已取消（已下载 %1$d/%2$d 项资产）。</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">已将 %1$s、%2$s和%3$s保存到 .oxp 压缩包。</string>
+    <string name="world_oxp_backup_completed_with_skips">已排除 %1$s和%2$s。</string>
     <string name="world_oxp_backup_deny_not_creator">由其他居民创建</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="other">%1$d 项资产下载失败</item>
@@ -1763,10 +1805,16 @@
         <item quantity="other">%1$d 项内容下载失败</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s；%2$s。</string>
-    <string name="world_oxp_backup_failed_summary">导出失败（已下载 %1$d/%2$d 项资产）：%3$s</string>
-    <string name="world_oxp_backup_interrupted_summary">导出期间断开连接（已下载 %1$d/%2$d 项资产）。</string>
-    <string name="world_oxp_backup_limit_exceeded_summary">导出已停止：归档超出此设备的 %1$d MB 限制（已下载 %2$d/%3$d 项资产）。</string>
-    <string name="world_oxp_backup_summary_counts">%1$d/%2$d 图元 · %3$d/%4$d 资产 · %5$d/%6$d 内容允许</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="other">导出失败（已下载 %1$d/%2$d 项资产）：%3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="other">导出期间断开连接（已下载 %1$d/%2$d 项资产）。</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="other">导出已停止：归档超出此设备的 %1$d MB 限制（已下载 %2$d/%3$d 项资产）。</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s允许</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="other">%1$d 个 PBR 材质</item>
     </plurals>
@@ -1785,18 +1833,54 @@
     <plurals name="world_oxp_count_textures">
         <item quantity="other">%1$d 张纹理</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="other">%1$d 项资产</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="other">%1$d/%2$d 资产</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="other">%1$d 项打包资产</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="other">%1$d 项内容</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="other">%1$d/%2$d 内容</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="other">%1$d 项内容</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="other">%1$d 个已链接图元</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="other">%1$d 个图元</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="other">%1$d/%2$d 图元</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="other">%1$d 项受限资产</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="other">%1$d 项受限内容</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="other">%1$d 项上传</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">允许完整导出</string>
-    <string name="world_oxp_import_cancelled_summary">已在 %1$d 个图元、%2$d 项上传和 %3$d 项内容后取消导入。</string>
-    <string name="world_oxp_import_completed_linked">已导入 %1$d 个已链接图元（上传 %2$d 项资产，恢复 %3$d 项内容）。</string>
-    <string name="world_oxp_import_completed_unlinked">已导入 %1$d 个图元（上传 %2$d 项资产，恢复 %3$d 项内容）。</string>
-    <string name="world_oxp_import_confirm_fee_message">将 %1$d 项打包资产上传到此网格预计费用为 L$ %2$d。确认以开始上传并生成 %3$d 个图元。</string>
+    <string name="world_oxp_import_cancelled_summary">已在 %1$s、%2$s和%3$s后取消导入。</string>
+    <string name="world_oxp_import_completed_linked">已导入 %1$s（上传 %2$s，恢复 %3$s）。</string>
+    <string name="world_oxp_import_completed_unlinked">已导入 %1$s（上传 %2$s，恢复 %3$s）。</string>
+    <string name="world_oxp_import_confirm_fee_message">将 %1$s上传到此网格预计费用为 L$ %2$d。确认以开始上传并生成 %3$s。</string>
     <string name="world_oxp_import_empty_hint">选择 Firestorm .oxp v2 链接组归档以预览图元、资产和上传费用。</string>
     <string name="world_oxp_import_error_too_large">归档超出此设备的 %1$d MB 限制。</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
     <plurals name="world_oxp_import_failed_summary">
         <item quantity="other">导入 %1$d 个图元后失败：%2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary">已在 %1$d 个图元、%2$d 项上传和 %3$d 项内容后断开连接。</string>
+    <string name="world_oxp_import_interrupted_summary">已在 %1$s、%2$s和%3$s后断开连接。</string>
     <string name="world_oxp_import_load_error">无法加载 .oxp 归档：%1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">已清除已加载的归档以释放内存。请重新选择 .oxp 文件以继续。</string>
     <string name="world_oxp_import_permission_allowed">对象创建：允许</string>
@@ -1878,6 +1962,12 @@
     <string name="world_phototools_camera_preset_name">相机预设名称</string>
     <string name="world_phototools_camera_roll">相机滚动</string>
     <string name="world_phototools_cinematic_look_studio">电影外观工作室( Studio)</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">永久删除已保存的相机预设\"%1$s\"。</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">删除相机预设？</string>
+    <string name="world_phototools_confirm_delete_look_message">永久删除已保存的外观\"%1$s\"。</string>
+    <string name="world_phototools_confirm_delete_look_title">删除已保存的外观？</string>
+    <string name="world_phototools_confirm_delete_rail_message">永久删除已保存的相机轨道\"%1$s\"。</string>
+    <string name="world_phototools_confirm_delete_rail_title">删除相机轨道？</string>
     <string name="world_phototools_contrast_label">对比度</string>
     <string name="world_phototools_delete_look">删除风格</string>
     <string name="world_phototools_delete_preset">删除预设</string>
@@ -1906,6 +1996,7 @@
     <string name="world_phototools_lightning_activity">闪电活动</string>
     <string name="world_phototools_look_name">风格名称</string>
     <string name="world_phototools_midtones">中间调</string>
+    <string name="world_phototools_overwrite_bookmark_undo">已更新相机预设\"%1$s\"</string>
     <string name="world_phototools_overwrite_preset">覆盖预设</string>
     <string name="world_phototools_panel_subtitle">EEP 光照 · 机位支架 · 2D 与 360° 拍摄</string>
     <string name="world_phototools_panel_title">摄影工具室</string>
@@ -1932,12 +2023,15 @@
     <string name="world_phototools_quality_thermal_note">温控保护生效期间，SSAO、TAA 和 SSR 已暂停。</string>
     <string name="world_phototools_reset_cam">重置凸轮</string>
     <string name="world_phototools_reset_cam_feedback">相机已重置为标准取景（FOV 60°，横滚 0°）。</string>
+    <string name="world_phototools_reset_cam_undo">相机已重置为默认取景</string>
     <string name="world_phototools_reset_look">重置视图</string>
+    <string name="world_phototools_reset_look_undo">外观已重置为默认</string>
     <string name="world_phototools_saturation_label">饱和度</string>
     <string name="world_phototools_save_look">保存风格</string>
     <string name="world_phototools_save_preset">保存预设</string>
     <string name="world_phototools_saved_camera_presets">已保存相机预设</string>
     <string name="world_phototools_saved_looks">已保存风格</string>
+    <string name="world_phototools_scene_lights_title">场景灯光</string>
     <string name="world_phototools_section_camera_lens">相机镜头与机位</string>
     <string name="world_phototools_section_capture_export">拍摄与导出</string>
     <string name="world_phototools_section_eep_sky">EEP 天空与光照</string>
@@ -2113,12 +2207,33 @@
     <string name="world_poser_export_failed">无法导出 .anim 文件：%1$s</string>
     <string name="world_poser_export_io_error">输入/输出错误</string>
     <string name="world_poser_export_open_failed">无法打开目标文档进行写入。</string>
+    <string name="world_poser_export_pose_action">导出姿势</string>
+    <string name="world_poser_export_pose_dialog_body">选择要保存当前骨骼旋转和位置偏移的格式。</string>
+    <string name="world_poser_export_pose_dialog_title">导出可编辑姿势</string>
+    <string name="world_poser_export_pose_failed">无法导出姿势文件：%1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="other">已导出姿势文件（%1$d 根骨骼）。</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="other">已导出通过校验的 .anim v1.0（%1$d 个关节）。</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">翻转骨骼</string>
+    <string name="world_poser_flip_pose_chip">翻转姿势</string>
     <string name="world_poser_group_preset_apply_summary">在本地为你和附近的虚拟形象应用角色姿势</string>
+    <string name="world_poser_import_pose_action">导入姿势</string>
+    <string name="world_poser_import_pose_failed">无法导入姿势：%1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="other">已导入 %1$d 根骨骼（点击撤销可恢复）。</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="other">已导入 %1$d 根骨骼（已跳过 %2$d 根不支持的骨骼）。</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">姿势文件超过 2 MiB 大小限制。</string>
     <string name="world_poser_invalid_pose">无效姿势</string>
     <string name="world_poser_joint_pitch">%1$s 俯仰</string>
+    <string name="world_poser_joint_pos_x">%1$s X（前后）</string>
+    <string name="world_poser_joint_pos_y">%1$s Y（左右）</string>
+    <string name="world_poser_joint_pos_z">%1$s Z（上下）</string>
     <string name="world_poser_joint_roll">%1$s 滚转</string>
     <string name="world_poser_joint_yaw">%1$s 偏航</string>
     <string name="world_poser_mirror_lr_summary">对成对肢体应用对称偏航/翻滚。</string>
@@ -2200,6 +2315,8 @@
     <string name="world_poser_spatial_offset_y">Y 偏移</string>
     <string name="world_poser_spatial_offset_yaw">偏航旋转</string>
     <string name="world_poser_spatial_offset_z">高度 Z</string>
+    <string name="world_poser_symmetrize_lr_chip">左 → 右</string>
+    <string name="world_poser_symmetrize_rl_chip">右 → 左</string>
     <string name="world_poser_target_jellydoll_badge">%1$s（简化）</string>
     <string name="world_poser_target_jellydoll_notice">该虚拟形象当前处于简化显示（JellyDoll）。本地空间对齐仍有效；如需查看骨骼姿势，请提高复杂度上限或始终渲染该形象。</string>
     <string name="world_poser_target_self">我（自己）</string>
@@ -2225,6 +2342,8 @@
     <plurals name="world_poser_timeline_summary">
         <item quantity="other">%1$d 个关键帧 · %2$s 秒</item>
     </plurals>
+    <string name="world_poser_transform_position">位置</string>
+    <string name="world_poser_transform_rotation">旋转</string>
     <string name="world_posture_controls_cd">姿态控制</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · 缩放 %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s 未出售</string>
@@ -2351,6 +2470,7 @@
     <string name="world_screen_parcel_media_no_media_on">%1$s 上没有可用媒体</string>
     <string name="world_screen_parcel_media_none_available">没有可用的地块媒体</string>
     <string name="world_screen_parcel_media_opening">正在打开地块媒体</string>
+    <string name="world_screen_parcel_media_paused">地块媒体已暂停</string>
     <string name="world_screen_parcel_media_playing">正在播放地块媒体</string>
     <string name="world_screen_parcel_media_stopped">已停止地块媒体</string>
     <string name="world_screen_parcel_media_unable_open">无法打开地块媒体</string>
@@ -2371,7 +2491,7 @@
     <string name="world_shared_media_detail_face">媒体面</string>
     <string name="world_shared_media_detail_home_url">主页 URL</string>
     <string name="world_shared_media_detail_state">媒体状态</string>
-    <string name="world_shared_media_details_heading">对象和媒体细节( M)</string>
+    <string name="world_shared_media_details_heading">对象与媒体详情</string>
     <string name="world_shared_media_dismiss_banner_cd">关闭状态提示</string>
     <string name="world_shared_media_error_domain_blocked">已被媒体过滤器拦截。请在声音设置中管理允许的网站。</string>
     <string name="world_shared_media_error_domain_pending">正在等待您批准从此域名加载媒体。</string>
@@ -2458,12 +2578,15 @@
     <string name="world_sound_media_kind_audio">音频</string>
     <string name="world_sound_media_kind_video_or_web">视频或网页</string>
     <string name="world_sound_media_meta_loops">%1$s · 循环</string>
+    <string name="world_sound_mute_in_world">静音视频</string>
     <string name="world_sound_mute_world_audio">静音世界音频</string>
     <string name="world_sound_open_externally">外部打开</string>
     <string name="world_sound_parcel_media_none_subtitle">地块上无媒体</string>
     <string name="world_sound_parcel_media_panel_title">地块媒体（音频与视频）</string>
     <string name="world_sound_parcel_media_volume_label">地块媒体音量</string>
     <string name="world_sound_parcel_video_stream_title">地块视频流</string>
+    <string name="world_sound_pause_in_world">在世界中暂停</string>
+    <string name="world_sound_play_in_world">在世界中播放</string>
     <string name="world_sound_play_media">播放媒体</string>
     <string name="world_sound_radar_blip_cd">%1$s，距离 %2$s。点按打开快速音量与静音控制。</string>
     <string name="world_sound_radar_open_mixer">打开混音器</string>
@@ -2481,7 +2604,7 @@
     <string name="world_sound_spatial_status_unsupported">需要支持空间音频的 Android 13 及以上版本（当前使用立体声回退）。</string>
     <string name="world_sound_state_paused">已暂停</string>
     <string name="world_sound_state_playing">正在播放</string>
-    <string name="world_sound_state_stopped">停止( E)</string>
+    <string name="world_sound_state_stopped">已停止</string>
     <string name="world_sound_stereo_test">立体声 左→右 测试</string>
     <string name="world_sound_stop_media">停止媒体</string>
     <string name="world_sound_stream_access_denied_http">流访问被拒绝 (HTTP %1$d)</string>
@@ -2497,6 +2620,7 @@
     <string name="world_sound_texture_only_no_url">（仅纹理，无链接）</string>
     <string name="world_sound_this_parcel_has_no_media">此地块没有媒体流。</string>
     <string name="world_sound_underwater_rolloff_factor">水下衰减</string>
+    <string name="world_sound_unmute_in_world">取消视频静音</string>
     <string name="world_sound_unmute_world_audio">取消静音世界音频</string>
     <string name="world_sound_uuid_clip_label">声音 UUID</string>
     <string name="world_sound_video_playback_error">视频播放错误：%1$s</string>
@@ -2551,6 +2675,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">安全和一体化</string>
     <string name="world_tools_sheet_title">世界工具协会</string>
+    <string name="world_tools_teleport_history_back">返回</string>
+    <string name="world_tools_teleport_history_open_full">打开完整历史</string>
+    <string name="world_tools_teleport_history_rlva_blocked">离线或受 RLVa 限制时无法传送</string>
+    <string name="world_tools_teleport_history_title">传送历史</string>
     <string name="world_touch_cockpit_disconnected_state">已断开连接</string>
     <string name="world_touch_cockpit_exit">退出影院</string>
     <string name="world_touch_cockpit_exit_cd">退出影院模式并将3D世界恢复到此屏幕</string>
@@ -2638,7 +2766,7 @@
     <plurals name="world_world_ao_animation_count">
         <item quantity="other">%1$d 动画</item>
     </plurals>
-    <string name="world_world_ao_done">完成( E)</string>
+    <string name="world_world_ao_done">完成</string>
     <string name="world_world_ao_import_missing_hint">打开目录中包含这些动画的文件夹并再次导入以包含这些动画.</string>
     <plurals name="world_world_ao_slot_count">
         <item quantity="other">%1$d 插槽数</item>

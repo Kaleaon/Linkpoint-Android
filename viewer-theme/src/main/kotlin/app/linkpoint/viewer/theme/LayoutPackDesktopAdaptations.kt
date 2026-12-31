@@ -139,43 +139,6 @@ internal val COMPACT_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
     ),
 )
 
-internal val STARGATE_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
-    windowChrome = DesktopWindowChromeTokens(
-        titleBarHeight = 26.dp,
-        headerStyle = DesktopHeaderStyle.STARGATE_TACTICAL,
-        cornerStyle = DesktopCornerStyle.SHARP,
-        panelRadius = 6.dp,
-        controlRadius = 4.dp,
-        borderWidth = 1.dp,
-        shadow = DesktopAdaptation.DEFAULT.windowChrome.shadow,
-    ),
-    menuBar = DesktopMenuBarTokens(
-        height = 28.dp,
-        fontSize = 11.sp,
-        letterSpacingEm = 0.08f,
-        textTransform = DesktopTextTransform.UPPERCASE,
-        dropdownRadius = 6.dp,
-        dropdownShadow = DesktopAdaptation.DEFAULT.menuBar.dropdownShadow,
-    ),
-    taskbar = DesktopTaskbarTokens(
-        height = 40.dp,
-        buttonRadius = 4.dp,
-        dockAlignment = DesktopDockAlignment.LEFT,
-        quickChatBorderRadius = 4.dp,
-    ),
-    cameraHud = DesktopAdaptationCameraHudTokens(
-        panelRadius = 6.dp,
-        buttonRadius = 4.dp,
-        shadow = DesktopAdaptation.DEFAULT.cameraHud.shadow,
-    ),
-    sweep = DesktopSweepTokens(
-        elbowWidth = 30.dp,
-        titleCapRadius = 4.dp,
-        accentBand = DesktopAccentBand.PRIMARY,
-        showElbowBar = false,
-    ),
-)
-
 internal val WINAMP_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
     windowChrome = DesktopWindowChromeTokens(
         titleBarHeight = 28.dp,
@@ -919,7 +882,7 @@ internal val WIN95_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
         borderWidth = 2.dp,
         shadow = DesktopShadowSpec(
             enabled = true,
-            offsetX = 1.dp,
+            offsetX = 2.dp,
             offsetY = 2.dp,
             blurRadius = 0.dp,
             color = Color(0x73000000),

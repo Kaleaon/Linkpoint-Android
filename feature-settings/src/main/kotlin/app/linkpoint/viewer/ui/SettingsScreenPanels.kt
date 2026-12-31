@@ -53,11 +53,13 @@ import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
+import app.linkpoint.viewer.resetRlvaSettingsForActiveAccount
 import app.linkpoint.viewer.theme.ColorVisionMode
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AccountScopeBanner
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -796,6 +798,8 @@ internal fun SettingsAdvancedRlvaPanel(
     collapseToggleTestTag: String,
 ) {
     val cs = MaterialTheme.colorScheme
+    val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
+    val (_, activeResidentName) = host.activeGridAndResident()
     val ctx = LocalContext.current
     val rlvaScope = rememberCoroutineScope()
     val rlvaHostSnack = LocalSnackbarHostState.current
@@ -851,6 +855,13 @@ internal fun SettingsAdvancedRlvaPanel(
         collapseToggleTestTag = collapseToggleTestTag,
         modifier = Modifier.testTag("settings_advanced_panel"),
     ) {
+        AccountScopeBanner(
+            residentName = activeResidentName,
+            gridLabel = activeGrid.label,
+            onResetForAccount = { host.resetRlvaSettingsForActiveAccount() },
+            modifier = Modifier.testTag("rlva_account_scope_banner"),
+            resetButtonTestTag = "rlva_account_scope_reset",
+        )
         ThemedSwitchRow(
             title = viewerStringResource("settings_enable_rlva_title", "Enable RLVa (RestrainedLove API)"),
             summary = if (rlvaEnabled) {
@@ -1048,6 +1059,7 @@ internal fun SettingsAdvancedRlvaPanel(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("settings_rlva_trusted_owner_suggestion_${suggestion.agentId}"),
                             ) {
+                                val contentCs = MaterialTheme.colorScheme
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1057,14 +1069,14 @@ internal fun SettingsAdvancedRlvaPanel(
                                         Text(
                                             text = suggestion.name,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = cs.onSurface,
+                                            color = contentCs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
                                             text = suggestion.source,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = contentCs.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -1072,7 +1084,7 @@ internal fun SettingsAdvancedRlvaPanel(
                                     Icon(
                                         imageVector = LinkpointIcons.Action.Add,
                                         contentDescription = null,
-                                        tint = cs.primary,
+                                        tint = contentCs.primary,
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
@@ -1222,7 +1234,14 @@ private fun formatLovenseError(
     ctx: Context,
     @StringRes errorRes: Int,
     err: Exception,
-): String = ctx.getString(errorRes, err.message ?: ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_unreachable", "unreachable")))
+): String = ctx.getString(
+    errorRes,
+    err.toUserFacingError(
+        ctx,
+        fallbackResId = ViewerResourceBridge.stringResByName("settings_lovense_unreachable", "unreachable"),
+        logTag = "SettingsScreenPanels",
+    ),
+)
 
 private fun formatLovensePulseFeedback(
     ctx: Context,

@@ -1,23 +1,31 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
- * Resolves the effective [MoreSection] for [screen] given the active [visibleNavDestinations].
+ * Resolves the effective [MoreSection] for [screen] given the active [visibleNavDestinations]
+ * and [developerModeEnabled] state.
  *
- * [MoreScreen.INVENTORY] is deduplicated (`null`) while [NavDestination.INVENTORY] is visible
- * in the active primary bar or rail, and dynamically surfaces under [MoreSection.WORLD_AND_ASSETS]
- * whenever [NavDestination.INVENTORY] is hidden.
+ * - Developer-only screens (`screen.requiresDeveloperMode == true`) resolve to `null` while
+ *   [developerModeEnabled] is `false`.
+ * - [MoreScreen.INVENTORY] is deduplicated (`null`) while [NavDestination.INVENTORY] is visible
+ *   in the active primary bar or rail, and dynamically surfaces under [MoreSection.WORLD_AND_ASSETS]
+ *   whenever [NavDestination.INVENTORY] is hidden.
  */
 internal fun resolveMoreScreenSection(
     screen: MoreScreen,
     visibleNavDestinations: Collection<NavDestination> = NavDestination.COMPACT_ITEMS,
-): MoreSection? = when (screen) {
-    MoreScreen.INVENTORY ->
+    developerModeEnabled: Boolean = false,
+): MoreSection? = when {
+    screen.requiresDeveloperMode && !developerModeEnabled -> null
+
+    screen == MoreScreen.INVENTORY ->
         if (NavDestination.INVENTORY !in visibleNavDestinations) {
             MoreSection.WORLD_AND_ASSETS
         } else {
@@ -28,13 +36,19 @@ internal fun resolveMoreScreenSection(
 }
 
 /**
- * Returns all [MoreScreen] entries rendered under [section] for the given [visibleNavDestinations].
+ * Returns all [MoreScreen] entries rendered under [section] for the given [visibleNavDestinations]
+ * and [developerModeEnabled] state.
  */
 internal fun resolveMoreSectionScreens(
     section: MoreSection,
     visibleNavDestinations: Collection<NavDestination> = NavDestination.COMPACT_ITEMS,
+    developerModeEnabled: Boolean = false,
 ): List<MoreScreen> = MoreScreen.entries.filter { screen ->
-    resolveMoreScreenSection(screen, visibleNavDestinations) == section
+    resolveMoreScreenSection(
+        screen = screen,
+        visibleNavDestinations = visibleNavDestinations,
+        developerModeEnabled = developerModeEnabled,
+    ) == section
 }
 
 /**
@@ -63,6 +77,15 @@ private fun hiddenPrimaryMoreSection(destination: NavDestination): MoreSection? 
     else -> null
 }
 
+@StringRes
+internal fun resolveHiddenPrimarySubtitleRes(destination: NavDestination): Int = when (destination) {
+    NavDestination.CHAT -> R.string.more_nav_chat_subtitle
+    NavDestination.FRIENDS -> R.string.more_nav_friends_subtitle
+    NavDestination.MAP -> R.string.more_nav_map_subtitle
+    NavDestination.RADAR -> R.string.more_nav_radar_subtitle
+    else -> destination.railLabelRes
+}
+
 @Composable
 internal fun buildHiddenPrimaryMetroTileModel(
     destination: NavDestination,
@@ -74,7 +97,7 @@ internal fun buildHiddenPrimaryMetroTileModel(
     return MetroMoreTileModel(
         testTag = "more_item_nav_${destination.testTagKey}",
         title = stringResource(destination.labelRes),
-        subtitle = stringResource(destination.railLabelRes),
+        subtitle = stringResource(resolveHiddenPrimarySubtitleRes(destination)),
         icon = destination.icon,
         badgeCount = safeBadgeCount,
         badgeTag = badgeTag,
@@ -92,15 +115,21 @@ internal fun buildHiddenPrimaryHubTileModel(
     badgeCount: Int = 0,
     badgeTag: String? = null,
     onClick: () -> Unit,
-): MoreHubTileModel = MoreHubTileModel(
-    testTag = "more_item_nav_${destination.testTagKey}",
-    title = SettingsThemeStyle.formatTitle(stringResource(destination.labelRes), layout),
-    subtitle = stringResource(destination.railLabelRes),
-    icon = destination.icon,
-    badgeCount = badgeCount.coerceAtLeast(0),
-    badgeTag = badgeTag,
-    onClick = onClick,
-)
+): MoreHubTileModel {
+    val safeBadgeCount = badgeCount.coerceAtLeast(0)
+    return MoreHubTileModel(
+        testTag = "more_item_nav_${destination.testTagKey}",
+        title = SettingsThemeStyle.formatTitle(stringResource(destination.labelRes), layout),
+        subtitle = stringResource(resolveHiddenPrimarySubtitleRes(destination)),
+        icon = destination.icon,
+        badgeCount = safeBadgeCount,
+        badgeTag = badgeTag,
+        badgeContentDescription = safeBadgeCount.takeIf { it > 0 }?.let {
+            pluralStringResource(UiComponentsR.plurals.shell_badge_unread_cd, it, it)
+        },
+        onClick = onClick,
+    )
+}
 
 @Composable
 internal fun buildMoreHubTileModel(
@@ -111,9 +140,17 @@ internal fun buildMoreHubTileModel(
     onClick: () -> Unit,
 ): MoreHubTileModel {
     val (badgeCount, badgeTag) = when (screen) {
-        MoreScreen.NOTICES -> unreadNotifications to "more_item_notices_badge"
-        MoreScreen.GROUPS -> unreadGroupNotices to "more_item_groups_badge"
+        MoreScreen.NOTICES -> unreadNotifications.coerceAtLeast(0) to "more_item_notices_badge"
+        MoreScreen.GROUPS -> unreadGroupNotices.coerceAtLeast(0) to "more_item_groups_badge"
         else -> 0 to null
+    }
+    val badgeContentDescription = when (screen) {
+        MoreScreen.NOTICES, MoreScreen.GROUPS ->
+            badgeCount.takeIf { it > 0 }?.let {
+                pluralStringResource(UiComponentsR.plurals.shell_badge_unread_cd, it, it)
+            }
+
+        else -> null
     }
     return MoreHubTileModel(
         testTag = "more_item_${screen.name.lowercase()}",
@@ -122,6 +159,7 @@ internal fun buildMoreHubTileModel(
         icon = screen.icon,
         badgeCount = badgeCount,
         badgeTag = badgeTag,
+        badgeContentDescription = badgeContentDescription,
         onClick = onClick,
     )
 }

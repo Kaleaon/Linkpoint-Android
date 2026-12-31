@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -25,6 +24,7 @@ import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.GroupRoleData
 import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -147,6 +147,10 @@ internal fun GroupsListAndNoticesView(
                         isTagActive = isTagActive,
                         isChatActive = isChatActive,
                         groupNoticeCount = groupNoticeCount,
+                        memberCount = profiles[g.id]?.memberCount,
+                        charter = profiles[g.id]?.charter,
+                        roleTitle = resolveGroupRoleTitle(g.id, titlesMap, profiles),
+                        unreadNoticeCount = unreadGroupNotices[g.id] ?: 0,
                         onSelectGroup = { onSelectGroup(g) },
                         onOpenChat = { host.groupTarget.value = g.id to g.name },
                         onToggleActiveTag = { val _ = host.session.activateGroup(if (isTagActive) null else g.id) },
@@ -324,7 +328,7 @@ internal fun GroupsDialogsHost(
                         modals.confirmEject = null
                         modals.ejectError = null
                         uiScope.launch {
-                            val ok = runCatching {
+                            val ok = runCatchingCancellable {
                                 host.session.ejectGroupMember(grp.id, member.agentId)
                             }.getOrDefault(false)
                             if (!ok) {

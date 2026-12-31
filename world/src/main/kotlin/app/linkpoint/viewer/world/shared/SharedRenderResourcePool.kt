@@ -330,6 +330,11 @@ class SharedRenderResourcePool(
         workerPermitLimiter = splitPackWorkerPermitLimiter,
     )
 
+    /** Shared bounded LRU background cache for CPU-packed sRGB RGB + linear A diffuse transmission textures. */
+    val diffuseTransmissionPackCache: DiffuseTransmissionPackCache = DiffuseTransmissionPackCache(
+        workerPermitLimiter = splitPackWorkerPermitLimiter,
+    )
+
     internal fun currentTextureEpoch(): Long = textureEpoch.get()
 
     internal fun advanceTextureEpoch(): Long = synchronized(textureLock) {
@@ -449,14 +454,6 @@ class SharedRenderResourcePool(
             newMaxEntries = profile.splitSpecularPackCacheEntries,
             newMaxBytes = profile.splitSpecularPackCacheBytes,
         )
-        splitClearcoatPackCache.resize(
-            newMaxEntries = profile.splitSpecularPackCacheEntries,
-            newMaxBytes = profile.splitSpecularPackCacheBytes,
-        )
-        splitSheenPackCache.resize(
-            newMaxEntries = profile.splitSpecularPackCacheEntries,
-            newMaxBytes = profile.splitSpecularPackCacheBytes,
-        )
         splitTransmissionThicknessPackCache.resize(
             newMaxEntries = profile.splitTransmissionThicknessPackCacheEntries,
             newMaxBytes = profile.splitTransmissionThicknessPackCacheBytes,
@@ -465,9 +462,21 @@ class SharedRenderResourcePool(
             newMaxEntries = profile.ormRepackPackCacheEntries,
             newMaxBytes = profile.ormRepackPackCacheBytes,
         )
+        splitClearcoatPackCache.resize(
+            newMaxEntries = profile.splitClearcoatPackCacheEntries,
+            newMaxBytes = profile.splitClearcoatPackCacheBytes,
+        )
+        splitSheenPackCache.resize(
+            newMaxEntries = profile.splitSheenPackCacheEntries,
+            newMaxBytes = profile.splitSheenPackCacheBytes,
+        )
         clearcoatIridescencePackCache.resize(
             newMaxEntries = profile.ormRepackPackCacheEntries,
             newMaxBytes = profile.ormRepackPackCacheBytes,
+        )
+        diffuseTransmissionPackCache.resize(
+            newMaxEntries = profile.splitSpecularPackCacheEntries,
+            newMaxBytes = profile.splitSpecularPackCacheBytes,
         )
         synchronized(workerConcurrencyLock) {
             val tierWorkers = SharedFramePacingCoordinator.workerCountForDeviceTier(profile.deviceTier)
@@ -954,6 +963,7 @@ class SharedRenderResourcePool(
         splitTransmissionThicknessPackCache.trimMemory(aggressive)
         ormRepackPackCache.trimMemory(aggressive)
         clearcoatIridescencePackCache.trimMemory(aggressive)
+        diffuseTransmissionPackCache.trimMemory(aggressive)
         if (aggressive) {
             synchronized(textureLock) {
                 val _ = textureEpoch.incrementAndGet()
@@ -976,6 +986,17 @@ class SharedRenderResourcePool(
         }
     }
 
+    /** Clear all CPU-packed PBR material texture caches and cancel any in-flight pack jobs. */
+    fun clearPbrMaterialPackCaches() {
+        splitSpecularPackCache.clear()
+        splitClearcoatPackCache.clear()
+        splitSheenPackCache.clear()
+        splitTransmissionThicknessPackCache.clear()
+        ormRepackPackCache.clear()
+        clearcoatIridescencePackCache.clear()
+        diffuseTransmissionPackCache.clear()
+    }
+
     /** Clear all cached textures, geometry, packed buffers, streaming queues, and scratch pools (e.g., on disconnect). */
     fun clear() {
         synchronized(textureLock) {
@@ -983,12 +1004,7 @@ class SharedRenderResourcePool(
             textureLru.clear()
             _texturePoolBytes = 0L
         }
-        splitSpecularPackCache.clear()
-        splitClearcoatPackCache.clear()
-        splitSheenPackCache.clear()
-        splitTransmissionThicknessPackCache.clear()
-        ormRepackPackCache.clear()
-        clearcoatIridescencePackCache.clear()
+        clearPbrMaterialPackCaches()
         textureStreamer.clear()
         textureStagingPool.clear()
         geometryScratchPool.clear()
@@ -1006,6 +1022,7 @@ class SharedRenderResourcePool(
         splitTransmissionThicknessPackCache.close()
         ormRepackPackCache.close()
         clearcoatIridescencePackCache.close()
+        diffuseTransmissionPackCache.close()
         textureStreamer.shutdown()
         clear()
     }

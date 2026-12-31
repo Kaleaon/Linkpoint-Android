@@ -15,6 +15,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.tools.SecondLifeTime
 import app.linkpoint.viewer.data.GroupNoticeDraft
 import app.linkpoint.viewer.data.GroupNoticeTemplate
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -23,6 +24,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -35,9 +37,25 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.nextHalfHourLocalDateTime
+import java.time.Clock
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
+
+/**
+ * Converts a user-selected [scheduledDateTime] into UTC epoch milliseconds using either
+ * [SecondLifeTime.ZONE] (`America/Los_Angeles`) when [useSltZone] is `true`, or [localZone]
+ * otherwise.
+ */
+fun resolveScheduledNoticeEpochMs(
+    scheduledDateTime: LocalDateTime,
+    useSltZone: Boolean,
+    localZone: ZoneId = ZoneId.systemDefault(),
+): Long = scheduledDateTime
+    .atZone(if (useSltZone) SecondLifeTime.ZONE else localZone)
+    .toInstant()
+    .toEpochMilli()
 
 @Composable
 fun PostGroupNoticeDialogContent(
@@ -59,6 +77,7 @@ fun PostGroupNoticeDialogContent(
     onSaveTemplate: ((name: String, subject: String, body: String, attachmentItemId: String?, attachmentName: String?) -> Unit)? = null,
     onDeleteTemplate: ((templateId: String) -> Unit)? = null,
     onScheduleNotice: ((subject: String, body: String, attachment: InventoryItem?, scheduledAtMs: Long) -> Result<Unit>)? = null,
+    clock: Clock = Clock.systemDefaultZone(),
 ) {
     val hasAttachableItems = remember(inv.rootId, inv.folders, inv.items) {
         inv.rootId != null || inv.folders.isNotEmpty() || inv.items.any { (_, folderItems) -> folderItems.isNotEmpty() }
@@ -77,7 +96,10 @@ fun PostGroupNoticeDialogContent(
     var pickerExpanded by remember { mutableStateOf(false) }
     var templatesMenuExpanded by remember { mutableStateOf(false) }
     var scheduleEnabled by rememberSaveable { mutableStateOf(false) }
-    var scheduledDateTime by remember { mutableStateOf(nextHalfHourLocalDateTime()) }
+    var scheduleInSlt by rememberSaveable { mutableStateOf(false) }
+    var scheduledDateTime by remember(clock) {
+        mutableStateOf(nextHalfHourLocalDateTime(nowMs = clock.millis(), zoneId = clock.zone))
+    }
     var templateSavedNotice by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
@@ -137,8 +159,12 @@ fun PostGroupNoticeDialogContent(
                     } else if (selectedItem != null && (selectedItem.isLink || !selectedItem.canOwnerCopy || !selectedItem.canOwnerTransfer)) {
                         validationError = attachmentPermsErrorMsg
                     } else if (scheduleEnabled && onScheduleNotice != null) {
-                        val targetEpochMs = scheduledDateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        if (targetEpochMs <= System.currentTimeMillis()) {
+                        val targetEpochMs = resolveScheduledNoticeEpochMs(
+                            scheduledDateTime = scheduledDateTime,
+                            useSltZone = scheduleInSlt,
+                            localZone = clock.zone,
+                        )
+                        if (targetEpochMs <= clock.millis()) {
                             validationError = schedulePastErrorMsg
                         } else {
                             validationError = null
@@ -215,8 +241,7 @@ fun PostGroupNoticeDialogContent(
                 ThemedFlowActionRow(itemVerticalAlignment = Alignment.CenterVertically) {
                     if (onSaveTemplate != null) {
                         Box {
-                            ThemedChip(
-                                selected = false,
+                            ThemedActionChip(
                                 onClick = { templatesMenuExpanded = true },
                                 leadingIcon = {
                                     Icon(
@@ -400,6 +425,30 @@ fun PostGroupNoticeDialogContent(
                         dateTestTag = "group_post_notice_schedule_date",
                         timeTestTag = "group_post_notice_schedule_time",
                     )
+                    ThemedFlowActionRow(itemVerticalAlignment = Alignment.CenterVertically) {
+                        ThemedChip(
+                            selected = !scheduleInSlt,
+                            onClick = {
+                                scheduleInSlt = false
+                                validationError = null
+                            },
+                            label = { Text(stringResource(FeatureSocialR.string.group_notice_schedule_zone_local)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("group_post_notice_schedule_zone_local"),
+                        )
+                        ThemedChip(
+                            selected = scheduleInSlt,
+                            onClick = {
+                                scheduleInSlt = true
+                                validationError = null
+                            },
+                            label = { Text(stringResource(FeatureSocialR.string.group_notice_schedule_zone_slt)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("group_post_notice_schedule_zone_slt"),
+                        )
+                    }
                     Text(
                         text = stringResource(FeatureSocialR.string.group_notice_schedule_offline_hint),
                         style = MaterialTheme.typography.labelSmall,

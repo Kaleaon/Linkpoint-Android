@@ -651,8 +651,8 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 ("ok_fr_parcel", "Loading parcel details…", "values-fr", "Chargement des détails de la parcelle…"),
                 ("ok_es_parcel", "Loading parcel details…", "values-es", "Cargando detalles de la parcela…"),
                 ("ok_pt_parcel", "Loading parcel details…", "values-pt-rBR", "Carregando detalhes da parcela…"),
-                ("ok_de_parcel_packet", "UDP packet rate for parcel updates", "values-de", "UDP-Paketrate für Parzellenaktualisierungen"),
-                ("ok_es_parcel_packet", "UDP packet rate for parcel updates", "values-es", "Tasa de paquetes UDP para actualizaciones de la parcela"),
+                ("ok_de_parcel_packet", "Network packet rate for parcel updates", "values-de", "Netzwerk-Paketrate für Parzellenaktualisierungen"),
+                ("ok_es_parcel_packet", "Network packet rate for parcel updates", "values-es", "Tasa de paquetes de red para actualizaciones de la parcela"),
                 ("ok_pt_parcel_package", "Install package for parcel tools", "values-pt-rBR", "Instalar pacote para ferramentas da parcela"),
             ]
             for name, base_text, target_locale, good_text in good_cases:
@@ -1129,8 +1129,13 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 '    <string name="bad_fixed_angles">Ready (%1$d angles)</string>\n'
                 '    <string name="bad_fixed_folders">Scanned %1$d of %2$d personal folders</string>\n'
                 '    <string name="bad_fixed_demos">Moved %1$d skipped demos</string>\n'
+                '    <string name="bad_fixed_avatars_plus">Crowd reaches %1$d+ avatars</string>\n'
+                '    <string name="bad_fixed_contents">Saved %1$d contents</string>\n'
+                '    <string name="bad_fixed_items">Restored %1$d items</string>\n'
+                '    <string name="bad_fixed_uploads">Completed %1$d uploads</string>\n'
                 '    <string name="bad_suppressed_prims" tools:ignore="PluralsCandidate">%1$d prims</string>\n'
-                '    <string name="world_oxp_backup_summary_counts">%1$d prims · %2$d assets</string>\n'
+                '    <string name="bad_suppressed_crowd" tools:ignore="PluralsCandidate">Crowd drops to %1$d or fewer avatars</string>\n'
+                '    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">%1$d prims · %2$d assets</string>\n'
                 '    <plurals name="items_count">\n'
                 '        <item quantity="one">%1$s has %2$d item</item>\n'
                 '        <item quantity="other">%1$s has %2$d items</item>\n'
@@ -1146,13 +1151,21 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 "bad_fixed_angles",
                 "bad_fixed_folders",
                 "bad_fixed_demos",
+                "bad_fixed_avatars_plus",
+                "bad_fixed_contents",
+                "bad_fixed_items",
+                "bad_fixed_uploads",
             ):
                 self.assertIn(f"[fixed_plural_string] values/strings.xml:string:{key}", result.stderr)
             self.assertIn(
                 "[suppressed_countable_plural] values/strings.xml:string:bad_suppressed_prims",
                 result.stderr,
             )
-            self.assertNotIn("world_oxp_backup_summary_counts", result.stderr)
+            self.assertIn(
+                "[suppressed_countable_plural] values/strings.xml:string:bad_suppressed_crowd",
+                result.stderr,
+            )
+            self.assertNotIn("world_build_rez_studio_plan_failed_missing_asset_payload", result.stderr)
 
     def test_arabic_rtl_bidi_detector_unit(self) -> None:
         synthetic_bad = guard.find_arabic_rtl_bidi_violations(
@@ -1450,6 +1463,56 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 
+    def test_rejects_hallucinated_desktop_mnemonics_and_allows_maturity_and_unit_tags(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            bad_cases = [
+                ("bad_zh_all", "All", "values-zh-rCN", "全部( A)"),
+                ("bad_zh_group_everyone", "Group &amp; Everyone", "values-zh-rCN", "组( E)"),
+                ("bad_zh_fullwidth", "Camera &amp; Hover", "values-zh-rCN", "相机高频（ H）"),
+                ("bad_zh_trailing_space", "Refresh", "values-zh-rCN", "刷新(R )"),
+                ("bad_ja_mnemonic", "All", "values-ja", "すべて( A)"),
+            ]
+            for name, base_text, target_locale, bad_text in bad_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, bad_text)
+
+            zh_xml = res_dir / "values-zh-rCN/strings.xml"
+            zh_xml.write_text(
+                zh_xml.read_text(encoding="utf-8").replace(
+                    '<item quantity="other">%1$s 有 %2$d 个项目</item>',
+                    '<item quantity="other">%1$s 有 %2$d 个项目( A)</item>',
+                ),
+                encoding="utf-8",
+            )
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[hallucinated_desktop_mnemonic]", result.stderr)
+            for name, _, target_locale, _ in bad_cases:
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+            self.assertIn("values-zh-rCN/strings.xml:plurals:items_count[other]", result.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            good_cases = [
+                ("ok_zh_maturity_adult", "Adult", "values-zh-rCN", "成人 (A)"),
+                ("ok_zh_maturity_general", "General (G)", "values-zh-rCN", "大众 (G)"),
+                ("ok_zh_maturity_moderate", "Moderate", "values-zh-rCN", "适度 (M)"),
+                ("ok_zh_unit_meter", "Grid units (m)", "values-zh-rCN", "单位 (m)"),
+                ("ok_zh_clean_amp", "Group &amp; Everyone", "values-zh-rCN", "群组与所有人"),
+                ("ok_ja_fullwidth_unit", "Size (m)", "values-ja", "サイズ（m）"),
+                ("ok_base_has_spaced", "Example ( A)", "values-zh-rCN", "示例 ( A)"),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
     def test_tier1_shared_glossary_rules_and_marketplace_exemptions(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1548,6 +1611,61 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             for name, base_text, target_locale, good_text in good_cases:
                 _append_case_string(res_dir, name, base_text, target_locale, good_text)
 
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
+    def test_protocol_jargon_denylist_flags_raw_capabilities_and_respects_allowlist(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            _append_case_string(
+                res_dir,
+                "bad_abuse_cap",
+                "Uploads via SendUserReportWithScreenshot.",
+                "values-es",
+                "Sube capturas de forma segura.",
+            )
+            _append_case_string(
+                res_dir,
+                "bad_pbr_cap",
+                "PBR unavailable (ModifyMaterialParams missing).",
+                "values-es",
+                "Edición PBR no disponible.",
+            )
+            _append_case_string(
+                res_dir,
+                "bad_wire_terms",
+                "Exports LLSD XML and Schema v1 JSON using AES-GCM Keystore.",
+                "values-es",
+                "Exporta ajustes en formato compatible.",
+            )
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[protocol_jargon]", result.stderr)
+            self.assertIn("values/strings.xml:string:bad_abuse_cap", result.stderr)
+            self.assertIn("SendUserReportWithScreenshot", result.stderr)
+            self.assertIn("values/strings.xml:string:bad_pbr_cap", result.stderr)
+            self.assertIn("ModifyMaterialParams", result.stderr)
+            self.assertIn("values/strings.xml:string:bad_wire_terms", result.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            _append_case_string(
+                res_dir,
+                "diagnostics_udp_inbound_label",
+                "UDP inbound",
+                "values-es",
+                "UDP entrante",
+            )
+            _append_case_string(
+                res_dir,
+                "technical_details_missing_capability",
+                "Missing capability: %1$s",
+                "values-es",
+                "Capacidad faltante: %1$s",
+            )
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 

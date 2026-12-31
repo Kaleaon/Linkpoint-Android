@@ -17,6 +17,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.data.TrackJournalEntry
@@ -135,6 +136,7 @@ class QuickPrefsAndSoundAccordionsOverflowRobolectricTest {
     fun soundScreenCollapsesSecondaryPanelsByDefaultAndDeepLinkExpandsNotifications() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, "mixer")
         host.openSoundTargetKey.value = null
 
         composeRule.setContent {
@@ -152,13 +154,10 @@ class QuickPrefsAndSoundAccordionsOverflowRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("sound_master_slider").assertIsDisplayed()
 
-        // Secondary panels start collapsed with collapse toggle buttons exposed.
+        // Secondary world-audio panels start collapsed with collapse toggle buttons exposed.
         val toggleTags = listOf(
             "sound_panel_toggle_parcel_music",
             "sound_panel_toggle_local_3d",
-            "sound_panel_toggle_local_ui_sounds",
-            "sound_panel_toggle_notifications",
-            "sound_panel_toggle_spoken_readout",
             "sound_panel_toggle_parcel_media",
             "sound_panel_toggle_disk_caches",
         )
@@ -168,6 +167,11 @@ class QuickPrefsAndSoundAccordionsOverflowRobolectricTest {
             val _ = composeRule.onNodeWithTag(toggleTag).assertIsDisplayed()
         }
 
+        // UI Sounds, Notifications, and Spoken Readout are deduplicated out of Mixer.
+        composeRule.onNodeWithTag("sound_panel_toggle_local_ui_sounds").assertDoesNotExist()
+        composeRule.onNodeWithTag("sound_panel_toggle_notifications").assertDoesNotExist()
+        composeRule.onNodeWithTag("sound_panel_toggle_spoken_readout").assertDoesNotExist()
+
         // Secondary bodies are not rendered while collapsed.
         composeRule.onNodeWithTag("sound_music_switch").assertDoesNotExist()
         composeRule.onNodeWithTag("sound_3d_switch").assertDoesNotExist()
@@ -176,15 +180,23 @@ class QuickPrefsAndSoundAccordionsOverflowRobolectricTest {
         composeRule.onNodeWithTag("sound_media_switch").assertDoesNotExist()
         composeRule.onNodeWithTag("sound_clear_sounds_cache").assertDoesNotExist()
 
-        // Deep-link targeting SOUND_NOTIFICATIONS_PANEL_KEY auto-expands and scrolls to Notifications.
+        // Deep-link targeting SOUND_NOTIFICATIONS_PANEL_KEY routes to Alerts sub-view.
         host.openSoundTargetKey.value = SOUND_NOTIFICATIONS_PANEL_KEY
         composeRule.waitForIdle()
 
         assertNull(host.openSoundTargetKey.value)
+        org.junit.Assert.assertEquals(
+            "alerts",
+            host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_SOUND),
+        )
+        val alertsList = composeRule.onNodeWithTag("sound_alerts_list")
         val privateImSwitchTag = "sound_notif_${BackgroundNotificationChannel.PRIVATE_IM.channelId}_switch"
-        val _ = list.performScrollToNode(hasTestTag(privateImSwitchTag))
+        val _ = alertsList.performScrollToNode(hasTestTag(privateImSwitchTag))
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag(privateImSwitchTag).assertIsDisplayed()
+        val _ = alertsList.performScrollToNode(hasTestTag("sound_spoken_readout_switch"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_spoken_readout_switch").assertIsDisplayed()
     }
 
     @Test
@@ -251,7 +263,13 @@ class QuickPrefsAndSoundAccordionsOverflowRobolectricTest {
         val _ = composeRule.onNodeWithTag("sound_bookmark_delete_$bookmarkId").performClick()
         composeRule.waitForIdle()
         assertTrue(
-            "Expected bookmark to be removed after tapping Delete in overflow menu",
+            "Expected bookmark to remain until delete confirmation dialog is accepted",
+            host.parcelAudio.bookmarks.value.any { it.id == bookmarkId },
+        )
+        val _ = composeRule.onNodeWithTag("sound_bookmark_delete_confirm").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected bookmark to be removed after confirming Delete dialog",
             host.parcelAudio.bookmarks.value.none { it.id == bookmarkId },
         )
 

@@ -83,6 +83,10 @@
     <string name="enum_action_category_interaction">Interacción</string>
     <string name="enum_action_category_interface">Interfaz</string>
     <string name="enum_action_category_movement">Movimiento</string>
+    <string name="enum_action_wheel_mode_hold">Mantener para abrir</string>
+    <string name="enum_action_wheel_mode_hold_summary">Mantén pulsado el botón para abrir, apunta con el stick derecho y suelta para confirmar.</string>
+    <string name="enum_action_wheel_mode_toggle">Pulsar para alternar</string>
+    <string name="enum_action_wheel_mode_toggle_summary">Pulsa una vez para abrir, apunta con el stick derecho o cruceta, pulsa A para confirmar o B para cancelar.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -208,6 +212,7 @@
     <string name="enum_world_action_jump_fly_up">Saltar / Volar arriba</string>
     <string name="enum_world_action_move_backward">Mover atrás</string>
     <string name="enum_world_action_move_forward">Mover adelante</string>
+    <string name="enum_world_action_open_action_wheel">Rueda de acciones</string>
     <string name="enum_world_action_open_quick_menu">Abrir menú rápido</string>
     <string name="enum_world_action_orbit_down">Orbitar cámara abajo</string>
     <string name="enum_world_action_orbit_left">Orbitar cámara izquierda</string>
@@ -264,7 +269,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] ERROR: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Entraste en %1$s —</string>
     <string name="region_debug_console_error_badge">ERROR</string>
-    <string name="region_debug_console_error_capability_unavailable">El simulador no anuncia SimConsoleAsync ni SimConsole.</string>
+    <string name="region_debug_console_error_capability_unavailable">Esta región no admite la consola de depuración.</string>
     <string name="region_debug_console_error_http">Error de %1$s (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">No conectado a un simulador.</string>
     <string name="region_debug_console_error_permission_denied">Se requieren permisos de administrador de estado o propietario de la región.</string>
@@ -643,7 +648,13 @@
     <string name="settings_graphics_god_rays_summary_constrained">Desactivado en dispositivos limitados mientras los efectos posteriores opcionales están restringidos</string>
     <string name="settings_graphics_god_rays_summary_thermal">En pausa mientras la protección térmica está activa para reducir el calor de la GPU</string>
     <string name="settings_graphics_governor_priority_title">Prioridad de carga</string>
+    <string name="settings_graphics_local_attached_lights_synced">Sincronizado con Preferencias rápidas y Phototools</string>
+    <string name="settings_graphics_local_attached_lights_title">Luces locales y adjuntas</string>
     <string name="settings_graphics_max_attachments_per_avatar_label">Máx. adjuntos por avatar</string>
+    <string name="settings_graphics_max_local_lights_auto">Automático</string>
+    <string name="settings_graphics_max_local_lights_label">Máx. de luces locales</string>
+    <string name="settings_graphics_max_local_lights_off">Desactivado (0)</string>
+    <string name="settings_graphics_max_local_lights_summary">Limita las luces cercanas del mundo. Ponlo en Desactivado (0) para desactivar las luces del mundo manteniendo activa la luz de estudio de Phototools.</string>
     <string name="settings_graphics_max_non_impostor_avatars_label">Máx. avatares sin impostor</string>
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">Ilimitado</string>
     <plurals name="settings_graphics_panel_subtitle">
@@ -664,6 +675,8 @@
     <string name="settings_graphics_preset_high">Alto</string>
     <string name="settings_graphics_preset_low">Bajo</string>
     <string name="settings_graphics_preset_mid">Medio</string>
+    <string name="settings_graphics_render_attached_lights_summary">Renderiza luces llevadas por avatares, como luces faciales y lámparas de mano. Las luces del HUD siempre se excluyen.</string>
+    <string name="settings_graphics_render_attached_lights_title">Luces adjuntas (luces faciales)</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">En pausa mientras el ahorro de batería está activo para cuidar la batería</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">Desactivado en dispositivos limitados mientras los efectos posteriores opcionales están restringidos</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">En pausa mientras la protección térmica está activa para reducir el calor de la GPU</string>
@@ -944,6 +957,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Barra inferior y riel</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Solo barra inferior</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compacta y riel</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Solo barra compacta</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Pivote superior, barra inferior y riel</string>
     <string name="settings_nav_layout_status_dual_bars_only">Pivote superior y barra inferior</string>
     <string name="settings_nav_layout_status_more_hub">Centro Más</string>
@@ -953,6 +967,7 @@
     <string name="settings_nav_layout_status_protected">Obligatorio · siempre accesible</string>
     <string name="settings_nav_layout_status_rail_only">Riel ancho y desbordamiento</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Guardado · compacto y riel</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Guardado · solo barra compacta</string>
     <string name="settings_nav_layout_status_saved_more_hub">Guardado · centro Más</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Guardado · riel ancho</string>
     <string name="settings_nav_layout_status_swap_source">Seleccionado para intercambiar · elige otro destino</string>
@@ -1112,9 +1127,10 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Introduce un UUID de residente válido (p. ej. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Busca y selecciona primero un residente.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Ocultar entrada UUID avanzada</string>
-    <string name="settings_parcel_admin_hide_owner_cd">Quitar resaltado 3D de %1$s</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Mostrar objetos de %1$s en 3D: quitar resaltado</string>
     <string name="settings_parcel_admin_highlight_group_label">Grupo</string>
     <string name="settings_parcel_admin_highlight_others_label">Otros</string>
+    <string name="settings_parcel_admin_highlight_owner_label">Propietario</string>
     <string name="settings_parcel_admin_highlight_selected">Resaltar seleccionados (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="one">%1$d propietarios</item>
@@ -1197,7 +1213,7 @@
     <string name="settings_parcel_admin_show_group">Mostrar grupo</string>
     <string name="settings_parcel_admin_show_others">Mostrar otros</string>
     <string name="settings_parcel_admin_show_owner">Mostrar</string>
-    <string name="settings_parcel_admin_show_owner_cd">Resaltar objetos de %1$s en 3D</string>
+    <string name="settings_parcel_admin_show_owner_cd">Mostrar objetos de %1$s en 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Mantiene los sonidos de gestos y objetos dentro de los límites de la parcela</string>
     <string name="settings_parcel_admin_sound_local_title">Restringir el sonido a esta parcela</string>
     <string name="settings_parcel_admin_subtitle">Región: %1$s · %2$d m² · Prims %3$s/%4$s</string>

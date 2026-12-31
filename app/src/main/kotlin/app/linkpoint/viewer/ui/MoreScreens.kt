@@ -40,7 +40,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -232,6 +234,7 @@ internal enum class MoreScreen(
     @param:StringRes val subtitleRes: Int = R.string.more_empty_subtitle,
     val icon: ImageVector = LinkpointIcons.Nav.Settings,
     val section: MoreSection? = null,
+    val requiresDeveloperMode: Boolean = false,
 ) {
     INVENTORY(
         labelRes = R.string.more_inventory_label,
@@ -386,6 +389,7 @@ internal enum class MoreScreen(
         subtitleRes = R.string.more_diagnostics_subtitle,
         icon = LinkpointIcons.System.BugReport,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
+        requiresDeveloperMode = true,
     ),
     OFFLINE_GRID(
         labelRes = R.string.more_offline_grid_label,
@@ -398,12 +402,14 @@ internal enum class MoreScreen(
         subtitleRes = R.string.more_grid_console_subtitle,
         icon = LinkpointIcons.System.DebugConsole,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
+        requiresDeveloperMode = true,
     ),
     MCP_AGENT(
         labelRes = R.string.more_mcp_agent_label,
         subtitleRes = R.string.more_mcp_agent_subtitle,
         icon = LinkpointIcons.System.AutomationBot,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
+        requiresDeveloperMode = true,
     ),
     HELP_GRID_STATUS(
         labelRes = R.string.more_help_grid_status_label,
@@ -411,8 +417,18 @@ internal enum class MoreScreen(
         icon = LinkpointIcons.Status.HelpOutline,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
-    DEVELOPER_SETTINGS(labelRes = R.string.more_developer_settings_label, icon = LinkpointIcons.Action.BuildTools, section = MoreSection.SYSTEM_AND_ACCOUNT),
-    DEBUG_SETTINGS(labelRes = R.string.debug_settings_title, icon = LinkpointIcons.Action.BuildTools, section = MoreSection.SYSTEM_AND_ACCOUNT),
+    DEVELOPER_SETTINGS(
+        labelRes = R.string.more_developer_settings_label,
+        icon = LinkpointIcons.Action.BuildTools,
+        section = MoreSection.SYSTEM_AND_ACCOUNT,
+        requiresDeveloperMode = true,
+    ),
+    DEBUG_SETTINGS(
+        labelRes = R.string.debug_settings_title,
+        icon = LinkpointIcons.Action.BuildTools,
+        section = null,
+        requiresDeveloperMode = true,
+    ),
 }
 
 private fun syncMoreSubscreenState(
@@ -573,6 +589,7 @@ fun MoreScreen(
         val inventory by host.session.inventory.collectAsStateWithLifecycle()
         val muteList by host.session.muteList.collectAsStateWithLifecycle()
         val cacheOverview by host.cacheOverview.collectAsStateWithLifecycle()
+        val developerModeEnabled by host.developerModeEnabled.collectAsStateWithLifecycle()
         val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
         val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
         val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
@@ -680,7 +697,11 @@ fun MoreScreen(
 
                 MoreSection.entries.forEachIndexed { sectionIndex, section ->
                     val effectiveVisibleNavDestinations = visibleNavDestinations ?: NavDestination.COMPACT_ITEMS
-                    val sectionItems = resolveMoreSectionScreens(section, effectiveVisibleNavDestinations)
+                    val sectionItems = resolveMoreSectionScreens(
+                        section = section,
+                        visibleNavDestinations = effectiveVisibleNavDestinations,
+                        developerModeEnabled = developerModeEnabled,
+                    )
                     val hiddenPrimaryItems = resolveHiddenPrimaryDestinationsForSection(section, effectiveVisibleNavDestinations)
                     val hasPendingOutbox = section == MoreSection.SYSTEM_AND_ACCOUNT && pendingOutbox.isNotEmpty()
                     val visibleItemCount = sectionItems.size + hiddenPrimaryItems.size + if (hasPendingOutbox) 1 else 0
@@ -1055,7 +1076,9 @@ internal fun MoreCountBadge(
         modifier = Modifier
             .clip(LocalLinkpointLook.current.badgeShape)
             .background(cs.primaryContainer)
-            .testTag(badgeTag),
+            .clearAndSetSemantics {
+                testTag = badgeTag
+            },
         contentAlignment = Alignment.Center,
     ) {
         Text(

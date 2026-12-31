@@ -321,9 +321,11 @@ internal fun ViewerSession.wearItemResultInternal(item: InventoryItem, replace: 
                     return OutfitActionResult.Failed(msg)
                 }
                 if (!inFlightLinkTargetFetches.add(resolution.targetId)) {
+                    val reason = SystemChatReason.AlreadyLoadingLinkedItem(item.name)
                     return OutfitActionResult.Success(
                         itemCount = 1,
                         detail = "Already loading linked item \"${item.name}\"...",
+                        systemReason = reason,
                     )
                 }
                 scope.launch {
@@ -365,7 +367,12 @@ internal fun ViewerSession.wearItemResultInternal(item: InventoryItem, replace: 
                         val _ = inFlightLinkTargetFetches.remove(resolution.targetId)
                     }
                 }
-                return OutfitActionResult.Success(itemCount = 1, detail = "Loading linked item \"${item.name}\"...")
+                val loadReason = SystemChatReason.LoadingLinkedItem(item.name)
+                return OutfitActionResult.Success(
+                    itemCount = 1,
+                    detail = "Loading linked item \"${item.name}\"...",
+                    systemReason = loadReason,
+                )
             }
             val resolved = resolveLinkedItem(item, inv)
             if (inv.isItemOrTargetInTrash(item, resolved)) {
@@ -405,9 +412,11 @@ internal fun ViewerSession.copyLibraryItemToPersonalInventoryAndThen(
         return OutfitActionResult.Failed(msg)
     }
     if (!inFlightLibraryItemCopies.add(resolved.id)) {
+        val reason = SystemChatReason.AlreadyCopyingLibraryItem(resolved.name)
         return OutfitActionResult.Success(
             itemCount = 1,
-            detail = "Already copying \"${resolved.name}\" to My Inventory…",
+            detail = reason.toDiagnosticEnglish(),
+            systemReason = reason,
         )
     }
     scope.launch {
@@ -434,9 +443,19 @@ internal fun ViewerSession.copyLibraryItemToPersonalInventoryAndThen(
             val _ = inFlightLibraryItemCopies.remove(resolved.id)
         }
     }
-    val statusText = "Copying \"${resolved.name}\" to My Inventory to $actionVerb…"
-    system(statusText)
-    return OutfitActionResult.Success(itemCount = 1, detail = statusText)
+    val copyAction = when (actionVerb.lowercase()) {
+        "wear" -> LibraryCopyActionKind.WEAR
+        "add" -> LibraryCopyActionKind.ADD
+        "rez" -> LibraryCopyActionKind.REZ
+        else -> LibraryCopyActionKind.ATTACH
+    }
+    val copyReason = SystemChatReason.CopyingLibraryItem(resolved.name, copyAction)
+    system(copyReason)
+    return OutfitActionResult.Success(
+        itemCount = 1,
+        detail = copyReason.toDiagnosticEnglish(),
+        systemReason = copyReason,
+    )
 }
 
 private fun ViewerSession.wearResolvedItem(
@@ -619,8 +638,13 @@ private fun ViewerSession.wearResolvedItem(
         circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
     }
     failureResult?.let { return it }
-    system("Wearing ${resolved.name} (${slot.label})")
-    return OutfitActionResult.Success(itemCount = 1, detail = "Wearing ${resolved.name} (${slot.label})")
+    val wearReason = SystemChatReason.WearingItemInSlot(resolved.name, slot)
+    system(wearReason)
+    return OutfitActionResult.Success(
+        itemCount = 1,
+        detail = wearReason.toDiagnosticEnglish(),
+        systemReason = wearReason,
+    )
 }
 
 /**
@@ -698,13 +722,22 @@ internal fun ViewerSession.takeOffWearableResultImpl(wearableType: WearableType)
             releaseWearableLayerOrderMutation(token)
         }
     }
-    val removedLabel = if (existingList.size == 1) {
-        existingList.first().name.ifBlank { wearableType.label }
+    val takeOffReason = if (existingList.size == 1) {
+        val singleName = existingList.first().name
+        if (singleName.isNotBlank()) {
+            SystemChatReason.TookOffWearable(singleName)
+        } else {
+            SystemChatReason.TookOffWearableSlot(wearableType)
+        }
     } else {
-        "${existingList.size} ${wearableType.label} layers"
+        SystemChatReason.TookOffWearableSlotLayers(existingList.size, wearableType)
     }
-    system("Took off $removedLabel")
-    return OutfitActionResult.Success(itemCount = existingList.size, detail = "Took off $removedLabel")
+    system(takeOffReason)
+    return OutfitActionResult.Success(
+        itemCount = existingList.size,
+        detail = takeOffReason.toDiagnosticEnglish(),
+        systemReason = takeOffReason,
+    )
 }
 
 /** Remove a single currently worn wearable identified by its inventory [itemId] (or link ID), returning a typed [OutfitActionResult]. */
@@ -800,9 +833,17 @@ internal fun ViewerSession.takeOffWearableItemResultInternal(itemId: UUID): Outf
                 releaseWearableLayerOrderMutation(token)
             }
         }
-        val displayName = targetWearable.name.ifBlank { slot.label }
-        system("Took off $displayName")
-        return OutfitActionResult.Success(itemCount = 1, detail = "Took off $displayName")
+        val takeOffReason = if (targetWearable.name.isNotBlank()) {
+            SystemChatReason.TookOffWearable(targetWearable.name)
+        } else {
+            SystemChatReason.TookOffWearableSlot(slot)
+        }
+        system(takeOffReason)
+        return OutfitActionResult.Success(
+            itemCount = 1,
+            detail = takeOffReason.toDiagnosticEnglish(),
+            systemReason = takeOffReason,
+        )
     }
     val cofId = currentOutfitFolderId()
     val cofItem = cofId?.let { inv.items[it] }?.firstOrNull {
@@ -865,7 +906,12 @@ internal fun ViewerSession.takeOffWearableItemResultInternal(itemId: UUID): Outf
                     }
                 },
             )
-            return OutfitActionResult.Success(itemCount = 1, detail = "Took off ${slot.label}")
+            val slotReason = SystemChatReason.TookOffWearableSlot(slot)
+            return OutfitActionResult.Success(
+                itemCount = 1,
+                detail = slotReason.toDiagnosticEnglish(),
+                systemReason = slotReason,
+            )
         }
     }
     return OutfitActionResult.NotWorn("Item is not currently worn.")
@@ -1034,7 +1080,12 @@ internal fun ViewerSession.moveWearableLayerResultImpl(itemId: UUID, delta: Int)
             releaseWearableLayerOrderMutation(token)
         }
     }
-    return OutfitActionResult.Success(itemCount = 1, detail = "Updated layer order for ${slot.label}")
+    val orderReason = SystemChatReason.UpdatedWearableLayerOrder(slot)
+    return OutfitActionResult.Success(
+        itemCount = 1,
+        detail = orderReason.toDiagnosticEnglish(),
+        systemReason = orderReason,
+    )
 }
 
 internal fun ViewerSession.buildStackableOrderBySlot(
@@ -1395,13 +1446,14 @@ internal fun ViewerSession.removeAllClothesResultImpl(): OutfitActionResult {
         }
     }
 
-    val itemWord = if (removedCount == 1) "clothing item" else "clothing items"
-    val detail =
-        if (skippedRlvaCount > 0) {
-            "Removed $removedCount $itemWord ($skippedRlvaCount locked by RLVa)"
-        } else {
-            "Removed $removedCount $itemWord"
-        }
-    system(detail)
-    return OutfitActionResult.Success(itemCount = removedCount, detail = detail)
+    val removeReason = SystemChatReason.RemovedClothingItems(
+        removedCount = removedCount,
+        skippedRlvaCount = skippedRlvaCount,
+    )
+    system(removeReason)
+    return OutfitActionResult.Success(
+        itemCount = removedCount,
+        detail = removeReason.toDiagnosticEnglish(),
+        systemReason = removeReason,
+    )
 }

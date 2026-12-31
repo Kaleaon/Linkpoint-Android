@@ -122,6 +122,9 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      Compact320dpLayoutInvariants must declare
      @GraphicsMode(GraphicsMode.Mode.NATIVE) and must not override
      @GraphicsMode to LEGACY.
+ 29. Untyped system chat string literals under core/src/main/kotlin/:
+     rejects system("..."), onSystemMessage("..."), and logSystem("...") calls
+     so all :core system chat emissions use typed SystemChatReason values.
 """
 
 from __future__ import annotations
@@ -1718,7 +1721,7 @@ _SCROLLABLE_BODY_TRUE_RE = re.compile(r"\bscrollableBody\s*=\s*true\b")
 _SCROLLABLE_BODY_EMBEDDED_RE = re.compile(r"\bscrollableBody\s*=\s*embeddedInSheet\b")
 _EMBEDDED_IN_SHEET_TRUE_RE = re.compile(r"\bembeddedInSheet\s*=\s*true\b")
 _VERTICAL_SCROLL_CALL_RE = re.compile(r"\.\s*verticalScroll\s*\(")
-_LAZY_COLUMN_CALL_RE = re.compile(r"\bLazyColumn\s*\(")
+_LAZY_COLUMN_CALL_RE = re.compile(r"\b(?:LazyColumn|CompactChromeAdaptiveList)\s*\(")
 _WEIGHT_1F_RE = re.compile(r"\.\s*weight\s*\(\s*1(?:\.0*)?[fF]\b")
 _ADAPTIVE_SHEET_LIST_HEIGHT_RE = re.compile(r"\.\s*adaptive(?:Sheet|Panel)ListHeight\s*\(")
 
@@ -2656,6 +2659,10 @@ def check_repo(
         violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
         violations.extend(find_local_config_screen_dimension_violations(source, rel_ui))
         violations.extend(find_unconfigured_search_text_field_violations(source, rel_repo))
+        if ui_rel_path.as_posix() in RAW_RUN_CATCHING_UI_COROUTINE_ROOTS:
+            violations.extend(
+                find_raw_run_catching_in_ui_coroutines_violations(source, rel_repo)
+            )
         raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
             source,
             rel_repo,
@@ -2748,6 +2755,15 @@ def check_repo(
         )
     )
     violations.extend(find_duplicate_app_and_library_kotlin_path_violations(repo_root))
+    core_main_dir = repo_root / "core" / "src" / "main" / "kotlin"
+    if core_main_dir.is_dir():
+        for kt_file in sorted(core_main_dir.rglob("*.kt")):
+            if not kt_file.is_file():
+                continue
+            rel_repo = kt_file.relative_to(repo_root).as_posix()
+            source = kt_file.read_text(encoding="utf-8")
+            violations.extend(find_untyped_core_system_chat_literal_violations(source, rel_repo))
+    violations.extend(find_nearby_count_leaf_isolation_violations(main_sources))
 
     return violations, len(ui_files), len(main_files)
 
@@ -2779,7 +2795,7 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 28 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 29 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
@@ -2952,6 +2968,177 @@ def find_robolectric_layout_invariant_native_graphics_violations(
             "and '@GraphicsMode(GraphicsMode.Mode.NATIVE)' so real native font metrics are measured)"
         )
 
+    return violations
+
+
+_UNTYPED_CORE_SYSTEM_CHAT_LITERAL_RE = re.compile(
+    r"(?<!fun )(?<![A-Za-z0-9_])(?:system|onSystemMessage|logSystem)\s*\(\s*\""
+)
+
+
+def find_untyped_core_system_chat_literal_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Reject untyped string-literal system chat emissions in core/src/main/kotlin/."""
+    stripped = strip_kotlin_comments_preserving_strings(source)
+    violations: list[str] = []
+    for match in _UNTYPED_CORE_SYSTEM_CHAT_LITERAL_RE.finditer(stripped):
+        line_no = stripped.count("\n", 0, match.start()) + 1
+        violations.append(
+            f"{rel_repo}:{line_no}: untyped system chat string literal is forbidden in :core; "
+            "emit a typed SystemChatReason (or SystemChatReason.RawServerNotice for simulator text)"
+        )
+    return violations
+
+
+_NEARBY_COLLECT_RE = re.compile(
+    r"\b(?:visibleNearby|nearby)\s*\.\s*collectAsState(?:WithLifecycle)?\s*\("
+)
+
+_NEARBY_LEAF_ISOLATION_CONTRACTS: tuple[tuple[str, str, str], ...] = (
+    (
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt",
+        "PeopleHubScreen",
+        "PeopleHubTabBar(",
+    ),
+    (
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveNonWorldSplitHost.kt",
+        "NonWorldDetailSidePane",
+        "NonWorldDetailSummaryLine(",
+    ),
+    (
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveNonWorldSplitHost.kt",
+        "PersistentRadarMapPane",
+        "PersistentRadarMapCensusLabel(",
+    ),
+)
+
+
+def _extract_kotlin_fun_body(masked: str, fun_name: str) -> tuple[str, int] | None:
+    """Return `(body_text, body_start_offset)` for a top-level Kotlin function block."""
+    decl_re = re.compile(rf"\bfun\s+{re.escape(fun_name)}\s*\(")
+    match = decl_re.search(masked)
+    if not match:
+        return None
+    paren_depth = 0
+    idx = match.end() - 1
+    length = len(masked)
+    while idx < length:
+        ch = masked[idx]
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")":
+            paren_depth -= 1
+            if paren_depth == 0:
+                idx += 1
+                break
+        idx += 1
+    brace_start = masked.find("{", idx)
+    if brace_start < 0:
+        return None
+    brace_depth = 0
+    cursor = brace_start
+    while cursor < length:
+        ch = masked[cursor]
+        if ch == "{":
+            brace_depth += 1
+        elif ch == "}":
+            brace_depth -= 1
+            if brace_depth == 0:
+                return masked[brace_start : cursor + 1], brace_start
+        cursor += 1
+    return None
+
+
+def find_nearby_count_leaf_isolation_violations(
+    main_sources: dict[str, str],
+) -> list[str]:
+    """Ensure PeopleHubScreen, NonWorldDetailSidePane, and PersistentRadarMapPane isolate nearby reads in leaf composables."""
+    violations: list[str] = []
+    for rel_path, fun_name, required_delegate in _NEARBY_LEAF_ISOLATION_CONTRACTS:
+        source = main_sources.get(rel_path)
+        if source is None:
+            continue
+        masked = mask_kotlin_strings_and_comments_fast(source)
+        extracted = _extract_kotlin_fun_body(masked, fun_name)
+        if extracted is None:
+            continue
+        body_masked, body_start = extracted
+        for collect_match in _NEARBY_COLLECT_RE.finditer(body_masked):
+            line_no = source.count("\n", 0, body_start + collect_match.start()) + 1
+            violations.append(
+                f"{rel_path}:{line_no}: {fun_name} root must not directly collect nearby/visibleNearby "
+                f"(delegate count reads to {required_delegate.rstrip('(')} with derivedStateOf)"
+            )
+        if required_delegate not in body_masked:
+            line_no = source.count("\n", 0, body_start) + 1
+            violations.append(
+                f"{rel_path}:{line_no}: {fun_name} must delegate nearby count reads to {required_delegate.rstrip('(')}"
+            )
+    return violations
+
+
+RAW_RUN_CATCHING_UI_COROUTINE_ROOTS: frozenset[str] = frozenset(
+    {
+        "app/src/main/kotlin/app/linkpoint/viewer/ui",
+        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui",
+    }
+)
+
+_UI_COROUTINE_BLOCK_RE = re.compile(
+    r"\b(?:[A-Za-z_]\w*Scope|scope)\s*\.\s*launch\b|\bwithContext\b"
+)
+_RAW_RUN_CATCHING_RE = re.compile(r"\brunCatching\b(?:\s*<[^>\n]+>)?\s*\{")
+
+
+def find_raw_run_catching_in_ui_coroutines_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Flag raw Kotlin runCatching { ... } inside scope.launch or withContext blocks in UI modules."""
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "runCatching" not in masked:
+        return []
+    length = len(masked)
+    coroutine_spans: list[tuple[int, int]] = []
+    for match in _UI_COROUTINE_BLOCK_RE.finditer(masked):
+        idx = match.end()
+        while idx < length and masked[idx].isspace():
+            idx += 1
+        if idx < length and masked[idx] == "(":
+            end_paren = _skip_balanced_parens(masked, idx)
+            if end_paren < 0:
+                continue
+            idx = end_paren
+            while idx < length and masked[idx].isspace():
+                idx += 1
+        if idx < length and masked[idx] == "{":
+            depth = 0
+            cursor = idx
+            while cursor < length:
+                ch = masked[cursor]
+                if ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0:
+                        coroutine_spans.append((idx, cursor))
+                        break
+                cursor += 1
+    if not coroutine_spans:
+        return []
+
+    violations: list[str] = []
+    for rc_match in _RAW_RUN_CATCHING_RE.finditer(masked):
+        pos = rc_match.start()
+        if any(start <= pos <= end for start, end in coroutine_spans):
+            line_no = source.count("\n", 0, pos) + 1
+            violations.append(
+                f"{rel_repo}:{line_no}: raw runCatching inside coroutine launch/withContext block "
+                "swallows CancellationException (use app.linkpoint.core.util.runCatchingCancellable instead)"
+            )
     return violations
 
 

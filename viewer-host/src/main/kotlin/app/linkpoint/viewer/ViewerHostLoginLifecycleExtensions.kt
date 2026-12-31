@@ -14,20 +14,43 @@ import app.linkpoint.core.login.LoginValidationException
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.terrain.TerrainComposition
+import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.autoAcceptFriendTpForAccount
+import app.linkpoint.viewer.data.autoAwayOnBackgroundForAccount
+import app.linkpoint.viewer.data.autoAwayTimeoutSecondsForAccount
+import app.linkpoint.viewer.data.autoResponseEnabledForAccount
+import app.linkpoint.viewer.data.autoResponseMessageForAccount
+import app.linkpoint.viewer.data.autoResponseMutedEnabledForAccount
+import app.linkpoint.viewer.data.autoResponseMutedMessageForAccount
+import app.linkpoint.viewer.data.autoResponseNonFriendsEnabledForAccount
+import app.linkpoint.viewer.data.autoResponseNonFriendsMessageForAccount
+import app.linkpoint.viewer.data.awayMessageForAccount
+import app.linkpoint.viewer.data.busyAutoDeclineInventoryForAccount
+import app.linkpoint.viewer.data.busyAutoDeclineTpForAccount
+import app.linkpoint.viewer.data.busyExemptFriendsFromTpDeclineForAccount
+import app.linkpoint.viewer.data.busyMessageForAccount
+import app.linkpoint.viewer.data.chatAutoReplaceEnabledForAccount
 import app.linkpoint.viewer.data.clearMfaHash
 import app.linkpoint.viewer.data.clearSavedPassword
 import app.linkpoint.viewer.data.loadAoProfile
 import app.linkpoint.viewer.data.loadAssetBlacklist
+import app.linkpoint.viewer.data.loadChatAutoReplaceLists
+import app.linkpoint.viewer.data.loadKeywordAlertConfig
 import app.linkpoint.viewer.data.loadMediaFilterRules
+import app.linkpoint.viewer.data.loadRlvaTrustedOwnersForAccount
 import app.linkpoint.viewer.data.mfaHash
+import app.linkpoint.viewer.data.rlvaEnabledForAccount
+import app.linkpoint.viewer.data.rlvaOwnerVerificationModeForAccount
 import app.linkpoint.viewer.data.saveMfaHash
 import app.linkpoint.viewer.data.savePassword
 import app.linkpoint.viewer.data.savePasswordEnabled
 import app.linkpoint.viewer.data.savedPasswordCount
 import app.linkpoint.viewer.data.setLastLogoffEpochSec
+import app.linkpoint.viewer.data.syncAndroidDndToBusyForAccount
 import app.linkpoint.viewer.data.tosAccepted
 import app.linkpoint.viewer.data.upsertSavedAccount
+import app.linkpoint.viewer.data.vipFriendsSkipAutoReplyForAccount
 import app.linkpoint.viewer.handoff.LocalHandoffReleaseResult
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
@@ -160,6 +183,44 @@ internal fun ViewerHost.reloadAccountScopedPreferencesFromStoreImpl() {
         clearSession = false,
     )
     lindenLedger.reloadGuardrails(accountKey)
+    reloadAccountScopedSocialAndRlvaPrefs(accountKey)
+}
+
+internal fun ViewerHost.reloadAccountScopedSocialAndRlvaPrefs(accountKey: String = activeAccountKey()) {
+    val dndToBusy = prefs.syncAndroidDndToBusyForAccount(accountKey)
+    syncAndroidDndToBusy.value = dndToBusy
+    syncSystemAudioPolicyObservation(dndPresenceSyncEnabled = dndToBusy)
+    session.updatePresenceConfig(
+        session.presenceConfig.value.copy(
+            awayMessage = prefs.awayMessageForAccount(accountKey),
+            busyMessage = prefs.busyMessageForAccount(accountKey),
+            busyAutoDeclineTp = prefs.busyAutoDeclineTpForAccount(accountKey),
+            autoAcceptFriendTp = prefs.autoAcceptFriendTpForAccount(accountKey),
+            busyExemptFriendsFromTpDecline = prefs.busyExemptFriendsFromTpDeclineForAccount(accountKey),
+            busyAutoDeclineInventory = prefs.busyAutoDeclineInventoryForAccount(accountKey),
+            autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSecondsForAccount(accountKey),
+            autoAwayOnBackground = prefs.autoAwayOnBackgroundForAccount(accountKey),
+            autoResponseEnabled = prefs.autoResponseEnabledForAccount(accountKey),
+            autoResponseMessage = prefs.autoResponseMessageForAccount(accountKey),
+            autoResponseNonFriendsEnabled = prefs.autoResponseNonFriendsEnabledForAccount(accountKey),
+            autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessageForAccount(accountKey),
+            autoResponseMutedEnabled = prefs.autoResponseMutedEnabledForAccount(accountKey),
+            autoResponseMutedMessage = prefs.autoResponseMutedMessageForAccount(accountKey),
+            vipFriendsSkipAutoReply = prefs.vipFriendsSkipAutoReplyForAccount(accountKey),
+        ),
+    )
+    keywordAlertConfig.value = prefs.loadKeywordAlertConfig(accountKey)
+    chatAutoReplaceEnabled.value = prefs.chatAutoReplaceEnabledForAccount(accountKey)
+    chatAutoReplaceLists.value = prefs.loadChatAutoReplaceLists(accountKey)
+    val accountRlvaEnabled = prefs.rlvaEnabledForAccount(accountKey)
+    val accountRlvaMode = prefs.rlvaOwnerVerificationModeForAccount(accountKey)
+    val accountRlvaOwners = prefs.loadRlvaTrustedOwnersForAccount(accountKey)
+    rlvaEnabled.value = accountRlvaEnabled
+    rlvaOwnerVerificationMode.value = accountRlvaMode
+    rlvaTrustedOwners.value = accountRlvaOwners
+    session.setRlvaEnabled(accountRlvaEnabled)
+    session.setRlvaOwnerVerificationMode(accountRlvaMode)
+    session.setRlvaTrustedOwners(accountRlvaOwners)
 }
 
 internal fun ViewerHost.loginImpl(
@@ -407,6 +468,12 @@ internal fun ViewerHost.loginImpl(
             session.connect(result, grid, isAutoReconnect = isAutoReconnect)
             if (session.state.value == ConnectionState.CONNECTED) {
                 val _ = ensureConnectedPersistenceScope(session.selfId ?: nextSelfId)
+                val _ = EventReminderScheduler.reconcileGridEventNotifications(
+                    context = app,
+                    gridScope = activeGridCacheKey.value,
+                    notifications = result.eventNotifications,
+                    remoteSupported = result.hasEventNotifications,
+                )
             }
             _pendingHandoffSession.value?.let { pending ->
                 requestAppNavigation(
@@ -667,6 +734,7 @@ internal fun ViewerHost.performLogoutImpl(includeCompanions: Boolean) {
     session.clearRetainedChat()
     sleepTimer.cancel()
     parcelAudio.clearReconnectMediaContinuity()
+    resetGuestHandoffOnLogout()
     clearSessionTransientStateImpl(userInitiated = true)
     ViewerHostBridge.clearScheduledGroupNoticeSession()
     invalidateSessionPersistenceScope()
@@ -679,7 +747,7 @@ internal fun ViewerHost.performLogoutImpl(includeCompanions: Boolean) {
         try {
             if (!parcelAudio.state.value.isAnyStreamActive) {
                 withContext(Dispatchers.Main) {
-                    parcelAudio.releaseMediaSession()
+                    parcelAudio.stopInactivePlaybackForLogout()
                     ViewerService.syncMediaNotification(
                         context = app,
                         mediaSession = null,

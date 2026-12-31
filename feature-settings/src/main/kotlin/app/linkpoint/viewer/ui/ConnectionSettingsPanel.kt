@@ -46,6 +46,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.CellularDataSaverPreset
+import app.linkpoint.viewer.net.MeteredTrafficSubsystem
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -101,10 +102,16 @@ fun ConnectionSettingsPanel(
     val localHandoffReleaseEnabled by host.localHandoffReleaseEnabled.collectAsStateWithLifecycle()
     val dataSaverMode by host.cellularDataSaverMode.collectAsStateWithLifecycle()
     val dataSaverPreset by host.cellularDataSaverPreset.collectAsStateWithLifecycle()
+    val effectiveDataSaverPreset by host.effectiveCellularDataSaverPreset.collectAsStateWithLifecycle()
     val dataBudgetMb by host.cellularDataBudgetMb.collectAsStateWithLifecycle()
+    val hourlyDataBudgetMb by host.cellularHourlyDataBudgetMb.collectAsStateWithLifecycle()
     val dataSaverActive by host.cellularDataSaverActive.collectAsStateWithLifecycle()
     val meteredSessionBytes by host.meteredSessionBytes.collectAsStateWithLifecycle()
+    val meteredTrafficSnapshot by host.meteredTrafficSnapshot.collectAsStateWithLifecycle()
     val budgetWarningActive by host.cellularBudgetWarningActive.collectAsStateWithLifecycle()
+    val hourlyBudgetWarningActive by host.cellularHourlyBudgetWarningActive.collectAsStateWithLifecycle()
+    val thermalCoordinationEnabled by host.cellularThermalCoordinationEnabled.collectAsStateWithLifecycle()
+    val thermalPresetState by host.thermalPresetState.collectAsStateWithLifecycle()
     val exactAlarmSchedulerState by host.backgroundKeepaliveExactAlarmState.collectAsStateWithLifecycle()
     val proxyConfig by host.proxyConfig.collectAsStateWithLifecycle()
     var showProxySettingsSheet by rememberSaveable { mutableStateOf(false) }
@@ -622,6 +629,7 @@ fun ConnectionSettingsPanel(
                     val presetLabel = when (preset) {
                         CellularDataSaverPreset.BALANCED -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_preset_balanced)
                         CellularDataSaverPreset.STRICT -> viewerStringResource("settings_cellular_data_saver_preset_strict", "Strict (256 px)")
+                        CellularDataSaverPreset.ULTRA -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_preset_ultra)
                     }
                     ThemedSegmentedOption(
                         value = preset,
@@ -634,12 +642,51 @@ fun ConnectionSettingsPanel(
                 role = Role.RadioButton,
                 compact = true,
             )
+            val voiceCapLabel = dataSaverPreset.maxVoiceBitrateBps?.let { bps ->
+                stringResource(FeatureSettingsR.string.settings_cellular_data_saver_voice_cap_kbps, bps / 1_000)
+            } ?: stringResource(FeatureSettingsR.string.settings_cellular_data_saver_voice_unlimited)
+            Text(
+                text = stringResource(
+                    FeatureSettingsR.string.settings_cellular_data_saver_preset_details,
+                    dataSaverPreset.maxTextureDimension,
+                    dataSaverPreset.meshMaxConcurrent,
+                    voiceCapLabel,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_cellular_preset_details"),
+            )
             val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
             val sessionMbText = remember(meteredSessionBytes, activeLocaleTags) {
                 LocaleFormatters.formatDecimal(
                     CellularDataSaverPolicy.bytesToMegabytes(meteredSessionBytes),
                     decimals = 1,
                 )
+            }
+            val forecastRateMbPerHour = meteredTrafficSnapshot.forecast.mbPerHour
+            val forecastRateText = remember(forecastRateMbPerHour, activeLocaleTags) {
+                forecastRateMbPerHour?.let { mbPerHr ->
+                    LocaleFormatters.formatDecimal(mbPerHr, decimals = 1)
+                }
+            }
+            val forecastDisplayValue = if (forecastRateText != null) {
+                val baseRate = stringResource(
+                    FeatureSettingsR.string.settings_cellular_data_saver_forecast_rate_mb_hr,
+                    forecastRateText,
+                )
+                val etaMinutes = meteredTrafficSnapshot.forecast.estimatedMinutesToSessionBudget
+                    ?: meteredTrafficSnapshot.forecast.estimatedMinutesToHourlyBudget
+                if (etaMinutes != null) {
+                    val etaText = stringResource(
+                        FeatureSettingsR.string.settings_cellular_data_saver_forecast_eta_minutes,
+                        etaMinutes,
+                    )
+                    "$baseRate · $etaText"
+                } else {
+                    baseRate
+                }
+            } else {
+                "—"
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -660,6 +707,73 @@ fun ConnectionSettingsPanel(
                     modifier = Modifier.testTag("settings_cellular_usage_reset"),
                 ) {
                     Text(stringResource(FeatureSettingsR.string.settings_cellular_data_saver_usage_reset))
+                }
+            }
+            Text(
+                text = stringResource(
+                    FeatureSettingsR.string.settings_cellular_data_saver_forecast_label,
+                    forecastDisplayValue,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_cellular_hourly_forecast"),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_cellular_breakdown_section"),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+            ) {
+                Text(
+                    text = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurface,
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+                ) {
+                    val breakdown = meteredTrafficSnapshot.breakdown
+                    for (subsystem in MeteredTrafficSubsystem.entries) {
+                        val subsystemLabel = when (subsystem) {
+                            MeteredTrafficSubsystem.TEXTURES -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_textures)
+                            MeteredTrafficSubsystem.MESHES -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_meshes)
+                            MeteredTrafficSubsystem.MATERIALS -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_materials)
+                            MeteredTrafficSubsystem.SCULPTS -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_sculpts)
+                            MeteredTrafficSubsystem.UDP -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_udp)
+                            MeteredTrafficSubsystem.PARCEL_AUDIO -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_parcel_audio)
+                            MeteredTrafficSubsystem.VOICE -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_voice)
+                            MeteredTrafficSubsystem.OTHER -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_other)
+                        }
+                        val subsystemBytes = breakdown.bytesFor(subsystem)
+                        val subsystemMbText = remember(subsystemBytes, activeLocaleTags) {
+                            LocaleFormatters.formatDecimal(
+                                CellularDataSaverPolicy.bytesToMegabytes(subsystemBytes),
+                                decimals = 1,
+                            )
+                        }
+                        ThemedSurface(
+                            containerColor = cs.surfaceVariant,
+                            shape = LocalLinkpointLook.current.tileShape,
+                            modifier = Modifier.testTag("settings_cellular_breakdown_${subsystem.key}"),
+                        ) {
+                            val contentCs = MaterialTheme.colorScheme
+                            Text(
+                                text = stringResource(
+                                    FeatureSettingsR.string.settings_cellular_data_saver_breakdown_item,
+                                    subsystemLabel,
+                                    subsystemMbText,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = contentCs.onSurfaceVariant,
+                                modifier = Modifier.padding(
+                                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                    vertical = LocalLinkpointDensity.current.microSpacing,
+                                ),
+                            )
+                        }
+                    }
                 }
             }
             Text(
@@ -696,6 +810,73 @@ fun ConnectionSettingsPanel(
                     tone = StatusBadgeTone.ERROR,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("settings_cellular_budget_warning"),
+                )
+            }
+            Text(
+                text = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_hourly_budget_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurface,
+            )
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                for (optionMb in CellularDataSaverPolicy.HOURLY_BUDGET_OPTIONS_MB) {
+                    val hourlyLabel = if (optionMb == 0) {
+                        stringResource(FeatureSettingsR.string.settings_cellular_data_saver_budget_off)
+                    } else {
+                        stringResource(FeatureSettingsR.string.settings_cellular_data_saver_hourly_budget_mb, optionMb)
+                    }
+                    ThemedChip(
+                        label = hourlyLabel,
+                        selected = hourlyDataBudgetMb == optionMb,
+                        accent = panelAccent,
+                        role = Role.RadioButton,
+                        onClick = { host.setCellularHourlyDataBudgetMb(optionMb) },
+                        modifier = Modifier.testTag("settings_cellular_hourly_budget_$optionMb"),
+                    )
+                }
+            }
+            if (hourlyBudgetWarningActive && hourlyDataBudgetMb > 0) {
+                ThemedInlineStatusBanner(
+                    message = stringResource(
+                        FeatureSettingsR.string.settings_cellular_data_saver_hourly_budget_warning,
+                        forecastRateText ?: "—",
+                        hourlyDataBudgetMb,
+                    ),
+                    tone = StatusBadgeTone.WARNING,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("settings_cellular_hourly_budget_warning"),
+                )
+            }
+            ThemedSwitchRow(
+                title = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_thermal_title),
+                summary = if (thermalCoordinationEnabled) {
+                    stringResource(FeatureSettingsR.string.settings_cellular_data_saver_thermal_summary_on)
+                } else {
+                    stringResource(FeatureSettingsR.string.settings_cellular_data_saver_thermal_summary_off)
+                },
+                checked = thermalCoordinationEnabled,
+                onCheckedChange = { host.setCellularThermalCoordinationEnabled(it) },
+                modifier = Modifier.testTag("settings_cellular_thermal_coordination_toggle"),
+            )
+            if (thermalPresetState.thermalStepDownActive) {
+                val effectivePresetLabel = when (effectiveDataSaverPreset) {
+                    CellularDataSaverPreset.BALANCED -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_preset_balanced)
+                    CellularDataSaverPreset.STRICT -> viewerStringResource("settings_cellular_data_saver_preset_strict", "Strict (256 px)")
+                    CellularDataSaverPreset.ULTRA -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_preset_ultra)
+                }
+                ThemedInlineStatusBanner(
+                    message = stringResource(
+                        FeatureSettingsR.string.settings_cellular_data_saver_thermal_active_banner,
+                        effectivePresetLabel,
+                    ),
+                    tone = StatusBadgeTone.WARNING,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("settings_cellular_thermal_stepdown_status"),
                 )
             }
         }

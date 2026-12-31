@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PlanarUvProjector
@@ -478,15 +479,18 @@ internal class GlesHudPass(
                     } else {
                         null
                     }
+                    var activeMediaId: UUID? = null
                     if (mediaId != null) {
                         val _ = scratchSyntheticMediaIds.add(mediaId)
-                        if (textures.getResidentMedia(mediaId) == null) {
+                        if (textures.getResidentMedia(mediaId) != null) {
+                            activeMediaId = mediaId
+                        } else {
                             slotHasPending = true
                         }
                     }
-                    val texId = GlesHudDrawPlanner.preloadTextureId(app, mediaId, pbr)
+                    val texId = GlesHudDrawPlanner.preloadTextureId(app, activeMediaId, pbr)
                     if (texId != null &&
-                        GlesHudDrawPlanner.shouldEnqueuePreload(texId, mediaId) &&
+                        GlesHudDrawPlanner.shouldEnqueuePreload(texId, activeMediaId) &&
                         !textures.isResidentFull(texId)
                     ) {
                         textures.enqueuePriority(
@@ -500,7 +504,7 @@ internal class GlesHudPass(
                     }
                     val emissiveTexId = GlesHudDrawPlanner.preloadEmissiveTextureId(pbr)
                     if (emissiveTexId != null &&
-                        GlesHudDrawPlanner.shouldEnqueuePreload(emissiveTexId, mediaId) &&
+                        GlesHudDrawPlanner.shouldEnqueuePreload(emissiveTexId, activeMediaId) &&
                         !textures.isResidentFull(emissiveTexId)
                     ) {
                         textures.enqueuePriority(
@@ -512,6 +516,12 @@ internal class GlesHudPass(
                         queuedHudTextures = true
                         slotHasPending = true
                     }
+                    val mediaImpl = if (activeMediaId != null) {
+                        liveObj.fullId?.let { session.mediaImplFor(it, buf.faceIndex) }
+                    } else {
+                        null
+                    }
+                    val mediaEntry = if (activeMediaId != null) liveObj.mediaEntries.getOrNull(buf.faceIndex) else null
                     val _ = scratchCandidates.add(
                         GlesHudFaceCandidate(
                             orderIndex = orderIndex,
@@ -522,7 +532,10 @@ internal class GlesHudPass(
                             faceIndex = buf.faceIndex,
                             textureAnim = liveObj.textureAnim,
                             textureAnimStartNanos = liveObj.textureAnimStartNanos,
-                            mediaTextureId = mediaId,
+                            mediaTextureId = activeMediaId,
+                            mediaAutoScale = mediaImpl?.autoScale ?: mediaEntry?.autoScale ?: false,
+                            mediaWidthPx = mediaImpl?.widthPx ?: mediaEntry?.widthPx ?: 0,
+                            mediaHeightPx = mediaImpl?.heightPx ?: mediaEntry?.heightPx ?: 0,
                             pbr = pbr,
                             legacyMaterial = legacyMat,
                             localId = liveObj.localId,
@@ -958,6 +971,9 @@ internal data class GlesHudFaceCandidate<T>(
     val textureAnim: TextureAnimParams? = null,
     val textureAnimStartNanos: Long = 0L,
     val mediaTextureId: UUID? = null,
+    val mediaAutoScale: Boolean = false,
+    val mediaWidthPx: Int = 0,
+    val mediaHeightPx: Int = 0,
     val pbr: ResolvedPbr? = null,
     val legacyMaterial: LegacyMaterial? = null,
     val localId: Long = 0L,
@@ -1468,8 +1484,25 @@ internal object GlesHudDrawPlanner {
                 legacyAlphaMode = legacyMat?.diffuseAlphaMode,
                 legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
             )
-            val khrBase = pbr?.textures?.get(TextureSlot.BASE_COLOR)
+            val pbrKhrBase = pbr?.textures?.get(TextureSlot.BASE_COLOR)
                 ?.let { pbr.transforms[TextureSlot.BASE_COLOR] }
+            val khrBase = if (sanitizedMediaId != null && resolvedBase.textureId == sanitizedMediaId && tex != null) {
+                val (scaleU, scaleV) = ObjectMediaPlayback.resolveAutoScaleUvRatios(
+                    autoScale = candidate.mediaAutoScale,
+                    widthPx = candidate.mediaWidthPx,
+                    heightPx = candidate.mediaHeightPx,
+                    textureWidth = tex.width,
+                    textureHeight = tex.height,
+                )
+                ObjectMediaPlayback.composeMediaAutoScaleTransform(
+                    baseTransform = pbrKhrBase,
+                    scaleU = scaleU,
+                    scaleV = scaleV,
+                    flipV = tex.isTopDown,
+                )
+            } else {
+                pbrKhrBase
+            }
             val emissiveTexId = preloadEmissiveTextureId(pbr)
             val emissiveTex = emissiveTexId?.let(resolveTexture)
             val khrEmissive = if (emissiveTex != null) pbr?.transforms?.get(TextureSlot.EMISSIVE) else null

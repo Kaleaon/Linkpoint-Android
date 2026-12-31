@@ -790,10 +790,13 @@ class GlesPipelineHygieneTest {
         for (useEs3 in listOf(true, false)) {
             val label = if (useEs3) "ES3" else "ES2"
             val skyFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.SKY, useEs3 = useEs3).fragmentSource
-            assertTrue("$label SKY must derive horizonMask from raw d.z", skyFs.contains("float horizonMask = smoothstep(0.0, 0.04, d.z);"))
-            assertTrue("$label SKY must gate sunDisc with horizonMask", skyFs.contains("sunDisc = smoothstep(0.9982, 0.9994, sunDot) * horizonMask;"))
-            assertTrue("$label SKY must gate sunHalo with horizonMask", skyFs.contains("sunHalo =") && skyFs.contains("* horizonMask;"))
-            assertTrue("$label SKY must gate moonDisc with horizonMask", skyFs.contains("moonDisc = smoothstep(0.9986, 0.9996, moonDot) * horizonMask;"))
+            assertTrue("$label SKY must compute EEP atmosphereColor", skyFs.contains("vec3 col = atmosphereColor(d);"))
+            assertTrue("$label SKY must gate sun disc on uUseSunTexture and uSunUp", skyFs.contains("if (uUseSunTexture > 0.5 && uSunUp > 0.5)"))
+            assertTrue("$label SKY must gate moon disc on uUseMoonTexture and uMoonUp", skyFs.contains("if (uUseMoonTexture > 0.5 && uMoonUp > 0.5)"))
+            assertTrue("$label SKY must apply moon horizon fade", skyFs.contains("fade = clamp(moonDir.z * moonDir.z * 4.0, 0.0, 1.0);"))
+            val cloudsFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.SKY_CLOUDS, useEs3 = useEs3).fragmentSource
+            assertTrue("$label SKY_CLOUDS must discard below horizon", cloudsFs.contains("if (dir.z <= 0.02)"))
+            assertTrue("$label SKY_CLOUDS must apply horizonFade", cloudsFs.contains("float horizonFade = smoothstep(0.02, 0.18, dir.z);"))
         }
 
         val litEs3Fs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT, useEs3 = true).fragmentSource
@@ -821,7 +824,7 @@ class GlesPipelineHygieneTest {
         // Context-loss recovery and per-view camera scratch buffer.
         assertTrue(rendererSrc.contains("internal fun handleContextLost()"))
         assertTrue(rendererSrc.contains("GlesEglStatus.CONTEXT_LOST"))
-        assertTrue(rendererSrc.contains("glContext.attachWindowSurfaceStatus(holder.surface)"))
+        assertTrue(rendererSrc.contains("glContext.attachWindowSurfaceStatus(holder.surface,"))
         assertTrue(rendererSrc.contains("handleContextLost(holder.surface)"))
         assertTrue(rendererSrc.contains("uniformBuffers.resetAfterContextLoss()"))
         assertTrue(rendererSrc.contains("internal val viewCamPos = FloatArray(3)"))

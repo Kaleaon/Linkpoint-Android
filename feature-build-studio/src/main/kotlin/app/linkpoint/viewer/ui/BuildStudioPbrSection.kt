@@ -49,6 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.CapabilityTechnicalDetailsDisclosure
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -80,6 +81,12 @@ private fun BuildStudioPbrCapabilityBanner(message: String) {
         tone = StatusBadgeTone.ERROR,
         icon = null,
         textStyle = MaterialTheme.typography.labelMedium,
+        bottomAction = {
+            CapabilityTechnicalDetailsDisclosure(
+                missingCapability = "ModifyMaterialParams",
+                testTagPrefix = "build_pbr_capability_details",
+            )
+        },
         modifier = Modifier.testTag("build_pbr_cap_unavailable"),
     )
 }
@@ -137,6 +144,7 @@ fun BuildStudioPbrSection(
         mutableStateOf<GltfMaterial?>(faceMaterialId?.let { materialEnv.peekBaseMaterial(it) })
     }
     var loadingBaseMaterial by remember(faceMaterialId, materialEnv) { mutableStateOf(false) }
+    val pbrContext = LocalContext.current
     val baseMaterialLoadFailedMsg = stringResource(BuildStudioR.string.world_build_studio_base_material_load_failed)
     LaunchedEffect(faceMaterialId, materialEnv) {
         val matId = faceMaterialId
@@ -158,7 +166,14 @@ fun BuildStudioPbrSection(
             .onSuccess { fetchedBaseMaterial = it }
             .onFailure { err ->
                 fetchedBaseMaterial = null
-                onStatus(err.message ?: baseMaterialLoadFailedMsg, true)
+                onStatus(
+                    err.toUserFacingError(
+                        pbrContext,
+                        fallbackMessage = baseMaterialLoadFailedMsg,
+                        logTag = "BuildStudioPbrSection",
+                    ),
+                    true,
+                )
             }
     }
 
@@ -220,7 +235,6 @@ fun BuildStudioPbrSection(
         )
     }
 
-    val pbrContext = LocalContext.current
     val controlsEnabled = isConnected && BuildStudioTextureLogic.canCommitPbrEdit(editorState, hasModifyCap, pbrCommitInFlight)
 
     fun applyBaseMaterial(parsed: UUID) {

@@ -267,7 +267,11 @@ fun AppearanceBottomSheet(
         val prevLiveTheme = host.customTheme.value
         val prevDraftTheme = draftTheme
         val hadCustomTheme = prevSavedTheme != null || prevLiveTheme != null
-        val nextPaletteName = Palettes.byKey(nextPaletteKey).name
+        val nextPalette = Palettes.byKey(nextPaletteKey)
+        val nextPaletteName = nextPalette.localizedNameResOrNull()
+            ?.takeIf { it != 0 }
+            ?.let { resId -> ViewerResourceBridge.resolveStringById(context, resId) }
+            ?: nextPalette.name
 
         if (nextLayoutKey != null) {
             host.setLayout(nextLayoutKey)
@@ -401,7 +405,9 @@ fun AppearanceBottomSheet(
         }
     }
 
-    val subtitlePaletteName = savedCustomTheme?.name ?: activePalette.name
+    val activeLayoutName = activeLayout.localizedName()
+    val activePaletteName = activePalette.localizedName()
+    val subtitlePaletteName = savedCustomTheme?.name ?: activePaletteName
     val sheetTitleRaw = stringResource(FeatureSettingsR.string.theme_studio_sheet_title)
     val sheetTitle = SettingsThemeStyle.formatTitle(sheetTitleRaw, activeLayout)
     val resolvedErrorMessage = errorMessage ?: validationErrors
@@ -412,7 +418,7 @@ fun AppearanceBottomSheet(
     ThemedBottomSheet(
         onDismissRequest = requestDismiss,
         title = sheetTitleRaw,
-        subtitle = "${activeLayout.name} · $subtitlePaletteName",
+        subtitle = "$activeLayoutName · $subtitlePaletteName",
         onClose = requestDismiss,
         closeTestTag = "appearance_sheet_close",
         closeContentDescription = stringResource(FeatureSettingsR.string.theme_studio_close_sheet_cd),
@@ -507,7 +513,7 @@ fun AppearanceBottomSheet(
                                     editingToken = token
                                 },
                                 useVoidBackground = useVoidBackground,
-                                activeLayoutName = activeLayout.name,
+                                activeLayoutName = activeLayoutName,
                                 isLightPalette = isLightPaletteDraft,
                             )
                         }
@@ -605,7 +611,7 @@ fun AppearanceBottomSheet(
                                     )
                                     errorMessage = null
                                     validationErrors = emptyList()
-                                    statusMessage = context.getString(FeatureSettingsR.string.theme_studio_status_reset, activePalette.name)
+                                    statusMessage = context.getString(FeatureSettingsR.string.theme_studio_status_reset, activePaletteName)
                                 }
                             },
                         )
@@ -792,7 +798,7 @@ fun AppearanceBottomSheet(
     if (showResetConfirmDialog) {
         ConfirmDestructiveDialog(
             title = stringResource(FeatureSettingsR.string.theme_studio_reset_confirm_title),
-            message = stringResource(FeatureSettingsR.string.theme_studio_reset_confirm_message, activePalette.name),
+            message = stringResource(FeatureSettingsR.string.theme_studio_reset_confirm_message, activePaletteName),
             confirmLabel = stringResource(FeatureSettingsR.string.theme_studio_action_reset),
             dismissLabel = stringResource(FeatureSettingsR.string.theme_studio_color_picker_cancel),
             confirmTestTag = "theme_studio_reset_confirm",
@@ -801,7 +807,7 @@ fun AppearanceBottomSheet(
                 val prevSavedTheme = CustomThemeCodec.parsePersistedOrNull(host.prefs.customThemeJson)
                 val prevLiveTheme = host.customTheme.value
                 val prevDraftTheme = draftTheme
-                val resetStatus = context.getString(FeatureSettingsR.string.theme_studio_status_reset, activePalette.name)
+                val resetStatus = context.getString(FeatureSettingsR.string.theme_studio_status_reset, activePaletteName)
                 showResetConfirmDialog = false
                 host.resetCustomTheme()
                 persistedRevision++
@@ -1049,6 +1055,8 @@ fun AppearanceStudioLauncherCard(
     val lp = LocalLinkpoint.current
     val activePalette = Palettes.byKey(currentPaletteKey)
     val activeLayout = LocalLinkpointLayout.current
+    val activeLayoutName = activeLayout.localizedName()
+    val activePaletteName = activePalette.localizedName()
     val activeGroup = activePalette.family()
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
     val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
@@ -1076,9 +1084,9 @@ fun AppearanceStudioLauncherCard(
         null
     }
     val subtitle = if (crtLabel != null) {
-        "${activeLayout.name} · ${activePalette.name} ($modeLabel) · $crtLabel"
+        "$activeLayoutName · $activePaletteName ($modeLabel) · $crtLabel"
     } else {
-        "${activeLayout.name} · ${activePalette.name} ($modeLabel)"
+        "$activeLayoutName · $activePaletteName ($modeLabel)"
     }
 
     ThemedToolPanel(
@@ -1106,7 +1114,7 @@ fun AppearanceStudioLauncherCard(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
-                    text = "${activeLayout.name} · ${activePalette.name}",
+                    text = "$activeLayoutName · $activePaletteName",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,

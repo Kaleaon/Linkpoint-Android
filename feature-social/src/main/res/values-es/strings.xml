@@ -97,7 +97,7 @@
         <item quantity="many">Desbloquear %1$d residentes</item>
         <item quantity="other">Desbloquear %1$d residentes</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">Esta región no anuncia la capacidad GroupBanList, por lo que los controles de veto de grupo están desactivados aquí.</string>
+    <string name="group_bans_cap_unavailable_body">Esta región no admite listas de bloqueo de grupo, por lo que estos controles están desactivados aquí.</string>
     <string name="group_bans_cap_unavailable_title">Lista de vetos del grupo no disponible</string>
     <string name="group_bans_empty">Actualmente no hay residentes vetados en este grupo.</string>
     <string name="group_bans_loading">Cargando lista de vetos…</string>
@@ -234,6 +234,7 @@
     <string name="group_notice_schedule_action">Programar aviso</string>
     <string name="group_notice_schedule_must_be_future">Elige una fecha y hora futuras.</string>
     <string name="group_notice_schedule_offline_hint">Se envía automáticamente si hay conexión; muestra un recordatorio local sin conexión.</string>
+    <string name="group_notice_schedule_zone_local">Local</string>
     <string name="group_notice_template_delete">Eliminar plantilla</string>
     <string name="group_notice_template_saved">Plantilla guardada para este grupo.</string>
     <string name="group_notice_templates_empty">Aún no hay plantillas guardadas.</string>
@@ -356,6 +357,9 @@
     <string name="group_sort_alphabetical">Alfabético</string>
     <string name="group_sort_recent_activity">Actividad reciente</string>
     <string name="group_sort_unread_first">No leídos primero</string>
+    <string name="inline_slt_time_chip_cd">%1$s en tu hora local: %2$s. Toca para exportar al calendario.</string>
+    <string name="inline_slt_time_tomorrow">mañana</string>
+    <string name="inline_slt_time_yesterday">ayer</string>
     <string name="pocket_mode_hold_to_talk">Mantén para hablar</string>
     <string name="pocket_mode_mic_muted">Micrófono silenciado</string>
     <string name="pocket_mode_mute_mic">Silenciar mic.</string>
@@ -394,7 +398,15 @@
     <string name="pocket_mode_voice_route_hearing_aid">Audífono</string>
     <string name="pocket_mode_voice_route_speaker">Altavoz</string>
     <string name="pocket_mode_voice_standby">Voz en espera</string>
+    <string name="radar_alert_young_avatar_custom_days">Antigüedad máxima</string>
+    <string name="radar_alert_young_avatar_days_short">%1$d d</string>
+    <string name="radar_alert_young_avatar_decrease_cd">Reducir antigüedad máxima</string>
+    <string name="radar_alert_young_avatar_desc">Avisar cuando una cuenta recién creada entra en la región</string>
+    <string name="radar_alert_young_avatar_increase_cd">Aumentar antigüedad máxima</string>
+    <string name="radar_alert_young_avatar_threshold_label">Umbral de alerta</string>
+    <string name="radar_alert_young_avatar_title">Alerta de avatar nuevo</string>
     <string name="radar_alerts_section_delivery">Entrega</string>
+    <string name="radar_alerts_section_young_avatar">Alerta de avatar nuevo</string>
     <string name="radar_alerts_section_zones">Zonas de alerta</string>
     <string name="radar_elevation_level">MISMO NIVEL</string>
     <string name="roleplay_dice_expression_hint">ej. 2d6+3 o 1d20</string>
@@ -600,7 +612,13 @@
     <string name="social_info_group_notices_off">Avisos desactivados</string>
     <string name="social_info_group_notices_on">Avisos activados</string>
     <string name="social_info_group_receives_notices">Recibe avisos del grupo</string>
+    <string name="social_info_group_role_chip">Rol: %1$s</string>
     <string name="social_info_group_roles_count">Roles del grupo (%1$d)</string>
+    <plurals name="social_info_group_unread_notice_count">
+        <item quantity="one">%1$d aviso sin leer</item>
+        <item quantity="many">%1$d avisos sin leer</item>
+        <item quantity="other">%1$d avisos sin leer</item>
+    </plurals>
     <string name="social_info_saved_to_inventory">Guardado en el inventario</string>
     <string name="social_info_set_tag">Activar título</string>
     <string name="social_logs_author_incoming">Entrante</string>

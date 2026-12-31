@@ -4,11 +4,15 @@ import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.GpuTimingMode
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedSecondaryMaterialMapPolicy
+import app.linkpoint.viewer.world.shared.SheenChannelMask
+import app.linkpoint.viewer.world.shared.canPackSplitClearcoatTransforms
+import app.linkpoint.viewer.world.shared.canPackSplitSheenTransforms
 import com.google.android.filament.*
 import java.util.UUID
 import kotlin.math.abs
@@ -263,14 +267,19 @@ object StaticInstancingPolicy {
     }
 
     /**
+     * Returns `false` when [shader] resolves to a blended draw path (`BLEND_LIT` or `UNLIT_BLEND`),
+     * allowing static-instance preparation to reject blended candidates before material resolution.
+     */
+    fun isFaceShaderEligibleForStaticInstancing(shader: WorldRenderOptimization.FilamentFaceShader): Boolean = shader != WorldRenderOptimization.FilamentFaceShader.BLEND_LIT &&
+        shader != WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND
+
+    /**
      * Returns true when [shaderPath] corresponds to a Filament prim material declaring
      * `instanced : true` and `float4 uInstanceColors[64]` so differently tinted static copies
      * can share one canonical untinted material template and upload per-instance RGBA tints.
      */
     fun supportsPerInstanceTint(shaderPath: String): Boolean = shaderPath == "prim_lit" ||
         shaderPath == "prim_lit_mask" ||
-        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND ||
-        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE ||
@@ -280,9 +289,7 @@ object StaticInstancingPolicy {
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2 ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK ||
         shaderPath == "prim" ||
-        shaderPath == "prim_mask" ||
-        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_BLEND ||
-        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_2PASS
+        shaderPath == "prim_mask"
 
     fun <T> partitionBatches(
         candidates: List<Pair<StaticInstanceBatchKey, T>>,
@@ -1169,11 +1176,17 @@ internal object PostFrameGovernorReconciliation {
 internal data class ExtendedPbrPlan(
     val clearcoatId: UUID? = null,
     val clearcoatKhr: TextureTransform? = null,
+    val clearcoatRoughnessId: UUID? = null,
+    val clearcoatRoughnessKhr: TextureTransform? = null,
+    val clearcoatNeedsPacked: Boolean = false,
     val clearcoatChannelMask: Float = 0f,
     val clearcoatNormalId: UUID? = null,
     val clearcoatNormalKhr: TextureTransform? = null,
     val sheenId: UUID? = null,
     val sheenKhr: TextureTransform? = null,
+    val sheenRoughnessId: UUID? = null,
+    val sheenRoughnessKhr: TextureTransform? = null,
+    val sheenNeedsPacked: Boolean = false,
     val sheenChannelMask: Float = 0f,
     val sheenUsesSrgb: Boolean = false,
     val anisotropyId: UUID? = null,
@@ -1182,19 +1195,28 @@ internal data class ExtendedPbrPlan(
     val iridescenceKhr: TextureTransform? = null,
     val iridescenceThicknessId: UUID? = null,
     val iridescenceThicknessKhr: TextureTransform? = null,
+    val diffuseTransmissionId: UUID? = null,
+    val diffuseTransmissionKhr: TextureTransform? = null,
+    val diffuseTransmissionColorId: UUID? = null,
+    val diffuseTransmissionColorKhr: TextureTransform? = null,
 ) {
     val hasAnyId: Boolean
         get() = clearcoatId != null ||
+            clearcoatRoughnessId != null ||
             clearcoatNormalId != null ||
             sheenId != null ||
+            sheenRoughnessId != null ||
             anisotropyId != null ||
             iridescenceId != null ||
-            iridescenceThicknessId != null
+            iridescenceThicknessId != null ||
+            diffuseTransmissionId != null ||
+            diffuseTransmissionColorId != null
 }
 
 /**
- * Resolves the packed extended PBR texture plan (clearcoat, sheen, anisotropy, and iridescence)
- * for a face using [resolveSlotId] to map each [TextureSlot] to a resolved texture [UUID].
+ * Resolves the packed extended PBR texture plan (clearcoat, sheen, anisotropy, iridescence, and
+ * diffuse transmission) for a face using [resolveSlotId] to map each [TextureSlot] to a resolved
+ * texture [UUID].
  *
  * Short-circuits before invoking [resolveSlotId] when [pbr] is `null`, [allowExtendedPbr] is
  * `false`, [ResolvedPbr.hasExtendedPbrTextures] is `false`, or [ResolvedPbr.legacySpecular] is
@@ -1208,36 +1230,65 @@ internal inline fun resolveExtendedPbrPlan(
     if (pbr == null || !allowExtendedPbr || !pbr.hasExtendedPbrTextures || pbr.legacySpecular != null) {
         return ExtendedPbrPlan()
     }
+    val iridId = resolveSlotId(pbr, TextureSlot.IRIDESCENCE)
+    val iridKhr = if (iridId != null) pbr.transforms[TextureSlot.IRIDESCENCE] else null
+    val iridThickId = resolveSlotId(pbr, TextureSlot.IRIDESCENCE_THICKNESS)
+    val iridThickKhr = if (iridThickId != null) pbr.transforms[TextureSlot.IRIDESCENCE_THICKNESS] else null
+    val hasIridescenceMap = iridId != null || iridThickId != null
     val ccId = resolveSlotId(pbr, TextureSlot.CLEARCOAT)
     val ccRoughId = resolveSlotId(pbr, TextureSlot.CLEARCOAT_ROUGHNESS)
     val ccKhr = pbr.transforms[TextureSlot.CLEARCOAT] ?: TextureTransform()
     val ccRoughKhr = pbr.transforms[TextureSlot.CLEARCOAT_ROUGHNESS] ?: TextureTransform()
     val clearcoatId: UUID?
     val clearcoatKhr: TextureTransform?
+    val clearcoatRoughnessId: UUID?
+    val clearcoatRoughnessKhr: TextureTransform?
+    val clearcoatNeedsPacked: Boolean
     val clearcoatChannelMask: Float
     when {
         ccId != null && ccId == ccRoughId && ccKhr == ccRoughKhr -> {
             clearcoatId = ccId
             clearcoatKhr = ccKhr
-            clearcoatChannelMask = 3f
+            clearcoatRoughnessId = null
+            clearcoatRoughnessKhr = null
+            clearcoatNeedsPacked = false
+            clearcoatChannelMask = ClearcoatChannelMask.CLEARCOAT_AND_ROUGHNESS
+        }
+
+        !hasIridescenceMap && ccId != null && ccRoughId != null && canPackSplitClearcoatTransforms(ccKhr, ccRoughKhr) -> {
+            clearcoatId = ccId
+            clearcoatKhr = ccKhr
+            clearcoatRoughnessId = ccRoughId
+            clearcoatRoughnessKhr = ccRoughKhr
+            clearcoatNeedsPacked = true
+            clearcoatChannelMask = ClearcoatChannelMask.CLEARCOAT_AND_ROUGHNESS
         }
 
         ccId != null -> {
             clearcoatId = ccId
             clearcoatKhr = ccKhr
-            clearcoatChannelMask = 1f
+            clearcoatRoughnessId = null
+            clearcoatRoughnessKhr = null
+            clearcoatNeedsPacked = false
+            clearcoatChannelMask = ClearcoatChannelMask.CLEARCOAT
         }
 
         ccRoughId != null -> {
             clearcoatId = ccRoughId
             clearcoatKhr = ccRoughKhr
-            clearcoatChannelMask = 2f
+            clearcoatRoughnessId = null
+            clearcoatRoughnessKhr = null
+            clearcoatNeedsPacked = false
+            clearcoatChannelMask = ClearcoatChannelMask.CLEARCOAT_ROUGHNESS
         }
 
         else -> {
             clearcoatId = null
             clearcoatKhr = null
-            clearcoatChannelMask = 0f
+            clearcoatRoughnessId = null
+            clearcoatRoughnessKhr = null
+            clearcoatNeedsPacked = false
+            clearcoatChannelMask = ClearcoatChannelMask.NONE
         }
     }
     val ccNormalId = resolveSlotId(pbr, TextureSlot.CLEARCOAT_NORMAL)
@@ -1248,51 +1299,82 @@ internal inline fun resolveExtendedPbrPlan(
     val shRoughKhr = pbr.transforms[TextureSlot.SHEEN_ROUGHNESS] ?: TextureTransform()
     val sheenId: UUID?
     val sheenKhr: TextureTransform?
+    val sheenRoughnessId: UUID?
+    val sheenRoughnessKhr: TextureTransform?
+    val sheenNeedsPacked: Boolean
     val sheenChannelMask: Float
     val sheenUsesSrgb: Boolean
     when {
         shColorId != null && shColorId == shRoughId && shColorKhr == shRoughKhr -> {
             sheenId = shColorId
             sheenKhr = shColorKhr
-            sheenChannelMask = 3f
+            sheenRoughnessId = null
+            sheenRoughnessKhr = null
+            sheenNeedsPacked = false
+            sheenChannelMask = SheenChannelMask.SHEEN_COLOR_AND_ROUGHNESS
+            sheenUsesSrgb = true
+        }
+
+        shColorId != null && shRoughId != null && canPackSplitSheenTransforms(shColorKhr, shRoughKhr) -> {
+            sheenId = shColorId
+            sheenKhr = shColorKhr
+            sheenRoughnessId = shRoughId
+            sheenRoughnessKhr = shRoughKhr
+            sheenNeedsPacked = true
+            sheenChannelMask = SheenChannelMask.SHEEN_COLOR_AND_ROUGHNESS
             sheenUsesSrgb = true
         }
 
         shColorId != null -> {
             sheenId = shColorId
             sheenKhr = shColorKhr
-            sheenChannelMask = 1f
+            sheenRoughnessId = null
+            sheenRoughnessKhr = null
+            sheenNeedsPacked = false
+            sheenChannelMask = SheenChannelMask.SHEEN_COLOR
             sheenUsesSrgb = true
         }
 
         shRoughId != null -> {
             sheenId = shRoughId
             sheenKhr = shRoughKhr
-            sheenChannelMask = 2f
+            sheenRoughnessId = null
+            sheenRoughnessKhr = null
+            sheenNeedsPacked = false
+            sheenChannelMask = SheenChannelMask.SHEEN_ROUGHNESS
             sheenUsesSrgb = false
         }
 
         else -> {
             sheenId = null
             sheenKhr = null
-            sheenChannelMask = 0f
+            sheenRoughnessId = null
+            sheenRoughnessKhr = null
+            sheenNeedsPacked = false
+            sheenChannelMask = SheenChannelMask.NONE
             sheenUsesSrgb = false
         }
     }
     val anisoId = resolveSlotId(pbr, TextureSlot.ANISOTROPY)
     val anisoKhr = if (anisoId != null) pbr.transforms[TextureSlot.ANISOTROPY] else null
-    val iridId = resolveSlotId(pbr, TextureSlot.IRIDESCENCE)
-    val iridKhr = if (iridId != null) pbr.transforms[TextureSlot.IRIDESCENCE] else null
-    val iridThickId = resolveSlotId(pbr, TextureSlot.IRIDESCENCE_THICKNESS)
-    val iridThickKhr = if (iridThickId != null) pbr.transforms[TextureSlot.IRIDESCENCE_THICKNESS] else null
+    val dtId = resolveSlotId(pbr, TextureSlot.DIFFUSE_TRANSMISSION)
+    val dtKhr = if (dtId != null) pbr.transforms[TextureSlot.DIFFUSE_TRANSMISSION] else null
+    val dtColorId = resolveSlotId(pbr, TextureSlot.DIFFUSE_TRANSMISSION_COLOR)
+    val dtColorKhr = if (dtColorId != null) pbr.transforms[TextureSlot.DIFFUSE_TRANSMISSION_COLOR] else null
     return ExtendedPbrPlan(
         clearcoatId = clearcoatId,
         clearcoatKhr = clearcoatKhr,
+        clearcoatRoughnessId = clearcoatRoughnessId,
+        clearcoatRoughnessKhr = clearcoatRoughnessKhr,
+        clearcoatNeedsPacked = clearcoatNeedsPacked,
         clearcoatChannelMask = clearcoatChannelMask,
         clearcoatNormalId = ccNormalId,
         clearcoatNormalKhr = ccNormalKhr,
         sheenId = sheenId,
         sheenKhr = sheenKhr,
+        sheenRoughnessId = sheenRoughnessId,
+        sheenRoughnessKhr = sheenRoughnessKhr,
+        sheenNeedsPacked = sheenNeedsPacked,
         sheenChannelMask = sheenChannelMask,
         sheenUsesSrgb = sheenUsesSrgb,
         anisotropyId = anisoId,
@@ -1301,19 +1383,30 @@ internal inline fun resolveExtendedPbrPlan(
         iridescenceKhr = iridKhr,
         iridescenceThicknessId = iridThickId,
         iridescenceThicknessKhr = iridThickKhr,
+        diffuseTransmissionId = dtId,
+        diffuseTransmissionKhr = dtKhr,
+        diffuseTransmissionColorId = dtColorId,
+        diffuseTransmissionColorKhr = dtColorKhr,
     )
 }
 
 internal data class ResolvedExtendedPbrTextures(
     val clearcoatTex: GpuTexture? = null,
+    val clearcoatTextureOverride: Texture? = null,
     val clearcoatKhr: TextureTransform? = null,
     val clearcoatChannelMask: Float = 0f,
+    val clearcoatUsingPackedRg: Boolean = false,
+    val clearcoatRoughnessResident: Boolean = false,
     val clearcoatNormalTex: GpuTexture? = null,
     val clearcoatNormalKhr: TextureTransform? = null,
     val sheenTex: GpuTexture? = null,
+    val sheenTextureOverride: Texture? = null,
+    val sheenRequiresShaderSrgbDecodeOverride: Boolean? = null,
     val sheenKhr: TextureTransform? = null,
     val sheenChannelMask: Float = 0f,
     val sheenUsesSrgb: Boolean = false,
+    val sheenUsingPackedRgba: Boolean = false,
+    val sheenRoughnessResident: Boolean = false,
     val anisotropyTex: GpuTexture? = null,
     val anisotropyKhr: TextureTransform? = null,
     val iridescenceKhr: TextureTransform? = null,
@@ -1321,9 +1414,19 @@ internal data class ResolvedExtendedPbrTextures(
     val clearcoatIridescencePacked: Boolean = false,
     val iridescenceRawTex: GpuTexture? = null,
     val iridescenceThicknessRawTex: GpuTexture? = null,
+    val diffuseTransmissionKhr: TextureTransform? = null,
+    val diffuseTransmissionChannelMask: Float = 0f,
+    val diffuseTransmissionPacked: Boolean = false,
+    val diffuseTransmissionRawTex: GpuTexture? = null,
+    val diffuseTransmissionColorRawTex: GpuTexture? = null,
 ) {
     val hasAnyTexture: Boolean
-        get() = clearcoatTex != null || clearcoatNormalTex != null || sheenTex != null || anisotropyTex != null
+        get() = clearcoatTex != null ||
+            clearcoatTextureOverride != null ||
+            clearcoatNormalTex != null ||
+            sheenTex != null ||
+            sheenTextureOverride != null ||
+            anisotropyTex != null
 
     val hasPreviewMip: Boolean
         get() = clearcoatTex?.isPreviewMip == true ||
@@ -1331,7 +1434,9 @@ internal data class ResolvedExtendedPbrTextures(
             sheenTex?.isPreviewMip == true ||
             anisotropyTex?.isPreviewMip == true ||
             iridescenceRawTex?.isPreviewMip == true ||
-            iridescenceThicknessRawTex?.isPreviewMip == true
+            iridescenceThicknessRawTex?.isPreviewMip == true ||
+            diffuseTransmissionRawTex?.isPreviewMip == true ||
+            diffuseTransmissionColorRawTex?.isPreviewMip == true
 }
 
 /**
@@ -1412,11 +1517,15 @@ internal fun computeTrackedGpuTextureBytes(
     splitTransmissionThicknessBytes: Long,
     terrainTextureBytes: Long,
     ormRepackBytes: Long = 0L,
+    splitClearcoatBytes: Long = 0L,
+    splitSheenBytes: Long = 0L,
 ): Long = textureBytesUsed.coerceAtLeast(0L) +
     mediaTextureBytesUsed.coerceAtLeast(0L) +
     splitSpecularBytes.coerceAtLeast(0L) +
     splitTransmissionThicknessBytes.coerceAtLeast(0L) +
     ormRepackBytes.coerceAtLeast(0L) +
+    splitClearcoatBytes.coerceAtLeast(0L) +
+    splitSheenBytes.coerceAtLeast(0L) +
     terrainTextureBytes.coerceAtLeast(0L)
 
 /**

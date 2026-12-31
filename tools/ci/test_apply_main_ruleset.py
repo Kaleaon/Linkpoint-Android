@@ -238,6 +238,7 @@ else:
         env_payload: object = None,
         branch_policies_payload: object = None,
         env_error: bool = False,
+        owner_type: str = "Organization",
     ) -> tuple[subprocess.CompletedProcess[str], str]:
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
         if branch_payloads is None and isinstance(api_payload, dict) and set(api_payload.keys()).intersection(
@@ -282,6 +283,7 @@ else:
                     "env": env_payload,
                     "branch_policies": branch_policies_payload,
                     "env_error": env_error,
+                    "owner_type": owner_type,
                 }
             ),
             encoding="utf-8",
@@ -318,7 +320,9 @@ branch_prefix = f"/repos/{repo}/rules/branches/"
 env_endpoint = f"/repos/{repo}/environments/production-release"
 policies_endpoint = f"/repos/{repo}/environments/production-release/deployment-branch-policies"
 
-if endpoint.startswith(branch_prefix):
+if endpoint == f"/repos/{repo}":
+    print(json.dumps({{"owner": {{"type": data.get("owner_type", "Organization")}}}}))
+elif endpoint.startswith(branch_prefix):
     branch = endpoint[len(branch_prefix):]
     if branch not in data["branches"]:
         sys.stderr.write(f"no stub payload configured for branch {{branch}}\\n")
@@ -385,6 +389,39 @@ else:
         live_repo = json.loads((state_dir / "live_repo.json").read_text(encoding="utf-8"))
         self.assertTrue(live_repo["delete_branch_on_merge"])
 
+    def test_apply_personal_account_owner_excludes_merge_queue(self) -> None:
+        # Merge queues are organization-only; a personal-account repo rejects
+        # the rule with HTTP 422, so apply must strip it from the payload.
+        state_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (state_dir / "live_repo.json").write_text(
+            json.dumps({"delete_branch_on_merge": False, "owner": {"type": "User"}}),
+            encoding="utf-8",
+        )
+        bin_dir = self._make_fake_gh(state_dir)
+
+        result = self._run_apply("--repo", "Kaleaon/Linkpoint-Android", bin_dir=bin_dir)
+        self.assertEqual(result.returncode, 0, msg=f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}")
+        self.assertIn("personal-account owned; merge_queue is organization-only", result.stdout)
+
+        live_rulesets = json.loads((state_dir / "live_rulesets.json").read_text(encoding="utf-8"))
+        main_rs = next(rs for rs in live_rulesets if rs["name"] == "Protect main")
+        main_types = [r["type"] for r in main_rs["rules"]]
+        self.assertNotIn("merge_queue", main_types)
+        self.assertNotIn("required_status_checks", main_types)
+
+        verify = self._run_apply("--verify", bin_dir=bin_dir)
+        self.assertEqual(verify.returncode, 0, msg=f"stdout:\n{verify.stdout}\nstderr:\n{verify.stderr}")
+
+    def test_verify_effective_personal_account_owner_passes_without_merge_queue(self) -> None:
+        payload = [r for r in _build_matching_effective_rules() if r["type"] != "merge_queue"]
+        result, _ = self._run_verify_effective(payload, owner_type="User")
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("personal-account owned; merge_queue is organization-only", result.stdout)
+
     def test_verify_fails_when_merge_queue_missing_or_delete_branch_disabled(self) -> None:
         state_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
         bin_dir = self._make_fake_gh(state_dir)
@@ -433,7 +470,9 @@ else:
         self.assertIn("Accept: application/vnd.github+json", logged_args)
         self.assertIn("X-GitHub-Api-Version: 2022-11-28", logged_args)
 
-    def test_verify_effective_passes_with_additional_org_checks(self) -> None:
+    def test_verify_effective_rejects_unexpected_required_status_checks(self) -> None:
+        # CI status checks are informational only: main-protection.json declares
+        # no required_status_checks rule, so a live one is drift to reject.
         payload = _build_matching_effective_rules()
         payload.append(
             {
@@ -447,21 +486,22 @@ else:
             }
         )
         result, _ = self._run_verify_effective(payload)
-        self.assertEqual(
-            result.returncode,
-            0,
-            msg=f"Expected exit 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(
+            "unexpected effective rule type required_status_checks (must be excluded)",
+            result.stderr,
         )
+        self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
 
     def test_verify_effective_fails_when_rules_empty(self) -> None:
         result, _ = self._run_verify_effective([])
         self.assertEqual(result.returncode, 1)
-        for rule_type in ("deletion", "non_fast_forward", "pull_request", "required_status_checks", "merge_queue"):
+        for rule_type in ("deletion", "non_fast_forward", "pull_request", "merge_queue"):
             self.assertIn(f"missing effective rule type {rule_type}", result.stderr)
         self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
 
     def test_verify_effective_fails_when_required_rule_type_missing(self) -> None:
-        for missing_type in ("deletion", "non_fast_forward", "pull_request", "required_status_checks", "merge_queue"):
+        for missing_type in ("deletion", "non_fast_forward", "pull_request", "merge_queue"):
             with self.subTest(missing_type=missing_type):
                 payload = [r for r in _build_matching_effective_rules() if r["type"] != missing_type]
                 result, _ = self._run_verify_effective(payload)
@@ -469,30 +509,29 @@ else:
                 self.assertIn(f"missing effective rule type {missing_type}", result.stderr)
                 self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
 
-    def test_verify_effective_fails_when_pull_request_review_flag_disabled(self) -> None:
+    def test_verify_effective_fails_when_pull_request_review_flag_enabled(self) -> None:
         for flag in (
             "dismiss_stale_reviews_on_push",
-            "require_code_owner_review",
             "required_review_thread_resolution",
         ):
             with self.subTest(flag=flag):
                 payload = _build_matching_effective_rules()
                 for rule in payload:
                     if rule["type"] == "pull_request":
-                        rule["parameters"][flag] = False
+                        rule["parameters"][flag] = True
                 result, _ = self._run_verify_effective(payload)
                 self.assertEqual(result.returncode, 1)
-                self.assertIn(f"pull_request.{flag} must be true", result.stderr)
+                self.assertIn(f"pull_request.{flag} must be false", result.stderr)
                 self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
 
     def test_verify_effective_fails_when_pull_request_parameter_drifts(self) -> None:
         base_pr = next(r for r in _build_matching_effective_rules() if r["type"] == "pull_request")
         mutations = {
             "required_approving_review_count": base_pr["parameters"]["required_approving_review_count"] + 1,
-            "dismiss_stale_reviews_on_push": False,
-            "require_code_owner_review": False,
+            "dismiss_stale_reviews_on_push": True,
+            "require_code_owner_review": True,
             "require_last_push_approval": not base_pr["parameters"]["require_last_push_approval"],
-            "required_review_thread_resolution": False,
+            "required_review_thread_resolution": True,
         }
         for key, bad_value in mutations.items():
             with self.subTest(parameter=key):
@@ -514,10 +553,9 @@ else:
         self.assertEqual(result.returncode, 1)
         for flag in (
             "dismiss_stale_reviews_on_push",
-            "require_code_owner_review",
             "required_review_thread_resolution",
         ):
-            self.assertIn(f"pull_request.{flag} must be true", result.stderr)
+            self.assertIn(f"pull_request.{flag} must be false", result.stderr)
         for key in (
             "required_approving_review_count",
             "require_last_push_approval",
@@ -625,45 +663,6 @@ else:
             msg=f"Expected exit 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
 
-    def test_verify_effective_fails_when_strict_policy_disabled(self) -> None:
-        payload = _build_matching_effective_rules()
-        for rule in payload:
-            if rule["type"] == "required_status_checks":
-                rule["parameters"]["strict_required_status_checks_policy"] = False
-        result, _ = self._run_verify_effective(payload)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("strict_required_status_checks_policy must be true", result.stderr)
-        self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
-
-    def test_verify_effective_fails_when_status_check_context_missing(self) -> None:
-        payload = _build_matching_effective_rules()
-        removed_context = None
-        for rule in payload:
-            if rule["type"] == "required_status_checks":
-                removed = rule["parameters"]["required_status_checks"].pop()
-                removed_context = removed["context"]
-        self.assertIsNotNone(removed_context)
-        result, _ = self._run_verify_effective(payload)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn(removed_context, result.stderr)
-        self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
-
-    def test_verify_effective_fails_when_integration_id_mismatches(self) -> None:
-        payload = _build_matching_effective_rules()
-        mutated_context = None
-        for rule in payload:
-            if rule["type"] == "required_status_checks":
-                first_check = rule["parameters"]["required_status_checks"][0]
-                mutated_context = first_check["context"]
-                first_check["integration_id"] = None
-        self.assertIsNotNone(mutated_context)
-        result, _ = self._run_verify_effective(payload)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn(mutated_context, result.stderr)
-        self.assertIn("integration_id", result.stderr)
-        self.assertIn("15368", result.stderr)
-        self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
-
     def test_verify_effective_fails_when_sync_branch_missing_required_rules(self) -> None:
         for branch in ("import-build", "tests-only"):
             with self.subTest(branch=branch, case="empty_array"):
@@ -734,7 +733,7 @@ else:
         self.assertIn("(import-build): missing effective rule type non_fast_forward", result.stderr)
         self.assertIn("(tests-only): unexpected effective rule type pull_request (must be excluded)", result.stderr)
 
-    def test_phase1_dry_run_omits_status_checks_and_merge_queue(self) -> None:
+    def test_phase1_dry_run_omits_merge_queue_and_status_checks(self) -> None:
         result = self._run_apply("--phase", "phase1", "--dry-run")
         self.assertEqual(
             result.returncode,
@@ -756,7 +755,8 @@ else:
         (state_dir / "live_repo.json").write_text(json.dumps({"delete_branch_on_merge": False}), encoding="utf-8")
         bin_dir = self._make_fake_gh(state_dir)
 
-        # Phase 1 apply creates rulesets without required_status_checks or merge_queue
+        # Phase 1 apply creates rulesets without merge_queue (and, as in
+        # phase 2, without any required_status_checks rule)
         res_p1 = self._run_apply("--repo", "Kaleaon/Linkpoint-Android", "--phase", "phase1", bin_dir=bin_dir)
         self.assertEqual(res_p1.returncode, 0, msg=f"stdout:\n{res_p1.stdout}\nstderr:\n{res_p1.stderr}")
         self.assertIn("Verified active ruleset #42 (Protect main)", res_p1.stdout)
@@ -776,8 +776,8 @@ else:
 
         res_p2_verify_before = self._run_apply("--verify", bin_dir=bin_dir)
         self.assertNotEqual(res_p2_verify_before.returncode, 0)
-        self.assertIn("missing rule type required_status_checks", res_p2_verify_before.stderr)
         self.assertIn("missing rule type merge_queue", res_p2_verify_before.stderr)
+        self.assertNotIn("missing rule type required_status_checks", res_p2_verify_before.stderr)
 
         # Promote to Phase 2 (default) -> updates existing ruleset and passes full --verify
         res_p2 = self._run_apply("--repo", "Kaleaon/Linkpoint-Android", "--phase", "phase2", bin_dir=bin_dir)
@@ -786,17 +786,18 @@ else:
         res_p2_verify = self._run_apply("--verify", bin_dir=bin_dir)
         self.assertEqual(res_p2_verify.returncode, 0, msg=f"stdout:\n{res_p2_verify.stdout}\nstderr:\n{res_p2_verify.stderr}")
 
-        # Phase 1 verify now rejects unexpected Phase 2 rules on live ruleset
+        # Phase 1 verify now rejects the unexpected Phase 2 merge_queue rule
+        # on the live ruleset (required_status_checks is in neither phase).
         res_p1_verify_after = self._run_apply("--phase", "phase1", "--verify", bin_dir=bin_dir)
         self.assertNotEqual(res_p1_verify_after.returncode, 0)
-        self.assertIn("unexpected rule type required_status_checks (must be excluded)", res_p1_verify_after.stderr)
         self.assertIn("unexpected rule type merge_queue (must be excluded)", res_p1_verify_after.stderr)
+        self.assertNotIn("unexpected rule type required_status_checks (must be excluded)", res_p1_verify_after.stderr)
 
-    def test_phase1_verify_effective_passes_without_status_checks_or_merge_queue(self) -> None:
+    def test_phase1_verify_effective_passes_without_merge_queue(self) -> None:
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
         phase1_main = [
             r for r in _build_matching_effective_rules()
-            if r["type"] not in ("required_status_checks", "merge_queue")
+            if r["type"] != "merge_queue"
         ]
         payloads_file = tmpdir / "payloads.json"
         payloads_file.write_text(

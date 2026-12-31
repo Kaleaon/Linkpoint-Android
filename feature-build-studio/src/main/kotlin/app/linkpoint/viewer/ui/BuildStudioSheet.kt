@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +36,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -110,6 +112,7 @@ fun BuildStudioSheet(
     }
 
     val panelBody: @Composable ColumnScope.() -> Unit = {
+        val adaptiveSheetSpec = LocalAdaptiveSheetSpec.current
         if (!includePanelChrome && state.hasUnsavedEdits) {
             StudioUnsavedEditsBadge(testTag = "build_studio_unsaved_indicator")
         }
@@ -117,18 +120,7 @@ fun BuildStudioSheet(
             SimulatorReconnectingBanner(testTag = "build_reconnecting_banner")
         }
 
-        BuildStudioTabHeaderRow(
-            state = state,
-            onSelectTab = onSelectTab,
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .compactChromeAdaptiveVerticalScroll(columnScope = this, state = state.tabScrollState)
-                .testTag("build_studio_tab_body"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
+        val tabBodyContent: @Composable ColumnScope.() -> Unit = {
             if (selectedObject != null || multiSelectEnabled || state.effectiveSelectedIds.isNotEmpty()) {
                 BuildStudioSelectionActionBarSection(
                     state = state,
@@ -173,8 +165,53 @@ fun BuildStudioSheet(
             )
         }
 
-        state.status?.let { currentStatus ->
-            BuildStudioStatusBanner(status = currentStatus)
+        if (adaptiveSheetSpec.twoColumn) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .testTag("build_studio_two_column"),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Column(
+                    modifier = Modifier.weight(0.32f),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    BuildStudioTabHeaderRow(
+                        state = state,
+                        onSelectTab = onSelectTab,
+                    )
+                    state.status?.let { currentStatus ->
+                        BuildStudioStatusBanner(status = currentStatus)
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(0.68f)
+                        .verticalScroll(state.tabScrollState)
+                        .testTag("build_studio_tab_body"),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    content = tabBodyContent,
+                )
+            }
+        } else {
+            BuildStudioTabHeaderRow(
+                state = state,
+                onSelectTab = onSelectTab,
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .compactChromeAdaptiveVerticalScroll(columnScope = this, state = state.tabScrollState)
+                    .testTag("build_studio_tab_body"),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                content = tabBodyContent,
+            )
+
+            state.status?.let { currentStatus ->
+                BuildStudioStatusBanner(status = currentStatus)
+            }
         }
     }
 
@@ -400,7 +437,7 @@ private fun BuildStudioSelectionActionBarSection(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_bar_backup_object"),
                 ) {
-                    Text(viewerStringResource("world_action_backup_object_chip", "Backup Object"))
+                    Text(viewerStringResource("world_action_backup_object_chip", "Export Object"))
                 }
             }
         },
@@ -455,6 +492,7 @@ private fun BuildStudioActiveTabContent(
                 onRequestDelete = { state.showDeleteConfirm = true },
                 onOpenRezStudioPlan = { state.showRezStudioPlanWizard = true },
                 onOpenImportOxp = { state.showOxpImportWizard = true },
+                onOpenFloorplanEditor = { state.showFloorplanEditor = true },
                 gridSettings = state.gridSettings,
                 onUpdateGridSettings = host::updateBuildGridSettings,
                 defaultCreationPermissions = state.defaultCreationPermissions,
@@ -902,12 +940,43 @@ private fun BuildStudioSheetModals(
         )
     }
 
+    if (state.showFloorplanEditor) {
+        val connectionState by session.state.collectAsStateWithLifecycle()
+        val parcel by session.parcel.collectAsStateWithLifecycle()
+        val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
+        val groups by session.groups.collectAsStateWithLifecycle()
+        val agentPos by session.agentPosition.collectAsStateWithLifecycle()
+        FloorplanEditorDialog(
+            mode = FloorplanEditorMode.LIVE,
+            gridSettings = state.gridSettings,
+            onDismiss = { state.showFloorplanEditor = false },
+            onStatus = state::setStatus,
+            connectionState = connectionState,
+            parcel = parcel,
+            selfId = session.selfId,
+            activeGroupId = activeGroupId,
+            groups = groups,
+            rlvaAllowsRez = state.rlvaAllowsRez,
+            rlvaAllowsEdit = state.rlvaAllowsEdit,
+            anchorAvailable = agentPos != null,
+            onRezProject = { compiledProject ->
+                state.pendingRezStudioPlanProject = compiledProject
+                state.showFloorplanEditor = false
+                state.showRezStudioPlanWizard = true
+            },
+        )
+    }
+
     if (state.showRezStudioPlanWizard) {
         RezStudioPlanWizardDialog(
             session = session,
             rlvaAllowsRez = state.rlvaAllowsRez,
-            onDismiss = { state.showRezStudioPlanWizard = false },
+            onDismiss = {
+                state.showRezStudioPlanWizard = false
+                state.pendingRezStudioPlanProject = null
+            },
             onStatus = state::setStatus,
+            initialProject = state.pendingRezStudioPlanProject,
             manifestStore = host.studioBuildSyncManifestStore,
             accountScope = host.activeAccountKey(),
             outboxStore = host.offlineOutboxStore,
@@ -951,6 +1020,7 @@ private fun BuildStudioSheetModals(
             onDismiss = { state.showBackupObjectDialog = false },
             onStatus = state::setStatus,
             deviceTierDefaults = host.prefs.deviceTierDefaults,
+            legacyMaterialFetcher = host.legacyMaterials,
         )
     }
 

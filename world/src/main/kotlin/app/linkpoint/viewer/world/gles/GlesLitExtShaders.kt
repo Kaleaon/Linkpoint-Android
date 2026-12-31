@@ -10,6 +10,7 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog.linearToSrgbSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.litFogAndToneMapTailSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.pointLightAttenuationSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.sampleShadowPcfSnippet
+import app.linkpoint.viewer.world.gles.GlesShaderCatalog.shadowUniformDeclsSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.srgbToLinearSnippet
 import app.linkpoint.viewer.world.gles.GlesTerrainAndWaterShaders.evalPbrLightF0Snippet
 
@@ -82,9 +83,7 @@ internal object GlesLitExtShaders {
             uniform sampler2D uClearcoatNormalMap;
             uniform sampler2D uSheenMap;
             uniform sampler2D uAnisotropyMap;
-            uniform highp sampler2D uShadowMap;
-            uniform highp mat4 uLightViewProj;
-            uniform highp vec4 uShadowParams;$colorUniformDecl
+            ${shadowUniformDeclsSnippet("            ")}$colorUniformDecl
             uniform float uAlphaCutoff;
             uniform float uGlow;
             uniform float uFullbright;
@@ -504,7 +503,7 @@ internal object GlesLitExtShaders {
             }
 
             void main() {
-                vec2 baseUv = (uPbrParams.z > 0.5) ? khrUv(vUv, uKhrBaseXform, uKhrBaseRot) : vUv;
+                vec2 baseUv = khrUv(vUv, uKhrBaseXform, uKhrBaseRot);
                 vec2 baseSampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
                 vec4 tex = ${d.texFn}(uTex, baseSampleUv);
                 vec4 base = tex * $colorVar;
@@ -563,7 +562,7 @@ internal object GlesLitExtShaders {
                 highp float dist = length(toCam);
                 vec3 viewDir = toCam / max(dist, 0.001);
                 float ndl = max(dot(n, lDir), 0.0);
-                float shadow = sampleShadowPcf(vWorldPos, ndl);
+                float shadow = sampleShadowPcf(vWorldPos, geomN, ndl);
                 float hemi = 0.5 + 0.5 * n.z;
 
                 vec3 fogLin = srgbToLinear(uFogColor);
