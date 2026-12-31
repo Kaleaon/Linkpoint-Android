@@ -196,8 +196,10 @@ class EepEditorDialogRobolectricTest {
 
         // Switching to Day Cycle resets scroll so Day Cycle controls are immediately visible.
         val _ = dayCycleTab.performClick()
-        val _ = composeRule.onNodeWithTag("eep_mode_fixed").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("eep_day_scrub").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_track_0").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_track_1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_day_timeline").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_day_scrub").performScrollTo().assertIsDisplayed()
         val _ = loadButton.assertIsDisplayed()
         val _ = saveTrigger.assertIsDisplayed()
     }
@@ -423,5 +425,77 @@ class EepEditorDialogRobolectricTest {
         val _ = composeRule.onNodeWithTag("eep_save_cancel").assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertEquals(1, dismissCount)
+    }
+
+    @Test
+    fun dayCycleTabExposesFiveTrackTimelinePlaybackAndTrackToolsWith48dpTargets() {
+        mountConstrainedEepEditor(heightDp = 640)
+
+        val _ = composeRule.onNodeWithTag("eep_tab_day_cycle").performClick()
+        composeRule.waitForIdle()
+
+        // All 5 track chips are present and meet >= 48.dp touch target height.
+        for (track in 0..4) {
+            val _ = composeRule.onNodeWithTag("eep_track_$track")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+        }
+        // Timeline card, play/pause button, and keyframe action buttons meet >= 48.dp.
+        val _ = composeRule.onNodeWithTag("eep_day_timeline").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_day_play_pause").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("eep_keyframe_add").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("eep_keyframe_load").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("eep_keyframe_delete").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+
+        // Add a keyframe on the Ground track (track 1), then verify Delete becomes enabled.
+        val _ = composeRule.onNodeWithTag("eep_track_1").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("eep_keyframe_add").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("eep_keyframe_delete").performScrollTo().assertIsEnabled()
+
+        // Track operations (Clone / Load Track / Clear) and Day Offset + Track Altitudes are reachable.
+        val _ = composeRule.onNodeWithTag("eep_track_clone").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("eep_track_load").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("eep_track_clear").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("eep_day_offset").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_section_track_altitudes").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun skyAndWaterTabsExposeCollapsibleTexturePickersAndAdvancedControls() {
+        mountConstrainedEepEditor(heightDp = 640)
+
+        // Sky tab exposes independent Moon Azimuth & Elevation sliders and collapsible Sky Textures section.
+        val _ = composeRule.onNodeWithTag("eep_moon_az").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_moon_el").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_section_sun_moon_advanced").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_section_cloud_advanced").performScrollTo().assertIsDisplayed()
+
+        // Expand Sky Textures accordion and verify all 6 texture picker rows meet >= 48.dp.
+        val _ = composeRule.onNodeWithTag("eep_section_sky_textures").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        for (slotKey in listOf("sun", "moon", "cloud", "bloom", "rainbow", "halo")) {
+            val _ = composeRule.onNodeWithTag("eep_texture_${slotKey}_pick")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+        }
+
+        // Switch to Water tab and expand Water Normal Map & Wavelets/Refraction sections.
+        val _ = composeRule.onNodeWithTag("eep_tab_water").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("eep_section_water_textures").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("eep_texture_water_normal_pick")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        val _ = composeRule.onNodeWithTag("eep_section_water_advanced").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("eep_wavelet_x").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_scale_above").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_scale_below").performScrollTo().assertIsDisplayed()
     }
 }

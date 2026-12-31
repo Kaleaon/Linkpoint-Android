@@ -342,7 +342,14 @@ internal class ViewerSessionWorldDelegate(
         settingsXml: String,
         targetFolderId: UUID?,
     ): UploadedAssetResult = with(session) { saveSettingsAssetImpl(name, settingsXml, targetFolderId) }
-    override fun setPreviewDayCycle(dayCycle: Map<String, Any?>, dayLength: Double, scrubFraction: Double) = with(session) { setPreviewDayCycleImpl(dayCycle, dayLength, scrubFraction) }
+    override fun setPreviewDayCycle(
+        dayCycle: Map<String, Any?>,
+        dayLength: Double,
+        scrubFraction: Double,
+        dayOffset: Double,
+        trackAltitudes: List<Double>,
+        previewTrack: Int,
+    ) = with(session) { setPreviewDayCycleImpl(dayCycle, dayLength, scrubFraction, dayOffset, trackAltitudes, previewTrack) }
     override suspend fun applyEnvironmentToGrid(
         sky: Sky,
         water: Water,
@@ -350,7 +357,8 @@ internal class ViewerSessionWorldDelegate(
         dayLength: Double,
         dayCycleOverride: Map<String, Any?>?,
         dayOffset: Double,
-    ) = with(session) { applyEnvironmentToGridImpl(sky, water, parcelLocalId, dayLength, dayCycleOverride, dayOffset) }
+        trackAltitudes: List<Double>,
+    ) = with(session) { applyEnvironmentToGridImpl(sky, water, parcelLocalId, dayLength, dayCycleOverride, dayOffset, trackAltitudes) }
     override suspend fun applySettingsAssetLocally(assetId: UUID): ParsedEnvironmentSettings? = with(session) { applySettingsAssetLocallyImpl(assetId) }
     override suspend fun applySettingsAssetToGrid(
         assetId: UUID,

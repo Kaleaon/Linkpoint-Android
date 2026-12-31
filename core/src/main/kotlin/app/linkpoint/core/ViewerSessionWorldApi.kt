@@ -496,7 +496,14 @@ interface ViewerSessionWorldApi {
         settingsXml: String,
         targetFolderId: UUID? = null,
     ): UploadedAssetResult
-    fun setPreviewDayCycle(dayCycle: Map<String, Any?>, dayLength: Double = 14400.0, scrubFraction: Double = 0.5)
+    fun setPreviewDayCycle(
+        dayCycle: Map<String, Any?>,
+        dayLength: Double = 14400.0,
+        scrubFraction: Double = 0.5,
+        dayOffset: Double = 0.0,
+        trackAltitudes: List<Double> = RegionEnvironment.DEFAULT_TRACK_ALTITUDES,
+        previewTrack: Int = 1,
+    )
     suspend fun applyEnvironmentToGrid(
         sky: Sky,
         water: Water,
@@ -504,6 +511,7 @@ interface ViewerSessionWorldApi {
         dayLength: Double = 14400.0,
         dayCycleOverride: Map<String, Any?>? = null,
         dayOffset: Double = 0.0,
+        trackAltitudes: List<Double> = RegionEnvironment.DEFAULT_TRACK_ALTITUDES,
     )
     suspend fun applySettingsAssetLocally(assetId: UUID): ParsedEnvironmentSettings?
     suspend fun applySettingsAssetToGrid(
