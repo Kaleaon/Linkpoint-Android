@@ -287,9 +287,12 @@ internal class ViewerSessionGestureHandler(
                 detail = serverDetail ?: state,
             )
         }
-        val newAssetId = m2["new_asset"] as? UUID
-        if (newAssetId == Messages.NULL_UUID) {
-            throw GestureAuthoringIoException(
+        val newAssetId = when (val parsedAsset = parseLlsdUploadUuid(m2["new_asset"])) {
+            is LlsdUploadUuidResult.Valid -> parsedAsset.uuid
+
+            LlsdUploadUuidResult.Absent -> null
+
+            LlsdUploadUuidResult.Invalid -> throw GestureAuthoringIoException(
                 error = GestureAuthoringError.INVALID_ASSET_ID,
                 message = "The region returned an invalid gesture asset ID.",
             )
