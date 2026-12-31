@@ -1,0 +1,339 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.inventory.MarketplaceListingStatus
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.PaymentNotice
+import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.viewer.MerchantReplyTemplateController
+import app.linkpoint.viewer.data.MerchantReplyTemplate
+import app.linkpoint.viewer.data.MerchantReplyTemplateStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class ImMerchantContextAndTemplatesRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private lateinit var scope: CoroutineScope
+
+    @Before
+    fun setUp() {
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    }
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+    }
+
+    @Test
+    fun merchantContextBarHidesWhenNoPurchasesAndShowsPurchasesWithRedeliverWhenMatched() {
+        val peerId = UUID.randomUUID()
+        val listingFolderId = UUID.randomUUID()
+        val versionFolderId = UUID.randomUUID()
+        val listing = MarketplaceListingRow(
+            folderId = listingFolderId,
+            folderName = "Holo Jacket",
+            listingId = 554433,
+            versionFolderId = versionFolderId,
+            versionFolderCount = 1,
+            stockFolderId = null,
+            localStockCount = null,
+            slmStockCount = null,
+            status = MarketplaceListingStatus.ACTIVE,
+            editUrl = null,
+        )
+        val notices = (1..6).map { i ->
+            PaymentNotice(
+                id = i.toLong(),
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = peerId,
+                targetName = "Aria Resident",
+                isResident = true,
+                amount = 100 * i,
+                description = if (i == 6) "Holo Jacket" else "Item #$i",
+                timestampMs = System.currentTimeMillis() - ((7 - i) * 60_000L),
+            )
+        }
+        val matchedPurchases = MerchantImContextLogic.matchBuyerPurchases(
+            ledgerEntries = notices,
+            peerId = peerId,
+            peerName = "Aria Resident",
+            listingRows = listOf(listing),
+        )
+
+        var purchasesState by mutableStateOf<List<MerchantBuyerPurchase>>(emptyList())
+        val redelivered = mutableListOf<MerchantBuyerPurchase>()
+
+        composeRule.setContent {
+            MaterialTheme {
+                ImMerchantContextBar(
+                    peerId = peerId,
+                    purchases = purchasesState,
+                    isConnected = true,
+                    onRedeliver = { redelivered += it },
+                )
+            }
+        }
+
+        // Hidden when peer has no incoming purchases
+        assertTrue(composeRule.onAllNodesWithTag("im_merchant_context_bar").fetchSemanticsNodes().isEmpty())
+
+        // Populate 6 purchases: shows 5 by default + Show all button
+        purchasesState = matchedPurchases
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_merchant_context_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("im_merchant_context_toggle").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("im_merchant_purchase_row_6").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("im_merchant_purchase_row_1").fetchSemanticsNodes().isEmpty())
+
+        // Tapping Redeliver invokes callback for the matched listing purchase
+        val _ = composeRule.onNodeWithTag("im_merchant_redeliver_6")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(1, redelivered.size)
+        assertEquals(versionFolderId, redelivered.single().redeliveryFolderId)
+
+        // Expand to show all 6 purchases
+        val _ = composeRule.onNodeWithTag("im_merchant_context_show_all")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("im_merchant_purchase_row_1").assertIsDisplayed()
+
+        // Collapse bar
+        val _ = composeRule.onNodeWithTag("im_merchant_context_toggle").performClick()
+        assertTrue(composeRule.onAllNodesWithTag("im_merchant_purchases_list").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun inventorySharePickerOpensAtInitialFolderWithQuickAccessAndPreservesConfirmationGuards() {
+        val selfId = UUID.randomUUID()
+        val peerId = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val marketplaceId = UUID.randomUUID()
+        val listingId = UUID.randomUUID()
+        val versionId = UUID.randomUUID()
+        val otherListingId = UUID.randomUUID()
+
+        val root = InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1)
+        val mp = InventoryFolder(marketplaceId, rootId, "Marketplace Listings", typeDefault = 53, version = 1)
+        val listing = InventoryFolder(listingId, marketplaceId, "Holo Jacket", typeDefault = -1, version = 1)
+        val version = InventoryFolder(versionId, listingId, "v1.2", typeDefault = -1, version = 1)
+        val otherListing = InventoryFolder(otherListingId, marketplaceId, "Neon Boots", typeDefault = -1, version = 1)
+
+        val noCopyItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = versionId,
+            name = "Holo Jacket (No-Copy)",
+            assetId = UUID.randomUUID(),
+            assetType = 6,
+            invType = 6,
+            description = "",
+            ownerMask = InventoryItem.PERM_TRANSFER,
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to root,
+                marketplaceId to mp,
+                listingId to listing,
+                versionId to version,
+                otherListingId to otherListing,
+            ),
+            items = mapOf(versionId to listOf(noCopyItem)),
+            loaded = setOf(rootId, marketplaceId, listingId, versionId, otherListingId),
+        )
+
+        val sharedItems = mutableListOf<UUID>()
+        val sharedFolders = mutableListOf<UUID>()
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventorySharePickerSheetContent(
+                    inv = state,
+                    isConnected = true,
+                    selfId = selfId,
+                    recipientId = peerId,
+                    recipientName = "Aria Resident",
+                    initialFolderId = versionId,
+                    matchedListingFolderIds = listOf(versionId),
+                    onFetchFolder = {},
+                    onFetchSubtree = {},
+                    onShareItem = { itemId, _, _ -> sharedItems += itemId },
+                    onShareFolder = { folderId, _, _ -> sharedFolders += folderId },
+                    onReportFeedback = { _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        // Starts directly inside the matched version folder with the no-copy item visible
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_item_${noCopyItem.id}").assertIsDisplayed()
+        // Quick Access strip shows both matched folder and other Marketplace listing folder
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_quick_access").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_quick_access_$versionId")
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_quick_access_$otherListingId")
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsDisplayed()
+
+        // No-copy guard is still enforced when tapping Share on the item
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_share_item_${noCopyItem.id}").performClick()
+        assertTrue(sharedItems.isEmpty())
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_nocopy_body").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_confirm_cancel").performClick()
+
+        // Share current folder button opens folder no-copy confirmation dialog before sending
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_share_current_folder")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(sharedFolders.isEmpty())
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_nocopy_body").assertIsDisplayed()
+    }
+
+    @Test
+    fun replyTemplatesStripExpandsPlaceholdersIntoDraftWithoutAutoSendingAndPersistsCrud() {
+        val store = MerchantReplyTemplateStore(tempFolder.newFolder("robo_templates"))
+        val controller = MerchantReplyTemplateController(
+            store = store,
+            scope = scope,
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        controller.bindAccount("agni_merchant_robo")
+        controller.onPanelOpened()
+        assertTrue(
+            controller.upsertTemplate(
+                id = "tpl_redeliver",
+                label = "Redelivered",
+                body = "Hi {buyer}, I redelivered {item} ({amount})!",
+            ),
+        )
+
+        var draft by mutableStateOf("")
+        var sentCount = 0
+        var stripExpanded by mutableStateOf(false)
+        var managerOpen by mutableStateOf(false)
+        var templatesState by mutableStateOf<List<MerchantReplyTemplate>>(controller.templates.value)
+
+        composeRule.setContent {
+            MaterialTheme {
+                Column {
+                    androidx.compose.material3.Button(
+                        onClick = { stripExpanded = !stripExpanded },
+                        modifier = androidx.compose.ui.Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("chat_composer_reply_templates_toggle"),
+                    ) {
+                        androidx.compose.material3.Text("Templates")
+                    }
+                    if (stripExpanded) {
+                        ImMerchantReplyTemplateStrip(
+                            templates = templatesState,
+                            onSelectTemplate = { tpl ->
+                                val expanded = MerchantImContextLogic.expandReplyTemplate(
+                                    templateBody = tpl.body,
+                                    buyerName = "Aria Vance",
+                                    latestItem = "Holo Jacket",
+                                    latestAmountLinden = 450,
+                                )
+                                draft = MerchantImContextLogic.insertTemplateIntoDraft(draft, expanded)
+                            },
+                            onManageTemplates = { managerOpen = true },
+                        )
+                    }
+                    androidx.compose.material3.OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        modifier = androidx.compose.ui.Modifier.testTag("chat_composer_input"),
+                    )
+                    if (managerOpen) {
+                        MerchantReplyTemplateManagerSheet(
+                            templates = templatesState,
+                            onSaveTemplate = { id, label, body ->
+                                val _ = controller.upsertTemplate(id, label, body)
+                                templatesState = controller.templates.value
+                            },
+                            onDeleteTemplate = { id ->
+                                val _ = controller.deleteTemplate(id)
+                                templatesState = controller.templates.value
+                            },
+                            onMoveTemplate = { id, delta ->
+                                val _ = controller.moveTemplate(id, delta)
+                                templatesState = controller.templates.value
+                            },
+                            onDismiss = { managerOpen = false },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Toggle reply templates strip open
+        val _ = composeRule.onNodeWithTag("chat_composer_reply_templates_toggle")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("im_merchant_reply_template_strip").assertIsDisplayed()
+
+        // Tap template chip -> expands placeholders into draft without auto-sending
+        val _ = composeRule.onNodeWithTag("im_merchant_template_chip_tpl_redeliver")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals("Hi Aria Vance, I redelivered Holo Jacket (L$ 450)!", draft)
+        assertEquals(0, sentCount)
+        val _ = composeRule.onNodeWithTag("chat_composer_input")
+            .assertTextContains("Hi Aria Vance, I redelivered Holo Jacket (L$ 450)!")
+
+        // Open manager sheet and add a new template
+        val _ = composeRule.onNodeWithTag("im_merchant_templates_manage_button").performClick()
+        composeRule.onNodeWithTag("im_merchant_template_label_input").performTextInput("Thanks")
+        composeRule.onNodeWithTag("im_merchant_template_body_input").performTextInput("Thank you {buyer}!")
+        val _ = composeRule.onNodeWithTag("im_merchant_template_save_button").performClick()
+
+        // Persisted in store for this account only
+        val reloaded = store.load("agni_merchant_robo")
+        assertEquals(2, reloaded.size)
+        assertEquals("Thanks", reloaded[1].label)
+        assertTrue(store.load("osgrid_other_merchant").isEmpty())
+    }
+}

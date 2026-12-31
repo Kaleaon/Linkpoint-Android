@@ -203,8 +203,11 @@ fun GestureEditorLoaderDialogContent(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        loadError = e.message?.takeIf { it.isNotBlank() }
-                            ?: ctx.getString(FeatureInventoryR.string.world_gesture_editor_error_load_metadata, targetLabel)
+                        loadError = e.toUserFacingError(
+                            ctx,
+                            fallbackMessage = ctx.getString(FeatureInventoryR.string.world_gesture_editor_error_load_metadata, targetLabel),
+                            logTag = "GestureEditorDialog",
+                        )
                         loading = false
                         return@LaunchedEffect
                     }
@@ -416,7 +419,7 @@ fun GestureEditorDialog(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            e.message?.takeIf { it.isNotBlank() } ?: fallbackError
+            e.toUserFacingError(ctx, fallbackMessage = fallbackError, logTag = "GestureEditorDialog")
         }
         onState(AssetPickerLoadState(loading = false, error = errorMessage))
     }
@@ -760,8 +763,11 @@ fun GestureEditorDialogContent(
                             error = if (e is GestureAuthoringFailure) {
                                 e.formatLocalized(ctx)
                             } else {
-                                e.message?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(FeatureInventoryR.string.world_gesture_editor_error_save_failed)
+                                e.toUserFacingError(
+                                    ctx,
+                                    fallbackResId = FeatureInventoryR.string.world_gesture_editor_error_save_failed,
+                                    logTag = "GestureEditorDialog",
+                                )
                             }
                         } finally {
                             saving = false
@@ -838,8 +844,11 @@ fun GestureEditorDialogContent(
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
-                                    error = e.message?.takeIf { it.isNotBlank() }
-                                        ?: ctx.getString(FeatureInventoryR.string.world_gesture_editor_error_preview_failed)
+                                    error = e.toUserFacingError(
+                                        ctx,
+                                        fallbackResId = FeatureInventoryR.string.world_gesture_editor_error_preview_failed,
+                                        logTag = "GestureEditorDialog",
+                                    )
                                 } finally {
                                     previewing = false
                                     previewJob = null

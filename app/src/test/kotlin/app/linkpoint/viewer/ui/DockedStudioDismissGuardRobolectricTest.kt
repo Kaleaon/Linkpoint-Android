@@ -379,6 +379,9 @@ class DockedStudioDismissGuardRobolectricTest {
             composeRule.waitForIdle()
 
             // Start an in-flight region apply so working = true.
+            val _ = composeRule.onNodeWithTag("eep_footer_overflow_button")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("eep_apply_region")
                 .performSemanticsAction(SemanticsActions.OnClick)
             composeRule.waitForIdle()

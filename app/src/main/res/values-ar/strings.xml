@@ -97,6 +97,7 @@
         <item quantity="other">تم حفظ %1$d إطار في Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">تم حفظ لوحة الصور المصغّرة: %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">تم إغلاق استوديو ورقة الاتصال لتحرير الذاكرة.</string>
     <string name="contact_sheet_status_upload_unavailable">اتصل بشبكة تدعم الرفع لإرسال اللوحة إلى ألبوم صور SL.</string>
     <string name="contact_sheet_status_uploaded_sl">تم رفع لوحة الصور المصغّرة إلى ألبوم صور SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -510,6 +511,40 @@
     <string name="hud_toolbar_button_style_label">نمط الأزرار</string>
     <string name="hud_toolbar_style_icons_and_labels">أيقونات وتسميات</string>
     <string name="hud_toolbar_style_icons_only">أيقونات فقط</string>
+    <string name="im_merchant_context_collapse_cd">طي سجل مشتريات المشتري</string>
+    <string name="im_merchant_context_expand_cd">توسيع سجل مشتريات المشتري</string>
+    <string name="im_merchant_purchase_fallback_description">تم استلام الدفعة</string>
+    <string name="im_merchant_purchases_show_all">عرض الكل (%1$d)</string>
+    <string name="im_merchant_purchases_show_less">عرض أقل</string>
+    <plurals name="im_merchant_purchases_summary">
+        <item quantity="zero">%1$d مشتريات · الأحدث %2$s</item>
+        <item quantity="one">عملية شراء واحدة (%1$d) · الأحدث %2$s</item>
+        <item quantity="two">عمليتا شراء (%1$d) · الأحدث %2$s</item>
+        <item quantity="few">%1$d مشتريات · الأحدث %2$s</item>
+        <item quantity="many">%1$d عملية شراء · الأحدث %2$s</item>
+        <item quantity="other">%1$d عملية شراء · الأحدث %2$s</item>
+    </plurals>
+    <string name="im_merchant_redeliver_action">إعادة تسليم</string>
+    <string name="im_merchant_redeliver_cd">إعادة تسليم %1$s</string>
+    <string name="im_merchant_template_body_hint">رسالة الرد</string>
+    <string name="im_merchant_template_delete_cd">حذف القالب %1$s</string>
+    <string name="im_merchant_template_edit_cd">تعديل القالب %1$s</string>
+    <string name="im_merchant_template_insert_cd">إدراج القالب %1$s</string>
+    <string name="im_merchant_template_item_fallback">العنصر الخاص بك</string>
+    <string name="im_merchant_template_label_hint">اسم القالب</string>
+    <string name="im_merchant_template_move_down_cd">نقل القالب %1$s لأسفل</string>
+    <string name="im_merchant_template_move_up_cd">نقل القالب %1$s لأعلى</string>
+    <string name="im_merchant_template_placeholders_hint">اضغط لإدراج عنصر نائب: {buyer}، {item}، {amount}</string>
+    <string name="im_merchant_templates_add_action">إضافة قالب</string>
+    <string name="im_merchant_templates_close_cd">إغلاق قوالب الرد</string>
+    <string name="im_merchant_templates_edit_heading">تعديل قالب الرد</string>
+    <string name="im_merchant_templates_empty_hint">لا توجد قوالب رد محفوظة بعد.</string>
+    <string name="im_merchant_templates_heading">قوالب الرد</string>
+    <string name="im_merchant_templates_manage_action">إدارة</string>
+    <string name="im_merchant_templates_manager_title">قوالب ردود التاجر</string>
+    <string name="im_merchant_templates_new_heading">قالب رد جديد</string>
+    <string name="im_merchant_templates_toggle_cd">تبديل قوالب ردود التاجر</string>
+    <string name="im_merchant_templates_update_action">حفظ التغييرات</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="zero">تم تخطي %1$d صورة أكبر من %2$d ميجابايت.</item>
         <item quantity="one">تم تخطي صورة واحدة (%1$d) أكبر من %2$d ميجابايت.</item>
@@ -910,6 +945,7 @@
     <string name="inventory_share_picker_item_confirm_body">إرسال \"%1$s\" إلى %2$s؟</string>
     <string name="inventory_share_picker_open_cd">مشاركة المخزون مع %1$s</string>
     <string name="inventory_share_picker_title">مشاركة مع %1$s</string>
+    <string name="inventory_share_quick_access_heading">وصول سريع</string>
     <string name="inventory_share_search_placeholder">الأصدقاء القدامى أو قريبين…</string>
     <string name="inventory_share_subtree_load_failed">تعذّر تحميل جميع محتويات المجلدات الفرعية. حاول مرة أخرى قبل المشاركة.</string>
     <string name="inventory_share_success">عرض \"%1$s\" إلى %2$s.</string>
@@ -1261,6 +1297,7 @@
     <string name="phototools_turnaround_action_cancel">إلغاء اللوحة</string>
     <string name="phototools_turnaround_action_capture">التقاط اللوحة</string>
     <string name="phototools_turnaround_backdrop_title">خلفية الاستوديو</string>
+    <string name="phototools_turnaround_constrained_cap">جهاز محدود الموارد — يقتصر على عرض 4 زوايا بدقة إطارات مخفّضة.</string>
     <string name="phototools_turnaround_preset_4">عرض 4 زوايا (&#x2066;2×2&#x2069;)</string>
     <string name="phototools_turnaround_preset_6">عرض متجر 6 زوايا (&#x2066;3×2&#x2069;)</string>
     <string name="phototools_turnaround_preset_8">دوران 360° بـ 8 زوايا (&#x2066;4×2&#x2069;)</string>
@@ -1517,6 +1554,7 @@
     <string name="snapshot_preview_close_cd">اغلقي \"سنابشوت بريفيو\"</string>
     <string name="snapshot_preview_confirm_upload_fee">حمولة مؤكدة (&#x2066;L$%1$d&#x2069;)</string>
     <string name="snapshot_preview_confirm_upload_free">حمولة مؤكدة (خالية)</string>
+    <string name="snapshot_preview_copy_style_card_action">نسخ بطاقة الإطلالة</string>
     <string name="snapshot_preview_cutout_label">قص شفاف</string>
     <string name="snapshot_preview_cutout_summary">إزالة الخلفية الخضراء وكبح تسرب اللون الأخضر على الحواف</string>
     <string name="snapshot_preview_cutout_tolerance_label">حساسية العزل</string>
@@ -1538,6 +1576,7 @@
     <string name="snapshot_preview_fee_paid">تم الدفع: &#x2066;L$%1$d&#x2069;</string>
     <string name="snapshot_preview_fee_pending">الرسوم: تُحسب عند الرفع</string>
     <string name="snapshot_preview_fee_quoted">الرسوم: &#x2066;L$%1$d&#x2069;</string>
+    <string name="snapshot_preview_flickr_add_creator_tags_action">إضافة وسوم المصممين</string>
     <string name="snapshot_preview_flickr_api_key_label">مفتاح API لـ Flickr</string>
     <string name="snapshot_preview_flickr_api_keys_action">مفاتيح API</string>
     <string name="snapshot_preview_flickr_api_secret_label">سر API لـ Flickr</string>
@@ -1550,12 +1589,17 @@
     <string name="snapshot_preview_flickr_connected_banner">تم ربط حساب Flickr %1$s.</string>
     <string name="snapshot_preview_flickr_connecting">جارٍ الاتصال بـ Flickr…</string>
     <string name="snapshot_preview_flickr_copy_link_action">نسخ رابط الصورة</string>
+    <string name="snapshot_preview_flickr_creator_tags_added">تمت إضافة وسوم المصممين إلى وسوم Flickr.</string>
     <string name="snapshot_preview_flickr_credentials_missing">أدخل مفتاح API وسر API لـ Flickr للاتصال.</string>
     <string name="snapshot_preview_flickr_description_placeholder">أضف تعليقًا أو قصة…</string>
     <string name="snapshot_preview_flickr_disconnect_action">قطع الاتصال</string>
     <string name="snapshot_preview_flickr_disconnected_banner">تم فصل حساب Flickr.</string>
     <string name="snapshot_preview_flickr_failed">تعذّر النشر على Flickr: %1$s</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_label">تضمين وسوم المصممين</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_summary">إضافة أسماء المصممين المعتمدين إلى وسوم صورة Flickr عند الرفع</string>
     <string name="snapshot_preview_flickr_include_location_summary">يضيف رابط SLURL من maps.secondlife.com ووسوم المنطقة</string>
+    <string name="snapshot_preview_flickr_include_outfit_credits_summary">إلحاق اعتمادات الزي المحددة بوصف Flickr وبيانات XMP</string>
+    <string name="snapshot_preview_flickr_insert_style_card_action">إدراج بطاقة الإطلالة</string>
     <string name="snapshot_preview_flickr_link_clip_label">رابط صورة Flickr</string>
     <string name="snapshot_preview_flickr_link_copied">تم نسخ رابط صورة Flickr.</string>
     <string name="snapshot_preview_flickr_post_action">نشر على Flickr</string>
@@ -1565,6 +1609,7 @@
     <string name="snapshot_preview_flickr_safety_moderate">معتدل</string>
     <string name="snapshot_preview_flickr_safety_restricted">مقيّد</string>
     <string name="snapshot_preview_flickr_safety_safe">آمن</string>
+    <string name="snapshot_preview_flickr_style_card_inserted">تمت إضافة بطاقة الإطلالة إلى وصف Flickr.</string>
     <string name="snapshot_preview_flickr_tags_label">الوسوم</string>
     <string name="snapshot_preview_flickr_tags_placeholder">secondlife، تصوير_افتراضي، غروب</string>
     <string name="snapshot_preview_flickr_title_label">العنوان</string>
@@ -1580,6 +1625,8 @@
     <string name="snapshot_preview_image_cd">مشاهده من طراز Frozen</string>
     <string name="snapshot_preview_include_location_label">تضمين الموقع ورابط SLURL</string>
     <string name="snapshot_preview_include_location_summary">تضمين المنطقة والقطعة ورابط SLURL في بيانات الصورة ونص المشاركة</string>
+    <string name="snapshot_preview_include_outfit_credits_label">تضمين اعتمادات الزي</string>
+    <string name="snapshot_preview_include_outfit_credits_summary">إضافة الملابس والملحقات غير HUD إلى المشاركات وبيانات XMP والسجل</string>
     <string name="snapshot_preview_include_photographer_label">تضمين اسم المصوّر</string>
     <string name="snapshot_preview_include_photographer_summary">إضافة اسم الأفاتار إلى بيانات الصورة وشارة البطاقة البريدية</string>
     <string name="snapshot_preview_loop_badge">حلقة</string>
@@ -1587,6 +1634,12 @@
     <string name="snapshot_preview_motion_photo_label">صورة متحركة</string>
     <string name="snapshot_preview_motion_photo_summary">إرفاق مقطع إعادة قصير لصور Google والمعرض</string>
     <string name="snapshot_preview_name_label">اسم الناصور</string>
+    <string name="snapshot_preview_outfit_credits_empty">لم يتم العثور على ملابس أو ملحقات مرتداة لهذه اللقطة.</string>
+    <string name="snapshot_preview_outfit_credits_hide_huds">إخفاء HUD (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_selected_count">تم تحديد %1$d من %2$d عناصر</string>
+    <string name="snapshot_preview_outfit_credits_show_huds">إظهار HUD (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
+    <string name="snapshot_preview_outfit_credits_unknown_creator">مصمم غير معروف</string>
     <string name="snapshot_preview_postcard_failed">تعذر إرسال البطاقة البريدية: %1$s</string>
     <string name="snapshot_preview_postcard_label">شارة البطاقة البريدية</string>
     <string name="snapshot_preview_postcard_message_label">الرسالة</string>
@@ -1628,6 +1681,8 @@
     <string name="snapshot_preview_sticker_webp_format">ملصق WebP</string>
     <string name="snapshot_preview_sticker_webp_label">ملصق WebP (&#x2066;512×512&#x2069;)</string>
     <string name="snapshot_preview_sticker_webp_summary">تصدير ملصق WebP شفاف بدقة &#x2066;512×512&#x2069; لتطبيقات الدردشة</string>
+    <string name="snapshot_preview_style_card_clip_label">بطاقة إطلالة الزي</string>
+    <string name="snapshot_preview_style_card_copied">تم نسخ بطاقة الإطلالة إلى الحافظة.</string>
     <string name="snapshot_preview_title">معاينة اللقطة</string>
     <string name="snapshot_preview_unavailable_disconnected">وقّع إلى منطقة لتحميل الطلقات.</string>
     <string name="snapshot_preview_unavailable_region">ولا يمكن الحصول على معلومات عن الأصول المحظورة في هذه المنطقة.</string>

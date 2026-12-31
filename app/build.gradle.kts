@@ -1089,6 +1089,10 @@ if (!isImportBuild) {
         iconRegistryFile.set(iconRegistrySnapshot)
         screenCatalogFile.set(screenCatalogSnapshot)
         navigationTaxonomyFile.set(navigationTaxonomySnapshot)
+        upstreamDesignRepoDir.set(providers.gradleProperty("linkpoint.upstreamDesignRepoDir"))
+        verifyUpstreamRemote.set(
+            providers.gradleProperty("linkpoint.verifyUpstreamRemote").map { it.equals("true", ignoreCase = true) },
+        )
         resultFile.set(layout.buildDirectory.file("reports/skin-contracts-verifier-test.txt"))
     }
 }

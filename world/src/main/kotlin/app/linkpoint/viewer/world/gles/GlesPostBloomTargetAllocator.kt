@@ -14,182 +14,215 @@ internal fun GlesPostBloomPass.allocateFbos(
     wantSsaoFbos: Boolean = false,
     wantSsrFbo: Boolean = false,
     wantMaterialMask: Boolean = false,
+    wantSceneFbo: Boolean = true,
+    wantMsaaSamples: Int = 0,
+    wantFxaaLdrFbo: Boolean = false,
 ): Boolean {
     resetFbosForAllocator()
     val halfW = (width / 2).coerceAtLeast(1)
     val halfH = (height / 2).coerceAtLeast(1)
 
-    val fbos = IntArray(1)
-    GLES20.glGenFramebuffers(1, fbos, 0)
-    sceneFbo = fbos[0]
-    if (sceneFbo == 0) return false
+    var chosenColorSpec: GlesColorTargetSpec =
+        if (isEs3) GlesOffscreenFormatPolicy.SPEC_RGBA8 else GlesOffscreenFormatPolicy.SPEC_RGBA_ES2
 
-    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, sceneFbo)
-    var chosenColorSpec: GlesColorTargetSpec? = null
-    for (spec in GlesOffscreenFormatPolicy.colorTargetCandidates(isEs3, requireHdr = wantHdrColorTarget)) {
-        val candidateTex = createColorTexture(width, height, spec)
-        if (candidateTex == 0) continue
-        GLES20.glFramebufferTexture2D(
-            GLES20.GL_FRAMEBUFFER,
-            GLES20.GL_COLOR_ATTACHMENT0,
-            GLES20.GL_TEXTURE_2D,
-            candidateTex,
-            0,
-        )
-        if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE) {
-            sceneColorTex = candidateTex
-            chosenColorSpec = spec
-            break
-        }
-        GLES20.glFramebufferTexture2D(
-            GLES20.GL_FRAMEBUFFER,
-            GLES20.GL_COLOR_ATTACHMENT0,
-            GLES20.GL_TEXTURE_2D,
-            0,
-            0,
-        )
-        GLES20.glDeleteTextures(1, intArrayOf(candidateTex), 0)
-    }
-    if (sceneColorTex == 0 || chosenColorSpec == null) {
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-        return false
-    }
-    activeColorTarget = chosenColorSpec
+    if (wantSceneFbo) {
+        val fbos = IntArray(1)
+        GLES20.glGenFramebuffers(1, fbos, 0)
+        sceneFbo = fbos[0]
+        if (sceneFbo == 0) return false
 
-    var depthAttached = false
-    if (wantDepthTex && isEs3 && !depthTexUnsupported) {
-        val depthTex = createDepthTextureEs3(width, height)
-        if (depthTex != 0) {
-            GLES20.glFramebufferTexture2D(
-                GLES20.GL_FRAMEBUFFER,
-                GLES20.GL_DEPTH_ATTACHMENT,
-                GLES20.GL_TEXTURE_2D,
-                depthTex,
-                0,
-            )
-            if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE) {
-                sceneDepthTex = depthTex
-                sceneDepthBytesPerPixel = lastDepthTexBytesPerPixel
-                depthTexAllocated = true
-                depthAttached = true
-            } else {
-                GLES20.glFramebufferTexture2D(
-                    GLES20.GL_FRAMEBUFFER,
-                    GLES20.GL_DEPTH_ATTACHMENT,
-                    GLES20.GL_TEXTURE_2D,
-                    0,
-                    0,
-                )
-                GLES20.glDeleteTextures(1, intArrayOf(depthTex), 0)
-                depthTexUnsupported = true
-                depthTexAllocated = false
-            }
-        } else {
-            depthTexUnsupported = true
-            depthTexAllocated = false
-        }
-    }
-
-    if (!depthAttached) {
-        val rbs = IntArray(1)
-        GLES20.glGenRenderbuffers(1, rbs, 0)
-        sceneDepthRb = rbs[0]
-        if (sceneDepthRb == 0) {
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-            return false
-        }
-        val chosenDepthFormat =
-            GlesOffscreenFormatPolicy.selectDepthRenderbufferFormat(isEs3) { depthFormat ->
-                if (!GlesPostBloomPass.drainGlErrors()) return@selectDepthRenderbufferFormat false
-                GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, sceneDepthRb)
-                GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, depthFormat, width, height)
-                GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, 0)
-                if (GLES20.glGetError() != GLES20.GL_NO_ERROR) return@selectDepthRenderbufferFormat false
-                GLES20.glFramebufferRenderbuffer(
-                    GLES20.GL_FRAMEBUFFER,
-                    GLES20.GL_DEPTH_ATTACHMENT,
-                    GLES20.GL_RENDERBUFFER,
-                    sceneDepthRb,
-                )
-                GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE
-            }
-        if (chosenDepthFormat == null) {
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-            return false
-        }
-        sceneDepthBytesPerPixel = GlesOffscreenFormatPolicy.depthBytesPerPixel(chosenDepthFormat)
-    }
-
-    if (wantMaterialMask && isEs3 && depthTexAllocated) {
-        var chosenMaskSpec: GlesColorTargetSpec? = null
-        for (spec in GlesOffscreenFormatPolicy.materialMaskTargetCandidates(isEs3)) {
-            val candidateTex = createColorTexture(width, height, spec, filter = GLES20.GL_NEAREST)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, sceneFbo)
+        var resolvedColorSpec: GlesColorTargetSpec? = null
+        for (spec in GlesOffscreenFormatPolicy.colorTargetCandidates(isEs3, requireHdr = wantHdrColorTarget)) {
+            val candidateTex = createColorTexture(width, height, spec)
             if (candidateTex == 0) continue
             GLES20.glFramebufferTexture2D(
                 GLES20.GL_FRAMEBUFFER,
-                GLES30.GL_COLOR_ATTACHMENT1,
+                GLES20.GL_COLOR_ATTACHMENT0,
                 GLES20.GL_TEXTURE_2D,
                 candidateTex,
                 0,
             )
             if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE) {
-                sceneMaterialTex = candidateTex
-                chosenMaskSpec = spec
-                materialMaskAllocated = true
+                sceneColorTex = candidateTex
+                resolvedColorSpec = spec
                 break
             }
             GLES20.glFramebufferTexture2D(
                 GLES20.GL_FRAMEBUFFER,
-                GLES30.GL_COLOR_ATTACHMENT1,
+                GLES20.GL_COLOR_ATTACHMENT0,
                 GLES20.GL_TEXTURE_2D,
                 0,
                 0,
             )
             GLES20.glDeleteTextures(1, intArrayOf(candidateTex), 0)
         }
-        if (chosenMaskSpec != null) {
-            activeMaterialMaskTarget = chosenMaskSpec
-        } else {
-            materialMaskAllocated = false
-            ssrFboUnsupported = true
-        }
-    }
-
-    if (wantBloom) {
-        if (!allocateBloomFbos(width, height, chosenColorSpec)) {
+        if (sceneColorTex == 0 || resolvedColorSpec == null) {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
             return false
         }
-    }
+        chosenColorSpec = resolvedColorSpec
+        activeColorTarget = chosenColorSpec
 
-    if (wantDofFbos && depthTexAllocated) {
-        if (!allocateDofFbos(halfW, halfH)) {
-            destroyDofFbos()
-            dofFboUnsupported = true
+        var depthAttached = false
+        if (wantDepthTex && isEs3 && !depthTexUnsupported) {
+            val depthTex = createDepthTextureEs3(width, height)
+            if (depthTex != 0) {
+                GLES20.glFramebufferTexture2D(
+                    GLES20.GL_FRAMEBUFFER,
+                    GLES20.GL_DEPTH_ATTACHMENT,
+                    GLES20.GL_TEXTURE_2D,
+                    depthTex,
+                    0,
+                )
+                if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE) {
+                    sceneDepthTex = depthTex
+                    sceneDepthBytesPerPixel = lastDepthTexBytesPerPixel
+                    depthTexAllocated = true
+                    depthAttached = true
+                } else {
+                    GLES20.glFramebufferTexture2D(
+                        GLES20.GL_FRAMEBUFFER,
+                        GLES20.GL_DEPTH_ATTACHMENT,
+                        GLES20.GL_TEXTURE_2D,
+                        0,
+                        0,
+                    )
+                    GLES20.glDeleteTextures(1, intArrayOf(depthTex), 0)
+                    depthTexUnsupported = true
+                    depthTexAllocated = false
+                }
+            } else {
+                depthTexUnsupported = true
+                depthTexAllocated = false
+            }
         }
-    }
 
-    if (wantSsaoFbos && depthTexAllocated) {
-        if (!allocateSsaoFbos(halfW, halfH)) {
-            destroySsaoFbos()
-            ssaoFboUnsupported = true
+        if (!depthAttached) {
+            val rbs = IntArray(1)
+            GLES20.glGenRenderbuffers(1, rbs, 0)
+            sceneDepthRb = rbs[0]
+            if (sceneDepthRb == 0) {
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                return false
+            }
+            val chosenDepthFormat =
+                GlesOffscreenFormatPolicy.selectDepthRenderbufferFormat(isEs3) { depthFormat ->
+                    if (!GlesPostBloomPass.drainGlErrors()) return@selectDepthRenderbufferFormat false
+                    GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, sceneDepthRb)
+                    GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, depthFormat, width, height)
+                    GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, 0)
+                    if (GLES20.glGetError() != GLES20.GL_NO_ERROR) return@selectDepthRenderbufferFormat false
+                    GLES20.glFramebufferRenderbuffer(
+                        GLES20.GL_FRAMEBUFFER,
+                        GLES20.GL_DEPTH_ATTACHMENT,
+                        GLES20.GL_RENDERBUFFER,
+                        sceneDepthRb,
+                    )
+                    GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE
+                }
+            if (chosenDepthFormat == null) {
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                return false
+            }
+            sceneDepthBytesPerPixel = GlesOffscreenFormatPolicy.depthBytesPerPixel(chosenDepthFormat)
         }
-    }
 
-    if (wantSsrFbo && depthTexAllocated && materialMaskAllocated) {
-        if (!allocateSsrFbo(halfW, halfH)) {
-            destroySsrFbo()
-            ssrFboUnsupported = true
+        if (wantMaterialMask && isEs3 && depthTexAllocated) {
+            var chosenMaskSpec: GlesColorTargetSpec? = null
+            for (spec in GlesOffscreenFormatPolicy.materialMaskTargetCandidates(isEs3)) {
+                val candidateTex = createColorTexture(width, height, spec, filter = GLES20.GL_NEAREST)
+                if (candidateTex == 0) continue
+                GLES20.glFramebufferTexture2D(
+                    GLES20.GL_FRAMEBUFFER,
+                    GLES30.GL_COLOR_ATTACHMENT1,
+                    GLES20.GL_TEXTURE_2D,
+                    candidateTex,
+                    0,
+                )
+                if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE) {
+                    sceneMaterialTex = candidateTex
+                    chosenMaskSpec = spec
+                    materialMaskAllocated = true
+                    break
+                }
+                GLES20.glFramebufferTexture2D(
+                    GLES20.GL_FRAMEBUFFER,
+                    GLES30.GL_COLOR_ATTACHMENT1,
+                    GLES20.GL_TEXTURE_2D,
+                    0,
+                    0,
+                )
+                GLES20.glDeleteTextures(1, intArrayOf(candidateTex), 0)
+            }
+            if (chosenMaskSpec != null) {
+                activeMaterialMaskTarget = chosenMaskSpec
+            } else {
+                materialMaskAllocated = false
+                ssrFboUnsupported = true
+            }
         }
+
+        if (wantBloom) {
+            if (!allocateBloomFbos(width, height, chosenColorSpec)) {
+                return false
+            }
+        }
+
+        if (wantDofFbos && depthTexAllocated) {
+            if (!allocateDofFbos(halfW, halfH)) {
+                destroyDofFbos()
+                dofFboUnsupported = true
+            }
+        }
+
+        if (wantSsaoFbos && depthTexAllocated) {
+            if (!allocateSsaoFbos(halfW, halfH)) {
+                destroySsaoFbos()
+                ssaoFboUnsupported = true
+            }
+        }
+
+        if (wantSsrFbo && depthTexAllocated && materialMaskAllocated) {
+            if (!allocateSsrFbo(halfW, halfH)) {
+                destroySsrFbo()
+                ssrFboUnsupported = true
+            }
+        }
+
+        if (wantWaterRefraction && isEs3 && !refractFboUnsupported) {
+            if (!allocateRefractionFbo(halfW, halfH, chosenColorSpec, attachDepth = depthTexAllocated)) {
+                destroyRefractionFbo()
+                refractFboUnsupported = true
+            }
+        }
+
+        if (wantFxaaLdrFbo && isEs3 && !fxaaLdrUnsupported) {
+            if (!allocateFxaaLdrFbo(width, height)) {
+                destroyFxaaLdrFbo()
+                fxaaLdrUnsupported = true
+            }
+        }
+    } else {
+        activeColorTarget = chosenColorSpec
     }
 
-    if (wantWaterRefraction && isEs3 && !refractFboUnsupported) {
-        if (!allocateRefractionFbo(halfW, halfH, chosenColorSpec, attachDepth = depthTexAllocated)) {
-            destroyRefractionFbo()
-            refractFboUnsupported = true
+    if (wantMsaaSamples >= GlesAntiAliasingPolicy.MIN_MSAA_SAMPLES && isEs3 && !msaaUnsupported) {
+        val msaaColorSpec = if (wantSceneFbo) chosenColorSpec else GlesOffscreenFormatPolicy.SPEC_RGBA8
+        if (!allocateMsaaFbo(width, height, wantMsaaSamples, msaaColorSpec)) {
+            destroyMsaaFbo()
+            msaaUnsupported = true
         }
     }
 
     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+    if (sceneFbo == 0 && sceneMsaaFbo == 0) {
+        // MSAA-only probe failed without tripping fboBroken; caller will fall back to FXAA on the next frame.
+        fboWidth = 0
+        fboHeight = 0
+        allocatedHdrRequested = false
+        return true
+    }
     fboWidth = width
     fboHeight = height
     allocatedHdrRequested = wantHdrColorTarget
@@ -654,4 +687,139 @@ internal fun GlesPostBloomPass.destroyDofFbos() {
     dofFboB = 0
     dofTexA = 0
     dofTexB = 0
+}
+
+internal fun GlesPostBloomPass.allocateMsaaFbo(
+    width: Int,
+    height: Int,
+    samples: Int,
+    colorSpec: GlesColorTargetSpec,
+): Boolean {
+    destroyMsaaFbo()
+    if (!isEs3 || samples < GlesAntiAliasingPolicy.MIN_MSAA_SAMPLES) return false
+    val fbos = IntArray(1)
+    GLES20.glGenFramebuffers(1, fbos, 0)
+    sceneMsaaFbo = fbos[0]
+    if (sceneMsaaFbo == 0) return false
+
+    val rbs = IntArray(2)
+    GLES20.glGenRenderbuffers(2, rbs, 0)
+    sceneMsaaColorRb = rbs[0]
+    sceneMsaaDepthRb = rbs[1]
+    if (sceneMsaaColorRb == 0 || sceneMsaaDepthRb == 0) {
+        destroyMsaaFbo()
+        return false
+    }
+
+    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, sceneMsaaFbo)
+
+    if (!GlesPostBloomPass.drainGlErrors()) {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        destroyMsaaFbo()
+        return false
+    }
+    GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, sceneMsaaColorRb)
+    GLES30.glRenderbufferStorageMultisample(
+        GLES20.GL_RENDERBUFFER,
+        samples,
+        colorSpec.internalFormat,
+        width,
+        height,
+    )
+    GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, 0)
+    if (GLES20.glGetError() != GLES20.GL_NO_ERROR) {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        destroyMsaaFbo()
+        return false
+    }
+    GLES20.glFramebufferRenderbuffer(
+        GLES20.GL_FRAMEBUFFER,
+        GLES20.GL_COLOR_ATTACHMENT0,
+        GLES20.GL_RENDERBUFFER,
+        sceneMsaaColorRb,
+    )
+
+    val chosenDepthFormat =
+        GlesOffscreenFormatPolicy.selectDepthRenderbufferFormat(isEs3 = true) { depthFormat ->
+            if (!GlesPostBloomPass.drainGlErrors()) return@selectDepthRenderbufferFormat false
+            GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, sceneMsaaDepthRb)
+            GLES30.glRenderbufferStorageMultisample(
+                GLES20.GL_RENDERBUFFER,
+                samples,
+                depthFormat,
+                width,
+                height,
+            )
+            GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, 0)
+            if (GLES20.glGetError() != GLES20.GL_NO_ERROR) return@selectDepthRenderbufferFormat false
+            GLES20.glFramebufferRenderbuffer(
+                GLES20.GL_FRAMEBUFFER,
+                GLES20.GL_DEPTH_ATTACHMENT,
+                GLES20.GL_RENDERBUFFER,
+                sceneMsaaDepthRb,
+            )
+            GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE
+        }
+    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+    if (chosenDepthFormat == null) {
+        destroyMsaaFbo()
+        return false
+    }
+    allocatedMsaaSamples = samples
+    msaaColorBytesPerPixel = colorSpec.bytesPerPixel
+    msaaDepthBytesPerPixel = GlesOffscreenFormatPolicy.depthBytesPerPixel(chosenDepthFormat)
+    return true
+}
+
+internal fun GlesPostBloomPass.destroyMsaaFbo() {
+    if (sceneMsaaFbo != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(sceneMsaaFbo), 0)
+    val rbs = intArrayOf(sceneMsaaColorRb, sceneMsaaDepthRb).filter { it != 0 }.toIntArray()
+    if (rbs.isNotEmpty()) GLES20.glDeleteRenderbuffers(rbs.size, rbs, 0)
+    sceneMsaaFbo = 0
+    sceneMsaaColorRb = 0
+    sceneMsaaDepthRb = 0
+    allocatedMsaaSamples = 0
+    msaaColorBytesPerPixel = 0
+    msaaDepthBytesPerPixel = 0
+}
+
+internal fun GlesPostBloomPass.allocateFxaaLdrFbo(
+    width: Int,
+    height: Int,
+): Boolean {
+    destroyFxaaLdrFbo()
+    if (!isEs3) return false
+    val fbos = IntArray(1)
+    GLES20.glGenFramebuffers(1, fbos, 0)
+    fxaaLdrFbo = fbos[0]
+    if (fxaaLdrFbo == 0) return false
+
+    fxaaLdrTex = createColorTexture(width, height, GlesOffscreenFormatPolicy.SPEC_RGBA8)
+    if (fxaaLdrTex == 0) {
+        destroyFxaaLdrFbo()
+        return false
+    }
+
+    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fxaaLdrFbo)
+    GLES20.glFramebufferTexture2D(
+        GLES20.GL_FRAMEBUFFER,
+        GLES20.GL_COLOR_ATTACHMENT0,
+        GLES20.GL_TEXTURE_2D,
+        fxaaLdrTex,
+        0,
+    )
+    if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        destroyFxaaLdrFbo()
+        return false
+    }
+    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+    return true
+}
+
+internal fun GlesPostBloomPass.destroyFxaaLdrFbo() {
+    if (fxaaLdrFbo != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(fxaaLdrFbo), 0)
+    if (fxaaLdrTex != 0) GLES20.glDeleteTextures(1, intArrayOf(fxaaLdrTex), 0)
+    fxaaLdrFbo = 0
+    fxaaLdrTex = 0
 }

@@ -675,7 +675,7 @@ fun WorldToolsMenuSheetContent(
                 modifier = Modifier.testTag("world_quick_routines_quick_chip"),
             ),
         ).take(MAX_PRIMARY_ACTIONS)
-        val moreLinksCount = 4
+        val moreLinksCount = if (developerMode) 4 else 2
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -909,35 +909,37 @@ fun WorldToolsMenuSheetContent(
                 WorldToolChipGrid(chips = navigationWorldChips, columns = gridColumns)
             }
 
-            // Category 4: Diagnostics (collapsed by default)
-            val diagnosticsActiveCount = diagnosticsChips.count { it.selected }
-            ThemedAccordionSection(
-                title = stringResource(ViewerResourceBridge.stringResByName("world_tools_category_diagnostics", "Diagnostics")),
-                icon = LinkpointIcons.System.PerformanceFps,
-                expanded = diagnosticsExpanded,
-                onToggle = { diagnosticsExpanded = !diagnosticsExpanded },
-                count = diagnosticsChips.size,
-                activeCount = diagnosticsActiveCount,
-                activeBadgeContentDescription = if (diagnosticsActiveCount > 0) {
-                    pluralStringResource(
-                        FeatureWorldToolsR.plurals.world_tools_accordion_active_tools_cd,
-                        diagnosticsActiveCount,
-                        diagnosticsActiveCount,
-                    )
-                } else {
-                    null
-                },
-                countBadgeContentDescription = pluralStringResource(
-                    FeatureWorldToolsR.plurals.world_tools_accordion_total_tools_cd,
-                    diagnosticsChips.size,
-                    diagnosticsChips.size,
-                ),
-                activeBadgeTestTag = "world_tools_accordion_active_diagnostics",
-                countBadgeTestTag = "world_tools_accordion_count_diagnostics",
-                modifier = Modifier.testTag("world_tools_accordion_diagnostics"),
-                containerModifier = Modifier.testTag("world_tools_category_diagnostics"),
-            ) {
-                WorldToolChipGrid(chips = diagnosticsChips, columns = gridColumns)
+            // Category 4: Diagnostics (developer mode only; collapsed by default)
+            if (developerMode) {
+                val diagnosticsActiveCount = diagnosticsChips.count { it.selected }
+                ThemedAccordionSection(
+                    title = stringResource(ViewerResourceBridge.stringResByName("world_tools_category_diagnostics", "Diagnostics")),
+                    icon = LinkpointIcons.System.PerformanceFps,
+                    expanded = diagnosticsExpanded,
+                    onToggle = { diagnosticsExpanded = !diagnosticsExpanded },
+                    count = diagnosticsChips.size,
+                    activeCount = diagnosticsActiveCount,
+                    activeBadgeContentDescription = if (diagnosticsActiveCount > 0) {
+                        pluralStringResource(
+                            FeatureWorldToolsR.plurals.world_tools_accordion_active_tools_cd,
+                            diagnosticsActiveCount,
+                            diagnosticsActiveCount,
+                        )
+                    } else {
+                        null
+                    },
+                    countBadgeContentDescription = pluralStringResource(
+                        FeatureWorldToolsR.plurals.world_tools_accordion_total_tools_cd,
+                        diagnosticsChips.size,
+                        diagnosticsChips.size,
+                    ),
+                    activeBadgeTestTag = "world_tools_accordion_active_diagnostics",
+                    countBadgeTestTag = "world_tools_accordion_count_diagnostics",
+                    modifier = Modifier.testTag("world_tools_accordion_diagnostics"),
+                    containerModifier = Modifier.testTag("world_tools_category_diagnostics"),
+                ) {
+                    WorldToolChipGrid(chips = diagnosticsChips, columns = gridColumns)
+                }
             }
 
             // Category 5: Open in More (collapsed by default; canonical deep links)
