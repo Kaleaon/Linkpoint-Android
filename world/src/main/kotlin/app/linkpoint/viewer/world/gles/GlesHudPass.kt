@@ -478,15 +478,18 @@ internal class GlesHudPass(
                     } else {
                         null
                     }
+                    var activeMediaId: UUID? = null
                     if (mediaId != null) {
                         val _ = scratchSyntheticMediaIds.add(mediaId)
-                        if (textures.getResidentMedia(mediaId) == null) {
+                        if (textures.getResidentMedia(mediaId) != null) {
+                            activeMediaId = mediaId
+                        } else {
                             slotHasPending = true
                         }
                     }
-                    val texId = GlesHudDrawPlanner.preloadTextureId(app, mediaId, pbr)
+                    val texId = GlesHudDrawPlanner.preloadTextureId(app, activeMediaId, pbr)
                     if (texId != null &&
-                        GlesHudDrawPlanner.shouldEnqueuePreload(texId, mediaId) &&
+                        GlesHudDrawPlanner.shouldEnqueuePreload(texId, activeMediaId) &&
                         !textures.isResidentFull(texId)
                     ) {
                         textures.enqueuePriority(
@@ -500,7 +503,7 @@ internal class GlesHudPass(
                     }
                     val emissiveTexId = GlesHudDrawPlanner.preloadEmissiveTextureId(pbr)
                     if (emissiveTexId != null &&
-                        GlesHudDrawPlanner.shouldEnqueuePreload(emissiveTexId, mediaId) &&
+                        GlesHudDrawPlanner.shouldEnqueuePreload(emissiveTexId, activeMediaId) &&
                         !textures.isResidentFull(emissiveTexId)
                     ) {
                         textures.enqueuePriority(
@@ -522,7 +525,7 @@ internal class GlesHudPass(
                             faceIndex = buf.faceIndex,
                             textureAnim = liveObj.textureAnim,
                             textureAnimStartNanos = liveObj.textureAnimStartNanos,
-                            mediaTextureId = mediaId,
+                            mediaTextureId = activeMediaId,
                             pbr = pbr,
                             legacyMaterial = legacyMat,
                             localId = liveObj.localId,

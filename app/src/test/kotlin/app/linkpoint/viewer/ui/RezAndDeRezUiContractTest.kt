@@ -211,8 +211,8 @@ class RezAndDeRezUiContractTest {
 
         // World derez, delete, and attach actions must pass the resolved linkset root ID
         assertTrue(
-            "WorldActionSheet must expose world_action_attach chip calling attachWorldObject with resolved linkset root",
-            worldSrc.contains("testTag(\"world_action_attach\")") && "session.attachWorldObject(worldActionRoot.localId" in worldSrc,
+            "WorldActionSheet must expose world_action_attach chip calling attachWorldObjectResult with resolved linkset root",
+            worldSrc.contains("testTag(\"world_action_attach\")") && "session.attachWorldObjectResult(worldActionRoot.localId" in worldSrc,
         )
         assertTrue(
             "WorldActionSheet must expose world_action_take chip calling takeObject with resolved linkset root",

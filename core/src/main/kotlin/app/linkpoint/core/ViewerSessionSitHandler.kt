@@ -230,7 +230,7 @@ private fun ViewerSession.confirmSitInternal(
         pendingSitTarget = PendingSitTarget.OBJECT
         pendingSitUntilMs = now + sitTransitionGraceMs
         _isGroundSitting.value = false
-        clearFlightState(clearPending = true)
+        clearFlightState(clearPending = true, notifyLslBridge = false)
         clearMovementAndSprintState()
         clearReconciledPosture()
         if (_locomotion.value.isGroundSitting) {
@@ -242,6 +242,7 @@ private fun ViewerSession.confirmSitInternal(
         true
     }
     if (!confirmed) return
+    syncLslBridgeLocomotionState()
     c.send(Messages.agentSit(agentId, sessionId))
     syncSimulatorAlwaysRun()
     sendAgentUpdate()
@@ -292,6 +293,7 @@ internal fun ViewerSession.standUpInternal(
         pendingGroundSitAfterStandRlvaForced = shouldQueueGroundSit && queueGroundSitAfterStandRlvaForced
         effect
     }
+    syncLslBridgeLocomotionState()
     sendAgentUpdate()
     agentUpdateWake.trySend(Unit)
     if (standTpEffect != null) {
@@ -441,7 +443,7 @@ internal fun ViewerSession.beginGroundSitLatch(queuedForArrival: Boolean = false
         sitOnGroundLatchUntilMs = monotonicLatchDeadline(SIT_ON_GROUND_LATCH_MS)
         _isSeated.value = true
         _isGroundSitting.value = true
-        clearFlightState(clearPending = true)
+        clearFlightState(clearPending = true, notifyLslBridge = false)
         clearMovementAndSprintState()
         _locomotion.update {
             it.copy(
@@ -460,6 +462,7 @@ internal fun ViewerSession.beginGroundSitLatch(queuedForArrival: Boolean = false
             )
         }
     }
+    syncLslBridgeLocomotionState()
     syncSimulatorAlwaysRun()
     sendAgentUpdate()
     agentUpdateWake.trySend(Unit)

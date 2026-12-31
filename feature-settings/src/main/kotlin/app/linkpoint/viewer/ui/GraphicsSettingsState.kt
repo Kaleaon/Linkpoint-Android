@@ -10,11 +10,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 internal enum class GraphicsSettingsTab(val label: String, @param:StringRes val labelRes: Int) {
     GENERAL("General", labelRes = ViewerResourceBridge.stringResByName("enum_graphics_settings_tab_general", "General")),
-    MESH_AVATARS("Mesh & Avatars", labelRes = ViewerResourceBridge.stringResByName("enum_graphics_settings_tab_mesh_avatars", "Mesh & Avatars")),
-    LIGHTING("Lighting & Shadows", labelRes = ViewerResourceBridge.stringResByName("enum_graphics_settings_tab_lighting", "Lighting & Shadows")),
+    MESH_AVATARS("Mesh & Avatars", labelRes = FeatureSettingsR.string.enum_graphics_settings_tab_mesh_avatars),
+    LIGHTING("Lighting & Shadows", labelRes = FeatureSettingsR.string.enum_graphics_settings_tab_lighting),
     HARDWARE("Hardware & XR", labelRes = ViewerResourceBridge.stringResByName("enum_graphics_settings_tab_hardware", "Hardware & XR")),
 }
 
@@ -24,11 +25,13 @@ internal class GraphicsSettingsState(
     preserveAvatarSettingsState: MutableState<Boolean>,
     showSavePresetDialogState: MutableState<Boolean>,
     newPresetNameState: MutableState<String>,
+    pendingDeletePresetNameState: MutableState<String?>,
 ) {
     var selectedTab by selectedTabState
     var preserveAvatarSettings by preserveAvatarSettingsState
     var showSavePresetDialog by showSavePresetDialogState
     var newPresetName by newPresetNameState
+    var pendingDeletePresetName by pendingDeletePresetNameState
 }
 
 @Composable
@@ -37,6 +40,7 @@ internal fun rememberGraphicsSettingsState(): GraphicsSettingsState {
     val preserveAvatarSettingsState = rememberSaveable { mutableStateOf(true) }
     val showSavePresetDialogState = remember { mutableStateOf(false) }
     val newPresetNameState = remember { mutableStateOf("") }
+    val pendingDeletePresetNameState = remember { mutableStateOf<String?>(null) }
 
     return remember {
         GraphicsSettingsState(
@@ -44,6 +48,7 @@ internal fun rememberGraphicsSettingsState(): GraphicsSettingsState {
             preserveAvatarSettingsState = preserveAvatarSettingsState,
             showSavePresetDialogState = showSavePresetDialogState,
             newPresetNameState = newPresetNameState,
+            pendingDeletePresetNameState = pendingDeletePresetNameState,
         )
     }
 }

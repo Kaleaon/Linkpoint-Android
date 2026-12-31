@@ -912,6 +912,7 @@ internal fun TopOverlayStack(
             draftStore = host.chatDrafts,
             sendUnavailableReason = quickReplySendUnavailableReason,
             applyTopInsetPadding = false,
+            applyHorizontalPadding = false,
         )
         if (showScreenshotBanner) {
             PrivacyShieldScreenshotBanner(
