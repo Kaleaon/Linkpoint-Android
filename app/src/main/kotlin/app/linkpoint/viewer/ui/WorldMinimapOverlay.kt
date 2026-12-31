@@ -1149,6 +1149,7 @@ private fun WorldMinimapRadarCanvas(
     val perfProbe = LocalMinimapPerfProbe.current
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val ambientHighContrast = LocalHighContrastEnabled.current
     val mapPalette = remember(lp, ambientHighContrast) { lp.mapCartographicPalette(highContrast = ambientHighContrast) }
     val parcelGeometry = remember(parcelOverlay.revision) {
@@ -1521,6 +1522,7 @@ private fun WorldMinimapRadarCanvas(
             scratchPipHaloPath = scratchPipHaloPath,
             scratchPipFillPath = scratchPipFillPath,
             colorVisionMode = colorVisionMode,
+            chromeFloor = look.chromeFloor,
         )
 
         // Self dot at projected user avatar position
