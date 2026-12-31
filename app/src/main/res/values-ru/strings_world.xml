@@ -5620,7 +5620,9 @@
     <string name="world_poser_reset_all_avatars_undo">Все позы и смещения расставленных аватаров сброшены</string>
     <string name="world_poser_reset_all_undo">Все кости позы аватара сброшены</string>
     <string name="world_poser_reset_joint_chip">Сбросить сустав</string>
+    <string name="world_poser_reset_joint_undo">Сустав %1$s сброшен</string>
     <string name="world_poser_reset_target">Сбросить цель</string>
+    <string name="world_poser_reset_target_undo">Поза и смещение целевого аватара сброшены</string>
     <string name="world_poser_save">Сохранить</string>
     <string name="world_poser_save_group_preset_name">Название группового пресета</string>
     <string name="world_poser_save_pose_name">Название позы</string>
@@ -5642,6 +5644,7 @@
     <string name="world_poser_target_self">Я (свой)</string>
     <string name="world_poser_timeline_add_keyframe">Добавить ключевой кадр</string>
     <string name="world_poser_timeline_delete_keyframe">Удалить</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Ключевой кадр удалён</string>
     <string name="world_poser_timeline_duplicate_keyframe">Дублировать</string>
     <string name="world_poser_timeline_empty_hint">Добавьте ключевые кадры или запишите клип с камеры, чтобы создать многокадровую анимацию Second Life (до 60 с).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s с</string>

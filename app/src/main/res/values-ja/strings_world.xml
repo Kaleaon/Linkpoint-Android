@@ -4984,7 +4984,9 @@
     <string name="world_poser_reset_all_avatars_undo">配置した全アバターのポーズとオフセットをクリアしました</string>
     <string name="world_poser_reset_all_undo">すべてのアバターボーンをリセットする</string>
     <string name="world_poser_reset_joint_chip">関節をリセット</string>
+    <string name="world_poser_reset_joint_undo">%1$sの関節をリセットしました</string>
     <string name="world_poser_reset_target">対象をリセット</string>
+    <string name="world_poser_reset_target_undo">対象アバターのポーズとオフセットをクリアしました</string>
     <string name="world_poser_save">保存</string>
     <string name="world_poser_save_group_preset_name">グループプリセット名</string>
     <string name="world_poser_save_pose_name">ポーズ名を保存</string>
@@ -5006,6 +5008,7 @@
     <string name="world_poser_target_self">自分</string>
     <string name="world_poser_timeline_add_keyframe">キーフレームを追加</string>
     <string name="world_poser_timeline_delete_keyframe">削除</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">キーフレームを削除しました</string>
     <string name="world_poser_timeline_duplicate_keyframe">複製</string>
     <string name="world_poser_timeline_empty_hint">キーフレームを追加するかカメラクリップを録画して、複数フレームのSecond Lifeアニメーション（最大60秒）を作成します。</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s秒</string>
