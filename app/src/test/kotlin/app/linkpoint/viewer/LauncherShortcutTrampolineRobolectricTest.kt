@@ -8,10 +8,12 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.hasSavedPassword
 import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.locale.AppLocaleController
 import org.junit.Assert.assertEquals
@@ -638,6 +640,60 @@ class LauncherShortcutTrampolineRobolectricTest {
         } finally {
             AppLocaleController.sdkIntOverrideForTest = null
             prefs.appLanguageTag = ""
+        }
+    }
+
+    @Test
+    fun trampolineSwitchAccountQueuesBiometricGateWhenBiometricUnlockEnabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.dismissPendingInboundActions()
+        val prevBiometric = host.biometricSavedAccountUnlockEnabled.value
+        val profile = SavedAccountProfile(
+            gridKey = "agni",
+            gridLabel = "Second Life",
+            residentName = "Biometric Alt",
+            startLocation = "last",
+            lastLoginMs = 1_700_000_000_000L,
+        )
+        host.prefs.upsertSavedAccount(profile)
+        val previousSavedAccounts = host.savedAccounts.value
+        host.savedAccounts.value = listOf(profile) + previousSavedAccounts.filterNot {
+            it.gridKey.equals(profile.gridKey, ignoreCase = true) &&
+                it.residentName.equals(profile.residentName, ignoreCase = true)
+        }
+        val savedPwdKey = AccountKey.passwordStorageKey(profile.gridKey, profile.residentName)
+        val sp = app.getSharedPreferences(Prefs.PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        val hadSavedPwdEntry = sp.contains(savedPwdKey)
+        sp.edit().putString(savedPwdKey, "encrypted-placeholder").apply()
+        assertTrue(host.prefs.hasSavedPassword(profile.gridKey, profile.residentName))
+        host.setBiometricSavedAccountUnlockEnabled(true)
+
+        val switchIntent = Intent(app, LauncherShortcutActivity::class.java).apply {
+            action = LauncherShortcutActions.ACTION_SWITCH_ACCOUNT
+            putExtra(LauncherShortcutActions.EXTRA_GRID_KEY, profile.gridKey)
+            putExtra(LauncherShortcutActions.EXTRA_RESIDENT_NAME, profile.residentName)
+        }
+        val controller = Robolectric.buildActivity(LauncherShortcutActivity::class.java, switchIntent)
+        try {
+            val activity = controller.create().get()
+            assertTrue(activity.isFinishing)
+            assertEquals(
+                "SwitchAccount shortcut must route through pendingBiometricAccountSwitch when biometric unlock is enabled",
+                profile,
+                host.pendingBiometricAccountSwitch.value,
+            )
+            val nextIntent = Shadows.shadowOf(activity).nextStartedActivity
+            assertNotNull("Trampoline must launch MainActivity for foreground biometric prompt", nextIntent)
+            assertEquals(MainActivity::class.java.name, nextIntent.component?.className)
+            assertEquals(LoginUi.Idle, host.loginUi.value)
+        } finally {
+            host.dismissPendingInboundActions()
+            host.setBiometricSavedAccountUnlockEnabled(prevBiometric)
+            if (!hadSavedPwdEntry) {
+                sp.edit().remove(savedPwdKey).apply()
+            }
+            val _ = controller.destroy()
         }
     }
 }

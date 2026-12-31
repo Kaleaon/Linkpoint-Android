@@ -349,4 +349,34 @@ class QuickRoutineRunnerTest {
         assertEquals("macro-ao-sit", bridge.calls.first().second["macroId"]?.toString()?.trim('"'))
         assertEquals("AO Sit", bridge.calls.first().second["macroName"]?.toString()?.trim('"'))
     }
+
+    @Test
+    fun `rejects routine containing manage_session without invoking bridge`() = runTest {
+        assertFalse(QuickRoutineRunner.isToolAllowedInRoutine("manage_session"))
+        assertTrue(McpCatalog.TOOLS_BY_NAME.getValue("manage_session").requireConfirmationFloor)
+
+        val routine = QuickRoutine(
+            id = "forbidden_manage_session",
+            name = "Saved Login Routine",
+            summary = "Attempts to invoke manage_session login_saved",
+            icon = QuickRoutineIcon.AUTO_AWESOME,
+            steps = listOf(
+                QuickRoutineStep(
+                    label = "Login with saved account",
+                    toolName = "manage_session",
+                    arguments = buildJsonObject {
+                        put("action", "login_saved")
+                    },
+                ),
+            ),
+            isBuiltIn = false,
+        )
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+
+        val result = runner.run(routine)
+        assertTrue("Expected Failed status for manage_session routine, got $result", result is QuickRoutineStatus.Failed)
+        assertTrue("Bridge must never execute manage_session from a Quick Routine", bridge.calls.isEmpty())
+    }
 }

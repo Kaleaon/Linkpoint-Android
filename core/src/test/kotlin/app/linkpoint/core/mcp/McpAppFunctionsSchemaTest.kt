@@ -47,9 +47,14 @@ class McpAppFunctionsSchemaTest {
         assertFalse(McpAppFunctionsSchema.functionIdForTool("rez_prim") in ids)
         assertFalse(McpAppFunctionsSchema.functionIdForTool("rename_object") in ids)
         assertFalse(McpAppFunctionsSchema.functionIdForTool("run_app_test_suite") in ids)
+        assertFalse(McpAppFunctionsSchema.functionIdForTool("manage_session") in ids)
+        assertFalse(McpAppFunctionsSchema.isToolExposedToAppFunctions("manage_session"))
+        assertFalse(McpAppFunctionsSchema.isToolAllowedInRoutine("manage_session"))
+        assertFalse(QuickRoutineRunner.isToolAllowedInRoutine("manage_session"))
         assertFalse(xml.contains("rez_prim"))
         assertFalse(xml.contains("rename_object"))
         assertFalse(xml.contains("run_app_test_suite"))
+        assertFalse(xml.contains("manage_session"))
     }
 
     @Test
@@ -89,6 +94,7 @@ class McpAppFunctionsSchemaTest {
         assertNull(McpAppFunctionsSchema.toolNameFromFunctionId("app.linkpoint.viewer.mcp.rez_prim"))
         assertNull(McpAppFunctionsSchema.toolNameFromFunctionId("app.linkpoint.viewer.mcp.rename_object"))
         assertNull(McpAppFunctionsSchema.toolNameFromFunctionId("app.linkpoint.viewer.mcp.run_app_test_suite"))
+        assertNull(McpAppFunctionsSchema.toolNameFromFunctionId("app.linkpoint.viewer.mcp.manage_session"))
         assertNull(McpAppFunctionsSchema.toolNameFromFunctionId("app.linkpoint.viewer.mcp.nonexistent_tool"))
     }
 }

@@ -293,7 +293,7 @@ fun AltAccountSwitcherDialog(
                         onSwitch = {
                             runWithBiometricGate(profile = profile, hasSavedPwd = hasSavedPwd) {
                                 onDismiss()
-                                host.switchToSavedAccount(profile)
+                                host.switchToSavedAccount(profile, biometricVerified = true)
                             }
                         },
                         onRemove = { pendingRemoveProfile = profile to gridLabel },
