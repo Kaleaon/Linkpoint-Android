@@ -1347,4 +1347,44 @@ class BugReportAndMatParserTest {
         """.trimIndent()
         assertEquals("default", MatFileParser.parse(omittedSrc).quality)
     }
+
+    @Test
+    fun matFileParserExtractsTransparentShadowAndDefaultsFalseWhenOmitted() {
+        val enabledSrc = """
+            material {
+                name : prim_lit_blend,
+                shadingModel : lit,
+                blending : transparent,
+                transparentShadow : true
+            }
+            fragment {
+                void material(inout MaterialInputs material) {
+                    prepareMaterial(material);
+                    material.baseColor = vec4(1.0);
+                }
+            }
+        """.trimIndent()
+        assertTrue(MatFileParser.parse(enabledSrc).transparentShadow)
+
+        val upperCaseSrc = enabledSrc.replace("transparentShadow : true", "transparentShadow : TRUE")
+        assertTrue(MatFileParser.parse(upperCaseSrc).transparentShadow)
+
+        val disabledSrc = enabledSrc.replace("transparentShadow : true", "transparentShadow : false")
+        assertFalse(MatFileParser.parse(disabledSrc).transparentShadow)
+
+        val omittedSrc = """
+            material {
+                name : prim_lit,
+                shadingModel : lit,
+                blending : opaque
+            }
+            fragment {
+                void material(inout MaterialInputs material) {
+                    prepareMaterial(material);
+                    material.baseColor = vec4(1.0);
+                }
+            }
+        """.trimIndent()
+        assertFalse(MatFileParser.parse(omittedSrc).transparentShadow)
+    }
 }

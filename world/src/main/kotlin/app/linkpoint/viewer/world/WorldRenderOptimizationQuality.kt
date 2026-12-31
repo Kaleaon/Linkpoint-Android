@@ -418,6 +418,8 @@ internal fun WorldRenderOptimization.shouldCastShadowsImpl(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
     batterySaverEnabled: Boolean = false,
+    pbrShadowInfoForFace: ((Int) -> WorldRenderOptimization.PbrFaceShadowInfo?)? = null,
+    transparentShadowsEnabled: Boolean = false,
 ): Boolean {
     if (hud) return false
     if (!drawDistanceMeters.isFinite() || drawDistanceMeters <= 0f || !distanceMeters.isFinite()) {
@@ -438,22 +440,57 @@ internal fun WorldRenderOptimization.shouldCastShadowsImpl(
         return false
     }
     val te = obj.textures
-    if (obj.pcode == PCode.PRIM && (te != null || pbrAlphaModeForFace != null)) {
+    val hasPbrLookup = pbrShadowInfoForFace != null || pbrAlphaModeForFace != null
+    if (obj.pcode == PCode.PRIM && (te != null || hasPbrLookup)) {
         val defaultAlpha = te?.default?.color?.getOrElse(3) { 1f } ?: 1f
         val explicit = te?.explicitFaces.orEmpty()
         val materialCount = obj.materialIds.size
+        val minLegacyAlpha = if (transparentShadowsEnabled) {
+            SHADOW_MIN_TRANSPARENT_ALPHA
+        } else {
+            SHADOW_MIN_OPAQUE_ALPHA
+        }
 
         fun legacyFaceShadowing(faceIndex: Int): Boolean {
             val alpha = te?.face(faceIndex)?.color?.getOrElse(3) { 1f } ?: 1f
-            return alpha >= SHADOW_MIN_OPAQUE_ALPHA
+            return alpha >= minLegacyAlpha
         }
 
         fun faceShadowing(faceIndex: Int): Boolean {
-            val pbrMode = pbrAlphaModeForFace?.invoke(faceIndex)
-            return if (pbrMode != null) {
-                pbrMode != AlphaMode.BLEND
+            val pbrInfo = pbrShadowInfoForFace?.invoke(faceIndex)
+                ?: pbrAlphaModeForFace?.invoke(faceIndex)?.let {
+                    WorldRenderOptimization.PbrFaceShadowInfo(alphaMode = it)
+                }
+            if (pbrInfo == null) {
+                return legacyFaceShadowing(faceIndex)
+            }
+            val transmission = if (pbrInfo.transmissionFactor.isFinite()) {
+                pbrInfo.transmissionFactor.coerceIn(0f, 1f)
             } else {
-                legacyFaceShadowing(faceIndex)
+                0f
+            }
+            val baseAlpha = if (pbrInfo.baseColorAlpha.isFinite()) {
+                pbrInfo.baseColorAlpha.coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+            return when (pbrInfo.alphaMode) {
+                AlphaMode.OPAQUE, AlphaMode.MASK -> {
+                    if (!pbrInfo.hasTransmissionMap && transmission >= SHADOW_CLEAR_TRANSMISSION_THRESHOLD) {
+                        false
+                    } else {
+                        true
+                    }
+                }
+
+                AlphaMode.BLEND -> {
+                    if (!transparentShadowsEnabled) {
+                        false
+                    } else {
+                        val transmissionOpacity = if (pbrInfo.hasTransmissionMap) 1f else (1f - transmission)
+                        baseAlpha * transmissionOpacity >= SHADOW_MIN_TRANSPARENT_ALPHA
+                    }
+                }
             }
         }
 
@@ -472,11 +509,11 @@ internal fun WorldRenderOptimization.shouldCastShadowsImpl(
                 found
             }
 
-            pbrAlphaModeForFace == null -> {
+            !hasPbrLookup -> {
                 if (explicit.isEmpty()) {
-                    defaultAlpha >= SHADOW_MIN_OPAQUE_ALPHA
+                    defaultAlpha >= minLegacyAlpha
                 } else {
-                    defaultAlpha >= SHADOW_MIN_OPAQUE_ALPHA || explicit.any { idx -> legacyFaceShadowing(idx) }
+                    defaultAlpha >= minLegacyAlpha || explicit.any { idx -> legacyFaceShadowing(idx) }
                 }
             }
 
@@ -487,12 +524,7 @@ internal fun WorldRenderOptimization.shouldCastShadowsImpl(
                     true
                 } else {
                     val defaultProbeFace = (0..explicit.size).first { it !in explicit }
-                    val defaultPbrMode = pbrAlphaModeForFace(defaultProbeFace)
-                    if (defaultPbrMode != null) {
-                        defaultPbrMode != AlphaMode.BLEND
-                    } else {
-                        defaultAlpha >= SHADOW_MIN_OPAQUE_ALPHA
-                    }
+                    faceShadowing(defaultProbeFace)
                 }
             }
         }

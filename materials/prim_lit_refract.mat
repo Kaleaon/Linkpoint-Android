@@ -13,6 +13,7 @@ material {
     blending : opaque,
     refractionMode : screenspace,
     refractionType : solid,
+    transparentShadow : true,
     doubleSided : false,
     postLightingBlending : transparent,
     specularAntiAliasing : true,

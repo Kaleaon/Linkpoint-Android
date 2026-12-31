@@ -230,6 +230,37 @@ object WorldRenderOptimization {
     const val SHADOW_CONSERVE_TINY_OBJECT_RADIUS = 0.60f
     const val SHADOW_CONSERVE_TINY_OBJECT_MAX_DISTANCE = 12f
     const val SHADOW_MIN_OPAQUE_ALPHA = 0.35f
+    const val SHADOW_MIN_TRANSPARENT_ALPHA = 0.20f
+    const val SHADOW_CLEAR_TRANSMISSION_THRESHOLD = 0.95f
+
+    /**
+     * Lightweight no-fetch PBR shadow properties for a single prim face, used by
+     * [shouldCastShadows] to skip clear refractive glass (`transmissionFactor >= 0.95f`)
+     * and admit translucent blended or partially transmissive faces when Filament
+     * `transparentShadow` casting is active.
+     */
+    data class PbrFaceShadowInfo(
+        val alphaMode: AlphaMode,
+        val baseColorAlpha: Float = 1f,
+        val transmissionFactor: Float = 0f,
+        val hasTransmissionMap: Boolean = false,
+    )
+
+    /**
+     * Whether blended / translucent prim entities (companion blend entities and all-PBR-blend
+     * primary entities) may cast Filament `transparentShadow` shadows under the active hardware
+     * tier, frame budget, and Battery Saver policy.
+     *
+     * Gated off on [DeviceTier.CONSTRAINED], [AdaptiveFrameGovernor.BudgetTier.CONSERVE], and
+     * Battery Saver to limit shadow-pass fragment shader cost and visible `PCF` dithering noise.
+     */
+    fun isTransparentShadowCastingEnabled(
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        batterySaverEnabled: Boolean = false,
+    ): Boolean = !batterySaverEnabled &&
+        deviceTier != DeviceTier.CONSTRAINED &&
+        budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE
 
     /**
      * Resolved Filament shadow-caster distance horizon and tiny-prop cutoff thresholds for a
@@ -645,6 +676,8 @@ object WorldRenderOptimization {
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         batterySaverEnabled: Boolean = false,
+        pbrShadowInfoForFace: ((Int) -> PbrFaceShadowInfo?)? = null,
+        transparentShadowsEnabled: Boolean = false,
     ): Boolean = shouldCastShadowsImpl(
         obj = obj,
         hud = hud,
@@ -655,6 +688,8 @@ object WorldRenderOptimization {
         deviceTier = deviceTier,
         budgetTier = budgetTier,
         batterySaverEnabled = batterySaverEnabled,
+        pbrShadowInfoForFace = pbrShadowInfoForFace,
+        transparentShadowsEnabled = transparentShadowsEnabled,
     )
 
     /**
@@ -1194,16 +1229,24 @@ object WorldRenderOptimization {
         /**
          * Resolve whether a split renderable entity should cast shadows.
          *
-         * Companion blended entities (`isCompanionBlendEntity = true`) never cast shadows because
-         * blended prim materials omit `transparentShadow : true` and would otherwise cast solid
-         * opaque shadows. Primary entities inherit [objectCastShadows] unless all applied PBR
-         * faces have streamed in as [AlphaMode.BLEND].
+         * When [transparentShadowsEnabled] is true, companion blended entities
+         * (`isCompanionBlendEntity = true`) and all-PBR-blend primary entities inherit
+         * [objectCastShadows] so Filament `transparentShadow : true` shaders cast alpha-modulated
+         * shadows. When [transparentShadowsEnabled] is false (such as under
+         * [AdaptiveFrameGovernor.BudgetTier.CONSERVE], Battery Saver, or
+         * [DeviceTier.CONSTRAINED]), companion blend entities and all-PBR-blend primary entities
+         * disable shadow casting.
          */
         fun resolveEntityCastShadows(
             isCompanionBlendEntity: Boolean,
             objectCastShadows: Boolean,
             allFacesPbrBlend: Boolean = false,
-        ): Boolean = !isCompanionBlendEntity && objectCastShadows && !allFacesPbrBlend
+            transparentShadowsEnabled: Boolean = false,
+        ): Boolean {
+            if (!objectCastShadows) return false
+            if (isCompanionBlendEntity || allFacesPbrBlend) return transparentShadowsEnabled
+            return true
+        }
 
         fun forEachEntity(
             primaryEntity: Int,

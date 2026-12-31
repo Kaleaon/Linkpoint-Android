@@ -295,15 +295,22 @@ internal fun WorldRendererSceneSyncDelegate.syncDrawnSplitRenderablesImpl(d: Dra
     with(host) {
         if (hud || d.headEntity != 0) return
         val isMirror = o.reflectionProbe?.isMirror == true
+        val transparentShadowsEnabled = WorldRenderOptimization.isTransparentShadowCastingEnabled(
+            deviceTier = deviceTier,
+            budgetTier = currentBudget.tier,
+            batterySaverEnabled = effectiveBatterySaver,
+        )
         val allFacesPbrBlend = d.appliedPbrAlpha.isNotEmpty() && d.appliedPbrAlpha.all { it == AlphaMode.BLEND.name }
         val primaryCastShadows = WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
             isCompanionBlendEntity = false,
             objectCastShadows = d.appliedCastShadows,
             allFacesPbrBlend = allFacesPbrBlend,
+            transparentShadowsEnabled = transparentShadowsEnabled,
         )
-        if (d.appliedCastShadows != primaryCastShadows) {
+        if (d.appliedCastShadows != primaryCastShadows || d.appliedTransparentShadows != transparentShadowsEnabled) {
             d.appliedCastShadows = primaryCastShadows
-            setDrawnCastShadows(d, primaryCastShadows)
+            d.appliedTransparentShadows = transparentShadowsEnabled
+            setDrawnCastShadows(d, primaryCastShadows, transparentShadowsEnabled)
         }
         val plan = WorldRenderOptimization.resolveSplitRenderablePlan(
             shaderPaths = d.appliedShaderPath,
@@ -342,6 +349,8 @@ internal fun WorldRendererSceneSyncDelegate.syncDrawnSplitRenderablesImpl(d: Dra
                     castShadows = WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
                         isCompanionBlendEntity = isCompanionBlend,
                         objectCastShadows = primaryCastShadows,
+                        allFacesPbrBlend = if (isCompanionBlend) false else allFacesPbrBlend,
+                        transparentShadowsEnabled = transparentShadowsEnabled,
                     ),
                     addToScene = addToScene,
                 )
@@ -1259,6 +1268,32 @@ internal fun WorldRendererSceneSyncDelegate.resolvePbrAlphaModeNoFetch(o: SimObj
         if (override?.alphaMode != null) return override.alphaMode
         if (id != null && materialFetcher.peek(id) == null) return null
         return resolvePbrNoFetch(o, faceIndex)?.alphaMode
+    }
+}
+
+internal fun WorldRendererSceneSyncDelegate.resolvePbrShadowInfoNoFetch(
+    o: SimObject,
+    faceIndex: Int,
+): WorldRenderOptimization.PbrFaceShadowInfo? {
+    with(host) {
+        if (!isPbrEnabledForObject(o)) return null
+        val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
+        if (id == null && override == null) return null
+        if (id != null && materialFetcher.peek(id) == null) {
+            val overrideMode = override?.alphaMode ?: return null
+            return WorldRenderOptimization.PbrFaceShadowInfo(
+                alphaMode = overrideMode,
+                baseColorAlpha = override.baseColor?.getOrNull(3) ?: 1f,
+            )
+        }
+        val pbr = resolvePbrNoFetch(o, faceIndex) ?: return null
+        return WorldRenderOptimization.PbrFaceShadowInfo(
+            alphaMode = pbr.alphaMode,
+            baseColorAlpha = pbr.baseColor.getOrElse(3) { 1f },
+            transmissionFactor = pbr.transmissionFactor,
+            hasTransmissionMap = pbr.transmissionTextureId != null,
+        )
     }
 }
 

@@ -44,6 +44,7 @@ internal class Drawn(
     val morphTargetBuffer: MorphTargetBuffer? = null,
     val activeJointIndices: IntArray? = null,
     var appliedCastShadows: Boolean = true,
+    var appliedTransparentShadows: Boolean = false,
     val isSelfAvatar: Boolean = false,
     val isBodyAttachment: Boolean = false,
     val isSelfAttachment: Boolean = false,

@@ -943,13 +943,30 @@ internal class WorldRendererAvatarEffectsDelegate(
         }
     }
 
-    fun setDrawnCastShadows(d: Drawn, castShadows: Boolean) {
+    fun setDrawnCastShadows(
+        d: Drawn,
+        castShadows: Boolean,
+        transparentShadowsEnabled: Boolean = WorldRenderOptimization.isTransparentShadowCastingEnabled(
+            deviceTier = host.deviceTier,
+            budgetTier = host.currentBudget.tier,
+            batterySaverEnabled = host.effectiveBatterySaver,
+        ),
+    ) {
         with(host) {
             val primaryInst = rm.getInstance(d.entity)
             if (primaryInst != 0) rm.setCastShadows(primaryInst, castShadows)
             if (d.blendEntity != 0) {
                 val blendInst = rm.getInstance(d.blendEntity)
-                if (blendInst != 0) rm.setCastShadows(blendInst, false)
+                if (blendInst != 0) {
+                    rm.setCastShadows(
+                        blendInst,
+                        WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                            isCompanionBlendEntity = true,
+                            objectCastShadows = castShadows,
+                            transparentShadowsEnabled = transparentShadowsEnabled,
+                        ),
+                    )
+                }
             }
             if (d.headEntity != 0) {
                 val headInst = rm.getInstance(d.headEntity)

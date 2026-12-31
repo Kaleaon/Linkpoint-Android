@@ -9,6 +9,7 @@ material {
     instanced : true,
     depthWrite : false,
     transparency : default,
+    transparentShadow : true,
     doubleSided : false,
     postLightingBlending : add,
     specularAntiAliasing : true,

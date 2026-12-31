@@ -56,6 +56,7 @@ internal class FilamentBatchHandle(
     val primaryFaceIndices: IntArray,
     val boundMaterialInstances: List<MaterialInstance>,
     val ownedMaterialInstances: List<MaterialInstance>,
+    var appliedBlendCastShadows: Boolean = false,
 )
 
 internal class StaticInstancePool(
@@ -247,9 +248,28 @@ internal class StaticInstancePool(
             )
 
             dirtyBatchCoordinator.clearDirtyBatches()
+            val transparentShadowsEnabled = WorldRenderOptimization.isTransparentShadowCastingEnabled(
+                deviceTier = deviceTier,
+                budgetTier = currentBudget.tier,
+                batterySaverEnabled = effectiveBatterySaver,
+            )
             var batchCalls = 0
             var batchTris = 0
             stickyPool.forEachBatch { batch ->
+                if (batch.handle.blendEntity != 0) {
+                    val desiredBlendShadows = WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                        isCompanionBlendEntity = true,
+                        objectCastShadows = batch.key.castShadows,
+                        transparentShadowsEnabled = transparentShadowsEnabled,
+                    )
+                    if (batch.handle.appliedBlendCastShadows != desiredBlendShadows) {
+                        val blendInst = rm.getInstance(batch.handle.blendEntity)
+                        if (blendInst != 0) {
+                            rm.setCastShadows(blendInst, desiredBlendShadows)
+                        }
+                        batch.handle.appliedBlendCastShadows = desiredBlendShadows
+                    }
+                }
                 val perInstanceTris = batch.faces.sumOf { it.indexCount / 3 }
                 batchCalls += batch.faces.size
                 batchTris += perInstanceTris * batch.activeCount
@@ -539,7 +559,18 @@ internal class StaticInstancePool(
 
             var blendEntity = 0
             var blendInstanceBuffer: InstanceBuffer? = null
+            var appliedBlendCastShadows = false
             if (splitPlan.isMixed) {
+                val transparentShadowsEnabled = WorldRenderOptimization.isTransparentShadowCastingEnabled(
+                    deviceTier = deviceTier,
+                    budgetTier = currentBudget.tier,
+                    batterySaverEnabled = effectiveBatterySaver,
+                )
+                appliedBlendCastShadows = WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                    isCompanionBlendEntity = true,
+                    objectCastShadows = key.castShadows,
+                    transparentShadowsEnabled = transparentShadowsEnabled,
+                )
                 val bBuf = InstanceBuffer.Builder(count)
                     .localTransforms(transforms)
                     .build(engine)
@@ -559,7 +590,7 @@ internal class StaticInstancePool(
                     .boundingBox(unionBox)
                     .priority(splitPlan.blendPriority ?: FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
                     .culling(true)
-                    .castShadows(false)
+                    .castShadows(appliedBlendCastShadows)
                     .receiveShadows(shadowsSupported)
                 splitPlan.blendWaterLayerMaskValues?.let { layerValues ->
                     bb.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, layerValues)
@@ -580,6 +611,7 @@ internal class StaticInstancePool(
                     primaryFaceIndices = splitPlan.primaryFaceIndices,
                     boundMaterialInstances = boundMaterialInstances,
                     ownedMaterialInstances = ownedMaterialInstances,
+                    appliedBlendCastShadows = appliedBlendCastShadows,
                 ),
                 faces = faces,
                 materialInstances = materialInstances,
