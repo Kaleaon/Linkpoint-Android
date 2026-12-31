@@ -398,6 +398,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     neighborDrawn.clear()
     ownedDrawnGeometryTracker.clear()
     frameCounters.reset()
+    offscreenFrameCounters.reset()
     lastPostPassTelemetry.reset()
     dynamicDrawnIndex.clear()
     pendingTextureIndex.clear()
@@ -1661,6 +1662,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
         destroyAllNeighborDrawnObjects()
         ownedDrawnGeometryTracker.clear()
         frameCounters.reset()
+        offscreenFrameCounters.reset()
         lastPostPassTelemetry.reset()
         dynamicDrawnIndex.clear()
         readyAttachmentsVersion++

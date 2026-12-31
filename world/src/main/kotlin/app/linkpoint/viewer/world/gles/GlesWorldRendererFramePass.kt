@@ -22,6 +22,7 @@ import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
     val lib = shaders ?: return
     frameCounters.reset()
+    offscreenFrameCounters.reset()
     godRaysExecutedThisFrame = false
     refractionCapturedThisFrame = false
     val animNowNanos = if (freezeFrameEnabled && lastSimFrameNanos != 0L) lastSimFrameNanos else frameTimeNanos
@@ -215,7 +216,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         deviceTier = deviceTier,
         structuralVersion = session.scene.structuralVersion,
         hasDynamicSceneMotion = sunShadowSceneMotionDirty,
-        counters = frameCounters,
+        counters = offscreenFrameCounters,
         cameraPosX = lastCameraPose.eye.x,
         cameraPosY = lastCameraPose.eye.y,
         cameraPosZ = lastCameraPose.eye.z,
@@ -267,7 +268,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         deviceTier = deviceTier,
         structuralVersion = session.scene.structuralVersion,
         hasDynamicSceneMotion = projectorShadowSceneMotionDirty,
-        counters = frameCounters,
+        counters = offscreenFrameCounters,
         cameraPosX = lastCameraPose.eye.x,
         cameraPosY = lastCameraPose.eye.y,
         cameraPosZ = lastCameraPose.eye.z,
@@ -706,7 +707,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                 adaptiveExposureEv = adaptiveExposureEv,
                 fovDegrees = fovDegrees,
                 aspect = aspect,
-                counters = frameCounters,
+                counters = offscreenFrameCounters,
                 referenceGrade = resolvedGrade.referenceGrade,
                 splitWipeEnabled = resolvedGrade.splitWipeEnabled,
                 splitWipeRatio = resolvedGrade.splitRatio,
@@ -944,6 +945,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                 restoreViewportY = vy,
                 restoreWidth = vw,
                 restoreHeight = vh,
+                counters = offscreenFrameCounters,
             ) { faceVp, faceSkyVp, faceCamPos ->
                 capturedFace = true
                 val probeClearRgb = resolveGlesClearColor(
@@ -989,7 +991,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                             aurora,
                             directToneMap = probeCaptureColorSpace.directToneMap,
                             allowAurora = false,
-                            counters = frameCounters,
+                            counters = offscreenFrameCounters,
                         )
                     }
                     if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
@@ -1008,7 +1010,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                             lightColorInt = lightColorIntBuf,
                             projectors = activeProjectors,
                             projectorBuffers = projectorUniformBuffers,
-                            counters = frameCounters,
+                            counters = offscreenFrameCounters,
                             skyIbl = skyIblManager,
                             iblAmbiance = localProbeAmbiance.currentAmbiance,
                             waterClipZ = GlesUniformBuffers.NO_WATER_CLIP_Z,
@@ -1040,7 +1042,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                             cameraPos = faceCamPos,
                             viewProj = faceVp,
                             batches = probeOpaqueBatches,
-                            counters = frameCounters,
+                            counters = offscreenFrameCounters,
                         )
                         drawTransmissiveReflectionBucket(
                             items = probeTransmissive,
@@ -1254,7 +1256,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                 aurora,
                                 directToneMap = mirrorCaptureColorSpace.directToneMap,
                                 allowAurora = false,
-                                counters = frameCounters,
+                                counters = offscreenFrameCounters,
                             )
                         }
                         if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
@@ -1273,7 +1275,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                 lightColorInt = lightColorIntBuf,
                                 projectors = activeProjectors,
                                 projectorBuffers = projectorUniformBuffers,
-                                counters = frameCounters,
+                                counters = offscreenFrameCounters,
                                 skyIbl = skyIblManager,
                                 iblAmbiance = localProbeAmbiance.currentAmbiance,
                                 waterClipZ = GlesUniformBuffers.NO_WATER_CLIP_Z,
@@ -1318,7 +1320,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                             cameraPos = mirrorPass.mirrorCamPos,
                             viewProj = mirrorPass.mirrorViewProjMat,
                             batches = mirrorOpaqueBatches,
-                            counters = frameCounters,
+                            counters = offscreenFrameCounters,
                             suppressUnderwaterCamFog = suppressMirrorUnderwaterFog,
                         )
                         if (effectiveFilter.showWater && effectiveFilter.isolatedLocalId == null) {
@@ -1350,7 +1352,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                 planarReflectionMatrix = null,
                                 planarReflectionMaxLod = 0f,
                                 regionDisplacers = waterPrimRenderer.regionDisplacerCuts(lighting.waterHeight),
-                                counters = frameCounters,
+                                counters = offscreenFrameCounters,
                                 underwaterCameraZ = viewCamPos[2],
                                 waterPrimEffectsEnabled = mirrorWaterPrimEffectsEnabled,
                             )
@@ -1383,7 +1385,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                     isTransparentPass = true,
                                     cameraPos = mirrorPass.mirrorCamPos,
                                     viewProj = mirrorPass.mirrorViewProjMat,
-                                    counters = frameCounters,
+                                    counters = offscreenFrameCounters,
                                     suppressUnderwaterCamFog = suppressMirrorUnderwaterFog,
                                 )
                             } finally {
@@ -1932,7 +1934,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             timeSeconds = shaderTimeSeconds,
             aspect = vpAspect,
             linearOutput = linearSceneOutput,
-            counters = frameCounters,
+            counters = offscreenFrameCounters,
             sceneDepthTexId = godRaysDepthTexId,
             cameraNear = CAMERA_NEAR,
             cameraFar = CAMERA_FAR,

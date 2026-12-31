@@ -331,9 +331,9 @@ class GlesEnvironmentPasses(
     /**
      * Resident GPU texture byte estimate for environment-owned textures: ES 3.0 4-layer terrain
      * PBR arrays (`terrainPbrUploader`), the 64x64 `GL_LUMINANCE` `waterTerrainHeightTex` (4 KiB),
-     * the root `GL_LUMINANCE` `terrainCompTex` (1 Bpp), and neighbor `GL_LUMINANCE` `compTex` maps
-     * (1 Bpp). Zero-allocation when no neighbors are present and null-safe against
-     * `Unsafe.allocateInstance` fixtures.
+     * the root `GL_LUMINANCE` `terrainCompTex` (1 Bpp), neighbor `GL_LUMINANCE` `compTex` maps
+     * (1 Bpp), and the active `waterRippleField` RGBA texture. Zero-allocation when no neighbors
+     * are present and null-safe against `Unsafe.allocateInstance` fixtures.
      */
     val estimatedGpuTextureBytes: Long
         get() {
@@ -355,6 +355,8 @@ class GlesEnvironmentPasses(
                     }
                 }
             }
+            val ripple: GlesWaterRippleField? = waterRippleField
+            total += ripple?.allocatedBytes ?: 0L
             return total
         }
     val lightViewProjMatrix: FloatArray get() = shadowLightViewProj
