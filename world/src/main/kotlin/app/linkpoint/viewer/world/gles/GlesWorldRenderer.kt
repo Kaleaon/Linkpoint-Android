@@ -87,6 +87,7 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.world.createViewportTouchController
 import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
@@ -269,6 +270,7 @@ class GlesWorldRenderer(
     )
     internal val drawn = HashMap<Long, GlesDrawnObject>()
     internal val neighborDrawn = HashMap<app.linkpoint.viewer.world.shared.RegionObjectKey, GlesDrawnObject>()
+    internal val neighborTrimCooldown = app.linkpoint.viewer.world.shared.NeighborTrimCooldown()
     internal val neighborSceneStructuralVersions = HashMap<Long, Long>()
     internal val dynamicDrawnIndex = GlesDynamicDrawnIndex()
     internal val animatedDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.animatedDrawnIds
@@ -1216,7 +1218,7 @@ class GlesWorldRenderer(
         sv.virtualNodesProvider = { w, h -> buildVirtualAccessibilityNodes(w, h) }
         sv.virtualNodeClickHandler = { node, w, h -> handleVirtualNodeClick(node, w, h) }
         activeTouchController?.dispatchCancel()
-        val touchController = createTouchController().apply {
+        val touchController = createViewportTouchController(context).apply {
             setTouchInputSuppressed(viewportTouchSuppressed)
         }
         activeTouchController = touchController

@@ -2,11 +2,14 @@ package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.resolveEtchedDividerColors
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.resolveHighContrastShellRuleWidth
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -201,6 +204,76 @@ class PressHighContrastRulesTest {
                     assertEquals("Standard Press cardShape must be RectangleShape", RectangleShape, stdLook.cardShape)
                     assertEquals("High Contrast Press cardShape must be RectangleShape", RectangleShape, hcLook.cardShape)
                 }
+            }
+        }
+    }
+
+    @Test
+    fun retroBevelDividersDisableEtchedBevelInHighContrastAndCalibrateStandardEdges() {
+        val palettes = listOf(
+            Palettes.byKey("winamp_classic"),
+            Palettes.byKey("retro_os"),
+            Palettes.byKey("material_design_light"),
+            Palettes.byKey("material_design_dark"),
+        )
+        for (pack in listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)) {
+            for (palette in palettes) {
+                val stdCs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+                val stdExtra = buildLinkpointExtraColors(palette, pack, stdCs, highContrast = false)
+                val stdLook = LookResolver.resolve(pack, stdCs, stdExtra, highContrast = false)
+
+                val stdSingle = resolveThemedDividerStyle(stdLook, style = ThemedDividerStyle.SINGLE)
+                assertTrue("${pack.key}/${palette.key} standard SINGLE must use etched bevel", stdSingle.isEtchedBevel)
+
+                val etched = resolveEtchedDividerColors(
+                    isLight = stdExtra.isLight,
+                    colorScheme = stdCs,
+                    specularHighlight = stdExtra.specularHighlight,
+                )
+                val primaryEdge = if (stdExtra.isLight) etched.outerDark else etched.outerLight
+                val elevatedSurfaces = listOf(
+                    "surface" to stdCs.surface,
+                    "surfaceContainer" to stdCs.surfaceContainer,
+                    "surfaceContainerHigh" to stdCs.surfaceContainerHigh,
+                    "surfaceContainerHighest" to stdCs.surfaceContainerHighest,
+                )
+                for ((surfaceName, surface) in elevatedSurfaces) {
+                    val ratio = ColorContrast.contrastRatio(primaryEdge.compositeOver(surface), surface)
+                    assertTrue(
+                        "${pack.key}/${palette.key} etched primary edge on $surfaceName must meet 3.0:1, got $ratio",
+                        ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
+                    )
+                }
+
+                // Explicit highContrast = true on a standard look must disable etched bevel and hit 4.5:1
+                val explicitHc = resolveThemedDividerStyle(
+                    look = stdLook,
+                    style = ThemedDividerStyle.SINGLE,
+                    surfaceColor = stdCs.surfaceContainerHighest,
+                    highContrast = true,
+                )
+                assertFalse("${pack.key}/${palette.key} explicit HC SINGLE must disable etched bevel", explicitHc.isEtchedBevel)
+                assertTrue("${pack.key}/${palette.key} explicit HC thickness must be >= 2.dp", explicitHc.thickness >= 2.dp)
+                assertTrue(
+                    "${pack.key}/${palette.key} explicit HC color must meet 4.5:1",
+                    ColorContrast.contrastRatio(explicitHc.color, stdCs.surfaceContainerHighest) >= 4.5 - 0.01,
+                )
+
+                // look.highContrast = true with default parameter must also disable etched bevel and hit 4.5:1
+                val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, pack, hcCs, highContrast = true)
+                val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, highContrast = true)
+                val lookHc = resolveThemedDividerStyle(
+                    look = hcLook,
+                    style = ThemedDividerStyle.SINGLE,
+                    surfaceColor = hcCs.surfaceContainerHighest,
+                )
+                assertFalse("${pack.key}/${palette.key} look HC SINGLE must disable etched bevel", lookHc.isEtchedBevel)
+                assertTrue("${pack.key}/${palette.key} look HC thickness must be >= 2.dp", lookHc.thickness >= 2.dp)
+                assertTrue(
+                    "${pack.key}/${palette.key} look HC color must meet 4.5:1",
+                    ColorContrast.contrastRatio(lookHc.color, hcCs.surfaceContainerHighest) >= 4.5 - 0.01,
+                )
             }
         }
     }
