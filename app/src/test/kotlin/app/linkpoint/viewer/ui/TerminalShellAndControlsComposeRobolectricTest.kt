@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -23,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -49,6 +51,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ChromeProfile
@@ -1426,5 +1429,39 @@ class TerminalShellAndControlsComposeRobolectricTest {
         val hcStackedDividerBounds = composeRule.onNodeWithTag("adaptive_probe_divider").getUnclippedBoundsInRoot()
         assertTrue("Expected full-width stacked divider (> 200dp), got ${hcStackedDividerBounds.width}", hcStackedDividerBounds.width > 200.dp)
         assertTrue("Expected 2dp High Contrast stacked adaptive divider height, got ${hcStackedDividerBounds.height}", hcStackedDividerBounds.height in 1.75.dp..2.25.dp)
+    }
+
+    @Test
+    fun virtualTouchJoystickRendersAndUsesButtonShapeCaptureRingUnderTerminal() {
+        var observedCaptureShape: Shape? = null
+        var observedButtonShape: Shape? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = darkPalette,
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                val look = LocalLinkpointLook.current
+                observedCaptureShape = resolveJoystickCaptureShape(look)
+                observedButtonShape = look.buttonShape
+                VirtualTouchJoystick(
+                    horizontalMode = JoystickHorizontalMode.STRAFE,
+                    onStateChanged = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_touch_joystick").assertIsDisplayed()
+        assertNotNull(observedButtonShape)
+        assertEquals(
+            "Terminal joystick capture shape must match look.buttonShape",
+            observedButtonShape,
+            observedCaptureShape,
+        )
+        assertNotEquals(
+            "Terminal joystick capture shape must not fall back to CircleShape",
+            CircleShape,
+            observedCaptureShape,
+        )
     }
 }

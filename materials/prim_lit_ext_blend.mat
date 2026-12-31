@@ -10,6 +10,7 @@ material {
     blending : transparent,
     depthWrite : false,
     transparency : default,
+    transparentShadow : true,
     doubleSided : false,
     postLightingBlending : add,
     specularAntiAliasing : true,

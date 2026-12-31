@@ -10,6 +10,7 @@ Rejected patterns:
   - Even-backslash-escaped apostrophes (`\\'`, `\\\\'`, ...) in unquoted values
   - Redundant multi-backslash apostrophes (`\\\'`, `\\\\\'`, ...)
   - Unescaped double quotes (`"`) in unquoted values (including interior unescaped `"`)
+  - Backslash-escaped typographic curly apostrophes (`\’`, U+2019), which do not require escaping
   - Dangling trailing backslashes (odd trailing `\` count)
   - Duplicate resource keys (`string`, `plurals`, `string-array`) within the same
     locale directory (same file or across split `strings*.xml` files)
@@ -69,6 +70,9 @@ def _is_outer_quoted(text: str) -> bool:
     return True
 
 
+CURLY_APOSTROPHE = "\u2019"
+
+
 def find_string_escaping_issues(text: str) -> list[tuple[int, str, str, str]]:
     """Return `(char_offset, rule, pattern, detail)` for all AAPT2 escaping issues in `text`."""
     if not text or ("'" not in text and '"' not in text and "\\" not in text):
@@ -79,7 +83,8 @@ def find_string_escaping_issues(text: str) -> list[tuple[int, str, str, str]]:
 
     if outer_quoted:
         # Inside outer quotes: literal `'` and valid escapes (`\'`, `\"`, `\n`, `\uXXXX`, `\\`)
-        # are allowed; redundant multi-backslash apostrophes (`\\\'`, `\\\\\'`, ...) are rejected.
+        # are allowed; redundant multi-backslash apostrophes (`\\\'`, `\\\\\'`, ...) and
+        # backslash-escaped curly apostrophes (`\’`, U+2019) are rejected.
         backslashes = 0
         for idx, ch in enumerate(text):
             if ch == "\\":
@@ -93,6 +98,16 @@ def find_string_escaping_issues(text: str) -> list[tuple[int, str, str, str]]:
                         "redundant_backslash_apostrophe",
                         seq,
                         f"redundant multi-backslash apostrophe ({seq}, {backslashes} backslashes)",
+                    )
+                )
+            elif ch == CURLY_APOSTROPHE and backslashes % 2 == 1:
+                seq = "\\" * backslashes + ch
+                issues.append(
+                    (
+                        idx,
+                        "escaped_curly_apostrophe",
+                        seq,
+                        f"invalid backslash-escaped curly apostrophe ({seq}); U+2019 does not require escaping",
                     )
                 )
             backslashes = 0
@@ -148,6 +163,16 @@ def find_string_escaping_issues(text: str) -> list[tuple[int, str, str, str]]:
                         f"unescaped double quote ({seq}) in unquoted value",
                     )
                 )
+        elif ch == CURLY_APOSTROPHE and backslashes % 2 == 1:
+            seq = "\\" * backslashes + ch
+            issues.append(
+                (
+                    idx,
+                    "escaped_curly_apostrophe",
+                    seq,
+                    f"invalid backslash-escaped curly apostrophe ({seq}); U+2019 does not require escaping",
+                )
+            )
         backslashes = 0
 
     if backslashes % 2 == 1:
