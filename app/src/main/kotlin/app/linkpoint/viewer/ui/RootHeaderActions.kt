@@ -370,14 +370,13 @@ internal fun HeaderActionIcons(
             val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
             val voice = host.session.voice
             val voiceState by voice.state.collectAsStateWithLifecycle()
-            val voiceParticipants by voice.participants.collectAsStateWithLifecycle()
+            val activeSpeakers by voice.activeSpeakerCount.collectAsStateWithLifecycle()
             val voiceMicMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
             val voiceListenOnly by voice.listenOnly.collectAsStateWithLifecycle()
             val voiceModeratorMuted by voice.moderatorMuted.collectAsStateWithLifecycle()
             val voicePttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
             val voicePttActive by voice.pttActive.collectAsStateWithLifecycle()
             val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsStateWithLifecycle()
-            val activeSpeakers = voiceParticipants.values.count { it.speaking }
 
             val soundIndicator = resolveHeaderSoundIndicator(
                 audioSettings = audioSettings,
