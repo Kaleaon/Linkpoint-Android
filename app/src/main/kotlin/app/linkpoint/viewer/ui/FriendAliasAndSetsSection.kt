@@ -139,9 +139,10 @@ internal fun contactSetSwatchCheckTint(
     swatchColor: Color,
     preferred: Color,
     alternate: Color,
+    textFloor: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color = ColorContrast.bestOnColor(
     container = swatchColor,
     preferred = preferred,
     alternate = alternate,
-    minRatio = ColorContrast.WCAG_AA_TEXT,
+    minRatio = textFloor,
 )
