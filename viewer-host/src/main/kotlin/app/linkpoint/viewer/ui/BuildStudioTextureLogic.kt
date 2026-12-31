@@ -256,11 +256,21 @@ object BuildStudioTextureLogic {
         1024 to 512,
     )
 
-    /** Clamps a UV repeat scale to `[MIN_UV_REPEAT, MAX_UV_REPEAT]`, returning `1f` for non-finite inputs. */
+    /**
+     * Clamps a UV repeat scale magnitude into `[MIN_UV_REPEAT, MAX_UV_REPEAT]` while preserving
+     * negative signs for horizontally or vertically flipped textures. Returns `1f` for non-finite
+     * inputs and `+MIN_UV_REPEAT` for `0f` / `-0f`.
+     */
     fun clampUvRepeat(value: Float): Float {
         if (!value.isFinite()) return DEFAULT_UV_REPEAT
-        return value.coerceIn(MIN_UV_REPEAT, MAX_UV_REPEAT)
+        if (value == 0f) return MIN_UV_REPEAT
+        val sign = if (value < 0f) -1f else 1f
+        val magnitude = abs(value).coerceIn(MIN_UV_REPEAT, MAX_UV_REPEAT)
+        return sign * magnitude
     }
+
+    /** Clamps a UV repeat scale to non-zero magnitude and negates it to toggle horizontal/vertical flip. */
+    fun flipUvRepeat(value: Float): Float = -clampUvRepeat(value)
 
     /** Clamps a UV offset to `[-1f, 1f]`, returning `0f` for non-finite inputs. */
     fun clampUvOffset(value: Float): Float {
@@ -277,13 +287,14 @@ object BuildStudioTextureLogic {
         return wrapped.coerceIn(MIN_UV_ROTATION_DEG, MAX_UV_ROTATION_DEG)
     }
 
-    /** Quantizes a UV repeat value to the nearest positive multiple of [step] within repeat bounds. */
+    /** Quantizes a UV repeat value to the nearest non-zero multiple of [step] within repeat bounds, preserving sign. */
     fun snapUvRepeat(value: Float, step: Float = UV_REPEAT_SNAP_STEP): Float {
         val clamped = clampUvRepeat(value)
         if (!step.isFinite() || step <= 0f) return clamped
+        val sign = if (clamped < 0f) -1f else 1f
         val minStep = step.coerceAtLeast(MIN_UV_REPEAT)
-        val snapped = (clamped / step).roundToInt() * step
-        return snapped.coerceIn(minStep, MAX_UV_REPEAT)
+        val snappedMag = (abs(clamped) / step).roundToInt() * step
+        return sign * snappedMag.coerceIn(minStep, MAX_UV_REPEAT)
     }
 
     /**
@@ -484,29 +495,33 @@ object BuildStudioTextureLogic {
         val safeZoom = if (zoomChange.isFinite() && zoomChange > 0f) zoomChange else 1f
         val baseRepU = clampUvRepeat(raw.repeatU)
         val baseRepV = clampUvRepeat(raw.repeatV)
+        val signU = if (baseRepU < 0f) -1f else 1f
+        val signV = if (baseRepV < 0f) -1f else 1f
+        val magU = abs(baseRepU)
+        val magV = abs(baseRepV)
         val (nextRepU, nextRepV) = if (lockAspect) {
             val invZoom = 1f / safeZoom
-            val candidateU = baseRepU * invZoom
-            val candidateV = baseRepV * invZoom
+            val candidateU = magU * invZoom
+            val candidateV = magV * invZoom
             val clampedFactor = when {
                 candidateU < MIN_UV_REPEAT || candidateV < MIN_UV_REPEAT -> {
-                    maxOf(MIN_UV_REPEAT / baseRepU, MIN_UV_REPEAT / baseRepV)
+                    maxOf(MIN_UV_REPEAT / magU, MIN_UV_REPEAT / magV)
                 }
 
                 candidateU > MAX_UV_REPEAT || candidateV > MAX_UV_REPEAT -> {
-                    minOf(MAX_UV_REPEAT / baseRepU, MAX_UV_REPEAT / baseRepV)
+                    minOf(MAX_UV_REPEAT / magU, MAX_UV_REPEAT / magV)
                 }
 
                 else -> invZoom
             }
-            clampUvRepeat(baseRepU * clampedFactor) to clampUvRepeat(baseRepV * clampedFactor)
+            clampUvRepeat(signU * magU * clampedFactor) to clampUvRepeat(signV * magV * clampedFactor)
         } else {
             val safeUBias = if (scaleUBias.isFinite() && scaleUBias > 0f) scaleUBias else 1f
             val safeVBias = if (scaleVBias.isFinite() && scaleVBias > 0f) scaleVBias else 1f
             val zoomDelta = (1f / safeZoom) - 1f
             val factorU = (1f + zoomDelta * safeUBias).coerceAtLeast(0.1f)
             val factorV = (1f + zoomDelta * safeVBias).coerceAtLeast(0.1f)
-            clampUvRepeat(baseRepU * factorU) to clampUvRepeat(baseRepV * factorV)
+            clampUvRepeat(signU * magU * factorU) to clampUvRepeat(signV * magV * factorV)
         }
 
         val safeRotDelta = if (rotationDeltaDeg.isFinite()) rotationDeltaDeg else 0f
@@ -533,8 +548,12 @@ object BuildStudioTextureLogic {
         val safeCanvas = if (canvasSizePx.isFinite() && canvasSizePx > 0f) canvasSizePx else 1f
         val du = if (deltaPxU.isFinite()) deltaPxU / safeCanvas else 0f
         val dv = if (deltaPxV.isFinite()) deltaPxV / safeCanvas else 0f
-        val nextRepU = clampUvRepeat(raw.repeatU * (1f - du * 1.5f).coerceIn(0.5f, 2f))
-        val nextRepV = clampUvRepeat(raw.repeatV * (1f - dv * 1.5f).coerceIn(0.5f, 2f))
+        val baseRepU = clampUvRepeat(raw.repeatU)
+        val baseRepV = clampUvRepeat(raw.repeatV)
+        val signU = if (baseRepU < 0f) -1f else 1f
+        val signV = if (baseRepV < 0f) -1f else 1f
+        val nextRepU = clampUvRepeat(signU * abs(baseRepU) * (1f - du * 1.5f).coerceIn(0.5f, 2f))
+        val nextRepV = clampUvRepeat(signV * abs(baseRepV) * (1f - dv * 1.5f).coerceIn(0.5f, 2f))
         return raw.copy(repeatU = nextRepU, repeatV = nextRepV)
     }
 
@@ -548,7 +567,7 @@ object BuildStudioTextureLogic {
         offsetV = clampUvOffset(current.offsetV + if (deltaV.isFinite()) deltaV else 0f),
     )
 
-    /** Discrete TalkBack / keyboard repeat step helper honoring aspect lock and optional 0.25 snap. */
+    /** Discrete TalkBack / keyboard repeat step helper honoring aspect lock, sign preservation, and optional 0.25 snap. */
     fun stepUvRepeat(
         current: UvTransformState,
         deltaU: Float,
@@ -560,13 +579,20 @@ object BuildStudioTextureLogic {
         val safeDv = if (deltaV.isFinite()) deltaV else 0f
         val baseU = clampUvRepeat(current.repeatU)
         val baseV = clampUvRepeat(current.repeatV)
+        val signU = if (baseU < 0f) -1f else 1f
+        val signV = if (baseV < 0f) -1f else 1f
+        val magU = abs(baseU)
+        val magV = abs(baseV)
         val (nextU, nextV) = if (lockAspect) {
             val primaryDelta = if (safeDu != 0f) safeDu else safeDv
-            val targetU = clampUvRepeat(baseU + primaryDelta)
-            val ratio = if (baseU > 0f) targetU / baseU else 1f
-            targetU to clampUvRepeat(baseV * ratio)
+            val targetMagU = (magU + primaryDelta).coerceIn(MIN_UV_REPEAT, MAX_UV_REPEAT)
+            val ratio = if (magU > 0f) targetMagU / magU else 1f
+            val targetMagV = (magV * ratio).coerceIn(MIN_UV_REPEAT, MAX_UV_REPEAT)
+            clampUvRepeat(signU * targetMagU) to clampUvRepeat(signV * targetMagV)
         } else {
-            clampUvRepeat(baseU + safeDu) to clampUvRepeat(baseV + safeDv)
+            val targetMagU = (magU + safeDu).coerceIn(MIN_UV_REPEAT, MAX_UV_REPEAT)
+            val targetMagV = (magV + safeDv).coerceIn(MIN_UV_REPEAT, MAX_UV_REPEAT)
+            clampUvRepeat(signU * targetMagU) to clampUvRepeat(signV * targetMagV)
         }
         return current.copy(
             repeatU = if (snapRepeatQuarter) snapUvRepeat(nextU) else nextU,

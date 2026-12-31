@@ -1038,7 +1038,9 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
 
         is Incoming.ParcelMediaCommand -> applyMediaCommand(m)
 
-        is Incoming.GenericStreaming -> onGenericStreaming(m)
+        is Incoming.GenericStreaming -> {
+            val _ = onGenericStreaming(m)
+        }
 
         is Incoming.DirPlacesReply,
         is Incoming.DirLandReply,
