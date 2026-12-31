@@ -1140,6 +1140,7 @@ class OfflineSceneBuildBackend(
         val parentUuid = obj.fullId ?: UUID(0L, localId)
         val existing = state.taskInventoryFor(localId)
         val assetId = UUID.randomUUID()
+        val scriptDefaults = state.defaultCreationPermissions.scripts.sanitized()
         val item = TaskInventoryItem(
             itemId = UUID.randomUUID(),
             parentId = parentUuid,
@@ -1149,8 +1150,10 @@ class OfflineSceneBuildBackend(
             assetType = 10,
             invType = 10,
             ownerMask = InventoryPermissions.PERM_ALL,
-            nextOwnerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+            nextOwnerMask = scriptDefaults.nextOwnerMask,
             baseMask = InventoryPermissions.PERM_ALL,
+            groupMask = scriptDefaults.groupMask,
+            everyoneMask = scriptDefaults.everyoneMask,
         )
         return state.commitMutation(
             kind = OfflineSceneEditKind.CONTENTS,
@@ -1172,6 +1175,7 @@ class OfflineSceneBuildBackend(
         val parentUuid = obj.fullId ?: UUID(0L, localId)
         val existing = state.taskInventoryFor(localId)
         val assetId = UUID.randomUUID()
+        val notecardDefaults = state.defaultCreationPermissions.notecards.sanitized()
         val item = TaskInventoryItem(
             itemId = UUID.randomUUID(),
             parentId = parentUuid,
@@ -1181,8 +1185,10 @@ class OfflineSceneBuildBackend(
             assetType = 7,
             invType = 7,
             ownerMask = InventoryPermissions.PERM_ALL,
-            nextOwnerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+            nextOwnerMask = notecardDefaults.nextOwnerMask,
             baseMask = InventoryPermissions.PERM_ALL,
+            groupMask = notecardDefaults.groupMask,
+            everyoneMask = notecardDefaults.everyoneMask,
         )
         return state.commitMutation(
             kind = OfflineSceneEditKind.CONTENTS,

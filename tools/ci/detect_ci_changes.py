@@ -839,6 +839,16 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append("Running Filament matc setup, Android app checks, and library unit tests.")
         else:
             lines.append("Running Filament matc setup, Android app checks, and library unit tests (shader/material changes detected).")
+    elif job == "lib-unit-tests":
+        if not flags["app"]:
+            lines.append("No app, core main, or material changes detected; skipping Android SDK and sharded library unit tests.")
+        else:
+            lines.append("Running Android SDK setup and sharded Android library unit tests.")
+    elif job == "app-benchmark-dex-check":
+        if not flags["app"]:
+            lines.append("No app, core main, or material changes detected; skipping Android SDK and benchmark DEX merge check.")
+        else:
+            lines.append("Running Android SDK setup and benchmark DEX merge verification.")
     elif job == "app-unit-tests":
         if not flags["app"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK and sharded app unit tests.")
@@ -1149,6 +1159,8 @@ def main(argv: list[str] | None = None) -> int:
             "core-and-mockgrid",
             "android-spotless",
             "app-checks",
+            "lib-unit-tests",
+            "app-benchmark-dex-check",
             "app-unit-tests",
             "app-roborazzi",
             "app-lint-debug",

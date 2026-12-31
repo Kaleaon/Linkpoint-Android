@@ -288,6 +288,19 @@ class LocalProbeCapturePass(
     /** Number of ready probe cubemaps currently retained in the LRU cache. */
     val cachedProbeCount: Int get() = scheduler.cachedCount
 
+    private val deferredRenderTargets = PreViewPassDeferredResourceQueue<RenderTarget, Unit>(
+        destroyRenderTarget = { engine.destroyRenderTarget(it) },
+        destroyMaterialInstance = {},
+    )
+
+    /**
+     * Retires `RenderTarget`s submitted during the completed frame. Call strictly after
+     * `Renderer.endFrame()` on the Filament render thread.
+     */
+    fun onFrameCompleted() {
+        deferredRenderTargets.onFrameCompleted()
+    }
+
     /** True when PCF directional shadowing is currently enabled on the offscreen probe [View]. */
     val isShadowingEnabled: Boolean get() = shadowingEnabled
 
@@ -657,7 +670,7 @@ class LocalProbeCapturePass(
                 shReadbackUnsupported = true
                 return
             }
-            engine.destroyRenderTarget(target)
+            deferredRenderTargets.enqueueRenderTarget(target)
         }
     }
 
@@ -732,9 +745,15 @@ class LocalProbeCapturePass(
         return LocalProbeReady(texture = texture, shIrradiance = readyShByTexture[texture])
     }
 
-    private fun destroyFaceRenderTarget() {
+    private fun destroyFaceRenderTarget(deferDestruction: Boolean = false) {
         view.renderTarget = null
-        activeFaceRenderTarget?.let { engine.destroyRenderTarget(it) }
+        activeFaceRenderTarget?.let { target ->
+            if (deferDestruction) {
+                deferredRenderTargets.enqueueRenderTarget(target)
+            } else {
+                engine.destroyRenderTarget(target)
+            }
+        }
         activeFaceRenderTarget = null
     }
 
@@ -902,7 +921,7 @@ class LocalProbeCapturePass(
                 }
                 applyFaceLookAt(center, action.faceIndex)
                 renderer.render(view)
-                destroyFaceRenderTarget()
+                destroyFaceRenderTarget(deferDestruction = true)
 
                 val isLastFace = action.faceIndex == LocalProbeCaptureScheduler.FACE_COUNT - 1
                 if (isLastFace) {
@@ -1078,6 +1097,7 @@ class LocalProbeCapturePass(
             prefilterPass.destroy()
         }
         engine.destroyView(view)
+        deferredRenderTargets.flushAll()
         engine.destroyCameraComponent(cameraEntity)
         EntityManager.get().destroy(cameraEntity)
     }

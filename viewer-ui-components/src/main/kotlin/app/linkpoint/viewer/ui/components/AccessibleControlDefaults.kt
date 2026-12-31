@@ -705,12 +705,17 @@ object AccessibleControlsDefaults {
         primary: Color,
         error: Color,
         outlineVariant: Color,
+        brutalist: Boolean = false,
     ): MilestoneAccessibleColors {
-        val itemBg = if (reached) surfaceVariant.copy(alpha = 0.5f) else Color.Transparent
-        val effectiveBg = if (reached) {
-            ColorContrast.blend(surface, surfaceVariant, 0.5f)
-        } else {
-            surface.copy(alpha = 1f)
+        val effectiveBg = when {
+            !reached -> surface.copy(alpha = 1f)
+            brutalist -> surfaceVariant.copy(alpha = 1f)
+            else -> ColorContrast.blend(surface, surfaceVariant, 0.5f)
+        }
+        val itemBg = when {
+            !reached -> Color.Transparent
+            brutalist -> effectiveBg
+            else -> surfaceVariant.copy(alpha = 0.5f)
         }
         val rawAccent = if (isFailed) error else primary
         val rawBorder = if (reached) rawAccent else outlineVariant
@@ -787,12 +792,15 @@ object AccessibleControlsDefaults {
         outlineVariant: Color,
         tonalFloating: Boolean = false,
         overlaySurfaceAlpha: Float = HUD_OVERLAY_SURFACE_ALPHA,
+        brutalist: Boolean = false,
     ): MasterAudioMuteColors {
-        val floatingAlpha = overlaySurfaceAlpha.coerceIn(HUD_OVERLAY_SURFACE_ALPHA, 1f)
+        val floatingAlpha = if (brutalist) 1f else overlaySurfaceAlpha.coerceIn(HUD_OVERLAY_SURFACE_ALPHA, 1f)
         val rawContainer = when {
             !muted && tonalFloating -> ColorContrast.blend(surface, primaryContainer, 0.25f).copy(alpha = floatingAlpha)
+            !muted && brutalist -> primaryContainer.copy(alpha = 1f)
             !muted -> primaryContainer.copy(alpha = MAX_SUBTLE_CONTAINER_TINT_ALPHA)
             tonalFloating -> surface.copy(alpha = floatingAlpha)
+            brutalist -> surfaceContainer.copy(alpha = 1f)
             else -> surfaceContainer
         }
         val effectiveBg = if (rawContainer.alpha < 0.999f) {

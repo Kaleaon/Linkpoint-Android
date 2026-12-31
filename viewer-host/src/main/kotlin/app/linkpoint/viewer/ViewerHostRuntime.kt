@@ -212,6 +212,7 @@ internal class ViewerHostRuntime(
     @Volatile
     override var notificationIoDispatcher: CoroutineDispatcher,
     internal val persistenceIoDispatcher: CoroutineDispatcher,
+    internal val freeSpaceProviderOverride: ((File) -> Long)? = null,
 ) : ViewerHostRuntimeApi {
     internal lateinit var host: ViewerHost
 
@@ -553,6 +554,7 @@ internal class ViewerHostRuntime(
     )
 
     internal fun queryFreeDiskBytesFor(dir: File): Long {
+        freeSpaceProviderOverride?.let { return it(dir).coerceAtLeast(0L) }
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
         val resolved = target ?: app.cacheDir
