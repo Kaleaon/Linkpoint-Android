@@ -7595,12 +7595,22 @@ class UiLocalizationCoverageTest {
             File(repoRoot, "settings.gradle.kts").isFile,
         )
 
-        val baseValuesDir = File(resDir, "values")
-        val baseXmlFiles = baseValuesDir
-            .listFiles { file -> file.isFile && file.name.startsWith("strings") && file.name.endsWith(".xml") }
-            ?.sortedBy { it.name }
+        // Decentralization moved string catalogs out of :app into feature/viewer
+        // modules, so a named key may be defined in any module's base values
+        // catalog; AppViewerUiNamedResources resolves it against that module's
+        // R class. Collect definitions from every module, not just :app.
+        val baseXmlFiles = repoRoot
+            .listFiles()
+            ?.filter { it.isDirectory }
+            ?.flatMap { moduleDir ->
+                File(moduleDir, "src/main/res/values")
+                    .listFiles { file -> file.isFile && file.name.endsWith(".xml") }
+                    ?.toList()
+                    .orEmpty()
+            }
+            ?.sortedBy { it.path }
             .orEmpty()
-        assertTrue("Expected base strings*.xml catalogs in ${baseValuesDir.path}", baseXmlFiles.isNotEmpty())
+        assertTrue("Expected base values XML catalogs under ${repoRoot.path}", baseXmlFiles.isNotEmpty())
 
         val factory = DocumentBuilderFactory.newInstance()
         val baseXmlStrings = mutableSetOf<String>()
@@ -7618,7 +7628,7 @@ class UiLocalizationCoverageTest {
         }
 
         val stringCallRegex = Regex(
-            """\b(?:viewerStringResource|stringResByName)\s*\(\s*(?:name\s*=\s*)?"([a-z0-9_]+)"|\bgetStringByName\s*\(\s*(?:context\s*=\s*)?[^,()]+,\s*(?:name\s*=\s*)?"([a-z0-9_]+)"""",
+            """\b(?:viewerStringResource|stringResByName)\s*\(\s*(?:name\s*=\s*)?"([a-z0-9_]+)"|\bgetStringByName\s*\(\s*(?:context\s*=\s*)?[^,()]+,\s*(?:name\s*=\s*)?"([a-z0-9_]+)"|\blabelResName\s*=\s*"([a-z0-9_]+)"""",
             setOf(RegexOption.MULTILINE, RegexOption.DOT_MATCHES_ALL),
         )
         val pluralCallRegex = Regex(
@@ -7646,7 +7656,9 @@ class UiLocalizationCoverageTest {
                     val relPath = ktFile.relativeTo(repoRoot).invariantSeparatorsPath
                     val content = readUtf8(ktFile)
                     for (match in stringCallRegex.findAll(content)) {
-                        val key = match.groupValues[1].ifEmpty { match.groupValues[2] }
+                        val key = match.groupValues[1]
+                            .ifEmpty { match.groupValues[2] }
+                            .ifEmpty { match.groupValues[3] }
                         referencedStrings.getOrPut(key) { mutableListOf() } += relPath
                     }
                     for (match in pluralCallRegex.findAll(content)) {
@@ -7693,7 +7705,7 @@ class UiLocalizationCoverageTest {
             missingStringsInTable,
         )
         assertEquals(
-            "Every static named string key must exist in app/src/main/res/values/strings*.xml",
+            "Every static named string key must exist in some module src/main/res/values/*.xml",
             emptyList<String>(),
             missingStringsInXml,
         )
@@ -7703,7 +7715,7 @@ class UiLocalizationCoverageTest {
             missingPluralsInTable,
         )
         assertEquals(
-            "Every static named plural key must exist in app/src/main/res/values/strings*.xml",
+            "Every static named plural key must exist in some module src/main/res/values/*.xml",
             emptyList<String>(),
             missingPluralsInXml,
         )
@@ -7734,6 +7746,36 @@ class UiLocalizationCoverageTest {
             "Expected restored plural key 'offline_outbox_queue_full' to resolve to a non-zero R.plurals ID",
             AppViewerUiNamedResources.resolvePluralRes("offline_outbox_queue_full") != 0,
         )
+
+        // Dynamically built names the static scan cannot see: foliage species
+        // labels interpolate the species ID, and Stargate sector labels feed
+        // stringResByName through the enum's labelResName. Every concrete name
+        // must resolve non-zero or stringResource(0) crashes at runtime.
+        val dynamicStringKeys = buildList {
+            for (speciesId in 0..20) add("world_build_foliage_tree_species_$speciesId")
+            for (speciesId in 0..5) add("world_build_foliage_grass_species_$speciesId")
+            addAll(
+                listOf(
+                    "shell_stargate_sector_armory",
+                    "shell_stargate_sector_cartography",
+                    "shell_stargate_sector_comms",
+                    "shell_stargate_sector_command",
+                    "shell_stargate_sector_contacts",
+                    "shell_stargate_sector_gate_room",
+                    "shell_stargate_sector_operations",
+                ),
+            )
+        }
+        for (key in dynamicStringKeys) {
+            assertTrue(
+                "Expected dynamic string key '$key' to resolve to a non-zero R.string ID",
+                AppViewerUiNamedResources.resolveStringRes(key) != 0,
+            )
+            assertTrue(
+                "Expected dynamic string key '$key' to exist in some module base values XML",
+                key in baseXmlStrings,
+            )
+        }
     }
 
     @Test

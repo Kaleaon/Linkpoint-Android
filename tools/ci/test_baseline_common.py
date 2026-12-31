@@ -471,6 +471,103 @@ class BaselineCommonTest(unittest.TestCase):
                 required_tiers=required,
             )
 
+    def test_validate_baseline_header_validates_noise_floor_fields(self) -> None:
+        doc = _sample_baseline_header()
+        doc["defaults"]["minDeltaRelCap"] = 0.08
+        doc["defaults"]["allowUncappedNoiseFloor"] = False
+        doc["defaults"]["allowUncappedNoiseFloorByMetric"] = {"metricA": True}
+        baseline_common.validate_baseline_header(doc, source="ok.json")
+
+        for bad_cap in (-0.1, float("nan"), float("inf"), True, "0.1"):
+            bad = json.loads(json.dumps(doc))
+            bad["defaults"]["minDeltaRelCap"] = bad_cap
+            with self.assertRaisesRegex(ValueError, "minDeltaRelCap"):
+                baseline_common.validate_baseline_header(bad)
+
+        bad_allow = json.loads(json.dumps(doc))
+        bad_allow["defaults"]["allowUncappedNoiseFloor"] = "true"
+        with self.assertRaisesRegex(ValueError, "allowUncappedNoiseFloor"):
+            baseline_common.validate_baseline_header(bad_allow)
+
+        bad_by_metric_type = json.loads(json.dumps(doc))
+        bad_by_metric_type["defaults"]["allowUncappedNoiseFloorByMetric"] = ["metricA"]
+        with self.assertRaisesRegex(ValueError, "allowUncappedNoiseFloorByMetric"):
+            baseline_common.validate_baseline_header(bad_by_metric_type)
+
+        bad_by_metric_val = json.loads(json.dumps(doc))
+        bad_by_metric_val["defaults"]["allowUncappedNoiseFloorByMetric"] = {"metricA": 1}
+        with self.assertRaisesRegex(ValueError, "allowUncappedNoiseFloorByMetric"):
+            baseline_common.validate_baseline_header(bad_by_metric_val)
+
+    def test_resolve_noise_floor_and_blinding_validator(self) -> None:
+        # Capped by abs(base_value) * min_delta_rel_cap for non-zero baseline.
+        self.assertAlmostEqual(
+            baseline_common.resolve_noise_floor(512.0, min_delta_abs=256.0, min_delta_rel_cap=0.08),
+            512.0 * 0.08,
+        )
+        # Smaller min_delta_abs is preserved.
+        self.assertAlmostEqual(
+            baseline_common.resolve_noise_floor(465000.0, min_delta_abs=16384.0, min_delta_rel_cap=0.08),
+            16384.0,
+        )
+        # Zero baseline retains uncapped min_delta_abs.
+        self.assertAlmostEqual(
+            baseline_common.resolve_noise_floor(0.0, min_delta_abs=5.0, min_delta_rel_cap=0.08),
+            5.0,
+        )
+        # minDeltaRelCap == 0 disables relative capping.
+        self.assertAlmostEqual(
+            baseline_common.resolve_noise_floor(10.0, min_delta_abs=5.0, min_delta_rel_cap=0.0),
+            5.0,
+        )
+        # allow_uncapped bypasses min_delta_rel_cap but stays bounded by MAX_UNCAPPED_NOISE_FLOOR_REL_CAP.
+        self.assertAlmostEqual(
+            baseline_common.resolve_noise_floor(10.0, min_delta_abs=5.0, min_delta_rel_cap=0.08, allow_uncapped=True),
+            5.0,
+        )
+        self.assertAlmostEqual(
+            baseline_common.resolve_noise_floor(10.0, min_delta_abs=25.0, min_delta_rel_cap=0.08, allow_uncapped=True),
+            10.0,
+        )
+
+        # Blinding floor rejected when effective_floor >= soft_abs.
+        with self.assertRaisesRegex(ValueError, "blinding effective noise floor"):
+            baseline_common.validate_noise_floor_not_blinding(
+                base_value=10.0,
+                min_delta_abs=5.0,
+                soft_threshold_pct=15.0,
+                min_delta_rel_cap=0.20,
+                context="metric=jankPercent",
+            )
+        # Non-blinding floor passes.
+        floor = baseline_common.validate_noise_floor_not_blinding(
+            base_value=10.0,
+            min_delta_abs=5.0,
+            soft_threshold_pct=15.0,
+            min_delta_rel_cap=0.10,
+            context="metric=jankPercent",
+        )
+        self.assertAlmostEqual(floor, 1.0)
+        # Zero baseline does not raise even with positive min_delta_abs.
+        zero_floor = baseline_common.validate_noise_floor_not_blinding(
+            base_value=0.0,
+            min_delta_abs=5.0,
+            soft_threshold_pct=15.0,
+            min_delta_rel_cap=0.10,
+            context="metric=jankPercent",
+        )
+        self.assertAlmostEqual(zero_floor, 5.0)
+        # Explicit opt-out bypasses blinding rejection.
+        opt_out_floor = baseline_common.validate_noise_floor_not_blinding(
+            base_value=10.0,
+            min_delta_abs=5.0,
+            soft_threshold_pct=15.0,
+            min_delta_rel_cap=0.20,
+            allow_uncapped=True,
+            context="metric=jankPercent",
+        )
+        self.assertAlmostEqual(opt_out_floor, 5.0)
+
 
 if __name__ == "__main__":
     unittest.main()

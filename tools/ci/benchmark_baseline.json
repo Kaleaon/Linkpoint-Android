@@ -25,7 +25,7 @@
     "sha": "71b38e357b25243611d857aa1681de23e2244b8c",
     "ref": "stitch/add-hot-path-benchmarks-and-scene-rez-gates-jm1-a738190f-2073-46b8-9071-ef80d698a9fe",
     "timestampUtc": "2026-12-31T00:11:49Z",
-    "benchmarksSha256": "09bc7e1979350ba2d1c64ff8fff305af1f61a79944b86878c424035945a9559b"
+    "benchmarksSha256": "9a7f59f1ba800a563b3505ba760ce4cd598063bb5e51d90abad8664c76ca1fcb"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -1673,33 +1673,30 @@
       "metric": "steady_state_alloc_bytes_budget_1024",
       "unit": "bytes",
       "direction": "lower_is_better",
-      "sampleCount": 3,
+      "sampleCount": 30,
       "median": 0.0,
       "p05": 0.0,
-      "p95": 0.0,
-      "minSamples": 3
+      "p95": 0.0
     },
     "ParticlesBenchmarkTest::steady_state_alloc_bytes_budget_1536": {
       "suite": "ParticlesBenchmarkTest",
       "metric": "steady_state_alloc_bytes_budget_1536",
       "unit": "bytes",
       "direction": "lower_is_better",
-      "sampleCount": 3,
+      "sampleCount": 30,
       "median": 0.0,
       "p05": 0.0,
-      "p95": 0.0,
-      "minSamples": 3
+      "p95": 0.0
     },
     "ParticlesBenchmarkTest::steady_state_alloc_bytes_budget_256": {
       "suite": "ParticlesBenchmarkTest",
       "metric": "steady_state_alloc_bytes_budget_256",
       "unit": "bytes",
       "direction": "lower_is_better",
-      "sampleCount": 3,
+      "sampleCount": 30,
       "median": 0.0,
       "p05": 0.0,
-      "p95": 0.0,
-      "minSamples": 3
+      "p95": 0.0
     },
     "ParticlesBenchmarkTest::steady_state_frame_latency_budget_1024": {
       "suite": "ParticlesBenchmarkTest",
