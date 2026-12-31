@@ -60,7 +60,21 @@ class NavigationTaxonomyVerifierTest {
     @Test
     fun liveNavigationTaxonomyPassesOfflineVerification() {
         assertTrue("Expected navigation-taxonomy.v1.json at ${liveTaxonomyFile.absolutePath}", liveTaxonomyFile.isFile)
-        NavigationTaxonomyVerifier.verify(liveTaxonomyFile)
+        val upstreamRepoDir =
+            (
+                System.getProperty("linkpoint.upstreamDesignRepoDir")
+                    ?: System.getenv("LINKPOINT_UPSTREAM_DESIGN_REPO_DIR")
+                )?.trim()?.takeIf { it.isNotEmpty() }?.let(::File)
+        val verifyUpstreamRemote =
+            (
+                System.getProperty("linkpoint.verifyUpstreamRemote")
+                    ?: System.getenv("LINKPOINT_VERIFY_UPSTREAM_REMOTE")
+                )?.trim()?.equals("true", ignoreCase = true) == true
+        NavigationTaxonomyVerifier.verify(
+            navigationTaxonomyFile = liveTaxonomyFile,
+            upstreamDesignRepoDir = upstreamRepoDir,
+            verifyUpstreamRemote = verifyUpstreamRemote,
+        )
     }
 
     @Test
@@ -238,6 +252,108 @@ class NavigationTaxonomyVerifierTest {
                     navigationTaxonomyFile = driftedFile,
                     upstreamDesignRepoDir = mockRepo,
                 )
+            }
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun moreCategoriesRejectsPlainStringAndNonBooleanDefaultExpanded() {
+        val tempDir = Files.createTempDirectory("nav-taxonomy-categories-").toFile()
+        try {
+            val stringCategories = cloneLive()
+            stringCategories["moreCategories"] = listOf("World and Assets", "Social and Grid", "System and Account")
+            val stringHash = SkinContractsVerifier.computeContentHash(stringCategories)
+            stringCategories["contentHash"] = stringHash
+            stringCategories["sourceContentHash"] = stringHash
+            val stringFile = File(tempDir, "string-categories.json")
+            writeJson(stringFile, stringCategories)
+            expectFailure("moreCategories entry must be a JSON object") {
+                NavigationTaxonomyVerifier.verify(stringFile)
+            }
+
+            val badDefaultExpanded = cloneLive()
+            badDefaultExpanded["moreCategories"] =
+                listOf(
+                    mapOf("id" to "World and Assets", "defaultExpanded" to "yes"),
+                    mapOf("id" to "Social and Grid", "defaultExpanded" to true),
+                    mapOf("id" to "System and Account", "defaultExpanded" to false),
+                )
+            val badHash = SkinContractsVerifier.computeContentHash(badDefaultExpanded)
+            badDefaultExpanded["contentHash"] = badHash
+            badDefaultExpanded["sourceContentHash"] = badHash
+            val badFile = File(tempDir, "bad-default-expanded.json")
+            writeJson(badFile, badDefaultExpanded)
+            expectFailure("must declare boolean 'defaultExpanded'") {
+                NavigationTaxonomyVerifier.verify(badFile)
+            }
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun compactPivotSectionsAcceptsMoreHubDestinationAndRejectsUnknownScreen() {
+        val tempDir = Files.createTempDirectory("nav-taxonomy-pivots-").toFile()
+        try {
+            val valid = cloneLive()
+            valid["wideRailIds"] = listOf("Chat", "Friends", "Map", "3D View", "More")
+            valid["compactTabIds"] = listOf("Chat", "Friends", "Map", "3D View", "More")
+            valid["compactPivotSections"] =
+                listOf(
+                    mapOf("id" to "3d", "screen" to "3D View"),
+                    mapOf("id" to "chat", "screen" to "Chat"),
+                    mapOf("id" to "people", "screen" to "Friends"),
+                    mapOf("id" to "inventory", "screen" to "Inventory"),
+                )
+            val validHash = SkinContractsVerifier.computeContentHash(valid)
+            valid["contentHash"] = validHash
+            valid["sourceContentHash"] = validHash
+            val validFile = File(tempDir, "valid-pivots.json")
+            writeJson(validFile, valid)
+            NavigationTaxonomyVerifier.verify(validFile)
+
+            val invalid = cloneLive()
+            invalid["compactPivotSections"] =
+                listOf(
+                    mapOf("id" to "3d", "screen" to "3D View"),
+                    mapOf("id" to "unknown", "screen" to "NonExistentScreen"),
+                )
+            val invalidHash = SkinContractsVerifier.computeContentHash(invalid)
+            invalid["contentHash"] = invalidHash
+            invalid["sourceContentHash"] = invalidHash
+            val invalidFile = File(tempDir, "invalid-pivots.json")
+            writeJson(invalidFile, invalid)
+            expectFailure("not in wideRailIds or moreHubDestinations") {
+                NavigationTaxonomyVerifier.verify(invalidFile)
+            }
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun moreHubDestinationsRejectsNonBooleanRequiresDeveloperMode() {
+        val tempDir = Files.createTempDirectory("nav-taxonomy-dev-mode-").toFile()
+        try {
+            val invalid = cloneLive()
+            val destinations = (invalid["moreHubDestinations"] as List<Map<String, Any?>>).mapIndexed { index, entry ->
+                if (index == 0) {
+                    entry.toMutableMap().apply { put("requiresDeveloperMode", "true") }
+                } else {
+                    entry
+                }
+            }
+            invalid["moreHubDestinations"] = destinations
+            val hash = SkinContractsVerifier.computeContentHash(invalid)
+            invalid["contentHash"] = hash
+            invalid["sourceContentHash"] = hash
+            val file = File(tempDir, "invalid-dev-mode.json")
+            writeJson(file, invalid)
+            expectFailure("must declare boolean 'requiresDeveloperMode'") {
+                NavigationTaxonomyVerifier.verify(file)
             }
         } finally {
             val _ = tempDir.deleteRecursively()

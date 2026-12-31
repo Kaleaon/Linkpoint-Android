@@ -346,7 +346,7 @@ object CatalogScreenRegistry {
         ),
         CatalogScreenEntry(
             id = "teleport",
-            displayName = "Teleport",
+            displayName = "Places",
             tier = "secondary",
             composableName = "PlacesDrawer",
             primaryRootTag = "places_drawer",

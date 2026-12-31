@@ -1541,7 +1541,7 @@ internal class ViewerHostRenderDomainImpl(
 
     override fun setKeywordAlertsHighlightStyle(style: KeywordHighlightStyle) {
         with(host) {
-            prefs.keywordAlertsHighlightStyle = style
+            prefs.setKeywordAlertsHighlightStyleForAccount(activeAccountKey(), style)
             keywordAlertConfig.update { it.copy(highlightStyle = style) }
         }
     }

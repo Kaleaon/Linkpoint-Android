@@ -869,4 +869,12 @@ object ObjectMediaPlayback {
 
     /** One frame event, queued for the render thread to upload. */
     data class MediaFrameEvent(val objectId: UUID, val faceIndex: Int, val frame: MediaFrame)
+
+    /** One decoded parcel video frame keyed by [app.linkpoint.core.model.ParcelMedia.mediaId], queued for the render thread. */
+    data class ParcelVideoFrameEvent(
+        val mediaId: UUID,
+        val frame: MediaFrame,
+        val clearFirst: Boolean = false,
+        val backgroundColorArgb: Int = 0xFF000000.toInt(),
+    )
 }

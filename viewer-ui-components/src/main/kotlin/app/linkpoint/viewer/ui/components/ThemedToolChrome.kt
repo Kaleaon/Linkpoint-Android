@@ -907,7 +907,7 @@ fun PanelChromeHeader(
                     text = formattedTitle,
                     style = style.titleStyle,
                     color = style.titleColor,
-                    maxLines = 2,
+                    maxLines = if (formattedTitle.any { it.isWhitespace() }) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = if (formattedTitle != title) taggedTitleModifier.semantics { contentDescription = title } else taggedTitleModifier,
                 )

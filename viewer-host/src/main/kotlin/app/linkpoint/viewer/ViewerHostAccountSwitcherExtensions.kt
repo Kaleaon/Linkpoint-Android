@@ -741,6 +741,7 @@ internal fun ViewerHost.switchToSavedAccountImpl(
         prefs.startLocation = profile.startLocation
         prefs.remember = true
         prefs.gridKey = profile.gridKey
+        reloadAccountScopedPreferencesFromStore()
         val allowSavedPasswordRelease = !biometricSavedAccountUnlockEnabled.value || biometricVerified
         val pwd = if (allowSavedPasswordRelease) {
             prefs.savedPassword(profile.gridKey, profile.residentName)
@@ -782,6 +783,7 @@ internal fun ViewerHost.switchToSavedAccountImpl(
         prefs.rememberedName = profile.residentName
         prefs.startLocation = profile.startLocation
         prefs.remember = true
+        reloadAccountScopedPreferencesFromStore()
         val allowSavedPasswordRelease = !biometricSavedAccountUnlockEnabled.value || biometricVerified
         val pwd = if (allowSavedPasswordRelease) {
             prefs.savedPassword(profile.gridKey, profile.residentName)

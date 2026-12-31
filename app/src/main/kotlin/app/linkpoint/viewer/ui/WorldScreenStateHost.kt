@@ -9,7 +9,6 @@ import android.view.View
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
@@ -523,6 +522,7 @@ internal class WorldScreenState(
     var contactSheetStudioBackdrop by mutableStateOf(StudioBackdropMode.WORLD)
     var contactSheetMetadata by mutableStateOf(SnapshotMetadata())
     var contactSheetCanDismiss by mutableStateOf(true)
+    var contactSheetTrimPending by mutableStateOf(false)
     var retakingTurnaroundTileIndex by mutableStateOf<Int?>(null)
     internal var turnaroundCaptureJob: Job? = null
 

@@ -82,6 +82,7 @@
         <item quantity="other">%1$d枚をPictures/Linkpointに保存しました</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">コンタクトシートを保存しました: %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">メモリを解放するためコンタクトシートスタジオを閉じました。</string>
     <string name="contact_sheet_status_upload_unavailable">SLフォトアルバムへアップロードするには、アップロード対応グリッドに接続してください。</string>
     <string name="contact_sheet_status_uploaded_sl">コンタクトシートをSLフォトアルバムにアップロードしました。</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -1061,6 +1062,7 @@
     <string name="phototools_turnaround_action_cancel">シート撮影を中止</string>
     <string name="phototools_turnaround_action_capture">シートを撮影</string>
     <string name="phototools_turnaround_backdrop_title">スタジオ背景</string>
+    <string name="phototools_turnaround_constrained_cap">制限されたデバイス — 低解像度の4アングル・ルックブックに制限されています。</string>
     <string name="phototools_turnaround_preset_4">4アングル・ルックブック (2×2)</string>
     <string name="phototools_turnaround_preset_6">6アングル・ベンダー (3×2)</string>
     <string name="phototools_turnaround_preset_8">8アングル 360° (4×2)</string>

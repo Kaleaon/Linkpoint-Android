@@ -88,6 +88,7 @@
         <item quantity="other">%1$d vues enregistrées dans Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Planche contact enregistrée : %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">Studio de planche contact fermé pour libérer de la mémoire.</string>
     <string name="contact_sheet_status_upload_unavailable">Connectez-vous à une grille prenant en charge l\'envoi pour publier dans l\'album photo SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Planche contact envoyée vers l\'album photo SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -1155,6 +1156,7 @@
     <string name="phototools_turnaround_action_cancel">Annuler la planche</string>
     <string name="phototools_turnaround_action_capture">Capturer la planche</string>
     <string name="phototools_turnaround_backdrop_title">Fond de studio</string>
+    <string name="phototools_turnaround_constrained_cap">Appareil contraint — limité au Lookbook 4 angles en résolution réduite.</string>
     <string name="phototools_turnaround_preset_4">Lookbook 4 angles (2x2)</string>
     <string name="phototools_turnaround_preset_6">Vitrine 6 angles (3x2)</string>
     <string name="phototools_turnaround_preset_8">Orbite 360° 8 angles (4x2)</string>
