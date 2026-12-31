@@ -2113,12 +2113,33 @@
     <string name="world_poser_export_failed">.anim ファイルを書き出せませんでした: %1$s</string>
     <string name="world_poser_export_io_error">入出力エラー</string>
     <string name="world_poser_export_open_failed">書き込み用の保存先ドキュメントを開けませんでした。</string>
+    <string name="world_poser_export_pose_action">ポーズを書き出す</string>
+    <string name="world_poser_export_pose_dialog_body">現在の関節の回転と位置オフセットを保存する形式を選択してください。</string>
+    <string name="world_poser_export_pose_dialog_title">編集可能なポーズを書き出す</string>
+    <string name="world_poser_export_pose_failed">ポーズファイルを書き出せませんでした: %1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="other">ポーズファイルを書き出しました（%1$d ボーン）。</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="other">検証済み .anim v1.0 を書き出しました（%1$d 関節）。</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">関節を反転</string>
+    <string name="world_poser_flip_pose_chip">ポーズ反転</string>
     <string name="world_poser_group_preset_apply_summary">自分と近くのアバターにロールをローカル適用します</string>
+    <string name="world_poser_import_pose_action">ポーズを読み込む</string>
+    <string name="world_poser_import_pose_failed">ポーズを読み込めませんでした: %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="other">%1$d ボーンを読み込みました（元に戻すで取り消せます）。</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="other">%1$d ボーンを読み込みました（未対応 %2$d 件をスキップ）。</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">ポーズファイルが 2 MiB のサイズ上限を超えています。</string>
     <string name="world_poser_invalid_pose">無効なポーズです</string>
     <string name="world_poser_joint_pitch">%1$s ピッチ</string>
+    <string name="world_poser_joint_pos_x">%1$s X (前後)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (左右)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (上下)</string>
     <string name="world_poser_joint_roll">%1$s ロール</string>
     <string name="world_poser_joint_yaw">%1$s ヨー</string>
     <string name="world_poser_mirror_lr_summary">対になる手足へ対称なヨー/ロールを適用します。</string>
@@ -2200,6 +2221,8 @@
     <string name="world_poser_spatial_offset_y">Y オフセット</string>
     <string name="world_poser_spatial_offset_yaw">向き (Yaw)</string>
     <string name="world_poser_spatial_offset_z">高さ Z</string>
+    <string name="world_poser_symmetrize_lr_chip">左 → 右</string>
+    <string name="world_poser_symmetrize_rl_chip">右 → 左</string>
     <string name="world_poser_target_jellydoll_badge">%1$s（簡易表示）</string>
     <string name="world_poser_target_jellydoll_notice">このアバターは現在簡易表示（JellyDoll）です。ローカル空間配置は適用されますが、関節ポーズを見るには複雑度上限を上げるか常時表示にしてください。</string>
     <string name="world_poser_target_self">自分</string>
@@ -2225,6 +2248,8 @@
     <plurals name="world_poser_timeline_summary">
         <item quantity="other">%1$dキーフレーム · %2$s秒</item>
     </plurals>
+    <string name="world_poser_transform_position">位置</string>
+    <string name="world_poser_transform_rotation">回転</string>
     <string name="world_posture_controls_cd">姿勢コントロール</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · スケール %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s は販売されていません</string>

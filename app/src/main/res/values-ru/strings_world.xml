@@ -2617,15 +2617,45 @@
     <string name="world_poser_export_failed">Не удалось экспортировать файл .anim: %1$s</string>
     <string name="world_poser_export_io_error">Ошибка ввода-вывода</string>
     <string name="world_poser_export_open_failed">Не удалось открыть целевой документ для записи.</string>
+    <string name="world_poser_export_pose_action">Экспорт позы</string>
+    <string name="world_poser_export_pose_dialog_body">Выберите формат для сохранения текущих поворотов и смещений костей.</string>
+    <string name="world_poser_export_pose_dialog_title">Экспорт редактируемой позы</string>
+    <string name="world_poser_export_pose_failed">Не удалось экспортировать файл позы: %1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="one">Файл позы экспортирован (%1$d кость).</item>
+        <item quantity="few">Файл позы экспортирован (%1$d кости).</item>
+        <item quantity="many">Файл позы экспортирован (%1$d костей).</item>
+        <item quantity="other">Файл позы экспортирован (%1$d костей).</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="one">Экспортирован проверенный файл .anim v1.0 (%1$d сустав).</item>
         <item quantity="few">Экспортирован проверенный файл .anim v1.0 (%1$d сустава).</item>
         <item quantity="many">Экспортирован проверенный файл .anim v1.0 (%1$d суставов).</item>
         <item quantity="other">Экспортирован проверенный файл .anim v1.0 (%1$d суставов).</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">Отразить кость</string>
+    <string name="world_poser_flip_pose_chip">Отразить позу</string>
     <string name="world_poser_group_preset_apply_summary">Локально применяет роли к вам и ближайшим аватарам</string>
+    <string name="world_poser_import_pose_action">Импорт позы</string>
+    <string name="world_poser_import_pose_failed">Не удалось импортировать позу: %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="one">Импортирована %1$d кость (нажмите Отменить для возврата).</item>
+        <item quantity="few">Импортированы %1$d кости (нажмите Отменить для возврата).</item>
+        <item quantity="many">Импортировано %1$d костей (нажмите Отменить для возврата).</item>
+        <item quantity="other">Импортировано %1$d костей (нажмите Отменить для возврата).</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="one">Импортирована %1$d кость (пропущено неподдерживаемых: %2$d).</item>
+        <item quantity="few">Импортированы %1$d кости (пропущено неподдерживаемых: %2$d).</item>
+        <item quantity="many">Импортировано %1$d костей (пропущено неподдерживаемых: %2$d).</item>
+        <item quantity="other">Импортировано %1$d костей (пропущено неподдерживаемых: %2$d).</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">Файл позы превышает лимит 2 MiB.</string>
     <string name="world_poser_invalid_pose">Недопустимая поза</string>
     <string name="world_poser_joint_pitch">%1$s Тангаж</string>
+    <string name="world_poser_joint_pos_x">%1$s X (Вперёд)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (Влево)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (Вверх)</string>
     <string name="world_poser_joint_roll">%1$s Крен</string>
     <string name="world_poser_joint_yaw">%1$s Рыскание</string>
     <string name="world_poser_mirror_lr_summary">Применяет симметричный поворот и крен к парным конечностям.</string>
@@ -2716,6 +2746,8 @@
     <string name="world_poser_spatial_offset_y">Смещение Y</string>
     <string name="world_poser_spatial_offset_yaw">Поворот</string>
     <string name="world_poser_spatial_offset_z">Высота Z</string>
+    <string name="world_poser_symmetrize_lr_chip">Л → П</string>
+    <string name="world_poser_symmetrize_rl_chip">П → Л</string>
     <string name="world_poser_target_jellydoll_badge">%1$s (Упрощён)</string>
     <string name="world_poser_target_jellydoll_notice">Этот аватар сейчас упрощён (JellyDoll). Локальное смещение работает, но для просмотра поз суставов увеличьте лимит сложности или включите постоянную отрисовку.</string>
     <string name="world_poser_target_self">Я (свой)</string>
@@ -2744,6 +2776,8 @@
         <item quantity="many">%1$d ключевых кадров · %2$s с</item>
         <item quantity="other">%1$d ключевого кадра · %2$s с</item>
     </plurals>
+    <string name="world_poser_transform_position">Позиция</string>
+    <string name="world_poser_transform_rotation">Поворот</string>
     <string name="world_posture_controls_cd">Управление позой</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · масштаб %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s не продаётся</string>
