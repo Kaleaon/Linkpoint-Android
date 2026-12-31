@@ -52,7 +52,6 @@ import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.AssetStreamingTier
-import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.FaceAppearance
@@ -434,6 +433,7 @@ fun OfflineBuildStudioScreen(
     val isGizmoLocked = state.isSelectionLockedForGizmo()
     val gizmoConfig = remember(
         state.selectedLocalIds,
+        state.referenceLocalId,
         state.gridSettings,
         state.editLinkedEnabled,
         state.multiSelectEnabled,
@@ -450,14 +450,12 @@ fun OfflineBuildStudioScreen(
         state.editedMeshRevision,
     ) {
         val subObjectActive = state.isSubObjectEditActive
+        val resolvedReferenceLocalId = state.referenceLocalId?.takeIf { it in state.selectedLocalIds }
+            ?: state.selectedLocalIds.lastOrNull()
         ViewportGizmoConfig(
             kind = ViewportGizmoKind.BUILD_STUDIO,
             mode = screenState.gizmoMode,
-            coordFrame = if (state.gridSettings.frame == BuildCoordinateFrame.LOCAL) {
-                GizmoCoordFrame.LOCAL
-            } else {
-                GizmoCoordFrame.WORLD
-            },
+            coordFrame = GizmoCoordFrame.fromBuildCoordinateFrame(state.gridSettings.frame),
             snapEnabled = state.gridSettings.snapEnabled,
             gridSnapMeters = state.gridSettings.effectiveLinearStepMeters,
             angleSnapDegrees = state.gridSettings.rotationStepDegrees,
@@ -476,6 +474,7 @@ fun OfflineBuildStudioScreen(
             subObjectPivotWorld = if (subObjectActive) state.activeSubObjectCentroidWorld() else null,
             showLightRadius = state.gridSettings.showLightRadius,
             showHiddenSelection = state.gridSettings.showHiddenSelection,
+            referenceObjectLocalId = resolvedReferenceLocalId,
         )
     }
 
@@ -568,7 +567,7 @@ fun OfflineBuildStudioScreen(
 
     val viewportPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, fillViewportHeight ->
         OfflineBuildStudioViewportPane(
-            paneModifier = paneModifier,
+            modifier = paneModifier,
             fillViewportHeight = fillViewportHeight,
             screenState = screenState,
             state = state,
@@ -1101,7 +1100,7 @@ private fun OfflineBuildStudioDialogs(
 
 @Composable
 private fun OfflineBuildStudioViewportPane(
-    paneModifier: Modifier,
+    modifier: Modifier,
     fillViewportHeight: Boolean,
     screenState: OfflineBuildStudioScreenState,
     state: OfflineBuildStudioState,
@@ -1139,7 +1138,7 @@ private fun OfflineBuildStudioViewportPane(
     val resources = ctx.resources
 
     Column(
-        modifier = paneModifier,
+        modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
     ) {
         val viewportModifier = if (fillViewportHeight) {
@@ -1177,12 +1176,7 @@ private fun OfflineBuildStudioViewportPane(
                 gizmoCallbacks = gizmoCallbacks,
                 onGizmoModeChange = { screenState.gizmoMode = it },
                 onGizmoCoordFrameToggle = {
-                    val nextFrame = if (state.gridSettings.frame == BuildCoordinateFrame.LOCAL) {
-                        BuildCoordinateFrame.WORLD
-                    } else {
-                        BuildCoordinateFrame.LOCAL
-                    }
-                    state.selectCoordinateFrame(nextFrame)
+                    state.selectCoordinateFrame(state.gridSettings.frame.next())
                 },
                 onGizmoSnapToggle = { state.toggleSnap(!state.gridSettings.snapEnabled) },
                 onPickHit = { hit ->

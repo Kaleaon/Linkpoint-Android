@@ -2030,6 +2030,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">Nach Erlebnisnamen suchen oder eine Erlebnis-UUID eingeben.</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">Gib eine Erlebnis-UUID ein, um sie zu dieser Liste hinzuzufügen.</string>
     <string name="settings_land_experiences_add_dialog_title">Erlebnis hinzufügen</string>
+    <string name="settings_land_experiences_add_failed">Diese Experience konnte nicht hinzugefügt werden. Bitte versuche es erneut.</string>
     <string name="settings_land_experiences_add_item_action">Hinzufügen</string>
     <string name="settings_land_experiences_already_in_list">Dieses Erlebnis befindet sich bereits in der ausgewählten Liste.</string>
     <string name="settings_land_experiences_chip_allowed">Erlaubt (%1$d)</string>
@@ -2050,7 +2051,11 @@
     <string name="settings_land_experiences_read_only_notice">Schreibgeschützte Ansicht. Nur der Landeigentümer oder ein berechtigter Verwalter kann Erlebnisse ändern.</string>
     <string name="settings_land_experiences_remove">Entfernen</string>
     <string name="settings_land_experiences_remove_cd">Erlebnis %1$s entfernen</string>
+    <string name="settings_land_experiences_remove_confirm_body">\"%1$s\" aus dieser Liste entfernen? Skripte dieser Experience verwenden diesen Listeneintrag dann nicht mehr.</string>
+    <string name="settings_land_experiences_remove_confirm_title">Experience entfernen?</string>
+    <string name="settings_land_experiences_remove_failed">Diese Experience konnte nicht entfernt werden. Bitte versuche es erneut.</string>
     <string name="settings_land_experiences_search_empty">Keine Erlebnisse gefunden für \"%1$s\".</string>
+    <string name="settings_land_experiences_search_failed">Experiences konnten nicht durchsucht werden. Bitte versuche es erneut.</string>
     <string name="settings_land_experiences_search_label">Erlebnisname oder UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">Erlebnis-UUID</string>
     <string name="settings_land_experiences_searching">Erlebnisse werden gesucht…</string>
@@ -2288,7 +2293,7 @@
     <string name="settings_mcp_confirm_rotate_token_message">Macht das aktuelle Bearer-Token sofort ungültig. Verbundene MCP-Clients benötigen das neue Token, um sich erneut zu verbinden.</string>
     <string name="settings_mcp_confirm_rotate_token_title">MCP Bearer Token drehen?</string>
     <string name="settings_mcp_connection_block_http_header">Linkpoint-MCP-Verbindung - füge diesen gesamten Block bei einem Agenten ein</string>
-    <string name="settings_mcp_connection_block_http_how_to_connect_line">Verbindung herstellen: Sende POST JSON-RPC 2.0 an den Endpunkt mit dem Authorization-Header oben. Sende zuerst eine MCP-Anfrage initialize (Protokoll 2025-03-26), dann tools/list.</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">Verbindung herstellen: Sende POST JSON-RPC 2.0 an den Endpunkt mit dem Authorization-Header oben. Sende zuerst eine MCP-Anfrage initialize (Protokoll 2025-03-26), dann tools/list.</string>
     <string name="settings_mcp_connection_block_http_rules_line">Regeln: Dies funktioniert nur, solange MCP in Linkpoint aktiviert ist. Werkzeugberechtigungen und Freigabeabfragen auf diesem Gerät können gelten; der Not-Aus-Schalter stoppt alles. Behandle das Token wie ein Passwort: nicht teilen oder protokollieren.</string>
     <string name="settings_mcp_connection_block_http_token_lifecycle_line">Das Bearer-Token wird bei jedem Einschalten von MCP neu erzeugt; Ausschalten von MCP widerruft diesen Block.</string>
     <string name="settings_mcp_connection_block_problem_local_only_endpoint">dieser Endpunkt ist nur auf diesem Gerät oder im Heim-WLAN erreichbar, nicht über das Internet - wähle den Bereich Internet-WSS-Relay (Gerät verbindet sich selbst, kein PC nötig) oder einen öffentlichen https-Tunnel</string>
@@ -2793,6 +2798,7 @@
     <string name="settings_parcel_admin_brush_radius">Pinselradius</string>
     <string name="settings_parcel_admin_brush_size">Pinselgröße: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Klein</string>
+    <string name="settings_parcel_admin_clear_highlight">Hervorhebung löschen</string>
     <string name="settings_parcel_admin_confirm_return_group_message">Gibt alle gruppen-eigenen oder der Gruppe zugewiesenen Objekte auf dieser Parzelle in das Inventar ihrer Eigentümer zurück. Dies kann nicht rückgängig gemacht werden.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Gruppenobjekte zurückgeben?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Gibt alle Objekte auf dieser Parzelle, die anderen Einwohnern gehören, in das Inventar ihrer Eigentümer zurück. Dies kann nicht rückgängig gemacht werden.</string>
@@ -2810,6 +2816,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Gib eine gültige Bewohner-UUID ein (z. B. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Suche und wähle zuerst einen Bewohner aus.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Verstecken Sie den erweiterten UUID-Eintrag</string>
+    <string name="settings_parcel_admin_hide_owner_cd">3D-Hervorhebung für %1$s aufheben</string>
+    <string name="settings_parcel_admin_highlight_group_label">Gruppe</string>
+    <string name="settings_parcel_admin_highlight_others_label">Andere</string>
+    <string name="settings_parcel_admin_highlight_selected">Ausgewählte hervorheben (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d Eigentümer</string>
     <string name="settings_parcel_admin_keep_editing">Weiter bearbeiten</string>
     <string name="settings_parcel_admin_keep_local_edits">Lokale Änderungen behalten</string>
     <string name="settings_parcel_admin_land_and_parcel">Land &amp; Parzelle</string>
@@ -2890,6 +2901,10 @@
     <string name="settings_parcel_admin_see_avatars_title">Avatare auf anderen Parzellen können Avatare auf dieser Parzelle sehen und mit ihnen chatten</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">Diese Region unterstützt die Avatar-Privatsphäre für Parzellen nicht.</string>
     <string name="settings_parcel_admin_selected_resident">Ausgewählt: %1$s</string>
+    <string name="settings_parcel_admin_show_group">Gruppe zeigen</string>
+    <string name="settings_parcel_admin_show_others">Andere zeigen</string>
+    <string name="settings_parcel_admin_show_owner">Zeigen</string>
+    <string name="settings_parcel_admin_show_owner_cd">Objekte von %1$s in 3D hervorheben</string>
     <string name="settings_parcel_admin_sound_local_summary">Hält Gesten- und Objektgeräusche innerhalb der Parzellengrenzen</string>
     <string name="settings_parcel_admin_sound_local_title">Ton auf diese Parzelle beschränken</string>
     <string name="settings_parcel_admin_subtitle">Region: %1$s · %2$d m² · Prims %3$s/%4$s</string>
