@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TeleportMessages
@@ -8,11 +9,44 @@ import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
+
+internal const val MAX_TELEPORT_Z_METERS: Float = 4096f
+
+/**
+ * Sanitizes teleport destination coordinates for either the active region or a remote region.
+ *
+ * Returns `null` when any input coordinate is non-finite (`NaN` or infinite). Otherwise clamps:
+ * - X and Y to `0f..regionSizeX` / `0f..regionSizeY` from [activeRegionBounds] when [sameRegion]
+ *   is `true`, preserving standard 256m clamping on regular regions while supporting OpenSim
+ *   VarRegions.
+ * - X and Y to `0f..RegionInfo.MAX_SIZE_METERS` (8192m) when [sameRegion] is `false`, because
+ *   `MapBlockInfo` does not report remote region dimensions.
+ * - Z to `0f..MAX_TELEPORT_Z_METERS` (`0f..4096f`).
+ */
+internal fun ViewerSession.sanitizeTeleportCoordinates(
+    x: Float,
+    y: Float,
+    z: Float,
+    sameRegion: Boolean,
+): Vec3? {
+    if (!x.isFinite() || !y.isFinite() || !z.isFinite()) return null
+    val (maxX, maxY) = if (sameRegion) {
+        activeRegionBounds()
+    } else {
+        RegionInfo.MAX_SIZE_METERS to RegionInfo.MAX_SIZE_METERS
+    }
+    return Vec3(
+        x = x.coerceIn(0f, maxX),
+        y = y.coerceIn(0f, maxY),
+        z = z.coerceIn(0f, MAX_TELEPORT_Z_METERS),
+    )
+}
 
 internal suspend fun ViewerSession.executeTeleportByName(
     regionName: String,
@@ -204,17 +238,14 @@ internal suspend fun ViewerSession.forceTeleportByName(
         }
         if (blockedByUnsit) return false
     }
-    val clampedX = localX.coerceIn(0f, 256f)
-    val clampedY = localY.coerceIn(0f, 256f)
-    val clampedZ = localZ.coerceIn(0f, 4096f)
     if (isSameRegionDestination(trimmed)) {
         val currentHandle = _region.value?.handle ?: 0L
         if (currentHandle != 0L) {
             return forceTeleportByRegionHandle(
                 regionHandle = currentHandle,
-                localX = clampedX,
-                localY = clampedY,
-                localZ = clampedZ,
+                localX = localX,
+                localY = localY,
+                localZ = localZ,
                 destinationLabel = trimmed,
                 sourceObjectId = sourceObjectId,
                 bypassUnsitCheck = true,
@@ -262,10 +293,12 @@ internal suspend fun ViewerSession.forceTeleportByName(
         failTeleportSession("No region named \"$regionName\"", attemptId = attempt)
         return false
     }
-    if (_region.value?.handle == handle) {
+    val sameRegion = _region.value?.handle == handle
+    val sanitized = sanitizeTeleportCoordinates(localX, localY, localZ, sameRegion = sameRegion) ?: return false
+    if (sameRegion) {
         cancelTeleportSession()
         recordDepartureForHistory()
-        sendTeleportRequest(Messages.teleportLocationRequest(agentId, sessionId, handle, clampedX, clampedY, clampedZ))
+        sendTeleportRequest(Messages.teleportLocationRequest(agentId, sessionId, handle, sanitized.x, sanitized.y, sanitized.z))
         return true
     }
     recordDepartureForHistory()
@@ -273,6 +306,6 @@ internal suspend fun ViewerSession.forceTeleportByName(
     if (_state.value != ConnectionState.CONNECTED || _teleportSession.value?.attemptId != attempt) {
         return false
     }
-    sendTeleportRequest(Messages.teleportLocationRequest(agentId, sessionId, handle, clampedX, clampedY, clampedZ))
+    sendTeleportRequest(Messages.teleportLocationRequest(agentId, sessionId, handle, sanitized.x, sanitized.y, sanitized.z))
     return true
 }
