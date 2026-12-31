@@ -266,6 +266,17 @@
     <string name="core_appearance_success_synced_to_grid">Aparência sincronizada com o grid</string>
     <string name="core_appearance_upload_shape">Enviando forma para o grid…</string>
     <string name="core_appearance_upload_wearable">Enviando %1$s…</string>
+    <string name="core_avatar_health_character_test_backup_failed">Não foi possível salvar o backup do traje — Teste de personagem cancelado para proteger seu traje atual.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Teste de personagem bloqueado por restrições RLVa ativas.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Teste de personagem bloqueado por RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_completed">Avatar redefinido para %1$s e atualização de aparência solicitada.</string>
+    <string name="core_avatar_health_character_test_completed_with_backup">Backup \"%1$s\" salvo, avatar redefinido para %2$s e atualização de aparência solicitada.</string>
+    <string name="core_avatar_health_character_test_failed">Falha no teste de personagem.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Falha no teste de personagem: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Redefinindo para o avatar feminino padrão…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Redefinindo para o avatar masculino padrão…</string>
+    <string name="core_avatar_health_character_test_missing_female">Não foi possível encontrar um avatar inicial feminino em Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Não foi possível encontrar um avatar inicial masculino em Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">Redefinição completa do avatar concluída.</string>
     <string name="core_avatar_health_no_animation_selected">Nenhuma animação selecionada.</string>
     <string name="core_avatar_health_offline">Offline — conecte-se primeiro a uma região.</string>

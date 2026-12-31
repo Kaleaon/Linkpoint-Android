@@ -266,6 +266,17 @@
     <string name="core_appearance_success_synced_to_grid">Apparence synchronisée avec la grille</string>
     <string name="core_appearance_upload_shape">Envoi de la forme vers la grille…</string>
     <string name="core_appearance_upload_wearable">Envoi de %1$s…</string>
+    <string name="core_avatar_health_character_test_backup_failed">Impossible de sauvegarder la tenue — Test de personnage annulé pour protéger votre tenue actuelle.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Test de personnage bloqué par des restrictions RLVa actives.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Test de personnage bloqué par RLVa : %1$s</string>
+    <string name="core_avatar_health_character_test_completed">Avatar réinitialisé vers %1$s et actualisation de l\'apparence demandée.</string>
+    <string name="core_avatar_health_character_test_completed_with_backup">Sauvegarde \"%1$s\" enregistrée, avatar réinitialisé vers %2$s et actualisation de l\'apparence demandée.</string>
+    <string name="core_avatar_health_character_test_failed">Échec du test de personnage.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Échec du test de personnage : %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Réinitialisation vers l\'avatar féminin par défaut…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Réinitialisation vers l\'avatar masculin par défaut…</string>
+    <string name="core_avatar_health_character_test_missing_female">Impossible de trouver un avatar de départ féminin dans Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Impossible de trouver un avatar de départ masculin dans Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">Réinitialisation complète de l\'avatar terminée.</string>
     <string name="core_avatar_health_no_animation_selected">Aucune animation sélectionnée.</string>
     <string name="core_avatar_health_offline">Hors ligne — connectez-vous d\'abord à une région.</string>

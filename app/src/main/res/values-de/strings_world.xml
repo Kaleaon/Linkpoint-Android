@@ -1707,6 +1707,23 @@
         <item quantity="one">Erfasste Steuerung</item>
         <item quantity="other">Erfasste Steuerungen</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Speichert vor dem Zurücksetzen in Meine Outfits</string>
+    <string name="world_avatar_health_character_test_backup_title">Aktuelles Outfit zuerst sichern</string>
+    <string name="world_avatar_health_character_test_busy_hint">Standard-Starter-Avatar wird angewendet…</string>
+    <string name="world_avatar_health_character_test_cancel">Abbrechen</string>
+    <string name="world_avatar_health_character_test_confirm">Avatar zurücksetzen</string>
+    <string name="world_avatar_health_character_test_confirm_body_female">Dadurch werden dein aktueller Outfit-Ordner und getragene Anhänge durch den weiblichen Standard-Avatar aus der Bibliothek ersetzt.</string>
+    <string name="world_avatar_health_character_test_confirm_body_male">Dadurch werden dein aktueller Outfit-Ordner und getragene Anhänge durch den männlichen Standard-Avatar aus der Bibliothek ersetzt.</string>
+    <string name="world_avatar_health_character_test_confirm_title_female">Auf weiblichen Standard-Avatar zurücksetzen?</string>
+    <string name="world_avatar_health_character_test_confirm_title_male">Auf männlichen Standard-Avatar zurücksetzen?</string>
+    <string name="world_avatar_health_character_test_crowd_diet_hint">Stelle zuerst das Outfit aus der Crowd-Diät wieder her.</string>
+    <string name="world_avatar_health_character_test_female">Weiblich testen</string>
+    <string name="world_avatar_health_character_test_male">Männlich testen</string>
+    <string name="world_avatar_health_character_test_offline_hint">Verbinde dich mit einer Region für den Charaktertest.</string>
+    <string name="world_avatar_health_character_test_outfit_busy_hint">Warte, bis der aktuelle Outfit-Wechsel abgeschlossen ist.</string>
+    <string name="world_avatar_health_character_test_subtitle">Ersetze dein aktuelles Outfit durch einen sauberen Bibliotheks-Starter-Avatar, um Wolkenzustände zu beheben.</string>
+    <string name="world_avatar_health_character_test_title">Charaktertest (Standard-Avatar)</string>
+    <string name="world_avatar_health_character_test_try_on_hint">Beende die Anprobe vor dem Charaktertest.</string>
     <string name="world_avatar_health_close_cd">Avatar-Status schließen</string>
     <string name="world_avatar_health_complexity_detach">Ablegen</string>
     <string name="world_avatar_health_complexity_empty">Keine getragenen Körperanhänge erkannt.</string>

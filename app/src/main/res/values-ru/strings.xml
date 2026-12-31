@@ -272,6 +272,17 @@
     <string name="core_appearance_success_synced_to_grid">Внешность синхронизирована с гридом</string>
     <string name="core_appearance_upload_shape">Загрузка формы в грид…</string>
     <string name="core_appearance_upload_wearable">Загрузка: %1$s…</string>
+    <string name="core_avatar_health_character_test_backup_failed">Не удалось сохранить резервную копию наряда — тест персонажа отменён для защиты текущего наряда.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Тест персонажа заблокирован активными ограничениями RLVa.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Тест персонажа заблокирован RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_completed">Аватар сброшен на %1$s, запрошено обновление внешности.</string>
+    <string name="core_avatar_health_character_test_completed_with_backup">Сохранена копия «%1$s», аватар сброшен на %2$s, запрошено обновление внешности.</string>
+    <string name="core_avatar_health_character_test_failed">Ошибка теста персонажа.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Ошибка теста персонажа: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Сброс к женскому аватару по умолчанию…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Сброс к мужскому аватару по умолчанию…</string>
+    <string name="core_avatar_health_character_test_missing_female">Не удалось найти женский стартовый аватар по умолчанию в Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Не удалось найти мужской стартовый аватар по умолчанию в Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">Полный сброс аватара завершён.</string>
     <string name="core_avatar_health_no_animation_selected">Анимация не выбрана.</string>
     <string name="core_avatar_health_offline">Не в сети — сначала подключитесь к региону.</string>

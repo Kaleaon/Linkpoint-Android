@@ -284,6 +284,17 @@
     <string name="core_appearance_success_synced_to_grid">تمت مزامنة المظهر مع الشبكة</string>
     <string name="core_appearance_upload_shape">جارٍ رفع الشكل إلى الشبكة…</string>
     <string name="core_appearance_upload_wearable">جارٍ رفع %1$s…</string>
+    <string name="core_avatar_health_character_test_backup_failed">تعذّر حفظ نسخة احتياطية من الزي — تم إلغاء اختبار الشخصية لحماية زيك الحالي.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">تم حظر اختبار الشخصية بواسطة قيود RLVa النشطة.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">تم حظر اختبار الشخصية بواسطة RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_completed">تمت إعادة تعيين الأفاتار إلى %1$s وطُلب تحديث المظهر.</string>
+    <string name="core_avatar_health_character_test_completed_with_backup">تم حفظ النسخة الاحتياطية \"%1$s\"، وإعادة تعيين الأفاتار إلى %2$s، وطُلب تحديث المظهر.</string>
+    <string name="core_avatar_health_character_test_failed">فشل اختبار الشخصية.</string>
+    <string name="core_avatar_health_character_test_failed_detail">فشل اختبار الشخصية: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">جارٍ إعادة التعيين إلى الأفاتار الأنثوي الافتراضي…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">جارٍ إعادة التعيين إلى الأفاتار الذكوري الافتراضي…</string>
+    <string name="core_avatar_health_character_test_missing_female">تعذّر العثور على أفاتار أنثوي افتراضي في Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">تعذّر العثور على أفاتار ذكوري افتراضي في Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">اكتملت إعادة تعيين الأفاتار بالكامل.</string>
     <string name="core_avatar_health_no_animation_selected">لم يتم تحديد أي حركة.</string>
     <string name="core_avatar_health_offline">غير متصل — اتصل بمنطقة أولاً.</string>

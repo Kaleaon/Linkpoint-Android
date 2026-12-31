@@ -463,6 +463,18 @@ interface ViewerSessionWorldApi {
 
     /** Run full one-tap avatar recovery: stop animations, revoke permissions, reset skeleton, refresh attachments, and rebake. */
     fun fullAvatarReset(onResetSkeleton: () -> Unit = {}): AvatarHealthActionResult
+
+    /**
+     * Run Second Life / Firestorm-parity Character Test recovery: fetch Library starter folders
+     * on demand, stop animations & revoke permissions, optionally save a backup outfit, replace
+     * the Current Outfit Folder with the default male or female starter avatar, reset the local
+     * skeleton, and trigger an appearance update.
+     */
+    suspend fun runCharacterTest(
+        gender: CharacterTestGender,
+        saveBackupFirst: Boolean = true,
+        onResetSkeleton: () -> Unit = {},
+    ): AvatarHealthActionResult
     fun setDoNotDisturb(enabled: Boolean)
     fun markWebLinkOpened(id: String)
     fun scriptPermissionRefId(prompt: ScriptPermissionPrompt): String

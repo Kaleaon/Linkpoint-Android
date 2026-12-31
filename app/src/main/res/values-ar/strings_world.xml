@@ -1935,6 +1935,23 @@
         <item quantity="many">عنصر تحكم محتجز</item>
         <item quantity="other">عنصر تحكم محتجز</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">يحفظ في أزيائي قبل إعادة التعيين</string>
+    <string name="world_avatar_health_character_test_backup_title">حفظ نسخة احتياطية من الزي الحالي أولاً</string>
+    <string name="world_avatar_health_character_test_busy_hint">جارٍ تطبيق الأفاتار الافتراضي…</string>
+    <string name="world_avatar_health_character_test_cancel">إلغاء</string>
+    <string name="world_avatar_health_character_test_confirm">إعادة تعيين الأفاتار</string>
+    <string name="world_avatar_health_character_test_confirm_body_female">سيؤدي هذا إلى استبدال مجلد الزي الحالي والملحقات المرتداة بأفاتار المكتبة الأنثوي الافتراضي النظيف.</string>
+    <string name="world_avatar_health_character_test_confirm_body_male">سيؤدي هذا إلى استبدال مجلد الزي الحالي والملحقات المرتداة بأفاتار المكتبة الذكوري الافتراضي النظيف.</string>
+    <string name="world_avatar_health_character_test_confirm_title_female">إعادة التعيين إلى الأفاتار الأنثوي الافتراضي؟</string>
+    <string name="world_avatar_health_character_test_confirm_title_male">إعادة التعيين إلى الأفاتار الذكوري الافتراضي؟</string>
+    <string name="world_avatar_health_character_test_crowd_diet_hint">استعد وضع تخفيف الزحام قبل تشغيل اختبار الشخصية.</string>
+    <string name="world_avatar_health_character_test_female">اختبار أنثى</string>
+    <string name="world_avatar_health_character_test_male">اختبار ذكر</string>
+    <string name="world_avatar_health_character_test_offline_hint">اتصل بمنطقة لتشغيل اختبار الشخصية.</string>
+    <string name="world_avatar_health_character_test_outfit_busy_hint">انتظر انتهاء تغيير الزي الحالي.</string>
+    <string name="world_avatar_health_character_test_subtitle">استبدل زيك الحالي بأفاتار افتراضي نظيف من المكتبة لإصلاح حالة السحابة.</string>
+    <string name="world_avatar_health_character_test_title">اختبار الشخصية (الأفاتار الافتراضي)</string>
+    <string name="world_avatar_health_character_test_try_on_hint">أنهِ جلسة التجربة قبل تشغيل اختبار الشخصية.</string>
     <string name="world_avatar_health_close_cd">إغلاق حالة الصورة الرمزية</string>
     <string name="world_avatar_health_complexity_detach">فصل</string>
     <string name="world_avatar_health_complexity_empty">لم يتم اكتشاف مرفقات جسم مرتداة.</string>

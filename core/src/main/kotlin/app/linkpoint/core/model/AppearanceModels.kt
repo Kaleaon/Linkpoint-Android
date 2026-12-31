@@ -466,6 +466,12 @@ enum class StarterAvatarCategory {
     OTHER,
 }
 
+/** Target default starter avatar gender for Second Life / Firestorm Character Test recovery. */
+enum class CharacterTestGender {
+    MALE,
+    FEMALE,
+}
+
 /** A read-only Library starter outfit folder projected from `Library/Clothing/Initial Outfits`. */
 data class StarterOutfitEntry(
     val folder: InventoryFolder,

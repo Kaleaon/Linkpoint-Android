@@ -254,6 +254,17 @@
     <string name="core_appearance_success_synced_to_grid">アピアランスをグリッドと同期しました</string>
     <string name="core_appearance_upload_shape">シェイプをグリッドへアップロード中…</string>
     <string name="core_appearance_upload_wearable">%1$sをアップロード中…</string>
+    <string name="core_avatar_health_character_test_backup_failed">バックアップアウトフィットを保存できませんでした — 現在のアウトフィットを保護するためキャラクターテストを中止しました。</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">有効なRLVa制限によりキャラクターテストがブロックされました。</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">RLVaによりキャラクターテストがブロックされました: %1$s</string>
+    <string name="core_avatar_health_character_test_completed">アバターを %1$s にリセットし、外観の再ベイクを要求しました。</string>
+    <string name="core_avatar_health_character_test_completed_with_backup">バックアップ「%1$s」を保存し、アバターを %2$s にリセットして外観の再ベイクを要求しました。</string>
+    <string name="core_avatar_health_character_test_failed">キャラクターテストに失敗しました。</string>
+    <string name="core_avatar_health_character_test_failed_detail">キャラクターテストに失敗しました: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">デフォルトの女性アバターにリセットしています…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">デフォルトの男性アバターにリセットしています…</string>
+    <string name="core_avatar_health_character_test_missing_female">Library/Clothing/Initial Outfits にデフォルトの女性スターターアバターが見つかりませんでした。</string>
+    <string name="core_avatar_health_character_test_missing_male">Library/Clothing/Initial Outfits にデフォルトの男性スターターアバターが見つかりませんでした。</string>
     <string name="core_avatar_health_full_reset_complete">アバターの完全リセットが完了しました。</string>
     <string name="core_avatar_health_no_animation_selected">アニメーションが選択されていません。</string>
     <string name="core_avatar_health_offline">オフライン — 先にリージョンへ接続してください。</string>

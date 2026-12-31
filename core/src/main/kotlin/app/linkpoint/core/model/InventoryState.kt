@@ -429,6 +429,83 @@ data class InventoryState(
     }
 
     /**
+     * Returns unloaded Library folder IDs along the path to `Library/Clothing/Initial Outfits`
+     * (and its direct starter category subfolders once `Initial Outfits` is loaded) so fresh
+     * sessions can fetch starter folders on demand before resolving a Character Test avatar.
+     */
+    fun unloadedCharacterTestLibraryFolderIds(includeStarterChildren: Boolean = false): List<UUID> {
+        val libRoot = libraryRootId ?: return emptyList()
+        if (libRoot !in loaded) {
+            return listOf(libRoot)
+        }
+        val starterRootId = resolveStarterOutfitsRootId()
+        if (starterRootId == null) {
+            val libChildren = children(libRoot).filter { isLibraryFolder(it.id) }
+            val clothingCandidates = libChildren.filter { child ->
+                (child.name.trim().equals("Clothing", ignoreCase = true) || child.typeDefault == 5) &&
+                    child.id !in loaded
+            }
+            return clothingCandidates.map { it.id }
+        }
+        if (starterRootId !in loaded) {
+            return listOf(starterRootId)
+        }
+        if (!includeStarterChildren) {
+            return emptyList()
+        }
+        return children(starterRootId)
+            .asSequence()
+            .filter { child ->
+                isLibraryFolder(child.id) && child.id !in loaded && child.typeDefault != 47
+            }
+            .map { it.id }
+            .take(MAX_CHARACTER_TEST_CATEGORY_FETCH)
+            .toList()
+    }
+
+    /**
+     * Deterministically resolves the Library starter outfit folder for a Second Life / Firestorm
+     * Character Test (`Test Male` or `Test Female`) under `Library/Clothing/Initial Outfits`:
+     * 1. Exact canonical Second Life folder name (`"Male Shape & Outfit"` or `"Female Shape & Outfit"`).
+     * 2. First alphabetically sorted `StarterAvatarCategory.CLASSIC` starter folder matching target
+     *    gender word-boundary tokens without opposite-gender tokens (OpenSim compatibility).
+     * 3. First alphabetically sorted starter folder under `Initial Outfits` matching target gender
+     *    word-boundary tokens without opposite-gender tokens.
+     *
+     * Returns `null` when no matching starter folder exists.
+     */
+    fun resolveCharacterTestStarterFolder(gender: CharacterTestGender): InventoryFolder? {
+        val (_, entries) = collectStarterOutfitEntries()
+        if (entries.isEmpty()) return null
+
+        val canonicalName = when (gender) {
+            CharacterTestGender.MALE -> CANONICAL_TEST_MALE_OUTFIT
+            CharacterTestGender.FEMALE -> CANONICAL_TEST_FEMALE_OUTFIT
+        }
+        entries.firstOrNull { it.folder.name.trim().equals(canonicalName, ignoreCase = true) }
+            ?.let { return it.folder }
+
+        fun matchesGender(name: String): Boolean {
+            val normalized = name.trim().lowercase(Locale.US)
+            if (normalized.isEmpty()) return false
+            return when (gender) {
+                CharacterTestGender.MALE ->
+                    CHARACTER_TEST_MALE_TOKEN_REGEX.containsMatchIn(normalized) &&
+                        !CHARACTER_TEST_FEMALE_TOKEN_REGEX.containsMatchIn(normalized)
+
+                CharacterTestGender.FEMALE ->
+                    CHARACTER_TEST_FEMALE_TOKEN_REGEX.containsMatchIn(normalized) &&
+                        !CHARACTER_TEST_MALE_TOKEN_REGEX.containsMatchIn(normalized)
+            }
+        }
+
+        entries.firstOrNull { it.category == StarterAvatarCategory.CLASSIC && matchesGender(it.folder.name) }
+            ?.let { return it.folder }
+
+        return entries.firstOrNull { matchesGender(it.folder.name) }?.folder
+    }
+
+    /**
      * Classifies whether a personal folder under `My Outfits` is a wearable outfit following
      * Firestorm `LLOutfitListBase::isOutfitFolder` rules:
      * - `FT_OUTFIT` (`typeDefault == 47`) is always a wearable outfit.
@@ -1912,5 +1989,11 @@ data class InventoryState(
                 val byDate = b.creationDate.compareTo(a.creationDate)
                 if (byDate != 0) byDate else String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name)
             }
+
+        private const val CANONICAL_TEST_MALE_OUTFIT = "Male Shape & Outfit"
+        private const val CANONICAL_TEST_FEMALE_OUTFIT = "Female Shape & Outfit"
+        private const val MAX_CHARACTER_TEST_CATEGORY_FETCH = 24
+        private val CHARACTER_TEST_MALE_TOKEN_REGEX = Regex("""\b(male|man|boy|guy)\b""")
+        private val CHARACTER_TEST_FEMALE_TOKEN_REGEX = Regex("""\b(female|woman|girl|lady|ruth)\b""")
     }
 }

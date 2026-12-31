@@ -336,7 +336,6 @@ core/src/test/kotlin/app/linkpoint/core/AttachmentItemIdExpansionTest.kt
 core/src/test/kotlin/app/linkpoint/core/AudioStreamAndLocalSoundTest.kt
 core/src/test/kotlin/app/linkpoint/core/AuroraAtmosphereTest.kt
 core/src/test/kotlin/app/linkpoint/core/AvatarBakedTextureSentinelTest.kt
-core/src/test/kotlin/app/linkpoint/core/AvatarHealthTest.kt
 core/src/test/kotlin/app/linkpoint/core/AvatarHoverBoundsTest.kt
 core/src/test/kotlin/app/linkpoint/core/AvatarPhysicsSolverTest.kt
 core/src/test/kotlin/app/linkpoint/core/AvatarPoseWorkspaceTest.kt

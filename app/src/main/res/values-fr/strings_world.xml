@@ -1764,6 +1764,23 @@
         <item quantity="many">Contrôles capturés</item>
         <item quantity="other">Contrôles capturés</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Enregistre dans Mes tenues avant de réinitialiser</string>
+    <string name="world_avatar_health_character_test_backup_title">Sauvegarder d\'abord la tenue actuelle</string>
+    <string name="world_avatar_health_character_test_busy_hint">Application de l\'avatar de départ par défaut…</string>
+    <string name="world_avatar_health_character_test_cancel">Annuler</string>
+    <string name="world_avatar_health_character_test_confirm">Réinitialiser l\'avatar</string>
+    <string name="world_avatar_health_character_test_confirm_body_female">Cela remplace votre dossier Tenue actuelle et vos accessoires portés par l\'avatar féminin de départ de la Bibliothèque.</string>
+    <string name="world_avatar_health_character_test_confirm_body_male">Cela remplace votre dossier Tenue actuelle et vos accessoires portés par l\'avatar masculin de départ de la Bibliothèque.</string>
+    <string name="world_avatar_health_character_test_confirm_title_female">Réinitialiser vers l\'avatar féminin par défaut ?</string>
+    <string name="world_avatar_health_character_test_confirm_title_male">Réinitialiser vers l\'avatar masculin par défaut ?</string>
+    <string name="world_avatar_health_character_test_crowd_diet_hint">Restaurez le mode foule allégé avant le test de personnage.</string>
+    <string name="world_avatar_health_character_test_female">Test féminin</string>
+    <string name="world_avatar_health_character_test_male">Test masculin</string>
+    <string name="world_avatar_health_character_test_offline_hint">Connectez-vous à une région pour lancer le test de personnage.</string>
+    <string name="world_avatar_health_character_test_outfit_busy_hint">Attendez la fin du changement de tenue en cours.</string>
+    <string name="world_avatar_health_character_test_subtitle">Remplacez votre tenue actuelle par un avatar de départ propre de la Bibliothèque pour corriger l\'état nuage.</string>
+    <string name="world_avatar_health_character_test_title">Test de personnage (Avatar par défaut)</string>
+    <string name="world_avatar_health_character_test_try_on_hint">Quittez l\'essayage avant de lancer le test de personnage.</string>
     <string name="world_avatar_health_close_cd">Fermer Santé de l\'avatar</string>
     <string name="world_avatar_health_complexity_detach">Détacher</string>
     <string name="world_avatar_health_complexity_empty">Aucun objet attaché au corps détecté.</string>

@@ -1,10 +1,19 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.model.CharacterTestGender
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.scene.SceneStore
+import kotlinx.coroutines.CancellationException
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -51,6 +60,39 @@ sealed interface AvatarHealthOutcome {
     data object RequestedAppearanceUpdate : AvatarHealthOutcome
 
     data object FullAvatarResetComplete : AvatarHealthOutcome
+
+    data class CharacterTestInProgress(
+        val gender: CharacterTestGender,
+    ) : AvatarHealthOutcome
+
+    data class CharacterTestCompleted(
+        val gender: CharacterTestGender,
+        val starterFolderName: String,
+    ) : AvatarHealthOutcome
+
+    data class CharacterTestCompletedWithBackup(
+        val gender: CharacterTestGender,
+        val starterFolderName: String,
+        val backupOutfitName: String,
+    ) : AvatarHealthOutcome
+
+    data class CharacterTestBlockedByRlva(
+        val gender: CharacterTestGender,
+        val detail: String? = null,
+    ) : AvatarHealthOutcome
+
+    data class CharacterTestStarterFolderMissing(
+        val gender: CharacterTestGender,
+    ) : AvatarHealthOutcome
+
+    data class CharacterTestBackupFailed(
+        val gender: CharacterTestGender,
+    ) : AvatarHealthOutcome
+
+    data class CharacterTestFailed(
+        val gender: CharacterTestGender,
+        val detail: String? = null,
+    ) : AvatarHealthOutcome
 }
 
 /**
@@ -91,6 +133,11 @@ class AvatarHealthCoordinator(
     private val logSystem: (String) -> Unit,
     private val followCamObjectIdsProvider: () -> Set<UUID> = { emptySet() },
     private val clearFollowCam: () -> Unit = {},
+    private val inventoryProvider: () -> InventoryState = { InventoryState() },
+    private val fetchInventoryFolders: suspend (Collection<UUID>) -> Unit = {},
+    private val saveCurrentOutfitResult: suspend (String) -> SaveOutfitResult = { SaveOutfitResult.NotConnected },
+    private val wearOutfitFolderResult: suspend (UUID, Boolean, Boolean) -> OutfitActionResult = { _, _, _ -> OutfitActionResult.NotConnected },
+    private val currentTimeMillis: () -> Long = System::currentTimeMillis,
 ) {
     private val grantedScriptObjectIds = ConcurrentHashMap.newKeySet<UUID>()
 
@@ -359,5 +406,193 @@ class AvatarHealthCoordinator(
             rebakedAppearance = bakeRes.rebakedAppearance,
             outcome = AvatarHealthOutcome.FullAvatarResetComplete,
         )
+    }
+
+    /**
+     * Run Second Life / Firestorm–parity Character Test COF reset:
+     * 1. Fetch unloaded Library starter folders along `Library/Clothing/Initial Outfits` on demand
+     * 2. Resolve `"Male Shape & Outfit"` / `"Female Shape & Outfit"` (or deterministic OpenSim classic fallback)
+     * 3. Stop active animations, revoke script permissions, and release captured controls
+     * 4. Optionally save a timestamped backup of the current outfit to `My Outfits`
+     * 5. Replace the Current Outfit Folder with the resolved Library starter folder (`replace = true, includeGestures = false`)
+     * 6. Reset the local skeleton & undeform via [onResetSkeleton]
+     * 7. Force an appearance update (`rebakeAvatarTextures`)
+     */
+    suspend fun runCharacterTest(
+        gender: CharacterTestGender,
+        saveBackupFirst: Boolean = true,
+        onResetSkeleton: () -> Unit = {},
+    ): AvatarHealthActionResult {
+        if (!isConnected()) {
+            return AvatarHealthActionResult(
+                success = false,
+                offline = true,
+                outcome = AvatarHealthOutcome.Offline,
+            )
+        }
+
+        // Progressively fetch unloaded Library folders along Library -> Clothing -> Initial Outfits -> category subfolders.
+        val attemptedFetches = HashSet<UUID>()
+        for (pass in 0 until MAX_LIBRARY_FETCH_PASSES) {
+            val inv = inventoryProvider()
+            if (inv.resolveCharacterTestStarterFolder(gender) != null) break
+            val includeStarterChildren = pass >= 2
+            val toFetch = inv.unloadedCharacterTestLibraryFolderIds(includeStarterChildren = includeStarterChildren)
+                .filter { attemptedFetches.add(it) }
+            if (toFetch.isEmpty()) break
+            try {
+                fetchInventoryFolders(toFetch)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logSystem("[Avatar Health] Character Test Library fetch failed: ${e.message ?: e::class.simpleName}")
+                break
+            }
+        }
+
+        if (!isConnected()) {
+            return AvatarHealthActionResult(
+                success = false,
+                offline = true,
+                outcome = AvatarHealthOutcome.Offline,
+            )
+        }
+
+        val starterFolder = inventoryProvider().resolveCharacterTestStarterFolder(gender)
+        if (starterFolder == null) {
+            logSystem("[Avatar Health] Character Test ($gender) failed: no matching starter avatar folder found")
+            return AvatarHealthActionResult(
+                success = false,
+                outcome = AvatarHealthOutcome.CharacterTestStarterFolderMissing(gender),
+            )
+        }
+
+        val revokeRes = stopAnimationsAndRevokePermissions()
+        if (revokeRes.offline) {
+            return AvatarHealthActionResult(
+                success = false,
+                offline = true,
+                outcome = AvatarHealthOutcome.Offline,
+            )
+        }
+
+        var savedBackupName: String? = null
+        if (saveBackupFirst) {
+            val backupName = formatCharacterTestBackupName(currentTimeMillis())
+            when (val backupResult = saveCurrentOutfitResult(backupName)) {
+                is SaveOutfitResult.Success -> {
+                    savedBackupName = backupResult.outfitName
+                }
+
+                SaveOutfitResult.NotConnected -> {
+                    return AvatarHealthActionResult(
+                        success = false,
+                        offline = true,
+                        stoppedAnimations = revokeRes.stoppedAnimations,
+                        revokedObjects = revokeRes.revokedObjects,
+                        releasedControls = revokeRes.releasedControls,
+                        outcome = AvatarHealthOutcome.Offline,
+                    )
+                }
+
+                is SaveOutfitResult.PartialFailure,
+                is SaveOutfitResult.Failed,
+                -> {
+                    logSystem("[Avatar Health] Character Test ($gender) aborted: pre-reset backup failed")
+                    return AvatarHealthActionResult(
+                        success = false,
+                        stoppedAnimations = revokeRes.stoppedAnimations,
+                        revokedObjects = revokeRes.revokedObjects,
+                        releasedControls = revokeRes.releasedControls,
+                        outcome = AvatarHealthOutcome.CharacterTestBackupFailed(gender),
+                    )
+                }
+            }
+        }
+
+        when (val wearResult = wearOutfitFolderResult(starterFolder.id, true, false)) {
+            is OutfitActionResult.Success -> {
+                onResetSkeleton()
+                val bakeRes = forceAppearanceUpdate()
+                logSystem(
+                    "[Avatar Health] Character Test ($gender) complete: starter=\"${starterFolder.name}\"" +
+                        (savedBackupName?.let { ", backup=\"$it\"" }.orEmpty()),
+                )
+                val outcome = if (savedBackupName != null) {
+                    AvatarHealthOutcome.CharacterTestCompletedWithBackup(
+                        gender = gender,
+                        starterFolderName = starterFolder.name,
+                        backupOutfitName = savedBackupName,
+                    )
+                } else {
+                    AvatarHealthOutcome.CharacterTestCompleted(
+                        gender = gender,
+                        starterFolderName = starterFolder.name,
+                    )
+                }
+                return AvatarHealthActionResult(
+                    success = bakeRes.success,
+                    offline = bakeRes.offline,
+                    stoppedAnimations = revokeRes.stoppedAnimations,
+                    revokedObjects = revokeRes.revokedObjects,
+                    releasedControls = revokeRes.releasedControls,
+                    rebakedAppearance = bakeRes.rebakedAppearance,
+                    outcome = if (bakeRes.offline) AvatarHealthOutcome.Offline else outcome,
+                )
+            }
+
+            OutfitActionResult.NotConnected -> {
+                return AvatarHealthActionResult(
+                    success = false,
+                    offline = true,
+                    stoppedAnimations = revokeRes.stoppedAnimations,
+                    revokedObjects = revokeRes.revokedObjects,
+                    releasedControls = revokeRes.releasedControls,
+                    outcome = AvatarHealthOutcome.Offline,
+                )
+            }
+
+            is OutfitActionResult.BlockedByRlva -> {
+                logSystem("[Avatar Health] Character Test ($gender) blocked by RLVa: ${wearResult.reason ?: "restricted"}")
+                return AvatarHealthActionResult(
+                    success = false,
+                    stoppedAnimations = revokeRes.stoppedAnimations,
+                    revokedObjects = revokeRes.revokedObjects,
+                    releasedControls = revokeRes.releasedControls,
+                    outcome = AvatarHealthOutcome.CharacterTestBlockedByRlva(
+                        gender = gender,
+                        detail = wearResult.reason?.trim()?.takeIf { it.isNotEmpty() },
+                    ),
+                )
+            }
+
+            else -> {
+                val detail = wearResult.toUserMessage().trim().takeIf { it.isNotEmpty() }
+                logSystem("[Avatar Health] Character Test ($gender) failed: ${detail ?: "unknown error"}")
+                return AvatarHealthActionResult(
+                    success = false,
+                    stoppedAnimations = revokeRes.stoppedAnimations,
+                    revokedObjects = revokeRes.revokedObjects,
+                    releasedControls = revokeRes.releasedControls,
+                    outcome = AvatarHealthOutcome.CharacterTestFailed(
+                        gender = gender,
+                        detail = detail,
+                    ),
+                )
+            }
+        }
+    }
+
+    private companion object {
+        private const val MAX_LIBRARY_FETCH_PASSES = 4
+        private val BACKUP_TIMESTAMP_FORMATTER: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US)
+
+        private fun formatCharacterTestBackupName(epochMillis: Long): String {
+            val timestamp = Instant.ofEpochMilli(epochMillis)
+                .atZone(ZoneId.systemDefault())
+                .format(BACKUP_TIMESTAMP_FORMATTER)
+            return "Pre-Reset Backup $timestamp"
+        }
     }
 }

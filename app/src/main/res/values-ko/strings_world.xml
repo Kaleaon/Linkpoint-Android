@@ -1650,6 +1650,23 @@
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="other">제어 중인 입력</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">초기화 전에 내 의상에 저장합니다</string>
+    <string name="world_avatar_health_character_test_backup_title">먼저 현재 의상 백업 저장</string>
+    <string name="world_avatar_health_character_test_busy_hint">기본 스타터 아바타를 적용하는 중…</string>
+    <string name="world_avatar_health_character_test_cancel">취소</string>
+    <string name="world_avatar_health_character_test_confirm">아바타 초기화</string>
+    <string name="world_avatar_health_character_test_confirm_body_female">현재 의상 폴더와 착용 중인 부착물을 라이브러리의 기본 여성 스타터 아바타로 교체합니다.</string>
+    <string name="world_avatar_health_character_test_confirm_body_male">현재 의상 폴더와 착용 중인 부착물을 라이브러리의 기본 남성 스타터 아바타로 교체합니다.</string>
+    <string name="world_avatar_health_character_test_confirm_title_female">기본 여성 아바타로 초기화할까요?</string>
+    <string name="world_avatar_health_character_test_confirm_title_male">기본 남성 아바타로 초기화할까요?</string>
+    <string name="world_avatar_health_character_test_crowd_diet_hint">캐릭터 테스트 전에 군중 경량화 모드를 복원하세요.</string>
+    <string name="world_avatar_health_character_test_female">여성 테스트</string>
+    <string name="world_avatar_health_character_test_male">남성 테스트</string>
+    <string name="world_avatar_health_character_test_offline_hint">캐릭터 테스트를 실행하려면 지역에 연결하세요.</string>
+    <string name="world_avatar_health_character_test_outfit_busy_hint">현재 의상 변경이 완료될 때까지 기다려 주세요.</string>
+    <string name="world_avatar_health_character_test_subtitle">구름 상태를 해결하기 위해 현재 의상을 라이브러리의 기본 스타터 아바타로 교체합니다.</string>
+    <string name="world_avatar_health_character_test_title">캐릭터 테스트 (기본 아바타)</string>
+    <string name="world_avatar_health_character_test_try_on_hint">캐릭터 테스트 전에 미리 입어보기를 종료하세요.</string>
     <string name="world_avatar_health_close_cd">아바타 상태 닫기</string>
     <string name="world_avatar_health_complexity_detach">분리</string>
     <string name="world_avatar_health_complexity_empty">착용 중인 신체 부착물이 감지되지 않았습니다.</string>

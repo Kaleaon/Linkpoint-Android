@@ -254,6 +254,17 @@
     <string name="core_appearance_success_synced_to_grid">外观已同步至网格</string>
     <string name="core_appearance_upload_shape">正在将体型上传至网格…</string>
     <string name="core_appearance_upload_wearable">正在上传%1$s…</string>
+    <string name="core_avatar_health_character_test_backup_failed">无法保存套装备份 — 已取消角色测试以保护您当前的套装。</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">角色测试被启用的 RLVa 限制阻止。</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">角色测试被 RLVa 阻止：%1$s</string>
+    <string name="core_avatar_health_character_test_completed">已将化身重置为 %1$s 并请求重新烘焙外观。</string>
+    <string name="core_avatar_health_character_test_completed_with_backup">已保存备份“%1$s”，将化身重置为 %2$s，并请求重新烘焙外观。</string>
+    <string name="core_avatar_health_character_test_failed">角色测试失败。</string>
+    <string name="core_avatar_health_character_test_failed_detail">角色测试失败：%1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">正在重置为默认女性化身…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">正在重置为默认男性化身…</string>
+    <string name="core_avatar_health_character_test_missing_female">在 Library/Clothing/Initial Outfits 中找不到默认女性初始化身。</string>
+    <string name="core_avatar_health_character_test_missing_male">在 Library/Clothing/Initial Outfits 中找不到默认男性初始化身。</string>
     <string name="core_avatar_health_full_reset_complete">化身完全重置已完成。</string>
     <string name="core_avatar_health_no_animation_selected">未选择动画。</string>
     <string name="core_avatar_health_offline">离线 — 请先连接到区域。</string>

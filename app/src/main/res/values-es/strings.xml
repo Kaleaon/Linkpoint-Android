@@ -266,6 +266,17 @@
     <string name="core_appearance_success_synced_to_grid">Apariencia sincronizada con el grid</string>
     <string name="core_appearance_upload_shape">Subiendo forma al grid…</string>
     <string name="core_appearance_upload_wearable">Subiendo %1$s…</string>
+    <string name="core_avatar_health_character_test_backup_failed">No se pudo guardar la copia de seguridad — Prueba de personaje cancelada para proteger tu atuendo actual.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Prueba de personaje bloqueada por restricciones RLVa activas.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Prueba de personaje bloqueada por RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_completed">Avatar restablecido a %1$s y se solicitó reconstruir la apariencia.</string>
+    <string name="core_avatar_health_character_test_completed_with_backup">Copia \"%1$s\" guardada, avatar restablecido a %2$s y se solicitó reconstruir la apariencia.</string>
+    <string name="core_avatar_health_character_test_failed">Error en la prueba de personaje.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Error en la prueba de personaje: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Restableciendo al avatar femenino predeterminado…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Restableciendo al avatar masculino predeterminado…</string>
+    <string name="core_avatar_health_character_test_missing_female">No se encontró un avatar inicial femenino en Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">No se encontró un avatar inicial masculino en Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">Restablecimiento completo del avatar finalizado.</string>
     <string name="core_avatar_health_no_animation_selected">Ninguna animación seleccionada.</string>
     <string name="core_avatar_health_offline">Sin conexión — conéctate primero a una región.</string>

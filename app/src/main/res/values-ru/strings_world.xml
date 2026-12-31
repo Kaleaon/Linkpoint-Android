@@ -1821,6 +1821,23 @@
         <item quantity="many">Перехваченных элементов управления</item>
         <item quantity="other">Перехваченных элементов управления</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Сохраняет в Мои наряды перед сбросом</string>
+    <string name="world_avatar_health_character_test_backup_title">Сначала сохранить копию текущего наряда</string>
+    <string name="world_avatar_health_character_test_busy_hint">Применение стартового аватара по умолчанию…</string>
+    <string name="world_avatar_health_character_test_cancel">Отмена</string>
+    <string name="world_avatar_health_character_test_confirm">Сбросить аватар</string>
+    <string name="world_avatar_health_character_test_confirm_body_female">Текущая папка наряда и надетые вложения будут заменены чистым женским стартовым аватаром из Библиотеки.</string>
+    <string name="world_avatar_health_character_test_confirm_body_male">Текущая папка наряда и надетые вложения будут заменены чистым мужским стартовым аватаром из Библиотеки.</string>
+    <string name="world_avatar_health_character_test_confirm_title_female">Сбросить к женскому аватару по умолчанию?</string>
+    <string name="world_avatar_health_character_test_confirm_title_male">Сбросить к мужскому аватару по умолчанию?</string>
+    <string name="world_avatar_health_character_test_crowd_diet_hint">Восстановите облегчённый режим толпы перед тестом персонажа.</string>
+    <string name="world_avatar_health_character_test_female">Тест (жен.)</string>
+    <string name="world_avatar_health_character_test_male">Тест (муж.)</string>
+    <string name="world_avatar_health_character_test_offline_hint">Подключитесь к региону для запуска теста персонажа.</string>
+    <string name="world_avatar_health_character_test_outfit_busy_hint">Дождитесь завершения текущего изменения наряда.</string>
+    <string name="world_avatar_health_character_test_subtitle">Замените текущий наряд чистым стартовым аватаром из Библиотеки, чтобы исправить состояние облака.</string>
+    <string name="world_avatar_health_character_test_title">Тест персонажа (Аватар по умолчанию)</string>
+    <string name="world_avatar_health_character_test_try_on_hint">Выйдите из примерки перед запуском теста персонажа.</string>
     <string name="world_avatar_health_close_cd">Закрыть «Здоровье аватара»</string>
     <string name="world_avatar_health_complexity_detach">Снять</string>
     <string name="world_avatar_health_complexity_empty">Надетые вложения на теле не обнаружены.</string>

@@ -1764,6 +1764,23 @@
         <item quantity="many">Controles capturados</item>
         <item quantity="other">Controles capturados</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Salva em Meus trajes antes de redefinir</string>
+    <string name="world_avatar_health_character_test_backup_title">Salvar backup do traje atual primeiro</string>
+    <string name="world_avatar_health_character_test_busy_hint">Aplicando avatar inicial padrão…</string>
+    <string name="world_avatar_health_character_test_cancel">Cancelar</string>
+    <string name="world_avatar_health_character_test_confirm">Redefinir avatar</string>
+    <string name="world_avatar_health_character_test_confirm_body_female">Isso substitui sua Pasta de traje atual e acessórios vestidos pelo avatar inicial feminino limpo da Biblioteca.</string>
+    <string name="world_avatar_health_character_test_confirm_body_male">Isso substitui sua Pasta de traje atual e acessórios vestidos pelo avatar inicial masculino limpo da Biblioteca.</string>
+    <string name="world_avatar_health_character_test_confirm_title_female">Redefinir para o avatar feminino padrão?</string>
+    <string name="world_avatar_health_character_test_confirm_title_male">Redefinir para o avatar masculino padrão?</string>
+    <string name="world_avatar_health_character_test_crowd_diet_hint">Restaure o modo leve de multidão antes do teste de personagem.</string>
+    <string name="world_avatar_health_character_test_female">Testar feminino</string>
+    <string name="world_avatar_health_character_test_male">Testar masculino</string>
+    <string name="world_avatar_health_character_test_offline_hint">Conecte-se a uma região para executar o teste de personagem.</string>
+    <string name="world_avatar_health_character_test_outfit_busy_hint">Aguarde a conclusão da alteração de traje atual.</string>
+    <string name="world_avatar_health_character_test_subtitle">Substitua seu traje atual por um avatar inicial limpo da Biblioteca para corrigir estados de nuvem.</string>
+    <string name="world_avatar_health_character_test_title">Teste de personagem (Avatar padrão)</string>
+    <string name="world_avatar_health_character_test_try_on_hint">Saia do provador antes de executar o teste de personagem.</string>
     <string name="world_avatar_health_close_cd">Fechar Saúde do avatar</string>
     <string name="world_avatar_health_complexity_detach">Desanexar</string>
     <string name="world_avatar_health_complexity_empty">Nenhum anexo corporal vestido foi detectado.</string>

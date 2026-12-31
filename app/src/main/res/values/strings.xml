@@ -261,6 +261,17 @@
     <string name="core_appearance_success_synced_to_grid">Appearance synced to grid</string>
     <string name="core_appearance_upload_shape">Uploading shape to grid…</string>
     <string name="core_appearance_upload_wearable">Uploading %1$s…</string>
+    <string name="core_avatar_health_character_test_backup_failed">Could not save backup outfit — Character Test cancelled to protect your current outfit.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Character Test blocked by active RLVa restrictions.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Character Test blocked by RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_completed">Reset avatar to %1$s and requested appearance rebake.</string>
+    <string name="core_avatar_health_character_test_completed_with_backup">Saved backup \"%1$s\", reset avatar to %2$s, and requested appearance rebake.</string>
+    <string name="core_avatar_health_character_test_failed">Character Test failed.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Character Test failed: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Resetting to default female avatar…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Resetting to default male avatar…</string>
+    <string name="core_avatar_health_character_test_missing_female">Could not find a default female starter avatar in Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Could not find a default male starter avatar in Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">Full avatar reset complete.</string>
     <string name="core_avatar_health_no_animation_selected">No animation selected.</string>
     <string name="core_avatar_health_offline">Offline — connect to a region first.</string>

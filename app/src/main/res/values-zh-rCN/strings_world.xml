@@ -1650,6 +1650,23 @@
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="other">已接管控制</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">重置前保存到我的套装</string>
+    <string name="world_avatar_health_character_test_backup_title">先保存当前套装备份</string>
+    <string name="world_avatar_health_character_test_busy_hint">正在应用默认初始化身…</string>
+    <string name="world_avatar_health_character_test_cancel">取消</string>
+    <string name="world_avatar_health_character_test_confirm">重置化身</string>
+    <string name="world_avatar_health_character_test_confirm_body_female">这将用资料库中干净的女性初始化身替换您当前的套装文件夹和穿戴附件。</string>
+    <string name="world_avatar_health_character_test_confirm_body_male">这将用资料库中干净的男性初始化身替换您当前的套装文件夹和穿戴附件。</string>
+    <string name="world_avatar_health_character_test_confirm_title_female">重置为默认女性化身？</string>
+    <string name="world_avatar_health_character_test_confirm_title_male">重置为默认男性化身？</string>
+    <string name="world_avatar_health_character_test_crowd_diet_hint">运行角色测试前请先恢复人群减负模式。</string>
+    <string name="world_avatar_health_character_test_female">测试女性</string>
+    <string name="world_avatar_health_character_test_male">测试男性</string>
+    <string name="world_avatar_health_character_test_offline_hint">连接到区域后即可运行角色测试。</string>
+    <string name="world_avatar_health_character_test_outfit_busy_hint">请等待当前套装更改完成。</string>
+    <string name="world_avatar_health_character_test_subtitle">使用资料库中干净的初始化身替换当前套装，以修复云团状态。</string>
+    <string name="world_avatar_health_character_test_title">角色测试（默认化身）</string>
+    <string name="world_avatar_health_character_test_try_on_hint">运行角色测试前请先退出试穿模式。</string>
     <string name="world_avatar_health_close_cd">关闭化身状态</string>
     <string name="world_avatar_health_complexity_detach">卸下</string>
     <string name="world_avatar_health_complexity_empty">未检测到已穿戴的身体附件。</string>

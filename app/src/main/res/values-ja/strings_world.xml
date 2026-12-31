@@ -1650,6 +1650,23 @@
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="other">取得済みコントロール</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">リセット前にマイアウトフィットへ保存します</string>
+    <string name="world_avatar_health_character_test_backup_title">現在のアウトフィットを先にバックアップ</string>
+    <string name="world_avatar_health_character_test_busy_hint">デフォルトのスターターアバターを適用しています…</string>
+    <string name="world_avatar_health_character_test_cancel">キャンセル</string>
+    <string name="world_avatar_health_character_test_confirm">アバターをリセット</string>
+    <string name="world_avatar_health_character_test_confirm_body_female">現在のアウトフィットフォルダと装着中のアタッチメントを、ライブラリの標準女性スターターアバターに置き換えます。</string>
+    <string name="world_avatar_health_character_test_confirm_body_male">現在のアウトフィットフォルダと装着中のアタッチメントを、ライブラリの標準男性スターターアバターに置き換えます。</string>
+    <string name="world_avatar_health_character_test_confirm_title_female">デフォルトの女性アバターにリセットしますか？</string>
+    <string name="world_avatar_health_character_test_confirm_title_male">デフォルトの男性アバターにリセットしますか？</string>
+    <string name="world_avatar_health_character_test_crowd_diet_hint">キャラクターテストの前に軽量化モードを元に戻してください。</string>
+    <string name="world_avatar_health_character_test_female">女性テスト</string>
+    <string name="world_avatar_health_character_test_male">男性テスト</string>
+    <string name="world_avatar_health_character_test_offline_hint">キャラクターテストを実行するにはリージョンに接続してください。</string>
+    <string name="world_avatar_health_character_test_outfit_busy_hint">現在のアウトフィット変更が完了するまでお待ちください。</string>
+    <string name="world_avatar_health_character_test_subtitle">雲状態を解消するため、現在のアウトフィットをライブラリの標準スターターアバターに置き換えます。</string>
+    <string name="world_avatar_health_character_test_title">キャラクターテスト（デフォルトアバター）</string>
+    <string name="world_avatar_health_character_test_try_on_hint">キャラクターテストの前に試着モードを終了してください。</string>
     <string name="world_avatar_health_close_cd">アバター状態を閉じる</string>
     <string name="world_avatar_health_complexity_detach">取り外す</string>
     <string name="world_avatar_health_complexity_empty">装着中のボディ用アタッチメントは検出されませんでした。</string>

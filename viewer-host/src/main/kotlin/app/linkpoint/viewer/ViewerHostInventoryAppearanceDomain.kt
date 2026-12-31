@@ -202,6 +202,11 @@ interface ViewerHostInventoryAppearanceDomain {
     fun refreshAttachmentsForRecovery(): app.linkpoint.core.AvatarHealthActionResult
     fun forceAppearanceUpdateForRecovery(): app.linkpoint.core.AvatarHealthActionResult
     fun fullAvatarResetForRecovery(onResetSkeleton: () -> Unit): app.linkpoint.core.AvatarHealthActionResult
+    suspend fun runCharacterTestForRecovery(
+        gender: app.linkpoint.core.model.CharacterTestGender,
+        saveBackupFirst: Boolean = true,
+        onResetSkeleton: () -> Unit = {},
+    ): app.linkpoint.core.AvatarHealthActionResult
     fun selectAoSet(setId: String)
     fun createAoSet(name: String)
     fun renameAoSet(setId: String, newName: String)
@@ -1188,8 +1193,19 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
     /** Run full one-tap avatar recovery: pause AO, stop & revoke, reset skeleton, refresh attachments, and rebake. */
     override fun fullAvatarResetForRecovery(onResetSkeleton: () -> Unit): app.linkpoint.core.AvatarHealthActionResult = with(host) {
         fullAvatarResetForRecoveryImpl(onResetSkeleton)
+    }
 
-        // ---- Animation Explorer --------------------------------------------------------------------
+    /** Run Character Test COF reset: pause AO, optionally back up current outfit, replace COF with default starter, reset skeleton, and rebake. */
+    override suspend fun runCharacterTestForRecovery(
+        gender: app.linkpoint.core.model.CharacterTestGender,
+        saveBackupFirst: Boolean,
+        onResetSkeleton: () -> Unit,
+    ): app.linkpoint.core.AvatarHealthActionResult = with(host) {
+        runCharacterTestForRecoveryImpl(
+            gender = gender,
+            saveBackupFirst = saveBackupFirst,
+            onResetSkeleton = onResetSkeleton,
+        )
     }
 
     override fun selectAoSet(setId: String) = with(host) {

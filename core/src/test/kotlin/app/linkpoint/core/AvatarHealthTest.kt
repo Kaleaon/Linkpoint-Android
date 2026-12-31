@@ -1,7 +1,13 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.model.CharacterTestGender
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
@@ -19,16 +25,20 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class AvatarHealthTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun revokePermissionsPacketRoundTripMatchesMessageTemplate() {
@@ -701,5 +711,314 @@ class AvatarHealthTest {
             store.appearanceRevision.value,
         )
         assertEquals(listOf(activeAnim), store.recentAvatarAnimations(selfId).map { it.animationId })
+    }
+
+    private fun testFolder(
+        id: UUID,
+        parentId: UUID,
+        name: String,
+        typeDefault: Int,
+    ): InventoryFolder = InventoryFolder(
+        id = id,
+        parentId = parentId,
+        name = name,
+        typeDefault = typeDefault,
+        version = 1,
+    )
+
+    @Test
+    fun resolveCharacterTestStarterFolderMatchesExactSlNamesAndDeterministicOpenSimFallbacks() {
+        val libRoot = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+        val initialOutfitsId = UUID.randomUUID()
+        val classicCategoryId = UUID.randomUUID()
+        val meshCategoryId = UUID.randomUUID()
+        val slMaleId = UUID.randomUUID()
+        val slFemaleId = UUID.randomUUID()
+        val meshMaleId = UUID.randomUUID()
+        val classicFemaleId = UUID.randomUUID()
+        val classicMaleId = UUID.randomUUID()
+        val fantasyDragonId = UUID.randomUUID()
+
+        fun buildState(extraFolders: List<InventoryFolder>): InventoryState {
+            val baseFolders = listOf(
+                testFolder(id = libRoot, parentId = Messages.NULL_UUID, name = "Library", typeDefault = 8),
+                testFolder(id = clothingId, parentId = libRoot, name = "Clothing", typeDefault = 5),
+                testFolder(id = initialOutfitsId, parentId = clothingId, name = "Initial Outfits", typeDefault = -1),
+                testFolder(id = classicCategoryId, parentId = initialOutfitsId, name = "Classic", typeDefault = -1),
+                testFolder(id = meshCategoryId, parentId = initialOutfitsId, name = "Mesh", typeDefault = -1),
+            ) + extraFolders
+            return InventoryState(
+                libraryRootId = libRoot,
+                folders = baseFolders.associateBy { it.id },
+                loaded = baseFolders.map { it.id }.toSet(),
+            )
+        }
+
+        // 1. Exact canonical Second Life names win over other matching folders
+        val slState = buildState(
+            listOf(
+                testFolder(id = meshMaleId, parentId = meshCategoryId, name = "Alpha Male Mesh", typeDefault = 47),
+                testFolder(id = slMaleId, parentId = initialOutfitsId, name = "Male Shape & Outfit", typeDefault = 47),
+                testFolder(id = slFemaleId, parentId = initialOutfitsId, name = "Female Shape & Outfit", typeDefault = 47),
+                testFolder(id = classicFemaleId, parentId = classicCategoryId, name = "Classic Female Starter", typeDefault = 47),
+            ),
+        )
+        assertEquals(slMaleId, slState.resolveCharacterTestStarterFolder(CharacterTestGender.MALE)?.id)
+        assertEquals(slFemaleId, slState.resolveCharacterTestStarterFolder(CharacterTestGender.FEMALE)?.id)
+
+        // 2. OpenSim fallback: exact SL names absent -> Classic gender-matched folder wins over Mesh, and "Female" never matches MALE
+        val openSimState = buildState(
+            listOf(
+                testFolder(id = meshMaleId, parentId = meshCategoryId, name = "Alpha Male Mesh", typeDefault = 47),
+                testFolder(id = classicFemaleId, parentId = classicCategoryId, name = "Ruth Female Default", typeDefault = 47),
+                testFolder(id = classicMaleId, parentId = classicCategoryId, name = "Classic Man Starter", typeDefault = 47),
+            ),
+        )
+        assertEquals(classicMaleId, openSimState.resolveCharacterTestStarterFolder(CharacterTestGender.MALE)?.id)
+        assertEquals(classicFemaleId, openSimState.resolveCharacterTestStarterFolder(CharacterTestGender.FEMALE)?.id)
+
+        // 3. Word-boundary guard: only a female folder present -> MALE must return null (not match "male" inside "female")
+        val femaleOnlyState = buildState(
+            listOf(
+                testFolder(id = classicFemaleId, parentId = classicCategoryId, name = "Classic Female Starter", typeDefault = 47),
+            ),
+        )
+        assertNull(femaleOnlyState.resolveCharacterTestStarterFolder(CharacterTestGender.MALE))
+        assertEquals(classicFemaleId, femaleOnlyState.resolveCharacterTestStarterFolder(CharacterTestGender.FEMALE)?.id)
+
+        // 4. Missing starter folders -> returns null
+        val noMatchState = buildState(
+            listOf(
+                testFolder(id = fantasyDragonId, parentId = initialOutfitsId, name = "Dragon", typeDefault = 47),
+            ),
+        )
+        assertNull(noMatchState.resolveCharacterTestStarterFolder(CharacterTestGender.MALE))
+        assertNull(noMatchState.resolveCharacterTestStarterFolder(CharacterTestGender.FEMALE))
+    }
+
+    @Test
+    fun runCharacterTestFetchesUnloadedLibraryFoldersBacksUpReplacesCofResetsSkeletonAndRebakes() = runBlocking {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val animId = UUID.randomUUID()
+        val sourceObj = UUID.randomUUID()
+        scene.applyAvatarAnimation(selfId, listOf(animId), listOf(sourceObj))
+
+        val libRoot = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+        val initialOutfitsId = UUID.randomUUID()
+        val femaleStarterId = UUID.randomUUID()
+
+        // Start with only an unloaded Library root so progressive fetching must load Library -> Clothing -> Initial Outfits
+        var currentInv = InventoryState(
+            libraryRootId = libRoot,
+            folders = mapOf(
+                libRoot to testFolder(id = libRoot, parentId = Messages.NULL_UUID, name = "Library", typeDefault = 8),
+            ),
+            loaded = emptySet(),
+        )
+        val events = mutableListOf<String>()
+        val fetchedBatches = mutableListOf<List<UUID>>()
+        var wornArgs: Triple<UUID, Boolean, Boolean>? = null
+
+        val coordinator = AvatarHealthCoordinator(
+            scene = scene,
+            isConnected = { true },
+            agentIdProvider = { selfId },
+            sessionIdProvider = { sessionId },
+            scriptControlsProvider = { ScriptControlState() },
+            sendPacket = { pkt -> if (pkt.id == Msg.RevokePermissions) events += "revoke" },
+            sendAnimations = { events += "stop_anims" },
+            releaseScriptControls = { events += "release_controls" },
+            rebakeAvatarTextures = { events += "rebake" },
+            syncWornAttachments = {},
+            logSystem = {},
+            inventoryProvider = { currentInv },
+            fetchInventoryFolders = { ids ->
+                val batch = ids.toList()
+                fetchedBatches += batch
+                events += "fetch:${batch.size}"
+                val newFolders = currentInv.folders.toMutableMap()
+                val newLoaded = currentInv.loaded.toMutableSet()
+                for (id in batch) {
+                    val _ = newLoaded.add(id)
+                    when (id) {
+                        libRoot -> {
+                            newFolders[clothingId] = testFolder(id = clothingId, parentId = libRoot, name = "Clothing", typeDefault = 5)
+                        }
+
+                        clothingId -> {
+                            newFolders[initialOutfitsId] = testFolder(id = initialOutfitsId, parentId = clothingId, name = "Initial Outfits", typeDefault = -1)
+                        }
+
+                        initialOutfitsId -> {
+                            newFolders[femaleStarterId] = testFolder(id = femaleStarterId, parentId = initialOutfitsId, name = "Female Shape & Outfit", typeDefault = 47)
+                        }
+                    }
+                }
+                currentInv = currentInv.copy(folders = newFolders, loaded = newLoaded)
+            },
+            saveCurrentOutfitResult = { name ->
+                events += "backup:$name"
+                SaveOutfitResult.Success(folderId = UUID.randomUUID(), outfitName = name, linkedItemCount = 6)
+            },
+            wearOutfitFolderResult = { folderId, replace, includeGestures ->
+                events += "wear:$replace:$includeGestures"
+                wornArgs = Triple(folderId, replace, includeGestures)
+                OutfitActionResult.Success(itemCount = 4)
+            },
+            currentTimeMillis = { 1_735_600_000_000L },
+        )
+
+        val result = coordinator.runCharacterTest(
+            gender = CharacterTestGender.FEMALE,
+            saveBackupFirst = true,
+            onResetSkeleton = { events += "reset_skeleton" },
+        )
+
+        assertTrue(result.success)
+        assertTrue(result.rebakedAppearance)
+        assertEquals(listOf(listOf(libRoot), listOf(clothingId), listOf(initialOutfitsId)), fetchedBatches)
+        assertEquals(Triple(femaleStarterId, true, false), wornArgs)
+        val outcome = result.outcome as AvatarHealthOutcome.CharacterTestCompletedWithBackup
+        assertEquals(CharacterTestGender.FEMALE, outcome.gender)
+        assertEquals("Female Shape & Outfit", outcome.starterFolderName)
+        assertTrue(outcome.backupOutfitName.startsWith("Pre-Reset Backup "))
+
+        // Verify exact pipeline ordering: fetch -> stop/revoke -> backup -> wear -> reset_skeleton -> rebake
+        val backupIdx = events.indexOfFirst { it.startsWith("backup:") }
+        val wearIdx = events.indexOf("wear:true:false")
+        val skeletonIdx = events.indexOf("reset_skeleton")
+        val rebakeIdx = events.indexOf("rebake")
+        assertTrue("stop_anims must run before backup", events.indexOf("stop_anims") in 0 until backupIdx)
+        assertTrue("backup must run before wear", backupIdx in 0 until wearIdx)
+        assertTrue("wear must run before skeleton reset", wearIdx in 0 until skeletonIdx)
+        assertTrue("skeleton reset must run before rebake", skeletonIdx in 0 until rebakeIdx)
+    }
+
+    @Test
+    fun runCharacterTestHandlesNoBackupRlvaBlockBackupFailureMissingStarterAndOffline() = runBlocking {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val libRoot = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+        val initialOutfitsId = UUID.randomUUID()
+        val maleStarterId = UUID.randomUUID()
+
+        val loadedMaleInv = InventoryState(
+            libraryRootId = libRoot,
+            folders = mapOf(
+                libRoot to testFolder(id = libRoot, parentId = Messages.NULL_UUID, name = "Library", typeDefault = 8),
+                clothingId to testFolder(id = clothingId, parentId = libRoot, name = "Clothing", typeDefault = 5),
+                initialOutfitsId to testFolder(id = initialOutfitsId, parentId = clothingId, name = "Initial Outfits", typeDefault = -1),
+                maleStarterId to testFolder(id = maleStarterId, parentId = initialOutfitsId, name = "Male Shape & Outfit", typeDefault = 47),
+            ),
+            loaded = setOf(libRoot, clothingId, initialOutfitsId, maleStarterId),
+        )
+
+        var connected = true
+        var inv = loadedMaleInv
+        var backupCalls = 0
+        var wearCalls = 0
+        var skeletonCalls = 0
+        var rebakeCalls = 0
+        var backupBehavior: () -> SaveOutfitResult = {
+            SaveOutfitResult.Success(UUID.randomUUID(), "Pre-Reset Backup", 5)
+        }
+        var wearBehavior: () -> OutfitActionResult = { OutfitActionResult.Success(4) }
+
+        val coordinator = AvatarHealthCoordinator(
+            scene = scene,
+            isConnected = { connected },
+            agentIdProvider = { selfId },
+            sessionIdProvider = { sessionId },
+            scriptControlsProvider = { ScriptControlState() },
+            sendPacket = {},
+            sendAnimations = {},
+            releaseScriptControls = {},
+            rebakeAvatarTextures = { rebakeCalls++ },
+            syncWornAttachments = {},
+            logSystem = {},
+            inventoryProvider = { inv },
+            saveCurrentOutfitResult = {
+                backupCalls++
+                backupBehavior()
+            },
+            wearOutfitFolderResult = { _, _, _ ->
+                wearCalls++
+                wearBehavior()
+            },
+        )
+
+        // 1. Without backup -> skips saveCurrentOutfitResult
+        val noBackupRes = coordinator.runCharacterTest(
+            gender = CharacterTestGender.MALE,
+            saveBackupFirst = false,
+            onResetSkeleton = { skeletonCalls++ },
+        )
+        assertTrue(noBackupRes.success)
+        assertEquals(0, backupCalls)
+        assertEquals(1, wearCalls)
+        assertEquals(1, skeletonCalls)
+        assertEquals(1, rebakeCalls)
+        assertEquals(
+            AvatarHealthOutcome.CharacterTestCompleted(CharacterTestGender.MALE, "Male Shape & Outfit"),
+            noBackupRes.outcome,
+        )
+
+        // 2. Backup fails -> aborts without replacing COF
+        backupBehavior = { SaveOutfitResult.Failed(SessionNoticeReason.NotConnected) }
+        val backupFailRes = coordinator.runCharacterTest(
+            gender = CharacterTestGender.MALE,
+            saveBackupFirst = true,
+            onResetSkeleton = { skeletonCalls++ },
+        )
+        assertFalse(backupFailRes.success)
+        assertEquals(1, backupCalls)
+        assertEquals(1, wearCalls)
+        assertEquals(1, skeletonCalls)
+        assertEquals(AvatarHealthOutcome.CharacterTestBackupFailed(CharacterTestGender.MALE), backupFailRes.outcome)
+
+        // 3. RLVa blocks replacement -> reports CharacterTestBlockedByRlva without skeleton reset/rebake
+        backupBehavior = { SaveOutfitResult.Success(UUID.randomUUID(), "Pre-Reset Backup", 5) }
+        wearBehavior = { OutfitActionResult.BlockedByRlva("Locked by @remoutfit=n") }
+        val rlvaRes = coordinator.runCharacterTest(
+            gender = CharacterTestGender.MALE,
+            saveBackupFirst = false,
+            onResetSkeleton = { skeletonCalls++ },
+        )
+        assertFalse(rlvaRes.success)
+        assertEquals(2, wearCalls)
+        assertEquals(1, skeletonCalls)
+        assertEquals(1, rebakeCalls)
+        assertEquals(
+            AvatarHealthOutcome.CharacterTestBlockedByRlva(CharacterTestGender.MALE, "Locked by @remoutfit=n"),
+            rlvaRes.outcome,
+        )
+
+        // 4. Missing female starter folder -> does not back up or replace COF
+        val missingRes = coordinator.runCharacterTest(
+            gender = CharacterTestGender.FEMALE,
+            saveBackupFirst = true,
+            onResetSkeleton = { skeletonCalls++ },
+        )
+        assertFalse(missingRes.success)
+        assertEquals(1, backupCalls)
+        assertEquals(2, wearCalls)
+        assertEquals(AvatarHealthOutcome.CharacterTestStarterFolderMissing(CharacterTestGender.FEMALE), missingRes.outcome)
+
+        // 5. Offline -> returns Offline immediately
+        connected = false
+        val offlineRes = coordinator.runCharacterTest(
+            gender = CharacterTestGender.MALE,
+            saveBackupFirst = true,
+            onResetSkeleton = { skeletonCalls++ },
+        )
+        assertFalse(offlineRes.success)
+        assertTrue(offlineRes.offline)
+        assertEquals(AvatarHealthOutcome.Offline, offlineRes.outcome)
     }
 }
