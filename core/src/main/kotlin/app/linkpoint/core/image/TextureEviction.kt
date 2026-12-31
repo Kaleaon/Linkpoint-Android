@@ -1,5 +1,6 @@
 package app.linkpoint.core.image
 
+import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.scene.FaceAppearance
 import kotlinx.coroutines.Deferred
 import java.util.UUID
@@ -458,13 +459,15 @@ fun TextureFetcher.evictTextures(ids: Collection<UUID>): Int {
                 val _ = candidateDims.add(requestedDim)
             }
         }
-        inFlightRaw.remove(id)?.let { d ->
-            if (!d.isCompleted) jobsToCancel.add(d)
+        inFlightRaw.remove(id)?.let { entry ->
+            if (!entry.deferred.isCompleted) jobsToCancel.add(entry.deferred)
         }
         synchronized(rawMemLock) {
             val _ = rawMemLru.remove(id)
+            val _ = rawPartialMemLru.remove(id)
         }
         val _ = diskKeysToRemove.add(cacheKeyFor(id))
+        val _ = diskKeysToRemove.add(DiskByteCache.partialKey(id, "texture"))
         compressedDiskKeysByTexture.remove(id)?.let { tracked ->
             val _ = diskKeysToRemove.addAll(tracked)
         }
