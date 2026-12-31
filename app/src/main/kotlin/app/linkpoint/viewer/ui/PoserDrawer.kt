@@ -981,7 +981,7 @@ private enum class PoserTransformMode {
 
 private const val POSER_SPATIAL_TRANSLATION_STEP_M = 0.1f
 private const val POSER_SPATIAL_YAW_STEP_DEG = 15f
-private const val POSER_NEARBY_PICKER_LIMIT = 12
+internal const val POSER_NEARBY_PICKER_LIMIT = 12
 
 private fun resolveAlignmentReferenceTransforms(
     host: ViewerHost,
@@ -1018,66 +1018,6 @@ private fun resolveAlignmentReferenceTransforms(
     val sourceRot = sourceTransform?.second ?: Quat.IDENTITY
     val refPos = findTransform(referenceUuid)?.first ?: fallbackPosition(referenceUuid)
     return Triple(sourcePos, sourceRot, refPos)
-}
-
-@Composable
-private fun PoserTargetAvatarPickerSection(
-    isSelfTarget: Boolean,
-    activeTargetId: UUID?,
-    nearbyAvatars: List<NearbyAvatar>,
-    complexityByAvatar: Map<UUID, AvatarComplexityReport>,
-    selectedTargetIsJellyDoll: Boolean,
-    canShowNames: Boolean = true,
-    onSelectTarget: (UUID?) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSectionTitle(stringResource(R.string.world_poser_section_target_avatar))
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup().testTag("poser_avatar_picker"),
-        horizontalSpacing = 6.dp,
-        verticalSpacing = 6.dp,
-    ) {
-        ThemedChip(
-            selected = isSelfTarget,
-            onClick = { onSelectTarget(null) },
-            label = { Text(stringResource(R.string.world_poser_target_self)) },
-            modifier =
-            Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("poser_target_self"),
-        )
-        for (avatar in nearbyAvatars.take(POSER_NEARBY_PICKER_LIMIT)) {
-            val isJellyDoll = complexityByAvatar[avatar.id]?.isJellyDoll == true
-            val rawName = avatar.name?.takeIf { it.isNotBlank() } ?: avatar.id.toString().take(8)
-            val baseName = RlvaPrivacyRedactor.redactResidentName(
-                rawName = rawName,
-                policy = RlvaPrivacyPolicy(canShowNames = canShowNames),
-            )
-            val label =
-                if (isJellyDoll) {
-                    stringResource(R.string.world_poser_target_jellydoll_badge, baseName)
-                } else {
-                    baseName
-                }
-            ThemedChip(
-                selected = !isSelfTarget && activeTargetId == avatar.id,
-                onClick = { onSelectTarget(avatar.id) },
-                label = { Text(label) },
-                modifier =
-                Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("poser_target_${avatar.id}"),
-            )
-        }
-    }
-    if (selectedTargetIsJellyDoll) {
-        Text(
-            text = stringResource(R.string.world_poser_target_jellydoll_notice),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.testTag("poser_target_jellydoll_notice"),
-        )
-    }
 }
 
 @Composable
