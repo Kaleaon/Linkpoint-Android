@@ -182,6 +182,29 @@ class NoWallClockPollingGuardrailTest {
     }
 
     @Test
+    fun noViewerHostUiUnitTestsContainWallClockPollingOrRealDispatcherRaces() {
+        val testRoot = WallClockPollingScanner.resolveModuleTestRoot("viewer-host-ui")
+        val pollingBaseline = WallClockPollingScanner.resolveBaselineFile()
+        val pollingErrors = WallClockPollingScanner.verifyModuleAgainstBaseline("viewer-host-ui", testRoot, pollingBaseline)
+        assertTrue(
+            "Wall-clock polling / microbenchmark guardrail failed in :viewer-host-ui unit tests:\n" +
+                pollingErrors.joinToString("\n\n"),
+            pollingErrors.isEmpty(),
+        )
+        val dispatcherBaseline =
+            WallClockPollingScanner.resolveBaselineFile(
+                WallClockPollingScanner.DEFAULT_REAL_DISPATCHER_BASELINE_PATH,
+            )
+        val dispatcherErrors =
+            WallClockPollingScanner.verifyRealDispatcherBaseline("viewer-host-ui", testRoot, dispatcherBaseline)
+        assertTrue(
+            "Real-dispatcher test ratchet failed in :viewer-host-ui unit tests:\n" +
+                dispatcherErrors.joinToString("\n\n"),
+            dispatcherErrors.isEmpty(),
+        )
+    }
+
+    @Test
     fun rejectsLocalEventuallyAndWaitUntilHelpers() {
         val sample =
             """

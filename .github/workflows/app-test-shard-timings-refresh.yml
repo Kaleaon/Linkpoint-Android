@@ -78,12 +78,14 @@ jobs:
             :app:testDebugUnitTest \
             "-Plinkpoint.testShardIndex=${SHARD_INDEX}" \
             -Plinkpoint.testShardCount=4 \
+            -Plinkpoint.unitTestTimeoutMinutes=30 \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.excludeRoborazzi=true \
             -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
+            --continue \
             --stacktrace
 
       - name: Publish shard JUnit summary
@@ -173,7 +175,8 @@ jobs:
           python3 tools/ci/check_test_shard_timings_manifest.py \
             --repo-root . \
             --manifest build/reports/app_test_shard_timings.json \
-            --require-provenance
+            --require-provenance \
+            --reject-synthetic
           cp -f build/reports/app_test_shard_timings.json tools/ci/app_test_shard_timings.json
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
