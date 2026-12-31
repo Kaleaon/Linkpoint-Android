@@ -631,10 +631,16 @@ fun frostedPanelCompositeEnvelope(
     minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
 ): List<Color> {
     val opaqueBase = baseSurface.copy(alpha = 1f)
-    val isLight = isLightOverride
-        ?: extra?.isLight
-        ?: (ColorContrast.relativeLuminance(opaqueBase) >= 0.35)
-    val highlight = extra?.specularHighlight ?: ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+    val themeIsLight = extra?.isLight ?: ColorContrast.isLightSurface(opaqueBase)
+    val polarity = resolveLiquidGlassPolarity(
+        resolvedBaseColor = baseSurface,
+        isLightOverride = isLightOverride,
+        themeIsLight = themeIsLight,
+        themeSpecularHighlight = extra?.specularHighlight,
+        onSurface = colorScheme.onSurface,
+    )
+    val isLight = polarity.isLight
+    val highlight = polarity.highlight
     val frostedTint = ColorContrast.resolveLiquidGlassTint(
         baseTint = opaqueBase,
         alpha = 0.82f,
@@ -1322,8 +1328,9 @@ fun ThemedToolPanel(
                     constraints.hasBoundedHeight &&
                     (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
                     (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
+                val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
                 val innerModifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
-                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides shouldUnpinChrome) {
+                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || shouldUnpinChrome)) {
                     renderAdaptiveLayout(
                         innerModifier,
                         shouldUnpinChrome,
@@ -1630,16 +1637,21 @@ fun PanelChromeHeader(
                 }
             }
         } else {
-            Row(
+            Box(
                 modifier = measureModifier
                     .fillMaxWidth()
-                    .testTag("tool_panel_chrome_header_content")
-                    .then(interactiveHeaderModifier)
-                    .padding(style.headerPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = headerRowArrangement,
+                    .testTag("tool_panel_chrome_header_content"),
             ) {
-                headerPrimaryContent(true)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(interactiveHeaderModifier)
+                        .padding(style.headerPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = headerRowArrangement,
+                ) {
+                    headerPrimaryContent(true)
+                }
             }
         }
     }

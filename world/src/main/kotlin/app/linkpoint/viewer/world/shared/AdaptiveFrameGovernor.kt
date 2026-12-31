@@ -123,6 +123,7 @@ class AdaptiveFrameGovernor(
         },
         val degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.DEFAULT,
         val avatarLodScaleMultiplier: Float = lodScaleMultiplier,
+        val avatarDrawDistanceScale: Float = drawDistanceScale,
     ) {
         /**
          * Combine this governor snapshot's budget tier with live Battery Saver, thermal throttling,
@@ -339,6 +340,7 @@ class AdaptiveFrameGovernor(
                 dynamicResMaxScale = 1.0f,
                 dynamicResMinScale = 0.70f,
                 drawDistanceScale = 1.0f,
+                avatarDrawDistanceScale = 1.0f,
                 sunCascadeReduction = 0,
                 allowSpotShadows = true,
                 allowWaterRefraction = true,
@@ -370,6 +372,11 @@ class AdaptiveFrameGovernor(
                     GovernorDegradationPriority.BALANCED -> 0.80f
                     GovernorDegradationPriority.PROTECT_AVATARS -> 0.65f
                     GovernorDegradationPriority.PROTECT_WORLD -> 0.90f
+                }
+                val avatarDrawDistanceScale = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.80f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 1.0f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 0.65f
                 }
                 val drawnObjectsScale = when (degradationPriority) {
                     GovernorDegradationPriority.BALANCED -> 0.75f
@@ -415,6 +422,7 @@ class AdaptiveFrameGovernor(
                     dynamicResMaxScale = 0.90f,
                     dynamicResMinScale = 0.60f,
                     drawDistanceScale = drawDistanceScale,
+                    avatarDrawDistanceScale = avatarDrawDistanceScale,
                     sunCascadeReduction = 1,
                     allowSpotShadows = false,
                     allowWaterRefraction = false,
@@ -445,6 +453,11 @@ class AdaptiveFrameGovernor(
                     GovernorDegradationPriority.BALANCED -> 0.60f
                     GovernorDegradationPriority.PROTECT_AVATARS -> 0.48f
                     GovernorDegradationPriority.PROTECT_WORLD -> 0.70f
+                }
+                val avatarDrawDistanceScale = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.60f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 0.85f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 0.48f
                 }
                 val drawnObjectsScale = when (degradationPriority) {
                     GovernorDegradationPriority.BALANCED -> 0.50f
@@ -497,6 +510,7 @@ class AdaptiveFrameGovernor(
                     dynamicResMaxScale = 0.72f,
                     dynamicResMinScale = 0.50f,
                     drawDistanceScale = drawDistanceScale,
+                    avatarDrawDistanceScale = avatarDrawDistanceScale,
                     sunCascadeReduction = 2,
                     allowSpotShadows = false,
                     allowWaterRefraction = false,

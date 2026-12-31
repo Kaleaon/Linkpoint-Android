@@ -1395,8 +1395,9 @@ private fun ThemedBottomSheetImpl(
                                         val useCompactUnifiedScroll = currentCompactHeightScrollAdaptive &&
                                             hasBoundedHeight &&
                                             (constraints.maxHeight - effectiveFooterHeightPx) < minBodyHeightPx
+                                        val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
                                         CompositionLocalProvider(
-                                            LocalCompactChromeUnifiedScroll provides useCompactUnifiedScroll,
+                                            LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || useCompactUnifiedScroll),
                                         ) {
                                             Column(
                                                 modifier = Modifier
