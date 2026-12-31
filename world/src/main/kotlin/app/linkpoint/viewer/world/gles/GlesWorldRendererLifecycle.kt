@@ -521,16 +521,17 @@ internal fun GlesWorldRenderer.handleContextLost(recoverySurface: Surface?) {
     releaseGlBackedStateWithoutContext()
 
     glContext.destroy()
+    val allowEs2WindowMsaa = shouldAllowEs2WindowMsaa()
     val surface =
         recoverySurface?.takeIf { it.isValid }
             ?: attachedSurface?.holder?.surface?.takeIf { it.isValid }
     if (surface != null) {
-        if (glContext.attachWindowSurface(surface)) {
+        if (glContext.attachWindowSurface(surface, allowEs2WindowMsaa = allowEs2WindowMsaa)) {
             ensureGlInitialized()
             surfaceFrameRateApplier.reset()
             vsyncDirty = true
         }
-    } else if (glContext.initialize()) {
+    } else if (glContext.initialize(allowEs2WindowMsaa = allowEs2WindowMsaa)) {
         ensureGlInitialized()
     }
 }
@@ -553,7 +554,12 @@ internal fun GlesWorldRenderer.handleSurfaceError() {
             presentationPacing.reset()
         },
         detachWindowSurface = { glContext.detachWindowSurface() },
-        attachWindowSurface = { glContext.attachWindowSurfaceStatus(checkNotNull(surface)) },
+        attachWindowSurface = {
+            glContext.attachWindowSurfaceStatus(
+                checkNotNull(surface),
+                allowEs2WindowMsaa = shouldAllowEs2WindowMsaa(),
+            )
+        },
         onRecovered = {
             surfaceFrameRateApplier.reset()
             vsyncDirty = true
