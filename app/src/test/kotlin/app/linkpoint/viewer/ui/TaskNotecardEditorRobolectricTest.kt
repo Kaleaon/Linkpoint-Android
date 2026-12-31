@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.llsd.Llsd
@@ -39,7 +40,6 @@ import app.linkpoint.viewer.host.AppFeatureBuildStudioHostBridge
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -102,7 +102,7 @@ class TaskNotecardEditorRobolectricTest {
             val circuitField = ViewerSession::class.java.getDeclaredField("circuit")
             circuitField.isAccessible = true
             if (circuitField.get(session) == null) {
-                val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                val circuitScope = liveIoTestScope()
                 circuitScopes.add(circuitScope)
                 circuitField.set(
                     session,
