@@ -232,7 +232,8 @@ fun TeleportModalSheet(
     if (shouldShow && teleportState != null) {
         lastTeleport = teleportState
     }
-    var disconnectedFeedback by remember(lastTeleport?.attemptId, isConnected) { mutableStateOf<String?>(null) }
+    val lastTeleportAttemptId = lastTeleport?.attemptId
+    var disconnectedFeedback by remember(lastTeleportAttemptId, isConnected) { mutableStateOf<String?>(null) }
 
     val reducedMotion = rememberReducedMotionEnabled()
     val themeMotion = LocalLinkpointMotion.current
