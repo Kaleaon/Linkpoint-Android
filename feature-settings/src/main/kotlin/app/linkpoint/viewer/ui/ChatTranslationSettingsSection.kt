@@ -506,7 +506,7 @@ fun OfflineLanguagePacksSheet(
                     AdaptiveContentActionRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = LocalLinkpointDensity.current.microSpacing),
                         content = {
                             Column {
                                 Text(
@@ -542,7 +542,7 @@ fun OfflineLanguagePacksSheet(
                                             "settings_chat_translation_pack_downloading",
                                             "Downloading…",
                                         ),
-                                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: compact inline loading indicator inside list row
+                                        contentPadding = PaddingValues(),
                                         modifier = Modifier.testTag("offline_pack_progress_${lang.code}"),
                                     )
                                 }
@@ -560,7 +560,7 @@ fun OfflineLanguagePacksSheet(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
-                                        Spacer(Modifier.width(4.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                         Text(viewerStringResource("settings_chat_translation_pack_delete", "Delete"))
                                     }
                                 }
@@ -578,7 +578,7 @@ fun OfflineLanguagePacksSheet(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
-                                        Spacer(Modifier.width(4.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                         Text(viewerStringResource("settings_chat_translation_pack_download", "Download"))
                                     }
                                 }

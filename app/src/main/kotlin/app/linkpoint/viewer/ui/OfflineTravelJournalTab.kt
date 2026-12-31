@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.PreserveScrollTopOnFold
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -80,6 +81,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
+import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -164,67 +167,88 @@ internal fun OfflineTravelJournalTab(
     val useUnifiedScroll = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
     val fieldNotesListState = rememberLazyListState()
     val snapshotsListState = rememberLazyListState()
+    PreserveScrollTopOnFold(
+        folded = useUnifiedScroll,
+        enabled = selectedSection == OfflineTravelJournalSection.FIELD_NOTES,
+        isAtTop = {
+            fieldNotesListState.firstVisibleItemIndex == 0 && fieldNotesListState.firstVisibleItemScrollOffset == 0
+        },
+        requestScrollToTop = { fieldNotesListState.requestScrollToItem(0) },
+    )
+    PreserveScrollTopOnFold(
+        folded = useUnifiedScroll,
+        enabled = selectedSection == OfflineTravelJournalSection.SNAPSHOTS,
+        isAtTop = {
+            snapshotsListState.firstVisibleItemIndex == 0 && snapshotsListState.firstVisibleItemScrollOffset == 0
+        },
+        requestScrollToTop = { snapshotsListState.requestScrollToItem(0) },
+    )
     val look = LocalLinkpointLook.current
     val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
 
     val controlsContent: @Composable () -> Unit = {
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("offline_hub_journal_section_filter"),
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            ThemedChip(
-                label = { Text(stringResource(R.string.offline_hub_journal_filter_snapshots)) },
-                selected = selectedSection == OfflineTravelJournalSection.SNAPSHOTS,
-                onClick = { selectedSection = OfflineTravelJournalSection.SNAPSHOTS },
-                modifier = Modifier.testTag("offline_hub_journal_filter_snapshots"),
-            )
-            ThemedChip(
-                label = { Text(stringResource(R.string.offline_hub_journal_filter_field_notes)) },
-                selected = selectedSection == OfflineTravelJournalSection.FIELD_NOTES,
-                onClick = { selectedSection = OfflineTravelJournalSection.FIELD_NOTES },
-                modifier = Modifier.testTag("offline_hub_journal_filter_field_notes"),
-            )
-        }
-
-        ThemedSearchTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            label = { Text(stringResource(R.string.offline_hub_journal_search_label)) },
-            placeholder = { Text(stringResource(R.string.offline_hub_journal_search_placeholder)) },
-            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-            trailingIcon = if (searchQuery.isNotEmpty()) {
-                {
-                    ThemedIconButton(
-                        onClick = { searchQuery = "" },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("offline_hub_journal_search_clear"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.ClearInput,
-                            contentDescription = stringResource(R.string.offline_hub_journal_clear_search_cd),
-                        )
-                    }
-                }
-            } else {
-                null
-            },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("offline_hub_journal_search_input"),
-        )
-
-        statusMessage?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (statusIsError) cs.error else cs.primary,
+            ThemedFlowActionRow(
                 modifier = Modifier
-                    .linkpointPoliteStatus(msg)
-                    .testTag("offline_hub_journal_status"),
+                    .fillMaxWidth()
+                    .testTag("offline_hub_journal_section_filter"),
+            ) {
+                ThemedChip(
+                    label = { Text(stringResource(R.string.offline_hub_journal_filter_snapshots)) },
+                    selected = selectedSection == OfflineTravelJournalSection.SNAPSHOTS,
+                    onClick = { selectedSection = OfflineTravelJournalSection.SNAPSHOTS },
+                    modifier = Modifier.testTag("offline_hub_journal_filter_snapshots"),
+                )
+                ThemedChip(
+                    label = { Text(stringResource(R.string.offline_hub_journal_filter_field_notes)) },
+                    selected = selectedSection == OfflineTravelJournalSection.FIELD_NOTES,
+                    onClick = { selectedSection = OfflineTravelJournalSection.FIELD_NOTES },
+                    modifier = Modifier.testTag("offline_hub_journal_filter_field_notes"),
+                )
+            }
+
+            ThemedSearchTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text(stringResource(R.string.offline_hub_journal_search_label)) },
+                placeholder = { Text(stringResource(R.string.offline_hub_journal_search_placeholder)) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        ThemedIconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("offline_hub_journal_search_clear"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.ClearInput,
+                                contentDescription = stringResource(R.string.offline_hub_journal_clear_search_cd),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("offline_hub_journal_search_input"),
             )
+
+            statusMessage?.let { msg ->
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (statusIsError) cs.error else cs.primary,
+                    modifier = Modifier
+                        .linkpointPoliteStatus(msg)
+                        .testTag("offline_hub_journal_status"),
+                )
+            }
         }
     }
 
@@ -393,8 +417,14 @@ internal fun OfflineTravelJournalTab(
     }
 
     val latestControlsContent by rememberUpdatedState(controlsContent)
+    val controlsFocusController = rememberMovableFocusController(useUnifiedScroll)
+    val currentControlsFocusController = rememberUpdatedState(controlsFocusController)
     val movableControlsContent = remember {
-        movableContentOf { latestControlsContent() }
+        movableContentOf {
+            Box(modifier = Modifier.movableFocusPreserving(currentControlsFocusController.value)) {
+                latestControlsContent()
+            }
+        }
     }
 
     if (useUnifiedScroll) {
@@ -418,12 +448,7 @@ internal fun OfflineTravelJournalTab(
                         }
                     }
                     item(key = "offline_hub_journal_controls") {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                        ) {
-                            movableControlsContent()
-                        }
+                        movableControlsContent()
                     }
                     when {
                         spatialPins == null -> {
@@ -473,12 +498,7 @@ internal fun OfflineTravelJournalTab(
                         }
                     }
                     item(key = "offline_hub_journal_controls") {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                        ) {
-                            movableControlsContent()
-                        }
+                        movableControlsContent()
                     }
                     when {
                         entries == null -> {

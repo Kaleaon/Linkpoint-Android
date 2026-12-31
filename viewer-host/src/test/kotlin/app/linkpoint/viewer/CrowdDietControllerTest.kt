@@ -665,4 +665,46 @@ class CrowdDietControllerTest {
         assertEquals(80_000, stateAfterPartial.estimatedArcSaved)
         assertEquals(2_000_000L, stateAfterPartial.estimatedScriptMemorySavedBytes)
     }
+
+    @Test
+    fun restoreOutfitBlocksWhileTryOnIsActiveAndPreservesShedItems() = runTest {
+        val wingsId = UUID.fromString("11111111-0000-4000-8000-000000000001")
+        val hairId = UUID.fromString("11111111-0000-4000-8000-000000000002")
+        val complexity = sampleComplexityReport(wingsId = wingsId, hairId = hairId)
+        val gateway = FakeCrowdDietGateway().apply {
+            currentComplexity = complexity
+        }
+        val controller = CrowdDietController(gateway)
+
+        val started = controller.startCrowdDiet(CrowdDietPreset.UNDER_80K_ARC, complexity)
+        assertTrue(started.started)
+        val beforeRestore = controller.state.value
+        assertTrue(beforeRestore.active)
+        assertEquals(setOf(wingsId, hairId), beforeRestore.shedItemIds)
+
+        // While a Try-On session is active, restoreOutfit must refuse and keep shedItems intact.
+        gateway.tryOnActive = true
+        val blocked = controller.restoreOutfit()
+        assertFalse(blocked.isFullRevert)
+        assertFalse(blocked.isPartialRevert)
+        assertNotNull(blocked.failureMessage)
+        assertNull("restoreShedAttachments must not be called while Try-On is active", gateway.lastRestoreSnapshot)
+        assertNull(gateway.lastRestoreAttachmentIds)
+
+        val stateWhileBlocked = controller.state.value
+        assertTrue(stateWhileBlocked.active)
+        assertEquals(beforeRestore.shedItems, stateWhileBlocked.shedItems)
+        assertEquals(beforeRestore.shedItemIds, stateWhileBlocked.shedItemIds)
+        assertEquals(beforeRestore.baseline, stateWhileBlocked.baseline)
+        assertTrue(stateWhileBlocked.lastNoticeIsError)
+        assertNotNull(stateWhileBlocked.lastNotice)
+
+        // Once Try-On ends, restoreOutfit succeeds normally and restores all shed items.
+        gateway.tryOnActive = false
+        val restored = controller.restoreOutfit()
+        assertTrue(restored.isFullRevert)
+        assertEquals(setOf(wingsId, hairId), gateway.lastRestoreAttachmentIds)
+        assertFalse(controller.state.value.active)
+        assertTrue(controller.state.value.shedItems.isEmpty())
+    }
 }
