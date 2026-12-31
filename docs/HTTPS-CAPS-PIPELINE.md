@@ -71,11 +71,19 @@ Second Life viewer behaves, and breaking any of them breaks real grids.
    are persisted under separate `DiskByteCache` keys (`mesh_hdr_<uuid>`,
    `mesh_slice_<uuid>_<lod>`, `mesh_slice_<uuid>_skin`) via atomic
    write-temp-then-rename with no persistent negative caching.
-2. Queued — Texture (not yet landed): discard-level-sized Range GETs (`Accept:
-   image/x-j2c`) sized via J2C data-size calculation, with the official
-   offset-overlap trick (requestedOffset-1/size+1) to avoid 416/full-body from
-   grid services that omit `Content-Range` on 206; open-ended Range past the
-   32 MB heuristic.
+2. Texture (implemented in `TextureFetcher` / `TextureHttpTransport`):
+   discard-level-sized Range GETs (`Accept: image/x-j2c`) sized via `J2kHeader`
+   SIZ/COD discard-level byte budgets for preview mips and distance-capped
+   fetches, with priority-ordered `httpGate` lanes (`AVATAR`, `NEAR_WORLD`,
+   `FAR_WORLD`, `PRELOAD`) and in-flight priority promotion. Continuation
+   ranges use the official offset-overlap rule (`requestedOffset - 1` /
+   `size + 1`) to avoid `416` or full-body replies when services omit
+   `Content-Range` on `206`, switching to open-ended `Range` past the 32 MB
+   heuristic. Tolerates `200 OK` full-body fallbacks, missing `Content-Range`,
+   `416` (partial eviction + full-GET fallback), `404`/`410` expiring
+   cooldowns, and `503` + `Retry-After`. Partial prefixes are persisted in
+   `DiskByteCache` keyed by `(uuid, "texture")` with prefix metadata via atomic
+   write-temp-then-rename and evicted on decode failure.
 3. Transport must keep preserving `Range` across redirects (done) and handle
    partial bodies in the disk cache keyed by (uuid, type), write-temp-then-
    rename, with no persistent negative caching.

@@ -131,10 +131,12 @@ internal fun updateNotificationImpl(
                 )
                 val promoted = instance.applyMediaOnlyForegroundNotification(mediaNotification)
                 if (promoted) {
+                    instance.cancelDisconnectFallback()
                     instance.mediaOnlyMode = true
                     instance.cancelSessionNotification()
                 }
             } else {
+                instance.cancelDisconnectFallback()
                 instance.mediaOnlyMode = true
             }
             instance.syncWifiLock()

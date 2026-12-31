@@ -234,7 +234,19 @@ class RegionDebugConsoleComposeRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("region_debug_console_unavailable_banner").assertIsDisplayed()
-        composeRule.onNodeWithText("This region does not advertise SimConsoleAsync or SimConsole.").assertIsDisplayed()
+        composeRule.onNodeWithText("This region does not support the debug console.").assertIsDisplayed()
+        composeRule.onNodeWithTag(
+            "region_debug_console_capability_details_body",
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
+        composeRule.onNodeWithTag("region_debug_console_capability_details_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(
+            "region_debug_console_capability_details_body",
+            useUnmergedTree = true,
+        )
+            .assertIsDisplayed()
+            .assertTextContains("SimConsoleAsync / SimConsole", substring = true)
         composeRule.onNodeWithTag("region_debug_console_send_button").assertIsNotEnabled()
     }
 

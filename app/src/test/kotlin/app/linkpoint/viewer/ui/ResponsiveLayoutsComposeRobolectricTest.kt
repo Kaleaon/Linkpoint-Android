@@ -5601,6 +5601,15 @@ class ResponsiveLayoutsComposeRobolectricTest {
             assertTrue(toggleBounds.top.value >= secondaryBounds.top.value - 1f)
             assertTrue(toggleBounds.bottom.value <= secondaryBounds.bottom.value + 1f)
 
+            val toggleFilterBounds = composeRule.onNodeWithTag("radar_filter_toggle", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertTrue("Expected radar_filter_toggle height >= 48dp, got ${toggleFilterBounds.height}", toggleFilterBounds.height.value >= 48f - 0.5f)
+            val _ = composeRule.onNodeWithTag("radar_filter_toggle").performClick()
+            repeat(4) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+
             for (tag in listOf(
                 "radar_search_input",
                 "radar_filter_all",

@@ -52,6 +52,7 @@ import app.linkpoint.core.model.OutfitCategoryFolderNode
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
@@ -676,7 +677,7 @@ fun OutfitLookbookSheet(
                 accessibilityLabel = stringResource(ViewerResourceBridge.stringResByName("outfits_save_as_cd", "Save current outfit as a new folder")),
                 onClick = {
                     scope.launch {
-                        val captured = runCatching {
+                        val captured = runCatchingCancellable {
                             val live = onCaptureViewportBitmap?.invoke()
                             if (live != null) {
                                 withContext(Dispatchers.Default) {

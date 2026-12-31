@@ -587,8 +587,11 @@ internal fun ViewerService.handleStartCommand(intent: Intent?, startId: Int): In
     if (intent?.action == ViewerService.ACTION_DISCONNECT) {
         val wasIncomingCallRinging = incomingCallRinging
         incomingCallRinging = false
-        cancelMediaNotification()
-        releaseMediaSession()
+        val keepActiveMedia = hasLiveHost() && hasActiveMediaStream() && !isMediaPlaybackTimedOut()
+        if (!keepActiveMedia) {
+            cancelMediaNotification()
+            releaseMediaSession()
+        }
         if (!hasLiveHost()) {
             publishOfflinePresence()
             releaseLocks()
@@ -599,15 +602,19 @@ internal fun ViewerService.handleStartCommand(intent: Intent?, startId: Int): In
         lastStatusText = ViewerService.DISCONNECTING_STATUS
         lastVoiceActive = false
         lastVoiceConnecting = false
-        lastMediaActive = false
-        lastNowPlaying = null
+        if (keepActiveMedia) {
+            lastMediaActive = true
+        } else {
+            lastMediaActive = false
+            lastNowPlaying = null
+        }
         clearCachedLiveUpdateStates()
         val notification = buildNotification(
             context = this,
             statusText = ViewerService.DISCONNECTING_STATUS,
             voiceActive = false,
-            mediaActive = false,
-            nowPlaying = null,
+            mediaActive = lastMediaActive,
+            nowPlaying = lastNowPlaying,
         )
         if (ViewerService.isRunning) {
             if (wasIncomingCallRinging) {
@@ -633,6 +640,32 @@ internal fun ViewerService.handleStartCommand(intent: Intent?, startId: Int): In
             }
         }
         scheduleDisconnectFallback(ViewerService.DISCONNECT_FALLBACK_TIMEOUT_MS) {
+            if (hasActiveMediaStream() && !isMediaPlaybackTimedOut()) {
+                val mediaNotification = buildMediaOnlyNotification(
+                    context = this,
+                    nowPlaying = lastNowPlaying,
+                )
+                if (applyMediaOnlyForegroundNotification(mediaNotification)) {
+                    logWarning("Disconnect fallback timer fired after ${ViewerService.DISCONNECT_FALLBACK_TIMEOUT_MS}ms; transitioning to media-only mode")
+                    cancelDisconnectFallback()
+                    lastConnectionState = ConnectionState.DISCONNECTED
+                    lastCompanionCount = 0
+                    lastVoiceActive = false
+                    lastVoiceConnecting = false
+                    lastVoiceCallLabel = null
+                    lastMediaActive = true
+                    mediaOnlyMode = true
+                    ViewerService.isRunning = true
+                    ViewerService.clearStopPending()
+                    ViewerService.activeInstance = this
+                    clearCachedLiveUpdateStates()
+                    cancelSessionNotification()
+                    syncWifiLock()
+                    publishOfflinePresence()
+                    releaseLocks()
+                    return@scheduleDisconnectFallback
+                }
+            }
             logWarning("Disconnect fallback timer fired after ${ViewerService.DISCONNECT_FALLBACK_TIMEOUT_MS}ms; stopping service")
             publishOfflinePresence()
             releaseLocks()
