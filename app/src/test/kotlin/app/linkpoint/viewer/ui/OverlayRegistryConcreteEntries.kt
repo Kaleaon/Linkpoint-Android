@@ -2468,7 +2468,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "local_mesh_manager_sheet",
             displayName = "Local Mesh Manager Sheet",
             relativeFilePath = "LocalMeshManagerSheet.kt",
-            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rootTag = "local_mesh_manager_sheet",
             rendersAsDialog = true,
             content = { host ->
