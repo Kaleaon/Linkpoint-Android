@@ -153,6 +153,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_WORLD_ACTION_STRAFE_LEFT -> R.string.enum_world_action_strafe_left
         ViewerHostStringKey.ENUM_WORLD_ACTION_STRAFE_RIGHT -> R.string.enum_world_action_strafe_right
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_FLY -> R.string.enum_world_action_toggle_fly
+        ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_FLYCAM -> R.string.enum_world_action_toggle_flycam
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_MASTER_MUTE -> R.string.enum_world_action_toggle_master_mute
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_MOUSELOOK -> R.string.enum_world_action_toggle_mouselook
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_RUN -> R.string.enum_world_action_toggle_run
@@ -252,6 +253,8 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.LOGIN_LOCAL_REGION_FOREGROUND_SERVICE_FAILED -> R.string.login_local_region_foreground_service_failed
         ViewerHostStringKey.MCP_APPROVAL_NOTIF_COMMAND_PREVIEW -> R.string.mcp_approval_notif_command_preview
         ViewerHostStringKey.MCP_BRIDGE_ACTION_KILL_SWITCH -> R.string.mcp_bridge_action_kill_switch
+        ViewerHostStringKey.MCP_BRIDGE_ERROR_BACKGROUND_START -> R.string.mcp_bridge_error_background_start
+        ViewerHostStringKey.MCP_BRIDGE_ERROR_FOREGROUND_SERVICE_FAILED -> R.string.mcp_bridge_error_foreground_service_failed
         ViewerHostStringKey.MCP_BRIDGE_ERROR_NO_WIFI_IPV4 -> R.string.mcp_bridge_error_no_wifi_ipv4
         ViewerHostStringKey.MCP_BRIDGE_ERROR_SESSION_NOT_INITIALIZED -> R.string.mcp_bridge_error_session_not_initialized
         ViewerHostStringKey.MCP_BRIDGE_ERROR_START_FAILED -> R.string.mcp_bridge_error_start_failed
@@ -834,6 +837,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.RELATIVE_AGE_HOURS_AGO -> R.string.relative_age_hours_ago
         ViewerHostStringKey.RELATIVE_AGE_DAYS_AGO -> R.string.relative_age_days_ago
         ViewerHostStringKey.RELATIVE_AGE_MONTHS_AGO -> R.string.relative_age_months_ago
+        ViewerHostStringKey.TRY_ON_NOTICE_CROWD_DIET_ACTIVE -> R.string.try_on_notice_crowd_diet_active
         ViewerHostStringKey.TRY_ON_NOTICE_PARTIAL_REVERT_PAIR -> R.string.try_on_notice_partial_revert_pair
         ViewerHostStringKey.TRY_ON_NOTICE_REVERT_COF_SYNC_FAILED -> R.string.try_on_notice_revert_cof_sync_failed
         ViewerHostStringKey.TRY_ON_NOTICE_REVERT_NOT_CONNECTED -> R.string.try_on_notice_revert_not_connected

@@ -55,6 +55,7 @@ from kotlin_lexing_helpers import (  # noqa: E402
     skip_fun_declaration,
     split_top_level_commas,
     strip_class_body_noise,
+    strip_kotlin_comments_preserving_strings,
     strip_top_level_default_value,
 )
 from kotlin_source_roots import parse_settings_gradle_modules  # noqa: E402
@@ -87,6 +88,13 @@ _COMPOSE_ENABLED_RE = re.compile(
     r"|\bcompose\s*=\s*true\b"
 )
 
+# The convention plugin applies org.jetbrains.kotlin.plugin.compose itself;
+# its id is a string literal, so it must be matched on comment-stripped
+# (string-preserving) text, not on the string-masked text above.
+_COMPOSE_LIBRARY_CONVENTION_RE = re.compile(
+    r'(?<![A-Za-z0-9_])id\s*\(\s*"linkpoint\.android-compose-library"\s*\)'
+)
+
 
 def discover_compose_consumer_modules(repo_root: Path) -> tuple[tuple[str, Path], ...]:
     """Return Compose consumer (gradle_path, kotlin_src_rel) pairs for *repo_root*.
@@ -104,10 +112,12 @@ def discover_compose_consumer_modules(repo_root: Path) -> tuple[tuple[str, Path]
             kotlin_src_rel = Path(module_dir_name) / "src/main/kotlin"
             if not build_file.is_file() or not (repo_root / kotlin_src_rel).is_dir():
                 continue
-            build_masked = mask_kotlin_strings_and_comments(
-                build_file.read_text(encoding="utf-8")
-            )
-            if _COMPOSE_ENABLED_RE.search(build_masked):
+            build_text = build_file.read_text(encoding="utf-8")
+            build_masked = mask_kotlin_strings_and_comments(build_text)
+            build_stripped = strip_kotlin_comments_preserving_strings(build_text)
+            if _COMPOSE_ENABLED_RE.search(build_masked) or (
+                _COMPOSE_LIBRARY_CONVENTION_RE.search(build_stripped)
+            ):
                 gradle_path = ":" + module_dir_name.replace("/", ":")
                 modules.setdefault(gradle_path, kotlin_src_rel)
     return tuple(modules.items())

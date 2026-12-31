@@ -567,4 +567,74 @@ class ParcelAudioPlayerOverrideTest {
         assertFalse("Manually paused music must stay paused on resume", resumedOutput.musicWanted)
         assertFalse("FORCE_STOP media override must stay stopped on resume", resumedOutput.mediaWanted)
     }
+
+    @Test
+    fun resolveLocalPlaybackOutputAllowsBackgroundPlaybackWhenMutedForBackgroundOverridden() {
+        val cfg = AudioSettings(muteWhenMinimized = true)
+        assertTrue(cfg.isMutedForForegroundState(appInForeground = false))
+
+        // Sleep timer or media-control override passes mutedForBackground = false while appInForeground = false.
+        val overriddenOutput = ParcelAudioPlaybackControlLogic.resolveLocalPlaybackOutput(
+            musicWanted = true,
+            mediaWanted = true,
+            cfg = cfg,
+            appInForeground = false,
+            focusState = MediaFocusState.GAINED,
+            sleepFadeMultiplier = 0.5f,
+            mutedForBackground = false,
+        )
+        assertTrue(overriddenOutput.musicWanted)
+        assertTrue(overriddenOutput.mediaWanted)
+        assertTrue(overriddenOutput.focusWanted)
+        assertTrue(overriddenOutput.allowAudioOutput)
+        assertEquals(cfg.effectiveMusicVolume * 0.5f, overriddenOutput.musicVolume, 0.0001f)
+        assertEquals(cfg.effectiveMediaVolume * 0.5f, overriddenOutput.mediaVolume, 0.0001f)
+    }
+
+    @Test
+    fun shouldKeepSessionActiveAndShouldRetainMediaContinuityReturnFalseWhenBackgroundMuted() {
+        assertFalse(
+            ParcelAudioPlaybackControlLogic.shouldKeepSessionActive(
+                musicConfigured = true,
+                mediaConfigured = false,
+                masterMuted = false,
+                mutedForBackground = true,
+            ),
+        )
+        assertTrue(
+            ParcelAudioPlaybackControlLogic.shouldKeepSessionActive(
+                musicConfigured = true,
+                mediaConfigured = false,
+                masterMuted = false,
+                mutedForBackground = false,
+            ),
+        )
+
+        assertFalse(
+            ParcelAudioPlaybackControlLogic.shouldRetainMediaContinuity(
+                musicConfigured = true,
+                mediaConfigured = true,
+                masterMuted = false,
+                wasContinuityActive = true,
+                reconnectContinuityActive = true,
+                awaitingPostReconnectParcel = true,
+                connectionState = ConnectionState.CONNECTED,
+                hasParcelData = true,
+                mutedForBackground = true,
+            ),
+        )
+        assertTrue(
+            ParcelAudioPlaybackControlLogic.shouldRetainMediaContinuity(
+                musicConfigured = true,
+                mediaConfigured = false,
+                masterMuted = false,
+                wasContinuityActive = false,
+                reconnectContinuityActive = false,
+                awaitingPostReconnectParcel = false,
+                connectionState = ConnectionState.CONNECTED,
+                hasParcelData = true,
+                mutedForBackground = false,
+            ),
+        )
+    }
 }

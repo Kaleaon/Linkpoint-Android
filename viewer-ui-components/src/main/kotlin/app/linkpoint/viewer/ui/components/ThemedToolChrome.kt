@@ -41,7 +41,6 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
@@ -101,11 +100,8 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
-import app.linkpoint.viewer.theme.SectionTitleChromeTokens
-import app.linkpoint.viewer.theme.SectionTitleColorRole
 import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
-import app.linkpoint.viewer.theme.SectionTitleTypographyRole
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -359,7 +355,7 @@ fun panelChromeStyle(
             letterSpacing = pack.headerLetterSpacing.sp,
         )
 
-        HeadStyle.PIVOT -> typography.headlineSmall.copy(fontWeight = FontWeight.Light)
+        HeadStyle.PIVOT -> typography.headlineSmall.copy(fontWeight = FontWeight.Light, letterSpacing = pack.headerLetterSpacing.sp)
 
         HeadStyle.EDITORIAL -> LayoutPacks.editorialMastheadTitleStyle(pack, typography)
 
@@ -844,54 +840,48 @@ fun PanelSpineContainer(
             null
         }
         CompositionLocalProvider(LocalPanelSpineHeaderHeightReporter provides reportHeaderHeight) {
-            if (fillHeight) {
-                Row(modifier = modifier.fillMaxSize()) {
+            // Single persistent Layout across fillHeight toggles avoids IntrinsicSize.Min crashes
+            // on SubcomposeLayout descendants and prevents unmounting panelColumn / detaching focus.
+            val lcars = LocalLinkpointLook.current.lcars
+            val spineWidthDp = when (spine) {
+                PanelSpineStyle.LCARS_ELBOW -> lcars.panelSpineTotalWidth
+                PanelSpineStyle.ART_DECO_RULE -> 3.dp
+                PanelSpineStyle.NONE -> 0.dp
+            }
+            Layout(
+                modifier = if (fillHeight) modifier.fillMaxSize() else modifier.fillMaxWidth(),
+                content = {
                     PanelSpineDecoration(
                         spine = spine,
                         accentColor = accentColor,
                         topSweepBarHeight = topSweepBarHeight,
                     )
-                    content(Modifier.weight(1f).fillMaxHeight())
+                    content(Modifier)
+                },
+            ) { measurables, constraints ->
+                val spineWidthPx = spineWidthDp.roundToPx().coerceAtMost(constraints.maxWidth)
+                val contentMaxWidth = (constraints.maxWidth - spineWidthPx).coerceAtLeast(0)
+                val contentMinWidth = if (constraints.hasBoundedWidth) contentMaxWidth else 0
+                val contentMinHeight = if (fillHeight && constraints.hasBoundedHeight) constraints.maxHeight else constraints.minHeight
+                val contentConstraints = constraints.copy(
+                    minWidth = contentMinWidth,
+                    maxWidth = contentMaxWidth,
+                    minHeight = contentMinHeight,
+                )
+                val contentPlaceable = measurables[1].measure(contentConstraints)
+                val totalHeight = if (fillHeight && constraints.hasBoundedHeight) {
+                    constraints.maxHeight
+                } else {
+                    contentPlaceable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
                 }
-            } else {
-                // Measure panel content first and size the spine decoration to match its measured
-                // height, avoiding IntrinsicSize.Min which crashes SubcomposeLayout descendants
-                // (such as BoxWithConstraints in BuildStudioSheet and ThemedSelectionActionBar).
-                val lcars = LocalLinkpointLook.current.lcars
-                val spineWidthDp = when (spine) {
-                    PanelSpineStyle.LCARS_ELBOW -> lcars.panelSpineTotalWidth
-                    PanelSpineStyle.ART_DECO_RULE -> 3.dp
-                    PanelSpineStyle.NONE -> 0.dp
-                }
-                Layout(
-                    modifier = modifier.fillMaxWidth(),
-                    content = {
-                        PanelSpineDecoration(
-                            spine = spine,
-                            accentColor = accentColor,
-                            topSweepBarHeight = topSweepBarHeight,
-                        )
-                        content(Modifier)
-                    },
-                ) { measurables, constraints ->
-                    val spineWidthPx = spineWidthDp.roundToPx().coerceAtMost(constraints.maxWidth)
-                    val contentMaxWidth = (constraints.maxWidth - spineWidthPx).coerceAtLeast(0)
-                    val contentMinWidth = if (constraints.hasBoundedWidth) contentMaxWidth else 0
-                    val contentConstraints = constraints.copy(
-                        minWidth = contentMinWidth,
-                        maxWidth = contentMaxWidth,
-                    )
-                    val contentPlaceable = measurables[1].measure(contentConstraints)
-                    val totalHeight = contentPlaceable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
-                    val spinePlaceable = measurables[0].measure(
-                        Constraints.fixed(width = spineWidthPx, height = totalHeight),
-                    )
-                    val totalWidth = (spinePlaceable.width + contentPlaceable.width)
-                        .coerceIn(constraints.minWidth, constraints.maxWidth)
-                    layout(totalWidth, totalHeight) {
-                        spinePlaceable.placeRelative(0, 0)
-                        contentPlaceable.placeRelative(spinePlaceable.width, 0)
-                    }
+                val spinePlaceable = measurables[0].measure(
+                    Constraints.fixed(width = spineWidthPx, height = totalHeight),
+                )
+                val totalWidth = (spinePlaceable.width + contentPlaceable.width)
+                    .coerceIn(constraints.minWidth, constraints.maxWidth)
+                layout(totalWidth, totalHeight) {
+                    spinePlaceable.placeRelative(0, 0)
+                    contentPlaceable.placeRelative(spinePlaceable.width, 0)
                 }
             }
         }
@@ -1104,6 +1094,8 @@ fun ThemedToolPanel(
                     collapseToggleTestTag = collapseToggleTestTag,
                     leadingHeaderContent = leadingHeaderContent,
                     headerActions = effectiveHeaderActions,
+                    topStripHeightOverride = if (embeddedInSheet) 0.dp else null,
+                    topStripTestTag = "tool_panel_top_strip",
                     maxMeasure = maxMeasure,
                 )
             }
@@ -1145,7 +1137,10 @@ fun ThemedToolPanel(
                     PaddingValues(0.dp)
                 }
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                    ThemedHorizontalDivider(
+                        modifier = Modifier.testTag("tool_panel_footer_divider"),
+                        style = resolveToolChromeFooterDividerStyle(pack.navChrome),
+                    )
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.TopCenter,
@@ -1210,14 +1205,14 @@ fun ThemedToolPanel(
         }
         val movableFooterSlot = remember { movableContentOf { currentMeasuredFooterSlot?.invoke() } }
         val renderAdaptiveLayout: @Composable (Modifier, Boolean, Boolean) -> Unit = { layoutModifier, unifiedScroll, enableBoundedScroll ->
-            if (fillHeight || collapsible) {
+            if (collapsible) {
                 Column(
                     modifier = layoutModifier
                         .then(if (unifiedScroll && fillHeight) Modifier.fillMaxHeight() else Modifier)
                         .then(if (unifiedScroll) Modifier.verticalScroll(unifiedScrollState) else Modifier),
                 ) {
-                    measuredHeaderSlot()
-                    if (collapsible && !fillHeight) {
+                    movableHeaderSlot()
+                    if (!fillHeight) {
                         val themeMotion = LocalLinkpointMotion.current
                         val effectiveMotion = if (reducedMotion && !themeMotion.isMotionCollapsed) {
                             themeMotion.collapsed()
@@ -1229,12 +1224,7 @@ fun ThemedToolPanel(
                             enter = effectiveMotion.expandEnterTransition(),
                             exit = effectiveMotion.shrinkExitTransition(),
                         ) {
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.TopCenter,
-                            ) {
-                                bodyInnerContent(enableBoundedScroll)
-                            }
+                            movableBodySlot(enableBoundedScroll)
                         }
                     } else if (effectiveShowBody) {
                         Box(
@@ -1243,21 +1233,20 @@ fun ThemedToolPanel(
                                 .then(if (!unifiedScroll) Modifier.weight(1f) else Modifier),
                             contentAlignment = Alignment.TopCenter,
                         ) {
-                            bodyInnerContent(enableBoundedScroll)
+                            movableBodySlot(enableBoundedScroll)
                         }
                     }
                     if (hasFooter && measuredFooterSlot != null) {
-                        measuredFooterSlot()
+                        movableFooterSlot()
                     }
                 }
             } else {
-                // Measure header (and optional pinned footer) first and cap body height to remaining
-                // space when height is bounded (sheets, dialogs, docked panels) without collapsing to
-                // 0dp inside unbounded scroll containers such as LazyColumn or verticalScroll.
-                // Keeping a single persistent Layout with conditional verticalScroll avoids
-                // reparenting LayoutNodes (which detaches FocusTargetNode) across compact transitions.
+                // Single persistent Layout across fillHeight and unified-scroll transitions avoids
+                // reparenting LayoutNodes (which detaches FocusTargetNode) and never collapses to
+                // 0dp inside unbounded scroll containers.
                 Layout(
                     modifier = layoutModifier
+                        .then(if (unifiedScroll && fillHeight) Modifier.fillMaxHeight() else Modifier)
                         .then(if (unifiedScroll) Modifier.verticalScroll(unifiedScrollState) else Modifier),
                     content = {
                         movableHeaderSlot()
@@ -1288,9 +1277,10 @@ fun ThemedToolPanel(
                     } else {
                         Constraints.Infinity
                     }
+                    val bodyMinHeight = if (fillHeight && !unifiedScroll && constraints.hasBoundedHeight) bodyMaxHeight else 0
                     val bodyPlaceable = if (effectiveShowBody) {
                         measurables.getOrNull(1)?.measure(
-                            constraints.copy(minHeight = 0, maxHeight = bodyMaxHeight),
+                            constraints.copy(minHeight = bodyMinHeight, maxHeight = bodyMaxHeight),
                         )
                     } else {
                         null
@@ -1754,60 +1744,6 @@ fun ThemedToolPanelCollapseButton(
             },
         )
     }
-}
-
-/** Resolves the divider style for [ThemedSectionTitle] from [LookResolver.sectionTitleChromeFor]. */
-fun sectionTitleDividerStyle(navChrome: NavChrome): ThemedDividerStyle? = when (LookResolver.sectionTitleChromeFor(navChrome).dividerKind) {
-    SectionTitleDividerKind.DOUBLE_EDITORIAL -> ThemedDividerStyle.DOUBLE_EDITORIAL
-
-    SectionTitleDividerKind.SINGLE -> ThemedDividerStyle.SINGLE
-
-    SectionTitleDividerKind.ART_DECO_RULE,
-    SectionTitleDividerKind.NONE,
-    -> null
-}
-
-@Immutable
-data class SectionTitlePresentation(
-    val text: String,
-    val textStyle: TextStyle,
-)
-
-/** Resolves the theme accent color for [SectionTitleColorRole]. */
-fun resolveSectionTitleColor(
-    role: SectionTitleColorRole,
-    colorScheme: ColorScheme,
-): Color = when (role) {
-    SectionTitleColorRole.SECONDARY -> colorScheme.secondary
-    SectionTitleColorRole.PRIMARY -> colorScheme.primary
-}
-
-/**
- * Resolves formatted title text and typography for [ThemedSectionTitle] and [ThemedAccordionSection]
- * from [sectionChrome], [headerLetterSpacing], and [uppercaseHeaders].
- */
-fun resolveSectionTitlePresentation(
-    title: String,
-    sectionChrome: SectionTitleChromeTokens,
-    headerLetterSpacing: Float,
-    uppercaseHeaders: Boolean,
-    defaultStyle: TextStyle,
-    metroStyle: TextStyle,
-): SectionTitlePresentation = when (sectionChrome.typographyRole) {
-    SectionTitleTypographyRole.METRO_LIGHT_LOWERCASE -> SectionTitlePresentation(
-        text = title.lowercase(),
-        textStyle = metroStyle.copy(
-            fontWeight = FontWeight.Light,
-            letterSpacing = headerLetterSpacing.sp,
-        ),
-    )
-
-    SectionTitleTypographyRole.LABEL_LARGE -> SectionTitlePresentation(
-        text = if (uppercaseHeaders) title.uppercase() else title,
-        textStyle = defaultStyle.copy(
-            letterSpacing = headerLetterSpacing.sp,
-        ),
-    )
 }
 
 /**
