@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -73,6 +74,32 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.hypot
+
+internal const val DEFAULT_RADAR_FILTERS_EXPANDED = false
+
+internal fun countActiveRadarFilters(
+    isObjectMode: Boolean,
+    effectiveAvatarFilter: RadarAvatarFilter,
+    effectiveAvatarSort: RadarAvatarSort,
+    objectFilter: RadarObjectFilter,
+    effectiveObjectSort: RadarObjectSort,
+    radarAlertsActive: Boolean,
+    conferenceSelectMode: Boolean,
+    freezeOrder: Boolean,
+): Int {
+    var count = 0
+    if (isObjectMode) {
+        if (objectFilter != RadarObjectFilter.ALL) count++
+        if (effectiveObjectSort != RadarObjectSort.DISTANCE) count++
+    } else {
+        if (effectiveAvatarFilter != RadarAvatarFilter.ALL) count++
+        if (effectiveAvatarSort != RadarAvatarSort.DISTANCE) count++
+        if (radarAlertsActive) count++
+        if (conferenceSelectMode) count++
+        if (freezeOrder) count++
+    }
+    return count
+}
 
 internal class RadarElevationTagCache<T>(
     private val maxEntries: Int = MAX_ELEVATION_TAG_CACHE_ENTRIES,
@@ -582,8 +609,10 @@ internal fun RadarScreenContent(
                 )
             }
 
-        val nearbyList: @Composable (Modifier, Boolean, Boolean, Boolean) -> Unit =
-            { mod, isPortrait, showFilterChips, scrollableHeader ->
+        var filterChipsExpanded by rememberSaveable { mutableStateOf(DEFAULT_RADAR_FILTERS_EXPANDED) }
+
+        val nearbyList: @Composable (Modifier, Boolean, Boolean) -> Unit =
+            { mod, isPortrait, scrollableHeader ->
                 LaunchedEffect(scrollableHeader, isObjectMode) {
                     if (scrollableHeader) {
                         val activeListState = if (isObjectMode) objectListState else listState
@@ -597,7 +626,8 @@ internal fun RadarScreenContent(
                         host = host,
                         uiState = uiState,
                         isPortrait = isPortrait,
-                        showFilterChips = showFilterChips,
+                        filterChipsExpanded = filterChipsExpanded,
+                        onToggleFilterChips = { filterChipsExpanded = !filterChipsExpanded },
                         nearby = nearby,
                         isObjectMode = isObjectMode,
                         refPos = refPos,
@@ -779,7 +809,7 @@ internal fun RadarScreenContent(
                             )
                         },
                         secondaryContent = { paneMod ->
-                            nearbyList(paneMod, isPortraitList, true, scrollableListHeader)
+                            nearbyList(paneMod, isPortraitList, scrollableListHeader)
                         },
                         layoutKey = useTwoPaneRadar,
                     ) { movableRadarPlot, movableNearbyList ->
@@ -919,7 +949,8 @@ private fun RadarNearbyFilterHeader(
     host: ViewerHost,
     uiState: RadarUiState,
     isPortrait: Boolean,
-    showFilterChips: Boolean = true,
+    filterChipsExpanded: Boolean = DEFAULT_RADAR_FILTERS_EXPANDED,
+    onToggleFilterChips: () -> Unit = {},
     nearby: List<NearbyAvatar>,
     isObjectMode: Boolean,
     refPos: Vec3,
@@ -1007,9 +1038,9 @@ private fun RadarNearbyFilterHeader(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = horizontalPadding, vertical = if (isPortrait) 2.dp else LocalLinkpointDensity.current.microSpacing),
+                .padding(horizontal = horizontalPadding, vertical = if (isPortrait) 0.dp else LocalLinkpointDensity.current.microSpacing),
             verticalArrangement = Arrangement.spacedBy(
-                if (isPortrait) headerDensity.microSpacing else headerDensity.listSpacing,
+                if (isPortrait) headerDensity.microSpacing / 2 else headerDensity.listSpacing,
             ),
         ) {
             if (!isObjectMode && hideNearby) {
@@ -1313,7 +1344,26 @@ private fun RadarNearbyFilterHeader(
                     },
                 )
             }
-            if (showFilterChips) {
+            val activeFilterCount = countActiveRadarFilters(
+                isObjectMode = isObjectMode,
+                effectiveAvatarFilter = effectiveAvatarFilter,
+                effectiveAvatarSort = effectiveAvatarSort,
+                objectFilter = objectFilter,
+                effectiveObjectSort = effectiveObjectSort,
+                radarAlertsActive = radarAlertsActive,
+                conferenceSelectMode = conferenceSelectMode,
+                freezeOrder = freezeOrder,
+            )
+            ThemedAccordionSection(
+                title = stringResource(R.string.radar_filters_and_utilities),
+                expanded = filterChipsExpanded,
+                onToggle = onToggleFilterChips,
+                activeCount = activeFilterCount,
+                hasActiveOverride = activeFilterCount > 0,
+                activeBadgeTestTag = "radar_filter_active_badge",
+                isHeading = false,
+                modifier = Modifier.testTag("radar_filter_toggle"),
+            ) {
                 if (isPortrait) {
                     LazyRow(
                         state = remember { LazyListState() },
@@ -1329,6 +1379,7 @@ private fun RadarNearbyFilterHeader(
                     }
                 } else {
                     ThemedFlowActionRow(
+                        modifier = Modifier.testTag("radar_filter_chip_strip"),
                         horizontalSpacing = 6.dp,
                         verticalSpacing = 4.dp,
                     ) {
