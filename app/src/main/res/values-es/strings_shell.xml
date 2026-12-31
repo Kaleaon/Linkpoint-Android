@@ -2169,6 +2169,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slurl_webview_renderer_closed">El renderizador de la vista previa web se cerró: toca Recargar o Abrir en el navegador.</string>
     <string name="shell_soft_key_back">Atrás</string>
     <string name="shell_soft_key_close">Cerrar</string>
+    <string name="shell_soft_key_dismiss">Descartar</string>
     <string name="shell_soft_key_options">Opciones</string>
     <string name="shell_soft_key_select">Seleccionar</string>
     <string name="shell_split_cockpit_pane_search">Buscar</string>
