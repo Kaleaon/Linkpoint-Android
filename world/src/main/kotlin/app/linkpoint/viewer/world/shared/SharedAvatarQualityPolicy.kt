@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.RenderSettingBounds
@@ -86,7 +87,7 @@ object SharedAvatarQualityPolicy {
         val lodClampedBySafetyCeiling = scaledAvatarLod > effectiveLodCeiling + 1e-4f
 
         // 2. Avatar PBR & secondary material maps (independent of world prims & terrain).
-        val avatarPbrEnabled = if (pbrAutoDisabledForVulkan) {
+        val avatarPbrEnabled = if (pbrAutoDisabledForVulkan || tierPolicy.tier == DeviceTier.CONSTRAINED) {
             false
         } else {
             when (userAvatarPbrMaterialsMode) {
@@ -141,6 +142,7 @@ object SharedAvatarQualityPolicy {
             WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
                 userDrawDistanceMeters = clampedWorldDraw,
                 drawDistanceScale = safeAvatarDrawScale,
+                deviceTier = tierPolicy.tier,
             )
         }
         val rlvaLimit = rlvaMaxAvatarDistanceMeters?.takeIf { it.isFinite() && it >= 0f }

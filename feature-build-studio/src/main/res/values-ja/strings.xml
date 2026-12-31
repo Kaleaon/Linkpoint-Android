@@ -23,6 +23,22 @@
     <string name="offline_build_collada_format_single_dae">単一 .dae</string>
     <string name="offline_build_collada_inspecting_faces">プリムの面数制限を確認中…</string>
     <string name="offline_build_collada_scope_title">エクスポート対象</string>
+    <string name="offline_build_error_group_deed_unsupported">グループへの割り当てと譲渡にはライブシミュレーター接続が必要です</string>
+    <string name="offline_build_error_linkset_span_exceeded">プリムをリンクできません: リンクセットのスパン（%1$s）が Second Life の上限 %2$d m を超えています。</string>
+    <string name="offline_build_error_linkset_span_non_finite">非有限の距離</string>
+    <plurals name="offline_build_error_linkset_too_many_prims">
+        <item quantity="other">%1$d 個のプリムをリンクできません: Second Life のリンクセットは %2$d 個を超えるプリムを含められません。</item>
+    </plurals>
+    <string name="offline_build_error_local_texture_base_material">ローカル画像テクスチャは PBR ベースマテリアルとして割り当てられません。空のマテリアルまたは glTF マテリアル UUID を使用してください。</string>
+    <string name="offline_build_error_locked_object">オブジェクトはロックされています。編集する前に権限タブでロックを解除してください。</string>
+    <plurals name="offline_build_error_max_prims_exceeded">
+        <item quantity="other">%1$d 個のプリムを複製すると、オフラインシーンの上限である %2$d プリムを超えます。</item>
+    </plurals>
+    <plurals name="offline_build_error_notecard_body_too_large">
+        <item quantity="other">ノートカード本文は %1$d バイトで、上限の %2$d バイトを超えています。</item>
+    </plurals>
+    <string name="offline_build_error_script_execution_unsupported">スクリプトの実行、リセット、再コンパイルにはライブシミュレーター接続が必要です</string>
+    <string name="offline_build_error_simulator_only">ライブシミュレーター接続が必要です</string>
     <string name="offline_build_li_breakdown_hide">ウェイトを隠す</string>
     <string name="offline_build_li_breakdown_show">ウェイト</string>
     <string name="offline_build_outbox_conflict_overwrite">リモートを上書き</string>
@@ -82,7 +98,7 @@
     <string name="settings_estate_admin_terrain_mode_diffuse">ディフューズテクスチャ</string>
     <string name="settings_estate_admin_terrain_mode_pbr">PBR マテリアル</string>
     <string name="settings_estate_admin_terrain_operations">地形操作</string>
-    <string name="settings_estate_admin_terrain_pbr_unavailable">PBR 地形マテリアルにはこのグリッドで利用できない ModifyRegion 機能が必要です。</string>
+    <string name="settings_estate_admin_terrain_pbr_unavailable">このリージョンでは PBR 地形マテリアルはサポートされていません。</string>
     <string name="settings_estate_admin_terrain_raise_limit">上昇上限 (m)</string>
     <string name="settings_estate_admin_terrain_range_m">範囲 (m)</string>
     <string name="settings_estate_admin_terrain_slot_1">1 低</string>
@@ -95,7 +111,7 @@
     <string name="settings_estate_admin_terrain_status_download_failed">RAW 地形のダウンロードに失敗しました: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">RAW 地形を保存しました (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">RAW 地形をダウンロード中 (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_pbr_failed">ModifyRegion による PBR 地形マテリアルの更新に失敗しました。</string>
+    <string name="settings_estate_admin_terrain_status_pbr_failed">このリージョンで PBR 地形マテリアルを更新できませんでした。</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW 地形のアップロードに失敗しました: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW 地形をアップロードしました (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">RAW 地形をアップロード中 (%1$d%%)…</string>
@@ -130,8 +146,20 @@
     <string name="upload_camera_decode_failed">撮影したフレームをデコードできませんでした</string>
     <string name="upload_camera_encoding">準備中…</string>
     <string name="upload_camera_frame_hint">1:1 の正方形フレーム内に面を合わせてください</string>
+    <string name="upload_camera_lens_back">背面カメラを使用中</string>
+    <string name="upload_camera_lens_front">前面カメラを使用中</string>
+    <string name="upload_camera_preview_channel_content_desc">撮影した%1$sプレビュー</string>
+    <string name="upload_camera_preview_content_desc">撮影したテクスチャ写真のプレビュー</string>
     <string name="upload_camera_retake">撮り直し</string>
     <string name="upload_camera_snap">撮影</string>
+    <string name="upload_camera_status_captured">写真を撮影しました。プレビューの準備ができました。</string>
+    <string name="upload_camera_status_lens_back">背面カメラに切り替えました。</string>
+    <string name="upload_camera_status_lens_front">前面カメラに切り替えました。</string>
+    <string name="upload_camera_status_retake">カメラのファインダーに戻りました。</string>
+    <string name="upload_camera_status_tile_off">単一写真プレビュー。</string>
+    <string name="upload_camera_status_tile_on">2×2タイルプレビューを有効にしました。</string>
+    <string name="upload_camera_tile_grid_channel_content_desc">撮影した%1$sの2×2タイルプレビュー</string>
+    <string name="upload_camera_tile_grid_content_desc">撮影したテクスチャ写真の2×2タイルプレビュー</string>
     <string name="upload_camera_tile_preview">2×2 タイルプレビュー</string>
     <string name="upload_camera_use_photo">写真を使用</string>
     <string name="upload_pbr_dialog_title">PBRマテリアルをスキャン</string>
@@ -232,7 +260,7 @@
     <string name="world_build_refresh_contents_cd">コンテンツを更新</string>
     <string name="world_build_remove_item_cd">アイテムを削除</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">推定ランドインパクト (参考): ~%1$d LI</string>
-    <string name="world_build_rez_studio_plan_advisory_li_note">参考推定値のみです。接続時はシミュレーターの GetObjectCost が正式値です。</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">参考推定値です。接続時はリージョンの実際のランドインパクトが正式な値になります。</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">参考ウェイト — ダウンロード: %1$s · 物理: %2$s · サーバー: %3$s</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">L$%1$d のアップロード料金を承認</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle_summary">レズ前にローカルテクスチャと PBR マテリアルをアップロードするため L$%1$d の支払いを承認します。</string>
@@ -258,7 +286,7 @@
     <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">開始前にこの区画上の既存プリムの変更を承認してください。</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">リモートを上書き</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">競合をスキップ</string>
-    <string name="world_build_rez_studio_plan_connected_li_warning">参考推定値 (~%1$d LI) が区画の残り容量 (%2$d) を超えています。レズ後に GetObjectCost を確認してください。</string>
+    <string name="world_build_rez_studio_plan_connected_li_warning">参考推定値 (~%1$d LI) が区画の残り容量 (%2$d) を超えています。レズ後に実際のランドインパクトを確認してください。</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle">削除されたプリムをインワールドで削除</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">削除されたプリムのリンクを解除してリージョンから削除します。オフの場合は同期マニフェストから追跡を解除するだけです。</string>
     <string name="world_build_rez_studio_plan_empty_hint">保存済みのPrimForge Studio（.pfs）ファイルを選択し、Rez前に区画の権限とアップロード料金を確認してください。</string>
@@ -294,7 +322,7 @@
     <string name="world_build_rez_studio_plan_subtitle">ローカルの.pfsプランをこの区画へ直接ストリーミング</string>
     <string name="world_build_rez_studio_plan_title">スタジオプランをここにRez</string>
     <string name="world_build_rez_studio_plan_upload_toggle">参照されているローカルテクスチャをアップロード</string>
-    <string name="world_build_rez_studio_plan_upload_toggle_summary">Rez前にローカルテクスチャをグリッドアセットへ昇格します。オフの場合は合成ローカルUUIDが除外されます。</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">レズ前にローカルテクスチャをグリッドへアップロードします。オフにするとローカル専用テクスチャは省略されます。</string>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">未完了の更新を再試行するには、もう一度同期を実行してください。</string>
     <string name="world_build_section_linden_foliage">リンデン植物 (2m 前方)</string>
     <string name="world_build_section_multiselect_linking">複数選択とリンク</string>
@@ -350,6 +378,8 @@
     <string name="world_build_studio_bulk_content_perms_short">一括権限</string>
     <string name="world_build_studio_bulk_content_perms_summary">更新 %1$d · スキップ %2$d · 失敗 %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">キャンセル · 更新 %1$d · スキップ %2$d · 失敗 %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled_with_skipped_prims">キャンセル · 更新 %1$d · スキップ %2$d · 失敗 %3$d · スキップしたプリム %4$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_with_skipped_prims">更新 %1$d · スキップ %2$d · 失敗 %3$d · スキップしたプリム %4$d</string>
     <string name="world_build_studio_bulk_content_perms_title">コンテンツ権限を調整</string>
     <string name="world_build_studio_bumpiness">凹凸</string>
     <string name="world_build_studio_bumpiness_custom">カスタム (%1$d)</string>
@@ -514,7 +544,7 @@
     <string name="world_build_studio_invalid_number_error">無効な数値</string>
     <string name="world_build_studio_invalid_uuid_error">有効な 36 文字 UUID を入力するか、インベントリーから選択します。</string>
     <string name="world_build_studio_legacy_map_clear">クリア</string>
-    <string name="world_build_studio_legacy_material_cap_unavailable">このリージョンは RenderMaterials をサポートしていません。ディフューズテクスチャの編集は利用できますが、Blinn-Phong マテリアルの書き込みは無効です。</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">このリージョンはレガシーマテリアルの編集に対応していません。ディフューズテクスチャの編集は利用できますが、ノーマル・スペキュラー・アルファモードの書き込みは無効です。</string>
     <string name="world_build_studio_legacy_material_local_texture_error">ローカルプレビューテクスチャはシミュレーターのマテリアルに保存できません。先にアップロードしてください。</string>
     <string name="world_build_studio_legacy_tint_color">ティントカラー</string>
     <string name="world_build_studio_limit_select_distance_label">選択距離を制限</string>
@@ -562,7 +592,7 @@
     <string name="world_build_studio_media_auto_scale">自動スケール</string>
     <string name="world_build_studio_media_auto_zoom">自動ズーム</string>
     <string name="world_build_studio_media_bound_subtitle">%1$s にバインドされたWebメディア面</string>
-    <string name="world_build_studio_media_capability_unavailable">現在のリージョンでは共有メディア編集を利用できません（ObjectMedia 機能がありません）。</string>
+    <string name="world_build_studio_media_capability_unavailable">このリージョンでは共有メディアの編集はサポートされていません。</string>
     <string name="world_build_studio_media_control_bar_style">コントロールバーのスタイル</string>
     <string name="world_build_studio_media_current_url">現在のURL</string>
     <string name="world_build_studio_media_empty_subtitle">下にホームURLを入力して「適用」をタップすると、共有メディアを %1$s にバインドできます。</string>
@@ -597,6 +627,8 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" はコピー不可です。このオブジェクトに移動するとインベントリから削除されます。</string>
     <string name="world_build_studio_move_no_copy_confirm">オブジェクトへ移動</string>
     <string name="world_build_studio_move_no_copy_title">コピー不可アイテムを移動しますか？</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_body">\"%1$s\" はコピー不可です。インベントリに移動するとこのオブジェクトから削除されます。</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_confirm">インベントリへ移動</string>
     <string name="world_build_studio_multi_select">複数選択</string>
     <string name="world_build_studio_new_script">新しいスクリプト</string>
     <string name="world_build_studio_next_part">次のパーツ</string>
@@ -639,7 +671,7 @@
     <string name="world_build_studio_pbr_base_material">基礎材料</string>
     <string name="world_build_studio_pbr_base_material_uuid">基礎材料 UUID</string>
     <string name="world_build_studio_pbr_blue">ブルージュ</string>
-    <string name="world_build_studio_pbr_capability_unavailable">現在の領域(ModifyMaterialParams 機能欠落)では PBR の材料編集が利用できなくなります。</string>
+    <string name="world_build_studio_pbr_capability_unavailable">このリージョンでは PBR マテリアルの編集はサポートされていません。</string>
     <string name="world_build_studio_pbr_clear">クリア</string>
     <string name="world_build_studio_pbr_clear_override">クリアオーバーライド</string>
     <string name="world_build_studio_pbr_double_sided">両面シールド</string>
@@ -874,7 +906,9 @@
     <string name="world_build_studio_swatch_clear_confirm_title">未固定のスウォッチを消去しますか？</string>
     <string name="world_build_studio_swatch_delete_cd">スウォッチを削除</string>
     <string name="world_build_studio_swatch_empty_hint">「面を選択」または「保存」をタップして最大 12 個の再利用可能なマテリアルを保存できます</string>
-    <string name="world_build_studio_swatch_missing_caps_status">リージョンが必要な機能に対応していません: %1$s</string>
+    <string name="world_build_studio_swatch_feature_legacy">レガシーマテリアル</string>
+    <string name="world_build_studio_swatch_feature_pbr">PBR マテリアル</string>
+    <string name="world_build_studio_swatch_missing_caps_status">このリージョンは %1$s に対応していません。</string>
     <string name="world_build_studio_swatch_no_channels_selected">適用するマテリアルチャンネルを1つ以上選択してください</string>
     <string name="world_build_studio_swatch_object_uuid_unavailable">オブジェクトUUIDが利用できません</string>
     <string name="world_build_studio_swatch_pick_face">面を選択</string>
@@ -941,6 +975,23 @@
     <string name="world_build_studio_viewport_loupe_surface_desc">3Dビューポート色サンプリングキャンバス</string>
     <string name="world_build_studio_viewport_loupe_title">ビューポートカラースポイト</string>
     <string name="world_build_undo_kind_applied">%1$s の編集を元に戻しました</string>
+    <string name="world_collada_export_button">.daeをエクスポート</string>
+    <string name="world_collada_export_cancelled_summary">COLLADAエクスポートがキャンセルされました（%1$d/%2$dテクスチャ取得済み）。</string>
+    <string name="world_collada_export_center_at_root_title">ルートで中央揃え</string>
+    <string name="world_collada_export_completed_dae_summary">%1$dプリム（%2$d三角形）をCOLLADA .daeに保存しました。</string>
+    <string name="world_collada_export_completed_with_skips">制限された%1$dプリムと%2$dテクスチャを除外しました。</string>
+    <string name="world_collada_export_completed_zip_summary">%1$dプリム（%2$d三角形）と%3$dテクスチャをCOLLADA .zipに保存しました。</string>
+    <string name="world_collada_export_face_policy_label">8面制限ポリシー</string>
+    <string name="world_collada_export_failed_summary">COLLADAエクスポートに失敗しました: %1$s</string>
+    <string name="world_collada_export_include_textures_summary">許可されたPNGテクスチャを.zipにまとめる</string>
+    <string name="world_collada_export_include_textures_title">許可されたテクスチャを含める</string>
+    <string name="world_collada_export_interrupted_summary">COLLADAエクスポート中に切断されました（%1$d/%2$dテクスチャ取得済み）。</string>
+    <string name="world_collada_export_options_title">Colladaオプション</string>
+    <string name="world_collada_export_output_format_label">出力形式</string>
+    <string name="world_collada_export_phase_downloading">テクスチャをダウンロード中 %1$d/%2$d: %3$s</string>
+    <string name="world_collada_export_phase_generating">COLLADAジオメトリを生成中: %1$s</string>
+    <string name="world_collada_export_phase_packaging">COLLADA .zipバンドルを作成中…</string>
+    <string name="world_collada_export_summary_counts">プリム %1$d/%2$d · テクスチャ %3$d/%4$d 許可</string>
     <string name="world_confirm_delete_locked_object_message">「%1$s」は誤操作を防ぐためにロックされています。リージョンから削除してもよろしいですか？</string>
     <string name="world_confirm_delete_locked_object_title">ロックされたオブジェクトを削除しますか？</string>
     <string name="world_local_mesh_active_badge">適用中</string>
@@ -986,6 +1037,8 @@
     <string name="world_local_mesh_unnamed_attachment">装着品 #%1$s</string>
     <string name="world_local_mesh_unnamed_prim">プリム #%1$s</string>
     <string name="world_local_mesh_upload_action">アップロード</string>
+    <string name="world_object_export_tab_collada">Collada (.dae)</string>
+    <string name="world_object_export_tab_oxp">バックアップ (.oxp)</string>
     <string name="world_object_weights_land_impact_short">ランドインパクト: %1$s</string>
     <string name="world_oxp_backup_auditing">リンクセットの権限と内容を確認中…</string>
     <string name="world_oxp_backup_blocked_banner">このリンクセット内にグリッドのエクスポート権限を満たすプリムがありません。</string>
@@ -1009,8 +1062,8 @@
     <string name="world_oxp_backup_phase_inventory">内容を取得中: %1$s</string>
     <string name="world_oxp_backup_phase_writing">.oxp v2 アーカイブを圧縮中…</string>
     <string name="world_oxp_backup_restricted_section">除外された制限項目</string>
-    <string name="world_oxp_backup_subtitle">許可されたプリム・アセット・内容を Firestorm .oxp v2 に出力</string>
-    <string name="world_oxp_backup_title">オブジェクトをバックアップ (.oxp)</string>
+    <string name="world_oxp_backup_subtitle">許可されたリンクセットのプリムとテクスチャをエクスポート</string>
+    <string name="world_oxp_backup_title">オブジェクトをエクスポート</string>
     <string name="world_oxp_import_archive_section">アーカイブ概要</string>
     <string name="world_oxp_import_cancel_button">キャンセル</string>
     <string name="world_oxp_import_capacity_label">プリム容量:</string>
@@ -1024,7 +1077,7 @@
     <string name="world_oxp_import_confirm_fee_title">アップロード料金の確認</string>
     <string name="world_oxp_import_cross_grid_section">クロスグリッドアセット</string>
     <string name="world_oxp_import_error_empty">アーカイブが空です。</string>
-    <string name="world_oxp_import_error_invalid_manifest">アーカイブのマニフェストが有効な LLSD XML ではありません。</string>
+    <string name="world_oxp_import_error_invalid_manifest">アーカイブのマニフェストは有効な XML ファイルではありません。</string>
     <string name="world_oxp_import_error_invalid_zip">有効な圧縮 .oxp ZIP アーカイブではありません。</string>
     <string name="world_oxp_import_error_missing_manifest">アーカイブに LLSD マニフェストがありません。</string>
     <string name="world_oxp_import_error_open_file">選択したアーカイブを開けませんでした。</string>

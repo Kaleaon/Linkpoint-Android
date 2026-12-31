@@ -510,7 +510,8 @@ internal fun ViewerSession.applyPresenceStatusTransition(
         if (anims.isNotEmpty()) sendAnimations(anims)
         sendAgentUpdate()
     }
-    system(presenceNoticeFormatter.formatStatusTransition(status, reason))
+    val formatted = presenceNoticeFormatter.formatStatusTransition(status, reason)
+    system(SystemChatReason.PresenceTransition(status, reason, formatted), diagnosticText = formatted)
 }
 
 internal fun ViewerSession.syncPresenceInactivityMonitor(resetActivityClock: Boolean = false) {

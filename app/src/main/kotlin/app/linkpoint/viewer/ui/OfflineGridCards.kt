@@ -66,6 +66,7 @@ import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.StudioProjectRecoveryResult
 import app.linkpoint.core.sim.StudioProjectRecoveryStatus
 import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridService
 import app.linkpoint.viewer.LocalGridStatus
@@ -1413,8 +1414,7 @@ internal fun OfflineGridPfsProjectPanel(
     val tierDefaults = remember(ctx) { LocalGridRuntime.resolveDeviceTierDefaults(ctx) }
     LaunchedEffect(ctx.filesDir, tierDefaults.tier) {
         recoveryStatus = withContext(Dispatchers.IO) {
-            runCatching { onInspectProjectRecovery(ctx.filesDir, tierDefaults) }
-                .onFailure { if (it is CancellationException) throw it }
+            runCatchingCancellable { onInspectProjectRecovery(ctx.filesDir, tierDefaults) }
                 .getOrDefault(recoveryStatus)
         }
     }
@@ -1561,8 +1561,7 @@ internal fun OfflineGridPfsProjectPanel(
                                         onScenePrimsUpdated(prims)
                                     }
                                     recoveryStatus = withContext(Dispatchers.IO) {
-                                        runCatching { onInspectProjectRecovery(ctx.filesDir, tierDefaults) }
-                                            .onFailure { if (it is CancellationException) throw it }
+                                        runCatchingCancellable { onInspectProjectRecovery(ctx.filesDir, tierDefaults) }
                                             .getOrDefault(recoveryStatus)
                                     }
                                     pfsNotice = ctx.getString(

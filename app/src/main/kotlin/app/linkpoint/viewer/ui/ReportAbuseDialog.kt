@@ -34,6 +34,7 @@ import app.linkpoint.core.model.AbuseReportCategory
 import app.linkpoint.core.model.AbuseReportRequest
 import app.linkpoint.core.model.AbuseReportResult
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -217,30 +218,33 @@ fun ReportAbuseDialog(
                         isSubmitting = true
                         errorMessage = null
                         scope.launch {
-                            val result = runCatching {
-                                val j2kBytes = if (attachScreenshot && hasScreenshotCap) {
-                                    host.captureAbuseReportScreenshotJ2k()
-                                } else {
-                                    null
+                            val result = try {
+                                runCatchingCancellable {
+                                    val j2kBytes = if (attachScreenshot && hasScreenshotCap) {
+                                        host.captureAbuseReportScreenshotJ2k()
+                                    } else {
+                                        null
+                                    }
+                                    host.session.submitAbuseReport(
+                                        AbuseReportRequest(
+                                            category = cat,
+                                            summary = summary.trim(),
+                                            details = details.trim(),
+                                            abuserId = target.abuserId,
+                                            abuserName = target.abuserName,
+                                            objectId = target.objectId,
+                                            objectName = target.objectName,
+                                            position = target.position,
+                                            regionName = target.regionName,
+                                            regionId = target.regionId,
+                                            screenshotJ2kBytes = j2kBytes,
+                                            versionString = "Linkpoint Viewer ${BuildConfig.VERSION_NAME}",
+                                        ),
+                                    )
                                 }
-                                host.session.submitAbuseReport(
-                                    AbuseReportRequest(
-                                        category = cat,
-                                        summary = summary.trim(),
-                                        details = details.trim(),
-                                        abuserId = target.abuserId,
-                                        abuserName = target.abuserName,
-                                        objectId = target.objectId,
-                                        objectName = target.objectName,
-                                        position = target.position,
-                                        regionName = target.regionName,
-                                        regionId = target.regionId,
-                                        screenshotJ2kBytes = j2kBytes,
-                                        versionString = "Linkpoint Viewer ${BuildConfig.VERSION_NAME}",
-                                    ),
-                                )
+                            } finally {
+                                isSubmitting = false
                             }
-                            isSubmitting = false
                             result.onSuccess { res ->
                                 submittedResult = res
                             }.onFailure { err ->

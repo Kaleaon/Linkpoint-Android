@@ -23,6 +23,31 @@
     <string name="offline_build_collada_format_single_dae">Один файл .dae</string>
     <string name="offline_build_collada_inspecting_faces">Проверка лимитов граней примов…</string>
     <string name="offline_build_collada_scope_title">Область экспорта</string>
+    <string name="offline_build_error_group_deed_unsupported">Назначение и передача группе требуют активного подключения к симулятору</string>
+    <string name="offline_build_error_linkset_span_exceeded">Невозможно связать примы: размах линксета (%1$s) превышает ограничение Second Life в %2$d м.</string>
+    <string name="offline_build_error_linkset_span_non_finite">неконечное расстояние</string>
+    <plurals name="offline_build_error_linkset_too_many_prims">
+        <item quantity="one">Невозможно связать %1$d прим: линксет Second Life не может превышать %2$d примов.</item>
+        <item quantity="few">Невозможно связать %1$d прима: линксет Second Life не может превышать %2$d примов.</item>
+        <item quantity="many">Невозможно связать %1$d примов: линксет Second Life не может превышать %2$d примов.</item>
+        <item quantity="other">Невозможно связать %1$d примов: линксет Second Life не может превышать %2$d примов.</item>
+    </plurals>
+    <string name="offline_build_error_local_texture_base_material">Локальные текстуры изображений нельзя назначить базовым материалом PBR. Используйте пустой материал или UUID материала glTF.</string>
+    <string name="offline_build_error_locked_object">Объект заблокирован. Разблокируйте его на вкладке «Разрешения» перед редактированием.</string>
+    <plurals name="offline_build_error_max_prims_exceeded">
+        <item quantity="one">Дублирование %1$d прима превысит лимит автономной сцены в %2$d примов.</item>
+        <item quantity="few">Дублирование %1$d примов превысит лимит автономной сцены в %2$d примов.</item>
+        <item quantity="many">Дублирование %1$d примов превысит лимит автономной сцены в %2$d примов.</item>
+        <item quantity="other">Дублирование %1$d примов превысит лимит автономной сцены в %2$d примов.</item>
+    </plurals>
+    <plurals name="offline_build_error_notecard_body_too_large">
+        <item quantity="one">Размер текста заметки составляет %1$d байт, что превышает лимит в %2$d байт.</item>
+        <item quantity="few">Размер текста заметки составляет %1$d байта, что превышает лимит в %2$d байт.</item>
+        <item quantity="many">Размер текста заметки составляет %1$d байт, что превышает лимит в %2$d байт.</item>
+        <item quantity="other">Размер текста заметки составляет %1$d байт, что превышает лимит в %2$d байт.</item>
+    </plurals>
+    <string name="offline_build_error_script_execution_unsupported">Выполнение, сброс и перекомпиляция скриптов требуют активного подключения к симулятору</string>
+    <string name="offline_build_error_simulator_only">Требуется активное подключение к симулятору</string>
     <string name="offline_build_li_breakdown_hide">Скрыть веса</string>
     <string name="offline_build_li_breakdown_show">Веса</string>
     <string name="offline_build_outbox_conflict_overwrite">Перезаписать удалённые</string>
@@ -82,7 +107,7 @@
     <string name="settings_estate_admin_terrain_mode_diffuse">Диффузные текстуры</string>
     <string name="settings_estate_admin_terrain_mode_pbr">PBR-материалы</string>
     <string name="settings_estate_admin_terrain_operations">Операции с рельефом</string>
-    <string name="settings_estate_admin_terrain_pbr_unavailable">Для PBR-материалов рельефа требуется возможность ModifyRegion, недоступная в этой сети.</string>
+    <string name="settings_estate_admin_terrain_pbr_unavailable">PBR-материалы рельефа не поддерживаются в этом регионе.</string>
     <string name="settings_estate_admin_terrain_raise_limit">Лимит подъёма (м)</string>
     <string name="settings_estate_admin_terrain_range_m">Диапазон (м)</string>
     <string name="settings_estate_admin_terrain_slot_1">1 Низкий</string>
@@ -95,7 +120,7 @@
     <string name="settings_estate_admin_terrain_status_download_failed">Ошибка загрузки RAW-рельефа: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">RAW-рельеф сохранён (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Загрузка RAW-рельефа (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_pbr_failed">Не удалось обновить PBR-материалы рельефа через ModifyRegion.</string>
+    <string name="settings_estate_admin_terrain_status_pbr_failed">Не удалось обновить PBR-материалы рельефа в этом регионе.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">Ошибка отправки RAW-рельефа: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW-рельеф отправлен (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">Отправка RAW-рельефа (%1$d%%)…</string>
@@ -130,8 +155,20 @@
     <string name="upload_camera_decode_failed">Не удалось декодировать захваченный кадр</string>
     <string name="upload_camera_encoding">Подготовка…</string>
     <string name="upload_camera_frame_hint">Совместите поверхность с квадратной рамкой 1:1</string>
+    <string name="upload_camera_lens_back">Активна основная камера</string>
+    <string name="upload_camera_lens_front">Активна фронтальная камера</string>
+    <string name="upload_camera_preview_channel_content_desc">Предпросмотр снятого канала %1$s</string>
+    <string name="upload_camera_preview_content_desc">Предпросмотр снятой фотографии текстуры</string>
     <string name="upload_camera_retake">Переснять</string>
     <string name="upload_camera_snap">Снять</string>
+    <string name="upload_camera_status_captured">Фото снято. Предпросмотр готов.</string>
+    <string name="upload_camera_status_lens_back">Переключено на основную камеру.</string>
+    <string name="upload_camera_status_lens_front">Переключено на фронтальную камеру.</string>
+    <string name="upload_camera_status_retake">Возврат к видоискателю камеры.</string>
+    <string name="upload_camera_status_tile_off">Предпросмотр одного фото.</string>
+    <string name="upload_camera_status_tile_on">Включён плиточный предпросмотр 2×2.</string>
+    <string name="upload_camera_tile_grid_channel_content_desc">Плиточный предпросмотр 2×2 снятого канала %1$s</string>
+    <string name="upload_camera_tile_grid_content_desc">Плиточный предпросмотр 2×2 снятой фотографии текстуры</string>
     <string name="upload_camera_tile_preview">Предпросмотр плиткой 2×2</string>
     <string name="upload_camera_use_photo">Использовать фото</string>
     <string name="upload_pbr_dialog_title">Сканировать PBR-материал</string>
@@ -232,7 +269,7 @@
     <string name="world_build_refresh_contents_cd">Обновить содержимое</string>
     <string name="world_build_remove_item_cd">Удалить элемент</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Оценка Land Impact (справочно): ~%1$d LI</string>
-    <string name="world_build_rez_studio_plan_advisory_li_note">Только справочная оценка; при подключении официальным значением является GetObjectCost симулятора.</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">Только ориентировочная оценка; при подключении официальным является фактический Land Impact региона.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Справочные веса — Загрузка: %1$s · Физика: %2$s · Сервер: %3$s</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">Подтвердить плату за загрузку L$%1$d</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle_summary">Подтвердите списание L$%1$d за загрузку локальных текстур и PBR-материалов перед резом.</string>
@@ -258,7 +295,7 @@
     <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">Подтвердите изменение существующих примов на этом участке перед запуском.</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Перезаписать удалённые</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Пропустить конфликты</string>
-    <string name="world_build_rez_studio_plan_connected_li_warning">Справочная оценка (~%1$d LI) превышает свободную ёмкость участка (%2$d). Проверьте GetObjectCost после создания.</string>
+    <string name="world_build_rez_studio_plan_connected_li_warning">Ориентировочная оценка (~%1$d LI) превышает оставшуюся вместимость участка (%2$d). Проверьте фактический Land Impact после реза.</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle">Удалять убранные примы в мире</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">Отвязать и удалить убранные примы из региона; если выключено, они только удаляются из манифеста синхронизации.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Выберите сохранённый файл PrimForge Studio (.pfs), чтобы проверить права участка и стоимость загрузки.</string>
@@ -294,7 +331,7 @@
     <string name="world_build_rez_studio_plan_subtitle">Передача локального плана .pfs напрямую на этот участок</string>
     <string name="world_build_rez_studio_plan_title">Создать план студии здесь</string>
     <string name="world_build_rez_studio_plan_upload_toggle">Загрузить используемые локальные текстуры</string>
-    <string name="world_build_rez_studio_plan_upload_toggle_summary">Преобразует локальные текстуры в ассеты сети перед созданием; иначе синтетические локальные UUID будут удалены.</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">Загрузить локальные текстуры в сеть перед резом; иначе чисто локальные текстуры будут пропущены.</string>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Повторно запустите сверку, чтобы повторить незавершённые обновления.</string>
     <string name="world_build_section_linden_foliage">Растительность Linden (в 2 м впереди)</string>
     <string name="world_build_section_multiselect_linking">Множественный выбор и связывание</string>
@@ -350,6 +387,8 @@
     <string name="world_build_studio_bulk_content_perms_short">Массовые права</string>
     <string name="world_build_studio_bulk_content_perms_summary">Обновлено %1$d · Пропущено %2$d · Ошибок %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">Отменено · Обновлено %1$d · Пропущено %2$d · Ошибок %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled_with_skipped_prims">Отменено · Обновлено %1$d · Пропущено %2$d · Ошибок %3$d · Пропущено примов %4$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_with_skipped_prims">Обновлено %1$d · Пропущено %2$d · Ошибок %3$d · Пропущено примов %4$d</string>
     <string name="world_build_studio_bulk_content_perms_title">Настроить права содержимого</string>
     <string name="world_build_studio_bumpiness">Рельефность</string>
     <string name="world_build_studio_bumpiness_custom">Особый (%1$d)</string>
@@ -514,7 +553,7 @@
     <string name="world_build_studio_invalid_number_error">Недопустимое число</string>
     <string name="world_build_studio_invalid_uuid_error">Введите корректный 36-символьный UUID или выберите из Инвентаря.</string>
     <string name="world_build_studio_legacy_map_clear">Очистить</string>
-    <string name="world_build_studio_legacy_material_cap_unavailable">Этот регион не поддерживает RenderMaterials. Редактирование диффузных текстур доступно, а запись материалов Blinn-Phong отключена.</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">Этот регион не поддерживает редактирование устаревших материалов. Диффузные текстуры по-прежнему доступны, но карты нормалей, бликов и режим альфы отключены.</string>
     <string name="world_build_studio_legacy_material_local_texture_error">Локальные текстуры предпросмотра нельзя сохранить в материалы симулятора. Сначала загрузите текстуру.</string>
     <string name="world_build_studio_legacy_tint_color">Цвет оттенка</string>
     <string name="world_build_studio_limit_select_distance_label">Ограничить дистанцию выбора</string>
@@ -562,7 +601,7 @@
     <string name="world_build_studio_media_auto_scale">Автомасштаб</string>
     <string name="world_build_studio_media_auto_zoom">Автозум</string>
     <string name="world_build_studio_media_bound_subtitle">Веб-медиаповерхность привязана к %1$s</string>
-    <string name="world_build_studio_media_capability_unavailable">Редактирование общих медиа недоступно в текущем регионе (отсутствует возможность ObjectMedia).</string>
+    <string name="world_build_studio_media_capability_unavailable">Редактирование общих медиа не поддерживается в этом регионе.</string>
     <string name="world_build_studio_media_control_bar_style">Стиль панели управления</string>
     <string name="world_build_studio_media_current_url">Текущий URL</string>
     <string name="world_build_studio_media_empty_subtitle">Введите стартовый URL ниже и нажмите «Применить», чтобы привязать общие медиа к %1$s.</string>
@@ -597,6 +636,8 @@
     <string name="world_build_studio_move_no_copy_body">«%1$s» нельзя копировать. Перемещение в этот объект удалит его из вашего Инвентаря.</string>
     <string name="world_build_studio_move_no_copy_confirm">Переместить в объект</string>
     <string name="world_build_studio_move_no_copy_title">Переместить некопируемый предмет?</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_body">«%1$s» нельзя копировать. Перемещение в ваш Инвентарь удалит его из этого объекта.</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_confirm">Переместить в Инвентарь</string>
     <string name="world_build_studio_multi_select">Мультивыбор</string>
     <string name="world_build_studio_new_script">Новый скрипт</string>
     <string name="world_build_studio_next_part">Следующая часть</string>
@@ -639,7 +680,7 @@
     <string name="world_build_studio_pbr_base_material">Базовый материал</string>
     <string name="world_build_studio_pbr_base_material_uuid">UUID базового материала</string>
     <string name="world_build_studio_pbr_blue">Синий</string>
-    <string name="world_build_studio_pbr_capability_unavailable">Редактирование PBR-материалов недоступно в текущем регионе (отсутствует возможность ModifyMaterialParams).</string>
+    <string name="world_build_studio_pbr_capability_unavailable">Редактирование PBR-материалов не поддерживается в этом регионе.</string>
     <string name="world_build_studio_pbr_clear">Очистить</string>
     <string name="world_build_studio_pbr_clear_override">Сбросить переопределение</string>
     <string name="world_build_studio_pbr_double_sided">Двусторонний</string>
@@ -874,7 +915,9 @@
     <string name="world_build_studio_swatch_clear_confirm_title">Очистить незакреплённые образцы?</string>
     <string name="world_build_studio_swatch_delete_cd">Удалить образец</string>
     <string name="world_build_studio_swatch_empty_hint">Нажмите «Выбрать грань» или «Сохранить», чтобы сохранить до 12 повторно используемых материалов</string>
-    <string name="world_build_studio_swatch_missing_caps_status">Регион не поддерживает необходимые возможности: %1$s</string>
+    <string name="world_build_studio_swatch_feature_legacy">устаревшие материалы</string>
+    <string name="world_build_studio_swatch_feature_pbr">PBR-материалы</string>
+    <string name="world_build_studio_swatch_missing_caps_status">Этот регион не поддерживает %1$s.</string>
     <string name="world_build_studio_swatch_no_channels_selected">Выберите хотя бы один канал материала для применения</string>
     <string name="world_build_studio_swatch_object_uuid_unavailable">UUID объекта недоступен</string>
     <string name="world_build_studio_swatch_pick_face">Выбрать грань</string>
@@ -941,6 +984,23 @@
     <string name="world_build_studio_viewport_loupe_surface_desc">Холст выбора цвета из снимка 3D-сцены</string>
     <string name="world_build_studio_viewport_loupe_title">Пипетка сцены</string>
     <string name="world_build_undo_kind_applied">Отменено изменение: %1$s</string>
+    <string name="world_collada_export_button">Экспорт .dae</string>
+    <string name="world_collada_export_cancelled_summary">Экспорт COLLADA отменён (загружено %1$d из %2$d текстур).</string>
+    <string name="world_collada_export_center_at_root_title">Центрировать по корню</string>
+    <string name="world_collada_export_completed_dae_summary">Сохранено %1$d примов (%2$d треугольников) в COLLADA .dae.</string>
+    <string name="world_collada_export_completed_with_skips">Исключено %1$d ограниченных примов и %2$d ограниченных текстур.</string>
+    <string name="world_collada_export_completed_zip_summary">Сохранено %1$d примов (%2$d треугольников) и %3$d текстур в COLLADA .zip.</string>
+    <string name="world_collada_export_face_policy_label">Политика лимита 8 граней</string>
+    <string name="world_collada_export_failed_summary">Ошибка экспорта COLLADA: %1$s</string>
+    <string name="world_collada_export_include_textures_summary">Упаковать разрешённые PNG-текстуры в .zip</string>
+    <string name="world_collada_export_include_textures_title">Включить разрешённые текстуры</string>
+    <string name="world_collada_export_interrupted_summary">Соединение прервано при экспорте COLLADA (загружено %1$d из %2$d текстур).</string>
+    <string name="world_collada_export_options_title">Параметры Collada</string>
+    <string name="world_collada_export_output_format_label">Формат вывода</string>
+    <string name="world_collada_export_phase_downloading">Загрузка текстуры %1$d/%2$d: %3$s</string>
+    <string name="world_collada_export_phase_generating">Создание геометрии COLLADA: %1$s</string>
+    <string name="world_collada_export_phase_packaging">Упаковка архива COLLADA .zip…</string>
+    <string name="world_collada_export_summary_counts">%1$d/%2$d примов · %3$d/%4$d текстур разрешено</string>
     <string name="world_confirm_delete_locked_object_message">Объект «%1$s» заблокирован для защиты от случайных изменений. Вы уверены, что хотите удалить его из региона?</string>
     <string name="world_confirm_delete_locked_object_title">Удалить заблокированный объект?</string>
     <string name="world_local_mesh_active_badge">Активен</string>
@@ -986,6 +1046,8 @@
     <string name="world_local_mesh_unnamed_attachment">Вложение #%1$s</string>
     <string name="world_local_mesh_unnamed_prim">Прим #%1$s</string>
     <string name="world_local_mesh_upload_action">Загрузить</string>
+    <string name="world_object_export_tab_collada">Collada (.dae)</string>
+    <string name="world_object_export_tab_oxp">Архив (.oxp)</string>
     <string name="world_object_weights_land_impact_short">Влияние на землю: %1$s</string>
     <string name="world_oxp_backup_auditing">Проверка прав и содержимого связки…</string>
     <string name="world_oxp_backup_blocked_banner">Ни один прим в связке не соответствует правилам экспорта сети.</string>
@@ -1009,8 +1071,8 @@
     <string name="world_oxp_backup_phase_inventory">Получение содержимого: %1$s</string>
     <string name="world_oxp_backup_phase_writing">Сжатие архива .oxp v2…</string>
     <string name="world_oxp_backup_restricted_section">Исключённые ограниченные элементы</string>
-    <string name="world_oxp_backup_subtitle">Экспорт разрешённых примов, ресурсов и содержимого в Firestorm .oxp v2</string>
-    <string name="world_oxp_backup_title">Резервная копия объекта (.oxp)</string>
+    <string name="world_oxp_backup_subtitle">Экспорт разрешённых примов и текстур связки</string>
+    <string name="world_oxp_backup_title">Экспорт объекта</string>
     <string name="world_oxp_import_archive_section">Сводка архива</string>
     <string name="world_oxp_import_cancel_button">Отмена</string>
     <string name="world_oxp_import_capacity_label">Лимит примов:</string>
@@ -1024,7 +1086,7 @@
     <string name="world_oxp_import_confirm_fee_title">Подтвердите плату за загрузку</string>
     <string name="world_oxp_import_cross_grid_section">Межсетевые ресурсы</string>
     <string name="world_oxp_import_error_empty">Архив пуст.</string>
-    <string name="world_oxp_import_error_invalid_manifest">Манифест архива не является корректным LLSD XML.</string>
+    <string name="world_oxp_import_error_invalid_manifest">Манифест архива не является корректным XML-файлом.</string>
     <string name="world_oxp_import_error_invalid_zip">Файл не является корректным сжатым ZIP-архивом .oxp.</string>
     <string name="world_oxp_import_error_missing_manifest">В архиве отсутствует манифест LLSD.</string>
     <string name="world_oxp_import_error_open_file">Не удалось открыть выбранный архив.</string>

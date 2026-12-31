@@ -70,7 +70,7 @@ fun executeOutfitItemWearAction(
     )
     return OutfitStatusMessage(
         text = InventoryActionLogic.formatOutfitActionResult(context, res) { ok ->
-            ok.detail?.takeIf { it.isNotBlank() } ?: fallbackSuccess
+            ok.formatLocalizedDetail(context, fallbackSuccess)
         },
         isError = !res.isSuccess,
     )
@@ -93,7 +93,7 @@ fun executeOutfitItemTakeOffOrDetachAction(
     )
     return OutfitStatusMessage(
         text = InventoryActionLogic.formatOutfitActionResult(context, res) { ok ->
-            ok.detail?.takeIf { it.isNotBlank() } ?: fallbackSuccess
+            ok.formatLocalizedDetail(context, fallbackSuccess)
         },
         isError = !res.isSuccess,
     )
@@ -134,7 +134,7 @@ suspend fun executeOutfitItemRemoveFromOutfitAction(
         val result = removeItem(linkItem.id)
         OutfitStatusMessage(
             text = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
-                ok.detail?.takeIf { it.isNotBlank() } ?: successMessage
+                ok.formatLocalizedDetail(context, successMessage)
             },
             isError = !result.isSuccess,
         )

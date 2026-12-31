@@ -364,10 +364,6 @@ class ViewerHostMcpController(
         }
     }
 
-    fun setMcpLanEnabled(lan: Boolean) {
-        setMcpAccessScope(if (lan) McpAccessScope.LAN else McpAccessScope.LOOPBACK)
-    }
-
     fun setMcpPublicEndpointUrl(url: String) {
         val cleaned = url.trim()
         host.prefs.mcpPublicEndpointUrl = cleaned
