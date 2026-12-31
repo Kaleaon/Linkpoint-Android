@@ -952,7 +952,7 @@ object AssetUploadLogic {
                     warningIssue = warningIssue,
                     formatDescriptor = SoundFormatDescriptor.OggVorbis,
                 )
-            } catch (e: IllegalArgumentException) {
+            } catch (_: IllegalArgumentException) {
                 AssetInspection.Sound(
                     formatLabel = "Ogg Vorbis (.ogg)",
                     channels = transcoded?.channels,
@@ -964,7 +964,7 @@ object AssetUploadLogic {
                     encodedVorbisBytes = null,
                     wasTranscoded = false,
                     isGridUploadable = false,
-                    warningIssue = UploadValidationIssue.SoundInvalidOgg(e.message),
+                    warningIssue = UploadValidationIssue.SoundInvalidOgg(null),
                     formatDescriptor = SoundFormatDescriptor.OggVorbis,
                 )
             }
@@ -1074,7 +1074,6 @@ object AssetUploadLogic {
                     formatDescriptor = AnimationFormatDescriptor.BvhToSlBinary,
                 )
             }
-            val rawErrMsg = encoded.exceptionOrNull()?.message
             val joints = Regex("\\b(ROOT|JOINT)\\b").findAll(fullText).count()
             val frames = Regex("Frames:\\s*(\\d+)", RegexOption.IGNORE_CASE)
                 .find(fullText)?.groupValues?.getOrNull(1)?.toIntOrNull()
@@ -1092,7 +1091,7 @@ object AssetUploadLogic {
                 isBvhSource = true,
                 loop = bvhOptions.loop,
                 encodedAnimBytes = null,
-                warningIssue = UploadValidationIssue.AnimationBvhEncodeFailed(rawErrMsg),
+                warningIssue = UploadValidationIssue.AnimationBvhEncodeFailed(null),
                 formatDescriptor = AnimationFormatDescriptor.BiovisionHierarchy,
             )
         }
@@ -1270,10 +1269,13 @@ object AssetUploadLogic {
     }
 
     /** Transition after receiving a simulator upload fee quote result. */
-    fun transitionAfterQuoteResult(result: Result<AssetUploadQuote>): UploadQuoteState = result.fold(
+    fun transitionAfterQuoteResult(
+        result: Result<AssetUploadQuote>,
+        formatError: (Throwable) -> String? = { null },
+    ): UploadQuoteState = result.fold(
         onSuccess = { UploadQuoteState.Confirming(it) },
         onFailure = { err ->
-            val detail = err.message?.takeIf { it.isNotBlank() }
+            val detail = formatError(err)?.takeIf { it.isNotBlank() }
             UploadQuoteState.Failed(
                 message = detail.orEmpty(),
                 reason = UploadQuoteFailureReason.QuoteFetchFailed(detail),
@@ -1291,17 +1293,20 @@ object AssetUploadLogic {
      * Transition after an upload attempt fails. Traverses the cause chain so coroutine stacktrace
      * recovery cloning [UploadQuoteExpiredException] still routes to [UploadQuoteState.Expired].
      */
-    fun transitionAfterUploadFailure(error: Throwable): UploadQuoteState {
+    fun transitionAfterUploadFailure(
+        error: Throwable,
+        formatError: (Throwable) -> String? = { null },
+    ): UploadQuoteState {
         val expired = generateSequence<Throwable>(error) { it.cause }
             .firstOrNull { it is UploadQuoteExpiredException }
         if (expired != null) {
-            val detail = expired.message?.takeIf { it.isNotBlank() }
+            val detail = formatError(expired)?.takeIf { it.isNotBlank() }
             return UploadQuoteState.Expired(
                 message = detail.orEmpty(),
                 reason = UploadQuoteFailureReason.QuoteExpired(detail),
             )
         }
-        val detail = error.message?.takeIf { it.isNotBlank() }
+        val detail = formatError(error)?.takeIf { it.isNotBlank() }
         return UploadQuoteState.Failed(
             message = detail.orEmpty(),
             reason = UploadQuoteFailureReason.UploadFailed(detail),

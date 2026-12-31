@@ -505,7 +505,12 @@ internal fun bindGlesLitEs3MapsShadowAndProjectors(
     shadowMapTexId: Int,
     whiteTextureId: Int,
     lightViewProjMatrix: FloatArray,
-    shadowTexel: Float,
+    lightViewProjFarMatrix: FloatArray,
+    shadowAtlasWidth: Int,
+    shadowTileSize: Int,
+    shadowCascadeCount: Int,
+    shadowNearTexelWorld: Float,
+    shadowFarTexelWorld: Float,
     projectors: List<GlesActiveProjector>,
     projectorUniformBuffers: GlesProjectorUniformBuffers,
     activateTextureUnit: (Int) -> Unit,
@@ -550,29 +555,20 @@ internal fun bindGlesLitEs3MapsShadowAndProjectors(
     if (anisoMapLoc >= 0) {
         GLES20.glUniform1i(anisoMapLoc, GlesSkyIblManager.LIT_EXT_ANISOTROPY_TEXTURE_UNIT)
     }
-    val shLoc = program.uniform("uShadowMap")
-    if (shLoc >= 0) {
-        activateTextureUnit(4)
-        GLES20.glBindTexture(
-            GLES20.GL_TEXTURE_2D,
-            if (shadowActive) shadowMapTexId else whiteTextureId,
-        )
-        GLES20.glUniform1i(shLoc, 4)
-    }
-    val lvpLoc = program.uniform("uLightViewProj")
-    if (lvpLoc >= 0) {
-        GLES20.glUniformMatrix4fv(lvpLoc, 1, false, lightViewProjMatrix, 0)
-    }
-    val spLoc = program.uniform("uShadowParams")
-    if (spLoc >= 0) {
-        GLES20.glUniform4f(
-            spLoc,
-            if (shadowActive) 1f else 0f,
-            shadowTexel,
-            0.0025f,
-            0.68f,
-        )
-    }
+    uploadGlesSunShadowUniforms(
+        program = program,
+        textureUnit = 4,
+        shadowActive = shadowActive,
+        shadowMapTexId = shadowMapTexId,
+        nearLightViewProj = lightViewProjMatrix,
+        farLightViewProj = lightViewProjFarMatrix,
+        atlasWidth = shadowAtlasWidth,
+        tileSize = shadowTileSize,
+        cascadeCount = shadowCascadeCount,
+        nearTexelWorld = shadowNearTexelWorld,
+        farTexelWorld = shadowFarTexelWorld,
+        activateTextureUnit = activateTextureUnit,
+    )
     uploadGlesProjectorUniforms(
         program = program,
         projectors = projectors,

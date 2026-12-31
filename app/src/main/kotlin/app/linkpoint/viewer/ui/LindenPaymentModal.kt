@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,6 +54,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveListSlot
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -1112,61 +1112,33 @@ internal fun BalanceAndPaymentsDialogContent(
                 },
             )
         }
-        if (unifiedScroll) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("balance_dialog_notices_list"),
-                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
-            ) {
-                summaryCardContent()
-                noticesHeaderContent()
-                if (notices.isEmpty()) {
-                    emptyNoticesContent()
-                } else {
-                    notices.forEach { notice ->
-                        PaymentNoticeRow(notice = notice, okColor = lp.ok, errColor = contentCs.error, infoColor = lp.info)
-                    }
-                }
-                guardrailCardContent()
+        CompactChromeAdaptiveList(
+            items = notices,
+            key = { it.id },
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false))
+                .testTag("balance_dialog_notices_list"),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+            headerSlots = listOf(
+                CompactChromeAdaptiveListSlot(key = "balance_summary_card", content = summaryCardContent),
+                CompactChromeAdaptiveListSlot(key = "balance_notices_header", content = noticesHeaderContent),
+            ),
+            footerSlots = buildList {
+                add(CompactChromeAdaptiveListSlot(key = "balance_guardrail_card", content = guardrailCardContent))
                 if (selfId != null) {
-                    receiveLindenButtonContent()
+                    add(CompactChromeAdaptiveListSlot(key = "balance_receive_linden_button", content = receiveLindenButtonContent))
                 }
                 if (onOpenTransactions != null) {
-                    openTransactionsButtonContent()
+                    add(CompactChromeAdaptiveListSlot(key = "balance_open_transactions_button", content = openTransactionsButtonContent))
                 }
                 if (buyCurrencyUrl != null || transactionHistoryUrl != null) {
-                    externalLinksContent()
+                    add(CompactChromeAdaptiveListSlot(key = "balance_external_links", content = externalLinksContent))
                 }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .testTag("balance_dialog_notices_list"),
-                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
-            ) {
-                item(key = "balance_summary_card") { summaryCardContent() }
-                item(key = "balance_notices_header") { noticesHeaderContent() }
-                if (notices.isEmpty()) {
-                    item(key = "balance_notices_empty") { emptyNoticesContent() }
-                } else {
-                    items(notices, key = { it.id }) { notice ->
-                        PaymentNoticeRow(notice = notice, okColor = lp.ok, errColor = contentCs.error, infoColor = lp.info)
-                    }
-                }
-                item(key = "balance_guardrail_card") { guardrailCardContent() }
-                if (selfId != null) {
-                    item(key = "balance_receive_linden_button") { receiveLindenButtonContent() }
-                }
-                if (onOpenTransactions != null) {
-                    item(key = "balance_open_transactions_button") { openTransactionsButtonContent() }
-                }
-                if (buyCurrencyUrl != null || transactionHistoryUrl != null) {
-                    item(key = "balance_external_links") { externalLinksContent() }
-                }
-            }
+            },
+            emptyContent = emptyNoticesContent,
+        ) { notice ->
+            PaymentNoticeRow(notice = notice, okColor = lp.ok, errColor = contentCs.error, infoColor = lp.info)
         }
     }
 
@@ -1401,21 +1373,17 @@ internal fun PaymentNoticeRow(
                     color = if (notice.status == PaymentStatus.FAILED) errColor else contentCs.primary,
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                leading = {
                     Icon(
                         imageVector = if (notice.status == PaymentStatus.FAILED) LinkpointIcons.Status.ErrorOutline else LinkpointIcons.Status.CheckCircle,
                         contentDescription = null,
                         tint = statusColor,
                         modifier = Modifier.size(14.dp),
                     )
+                },
+                title = {
                     val ownerMeta = if (!notice.isResident && !notice.ownerName.isNullOrBlank()) {
                         stringResource(
                             R.string.commerce_payment_notice_owner_prefix,
@@ -1435,13 +1403,15 @@ internal fun PaymentNoticeRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = contentCs.onSurfaceVariant,
                     )
-                }
-                Text(
-                    text = timeText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentCs.onSurfaceVariant,
-                )
-            }
+                },
+                trailing = {
+                    Text(
+                        text = timeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentCs.onSurfaceVariant,
+                    )
+                },
+            )
             val detail = notice.description.ifBlank { notice.simulatorMessage }
             if (detail.isNotBlank()) {
                 Text(

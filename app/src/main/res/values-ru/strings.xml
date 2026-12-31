@@ -91,6 +91,7 @@
         <item quantity="other">Сохранено %1$d кадра в Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Контрольный лист сохранён: %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">Студия контрольного листа закрыта для освобождения памяти.</string>
     <string name="contact_sheet_status_upload_unavailable">Подключитесь к гриду с поддержкой загрузки, чтобы отправить в фотоальбом SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Контрольный лист загружен в фотоальбом SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -474,6 +475,38 @@
     <string name="hud_toolbar_button_style_label">Стиль кнопок</string>
     <string name="hud_toolbar_style_icons_and_labels">Значки и подписи</string>
     <string name="hud_toolbar_style_icons_only">Только значки</string>
+    <string name="im_merchant_context_collapse_cd">Свернуть историю покупок покупателя</string>
+    <string name="im_merchant_context_expand_cd">Развернуть историю покупок покупателя</string>
+    <string name="im_merchant_purchase_fallback_description">Платёж получен</string>
+    <string name="im_merchant_purchases_show_all">Показать все (%1$d)</string>
+    <string name="im_merchant_purchases_show_less">Показать меньше</string>
+    <plurals name="im_merchant_purchases_summary">
+        <item quantity="one">%1$d покупка · Последняя %2$s</item>
+        <item quantity="few">%1$d покупки · Последняя %2$s</item>
+        <item quantity="many">%1$d покупок · Последняя %2$s</item>
+        <item quantity="other">%1$d покупки · Последняя %2$s</item>
+    </plurals>
+    <string name="im_merchant_redeliver_action">Повторить</string>
+    <string name="im_merchant_redeliver_cd">Повторно доставить %1$s</string>
+    <string name="im_merchant_template_body_hint">Текст ответа</string>
+    <string name="im_merchant_template_delete_cd">Удалить шаблон %1$s</string>
+    <string name="im_merchant_template_edit_cd">Редактировать шаблон %1$s</string>
+    <string name="im_merchant_template_insert_cd">Вставить шаблон %1$s</string>
+    <string name="im_merchant_template_item_fallback">ваш товар</string>
+    <string name="im_merchant_template_label_hint">Название шаблона</string>
+    <string name="im_merchant_template_move_down_cd">Переместить шаблон %1$s вниз</string>
+    <string name="im_merchant_template_move_up_cd">Переместить шаблон %1$s вверх</string>
+    <string name="im_merchant_template_placeholders_hint">Нажмите для вставки: {buyer}, {item}, {amount}</string>
+    <string name="im_merchant_templates_add_action">Добавить шаблон</string>
+    <string name="im_merchant_templates_close_cd">Закрыть шаблоны ответов</string>
+    <string name="im_merchant_templates_edit_heading">Редактировать шаблон ответа</string>
+    <string name="im_merchant_templates_empty_hint">Сохранённых шаблонов ответов пока нет.</string>
+    <string name="im_merchant_templates_heading">Шаблоны ответов</string>
+    <string name="im_merchant_templates_manage_action">Управление</string>
+    <string name="im_merchant_templates_manager_title">Шаблоны ответов продавца</string>
+    <string name="im_merchant_templates_new_heading">Новый шаблон ответа</string>
+    <string name="im_merchant_templates_toggle_cd">Переключить шаблоны ответов продавца</string>
+    <string name="im_merchant_templates_update_action">Сохранить изменения</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="one">Пропущено %1$d изображение больше %2$d МБ.</item>
         <item quantity="few">Пропущено %1$d изображения больше %2$d МБ.</item>
@@ -830,6 +863,7 @@
     <string name="inventory_share_picker_item_confirm_body">Отправить «%1$s» резиденту %2$s?</string>
     <string name="inventory_share_picker_open_cd">Передать инвентарь резиденту %1$s</string>
     <string name="inventory_share_picker_title">Передать резиденту %1$s</string>
+    <string name="inventory_share_quick_access_heading">Быстрый доступ</string>
     <string name="inventory_share_search_placeholder">Фильтр друзей или рядом…</string>
     <string name="inventory_share_subtree_load_failed">Не удалось загрузить всё содержимое подпапок. Повторите попытку перед отправкой.</string>
     <string name="inventory_share_success">Предмет «%1$s» предложен %2$s.</string>
@@ -1004,6 +1038,7 @@
     <string name="offline_grid_oar_preview_title">Предпросмотр архива OAR</string>
     <string name="offline_grid_oar_working">Обработка архива OAR…</string>
     <string name="offline_grid_password">Пароль</string>
+    <string name="offline_grid_pfs_working">Обработка проекта PFS…</string>
     <string name="offline_grid_recovery_attempt_badge">Попытка %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">Попытка переподключения (%1$d из %2$d)…</string>
     <string name="offline_grid_recovery_cancel_btn">ОТМЕНА</string>
@@ -1168,6 +1203,7 @@
     <string name="phototools_turnaround_action_cancel">Отменить лист</string>
     <string name="phototools_turnaround_action_capture">Снять лист</string>
     <string name="phototools_turnaround_backdrop_title">Студийный фон</string>
+    <string name="phototools_turnaround_constrained_cap">Ограниченное устройство — доступен только лукбук из 4 ракурсов с пониженным разрешением.</string>
     <string name="phototools_turnaround_preset_4">Лукбук 4 ракурса (2×2)</string>
     <string name="phototools_turnaround_preset_6">Витрина 6 ракурсов (3×2)</string>
     <string name="phototools_turnaround_preset_8">Орбита 360° 8 ракурсов (4×2)</string>
@@ -1413,6 +1449,7 @@
     <string name="snapshot_preview_close_cd">Закрыть предпросмотр снимка</string>
     <string name="snapshot_preview_confirm_upload_fee">Подтвердить загрузку (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Подтвердить загрузку (Бесплатно)</string>
+    <string name="snapshot_preview_copy_style_card_action">Копировать список образа</string>
     <string name="snapshot_preview_cutout_label">Прозрачный вырез</string>
     <string name="snapshot_preview_cutout_summary">Удаляет зелёный хромакей-фон и подавляет зелёный ореол по краям</string>
     <string name="snapshot_preview_cutout_tolerance_label">Чувствительность кеинга</string>
@@ -1434,6 +1471,7 @@
     <string name="snapshot_preview_fee_paid">Оплачено: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Стоимость: расчёт при загрузке</string>
     <string name="snapshot_preview_fee_quoted">Стоимость: L$%1$d</string>
+    <string name="snapshot_preview_flickr_add_creator_tags_action">Добавить теги авторов</string>
     <string name="snapshot_preview_flickr_api_key_label">Ключ API Flickr</string>
     <string name="snapshot_preview_flickr_api_keys_action">Ключи API</string>
     <string name="snapshot_preview_flickr_api_secret_label">Секрет API Flickr</string>
@@ -1446,12 +1484,17 @@
     <string name="snapshot_preview_flickr_connected_banner">Аккаунт Flickr %1$s подключён.</string>
     <string name="snapshot_preview_flickr_connecting">Подключение к Flickr…</string>
     <string name="snapshot_preview_flickr_copy_link_action">Копировать ссылку на фото</string>
+    <string name="snapshot_preview_flickr_creator_tags_added">Теги авторов добавлены в теги Flickr.</string>
     <string name="snapshot_preview_flickr_credentials_missing">Введите ключ и секрет API Flickr для подключения.</string>
     <string name="snapshot_preview_flickr_description_placeholder">Добавьте подпись или историю…</string>
     <string name="snapshot_preview_flickr_disconnect_action">Отключиться</string>
     <string name="snapshot_preview_flickr_disconnected_banner">Аккаунт Flickr отключён.</string>
     <string name="snapshot_preview_flickr_failed">Не удалось опубликовать в Flickr: %1$s</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_label">Включать теги авторов</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_summary">Добавлять имена указанных авторов в теги Flickr при загрузке</string>
     <string name="snapshot_preview_flickr_include_location_summary">Добавляет SLURL maps.secondlife.com и теги региона</string>
+    <string name="snapshot_preview_flickr_include_outfit_credits_summary">Добавлять выбранный список образа в описание Flickr и метаданные XMP</string>
+    <string name="snapshot_preview_flickr_insert_style_card_action">Вставить список образа</string>
     <string name="snapshot_preview_flickr_link_clip_label">Ссылка на фото Flickr</string>
     <string name="snapshot_preview_flickr_link_copied">Ссылка на фото Flickr скопирована.</string>
     <string name="snapshot_preview_flickr_post_action">Опубликовать в Flickr</string>
@@ -1461,6 +1504,7 @@
     <string name="snapshot_preview_flickr_safety_moderate">Умеренный</string>
     <string name="snapshot_preview_flickr_safety_restricted">Ограниченный</string>
     <string name="snapshot_preview_flickr_safety_safe">Безопасный</string>
+    <string name="snapshot_preview_flickr_style_card_inserted">Список образа добавлен в описание Flickr.</string>
     <string name="snapshot_preview_flickr_tags_label">Теги</string>
     <string name="snapshot_preview_flickr_tags_placeholder">secondlife, виртуальнаяфотография, закат</string>
     <string name="snapshot_preview_flickr_title_label">Заголовок</string>
@@ -1476,6 +1520,8 @@
     <string name="snapshot_preview_image_cd">Зафиксированный предпросмотр 3D-снимка</string>
     <string name="snapshot_preview_include_location_label">Включить местоположение и SLURL</string>
     <string name="snapshot_preview_include_location_summary">Добавить регион, участок и SLURL в метаданные фото и текст публикации</string>
+    <string name="snapshot_preview_include_outfit_credits_label">Включить авторов образа</string>
+    <string name="snapshot_preview_include_outfit_credits_summary">Добавлять надетые вещи и не-HUD вложения в экспорт, XMP и журнал</string>
     <string name="snapshot_preview_include_photographer_label">Включить имя фотографа</string>
     <string name="snapshot_preview_include_photographer_summary">Добавить имя вашего аватара в метаданные фото и рамку открытки</string>
     <string name="snapshot_preview_loop_badge">Петля</string>
@@ -1483,6 +1529,12 @@
     <string name="snapshot_preview_motion_photo_label">Живое фото</string>
     <string name="snapshot_preview_motion_photo_summary">Прикрепить недавний клип повтора для Google Фото и Галереи</string>
     <string name="snapshot_preview_name_label">Название снимка</string>
+    <string name="snapshot_preview_outfit_credits_empty">Для этого снимка не найдено надетых вещей или вложений.</string>
+    <string name="snapshot_preview_outfit_credits_hide_huds">Скрыть HUD (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_selected_count">Выбрано %1$d из %2$d</string>
+    <string name="snapshot_preview_outfit_credits_show_huds">Показать HUD (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
+    <string name="snapshot_preview_outfit_credits_unknown_creator">Неизвестный автор</string>
     <string name="snapshot_preview_postcard_failed">Не удалось отправить открытку: %1$s</string>
     <string name="snapshot_preview_postcard_label">Рамка открытки</string>
     <string name="snapshot_preview_postcard_message_label">Сообщение</string>
@@ -1524,6 +1576,8 @@
     <string name="snapshot_preview_sticker_webp_format">Стикер WebP</string>
     <string name="snapshot_preview_sticker_webp_label">Стикер WebP (512×512)</string>
     <string name="snapshot_preview_sticker_webp_summary">Экспорт прозрачного стикера WebP 512×512 для мессенджеров</string>
+    <string name="snapshot_preview_style_card_clip_label">Список образа</string>
+    <string name="snapshot_preview_style_card_copied">Список образа скопирован в буфер обмена.</string>
     <string name="snapshot_preview_title">Предпросмотр снимка</string>
     <string name="snapshot_preview_unavailable_disconnected">Войдите в регион, чтобы загружать снимки.</string>
     <string name="snapshot_preview_unavailable_region">Загрузка ресурсов в грид недоступна в этом регионе.</string>

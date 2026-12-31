@@ -7,12 +7,18 @@ import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_SKIN_PBR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.INVISIBLE_APPEARANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.WHITE_APPEARANCE
+import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
 import app.linkpoint.viewer.world.shared.ClearcoatIridescencePackKey
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.SheenChannelMask
+import app.linkpoint.viewer.world.shared.SplitClearcoatKey
+import app.linkpoint.viewer.world.shared.SplitSheenKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import app.linkpoint.viewer.world.shared.canPackClearcoatIridescenceTransforms
+import app.linkpoint.viewer.world.shared.resolveProgressiveClearcoat
 import app.linkpoint.viewer.world.shared.resolveProgressiveClearcoatIridescence
+import app.linkpoint.viewer.world.shared.resolveProgressiveSheen
 import com.google.android.filament.*
 import java.util.UUID
 
@@ -497,104 +503,11 @@ internal inline fun WorldRendererSceneSyncDelegate.resolveExtendedPbrPlan(
     mediaId: UUID?,
     allowSecondaryMaps: Boolean,
     resolveSecondaryId: (UUID?) -> UUID?,
-): ExtendedPbrPlan = with(host) {
-    if (pbr == null || !allowSecondaryMaps || !pbr.hasExtendedPbrTextures || pbr.legacySpecular != null) {
-        return ExtendedPbrPlan()
-    }
-    val ccId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.CLEARCOAT, mediaId))
-    val ccRoughId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.CLEARCOAT_ROUGHNESS, mediaId))
-    val ccKhr = pbr.transforms[TextureSlot.CLEARCOAT] ?: TextureTransform()
-    val ccRoughKhr = pbr.transforms[TextureSlot.CLEARCOAT_ROUGHNESS] ?: TextureTransform()
-    val clearcoatId: UUID?
-    val clearcoatKhr: TextureTransform?
-    val clearcoatChannelMask: Float
-    when {
-        ccId != null && ccId == ccRoughId && ccKhr == ccRoughKhr -> {
-            clearcoatId = ccId
-            clearcoatKhr = ccKhr
-            clearcoatChannelMask = 3f
-        }
-
-        ccId != null -> {
-            clearcoatId = ccId
-            clearcoatKhr = ccKhr
-            clearcoatChannelMask = 1f
-        }
-
-        ccRoughId != null -> {
-            clearcoatId = ccRoughId
-            clearcoatKhr = ccRoughKhr
-            clearcoatChannelMask = 2f
-        }
-
-        else -> {
-            clearcoatId = null
-            clearcoatKhr = null
-            clearcoatChannelMask = 0f
-        }
-    }
-    val ccNormalId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.CLEARCOAT_NORMAL, mediaId))
-    val ccNormalKhr = if (ccNormalId != null) pbr.transforms[TextureSlot.CLEARCOAT_NORMAL] else null
-    val shColorId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.SHEEN_COLOR, mediaId))
-    val shRoughId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.SHEEN_ROUGHNESS, mediaId))
-    val shColorKhr = pbr.transforms[TextureSlot.SHEEN_COLOR] ?: TextureTransform()
-    val shRoughKhr = pbr.transforms[TextureSlot.SHEEN_ROUGHNESS] ?: TextureTransform()
-    val sheenId: UUID?
-    val sheenKhr: TextureTransform?
-    val sheenChannelMask: Float
-    val sheenUsesSrgb: Boolean
-    when {
-        shColorId != null && shColorId == shRoughId && shColorKhr == shRoughKhr -> {
-            sheenId = shColorId
-            sheenKhr = shColorKhr
-            sheenChannelMask = 3f
-            sheenUsesSrgb = true
-        }
-
-        shColorId != null -> {
-            sheenId = shColorId
-            sheenKhr = shColorKhr
-            sheenChannelMask = 1f
-            sheenUsesSrgb = true
-        }
-
-        shRoughId != null -> {
-            sheenId = shRoughId
-            sheenKhr = shRoughKhr
-            sheenChannelMask = 2f
-            sheenUsesSrgb = false
-        }
-
-        else -> {
-            sheenId = null
-            sheenKhr = null
-            sheenChannelMask = 0f
-            sheenUsesSrgb = false
-        }
-    }
-    val anisoId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.ANISOTROPY, mediaId))
-    val anisoKhr = if (anisoId != null) pbr.transforms[TextureSlot.ANISOTROPY] else null
-    val iridId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.IRIDESCENCE, mediaId))
-    val iridKhr = if (iridId != null) pbr.transforms[TextureSlot.IRIDESCENCE] else null
-    val iridThickId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.IRIDESCENCE_THICKNESS, mediaId))
-    val iridThickKhr = if (iridThickId != null) pbr.transforms[TextureSlot.IRIDESCENCE_THICKNESS] else null
-    ExtendedPbrPlan(
-        clearcoatId = clearcoatId,
-        clearcoatKhr = clearcoatKhr,
-        clearcoatChannelMask = clearcoatChannelMask,
-        clearcoatNormalId = ccNormalId,
-        clearcoatNormalKhr = ccNormalKhr,
-        sheenId = sheenId,
-        sheenKhr = sheenKhr,
-        sheenChannelMask = sheenChannelMask,
-        sheenUsesSrgb = sheenUsesSrgb,
-        anisotropyId = anisoId,
-        anisotropyKhr = anisoKhr,
-        iridescenceId = iridId,
-        iridescenceKhr = iridKhr,
-        iridescenceThicknessId = iridThickId,
-        iridescenceThicknessKhr = iridThickKhr,
-    )
+): ExtendedPbrPlan = resolveExtendedPbrPlan(
+    pbr = pbr,
+    allowExtendedPbr = allowSecondaryMaps,
+) { resolvedPbr, slot ->
+    resolveSecondaryId(effectiveSlotTexture(resolvedPbr, slot, mediaId))
 }
 
 internal fun ExtendedPbrPlan.buildClearcoatIridescencePackKey(targetDim: Int): ClearcoatIridescencePackKey? {
@@ -641,13 +554,78 @@ internal fun WorldRendererSceneSyncDelegate.fetchExtendedPbrTexturesImpl(
     targetDim: Int,
 ): ResolvedExtendedPbrTextures = with(host) {
     if (!plan.hasAnyId) return ResolvedExtendedPbrTextures()
-    val clearcoatTex = fetchLinearSecondaryTexture(
+    val clearcoatPrimaryTex = fetchLinearSecondaryTexture(
         id = plan.clearcoatId,
         prioritize = prioritize,
         prioTier = prioTier,
         distMeters = distMeters,
         targetDim = targetDim,
     )
+    val clearcoatRoughnessTex = if (plan.clearcoatNeedsPacked && plan.clearcoatRoughnessId != null) {
+        if (plan.clearcoatRoughnessId == plan.clearcoatId) {
+            clearcoatPrimaryTex
+        } else {
+            fetchLinearSecondaryTexture(
+                id = plan.clearcoatRoughnessId,
+                prioritize = prioritize,
+                prioTier = prioTier,
+                distMeters = distMeters,
+                targetDim = targetDim,
+            )
+        }
+    } else {
+        null
+    }
+    val packedClearcoatEntry = if (plan.clearcoatNeedsPacked && plan.clearcoatId != null && plan.clearcoatRoughnessId != null) {
+        val splitKey = SplitClearcoatKey(
+            clearcoatTextureId = plan.clearcoatId,
+            clearcoatTransform = plan.clearcoatKhr ?: TextureTransform(),
+            clearcoatRoughnessTextureId = plan.clearcoatRoughnessId,
+            clearcoatRoughnessTransform = plan.clearcoatRoughnessKhr ?: TextureTransform(),
+            targetMaxDimension = targetDim,
+        )
+        val packedCpu = splitClearcoatPackCache.getOrEnqueue(
+            key = splitKey,
+            fetchUncompressed = { id, dim -> textureFetcherRef.awaitTexture(id, dim) },
+            onReady = { forceSync = true },
+        )
+        if (packedCpu != null) splitClearcoatGpuCache.getOrUpload(splitKey, packedCpu) else null
+    } else {
+        null
+    }
+    val clearcoatTex: GpuTexture?
+    val clearcoatTextureOverride: Texture?
+    val clearcoatKhr: TextureTransform?
+    val clearcoatChannelMask: Float
+    val clearcoatUsingPackedRg: Boolean
+    if (plan.clearcoatNeedsPacked) {
+        val sel = resolveProgressiveClearcoat(
+            clearcoatTextureId = plan.clearcoatId,
+            clearcoatTransform = plan.clearcoatKhr ?: TextureTransform(),
+            clearcoatRoughnessTextureId = plan.clearcoatRoughnessId,
+            clearcoatRoughnessTransform = plan.clearcoatRoughnessKhr ?: TextureTransform(),
+            clearcoatTexture = clearcoatPrimaryTex?.texture,
+            clearcoatRoughnessTexture = clearcoatRoughnessTex?.texture,
+            packedTexture = packedClearcoatEntry?.texture,
+            packedTransform = packedClearcoatEntry?.outputTransform,
+        )
+        clearcoatUsingPackedRg = sel.usingPackedRg
+        clearcoatTextureOverride = if (sel.usingPackedRg) sel.texture else null
+        clearcoatTex = when {
+            sel.usingPackedRg -> null
+            sel.channelMask == ClearcoatChannelMask.CLEARCOAT -> clearcoatPrimaryTex
+            sel.channelMask == ClearcoatChannelMask.CLEARCOAT_ROUGHNESS -> clearcoatRoughnessTex
+            else -> null
+        }
+        clearcoatKhr = if (sel.texture != null) sel.transform else plan.clearcoatKhr
+        clearcoatChannelMask = sel.channelMask
+    } else {
+        clearcoatTex = clearcoatPrimaryTex
+        clearcoatTextureOverride = null
+        clearcoatKhr = plan.clearcoatKhr
+        clearcoatChannelMask = plan.clearcoatChannelMask
+        clearcoatUsingPackedRg = false
+    }
     val clearcoatNormalTex = fetchLinearSecondaryTexture(
         id = plan.clearcoatNormalId,
         prioritize = prioritize,
@@ -656,7 +634,7 @@ internal fun WorldRendererSceneSyncDelegate.fetchExtendedPbrTexturesImpl(
         targetDim = targetDim,
         usage = TextureUsage.TANGENT_NORMAL,
     )
-    val sheenTex = if (plan.sheenUsesSrgb) {
+    val sheenPrimaryTex = if (plan.sheenUsesSrgb) {
         fetchSpecularSecondaryTexture(
             id = plan.sheenId,
             prioritize = prioritize,
@@ -673,6 +651,73 @@ internal fun WorldRendererSceneSyncDelegate.fetchExtendedPbrTexturesImpl(
             targetDim = targetDim,
         )
     }
+    val sheenRoughnessTex = if (plan.sheenNeedsPacked && plan.sheenRoughnessId != null) {
+        fetchLinearSecondaryTexture(
+            id = plan.sheenRoughnessId,
+            prioritize = prioritize,
+            prioTier = prioTier,
+            distMeters = distMeters,
+            targetDim = targetDim,
+        )
+    } else {
+        null
+    }
+    val packedSheenEntry = if (plan.sheenNeedsPacked && plan.sheenId != null && plan.sheenRoughnessId != null) {
+        val splitKey = SplitSheenKey(
+            sheenColorTextureId = plan.sheenId,
+            sheenColorTransform = plan.sheenKhr ?: TextureTransform(),
+            sheenRoughnessTextureId = plan.sheenRoughnessId,
+            sheenRoughnessTransform = plan.sheenRoughnessKhr ?: TextureTransform(),
+            targetMaxDimension = targetDim,
+        )
+        val packedCpu = splitSheenPackCache.getOrEnqueue(
+            key = splitKey,
+            fetchUncompressed = { id, dim -> textureFetcherRef.awaitTexture(id, dim) },
+            onReady = { forceSync = true },
+        )
+        if (packedCpu != null) splitSheenGpuCache.getOrUpload(splitKey, packedCpu) else null
+    } else {
+        null
+    }
+    val sheenTex: GpuTexture?
+    val sheenTextureOverride: Texture?
+    val sheenRequiresShaderSrgbDecodeOverride: Boolean?
+    val sheenKhr: TextureTransform?
+    val sheenChannelMask: Float
+    val sheenUsesSrgb: Boolean
+    val sheenUsingPackedRgba: Boolean
+    if (plan.sheenNeedsPacked) {
+        val sel = resolveProgressiveSheen(
+            sheenColorTextureId = plan.sheenId,
+            sheenColorTransform = plan.sheenKhr ?: TextureTransform(),
+            sheenRoughnessTextureId = plan.sheenRoughnessId,
+            sheenRoughnessTransform = plan.sheenRoughnessKhr ?: TextureTransform(),
+            sheenColorTexture = sheenPrimaryTex?.texture,
+            sheenRoughnessTexture = sheenRoughnessTex?.texture,
+            packedTexture = packedSheenEntry?.texture,
+            packedTransform = packedSheenEntry?.outputTransform,
+        )
+        sheenUsingPackedRgba = sel.usingPackedRgba
+        sheenTextureOverride = if (sel.usingPackedRgba) sel.texture else null
+        sheenRequiresShaderSrgbDecodeOverride = if (sel.usingPackedRgba) packedSheenEntry?.requiresShaderSrgbDecode else null
+        sheenTex = when {
+            sel.usingPackedRgba -> null
+            sel.channelMask == SheenChannelMask.SHEEN_COLOR -> sheenPrimaryTex
+            sel.channelMask == SheenChannelMask.SHEEN_ROUGHNESS -> sheenRoughnessTex
+            else -> null
+        }
+        sheenKhr = if (sel.texture != null) sel.transform else plan.sheenKhr
+        sheenChannelMask = sel.channelMask
+        sheenUsesSrgb = sel.usesSrgb
+    } else {
+        sheenTex = sheenPrimaryTex
+        sheenTextureOverride = null
+        sheenRequiresShaderSrgbDecodeOverride = null
+        sheenKhr = plan.sheenKhr
+        sheenChannelMask = plan.sheenChannelMask
+        sheenUsesSrgb = plan.sheenUsesSrgb
+        sheenUsingPackedRgba = false
+    }
     val anisotropyTex = fetchLinearSecondaryTexture(
         id = plan.anisotropyId,
         prioritize = prioritize,
@@ -680,6 +725,28 @@ internal fun WorldRendererSceneSyncDelegate.fetchExtendedPbrTexturesImpl(
         distMeters = distMeters,
         targetDim = targetDim,
     )
+    if (plan.iridescenceId == null && plan.iridescenceThicknessId == null) {
+        return@with ResolvedExtendedPbrTextures(
+            clearcoatTex = clearcoatTex,
+            clearcoatTextureOverride = clearcoatTextureOverride,
+            clearcoatKhr = clearcoatKhr,
+            clearcoatChannelMask = clearcoatChannelMask,
+            clearcoatUsingPackedRg = clearcoatUsingPackedRg,
+            clearcoatRoughnessResident = clearcoatRoughnessTex != null || clearcoatUsingPackedRg,
+            clearcoatNormalTex = clearcoatNormalTex,
+            clearcoatNormalKhr = plan.clearcoatNormalKhr,
+            sheenTex = sheenTex,
+            sheenTextureOverride = sheenTextureOverride,
+            sheenRequiresShaderSrgbDecodeOverride = sheenRequiresShaderSrgbDecodeOverride,
+            sheenKhr = sheenKhr,
+            sheenChannelMask = sheenChannelMask,
+            sheenUsesSrgb = sheenUsesSrgb,
+            sheenUsingPackedRgba = sheenUsingPackedRgba,
+            sheenRoughnessResident = sheenRoughnessTex != null || sheenUsingPackedRgba,
+            anisotropyTex = anisotropyTex,
+            anisotropyKhr = plan.anisotropyKhr,
+        )
+    }
     val iridTex = when {
         plan.iridescenceId == null -> null
 
@@ -748,9 +815,13 @@ internal fun WorldRendererSceneSyncDelegate.fetchExtendedPbrTexturesImpl(
         clearcoatNormalTex = clearcoatNormalTex,
         clearcoatNormalKhr = plan.clearcoatNormalKhr,
         sheenTex = sheenTex,
-        sheenKhr = plan.sheenKhr,
-        sheenChannelMask = plan.sheenChannelMask,
-        sheenUsesSrgb = plan.sheenUsesSrgb,
+        sheenTextureOverride = sheenTextureOverride,
+        sheenRequiresShaderSrgbDecodeOverride = sheenRequiresShaderSrgbDecodeOverride,
+        sheenKhr = sheenKhr,
+        sheenChannelMask = sheenChannelMask,
+        sheenUsesSrgb = sheenUsesSrgb,
+        sheenUsingPackedRgba = sheenUsingPackedRgba,
+        sheenRoughnessResident = sheenRoughnessTex != null || sheenUsingPackedRgba,
         anisotropyTex = anisotropyTex,
         anisotropyKhr = plan.anisotropyKhr,
         iridescenceKhr = if (ccIridSel.iridescenceChannelMask > 0.5f) ccIridSel.iridescenceTransform else null,
@@ -766,18 +837,160 @@ internal fun WorldRendererSceneSyncDelegate.peekResidentExtendedPbrTexturesImpl(
     targetDim: Int,
 ): ResolvedExtendedPbrTextures = with(host) {
     if (!plan.hasAnyId) return ResolvedExtendedPbrTextures()
-    val clearcoatTex = plan.clearcoatId?.let {
+    val clearcoatPrimaryTex = plan.clearcoatId?.let {
         gpuTextures.peekResident(it, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+    }
+    val clearcoatRoughnessTex = if (plan.clearcoatNeedsPacked && plan.clearcoatRoughnessId != null) {
+        if (plan.clearcoatRoughnessId == plan.clearcoatId) {
+            clearcoatPrimaryTex
+        } else {
+            gpuTextures.peekResident(plan.clearcoatRoughnessId, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+        }
+    } else {
+        null
+    }
+    val packedClearcoatEntry = if (plan.clearcoatNeedsPacked &&
+        plan.clearcoatId != null &&
+        plan.clearcoatRoughnessId != null &&
+        splitClearcoatGpuCacheLazy.isInitialized()
+    ) {
+        splitClearcoatGpuCache.peek(
+            SplitClearcoatKey(
+                clearcoatTextureId = plan.clearcoatId,
+                clearcoatTransform = plan.clearcoatKhr ?: TextureTransform(),
+                clearcoatRoughnessTextureId = plan.clearcoatRoughnessId,
+                clearcoatRoughnessTransform = plan.clearcoatRoughnessKhr ?: TextureTransform(),
+                targetMaxDimension = targetDim,
+            ),
+        )
+    } else {
+        null
+    }
+    val clearcoatTex: GpuTexture?
+    val clearcoatTextureOverride: Texture?
+    val clearcoatKhr: TextureTransform?
+    val clearcoatChannelMask: Float
+    val clearcoatUsingPackedRg: Boolean
+    if (plan.clearcoatNeedsPacked) {
+        val sel = resolveProgressiveClearcoat(
+            clearcoatTextureId = plan.clearcoatId,
+            clearcoatTransform = plan.clearcoatKhr ?: TextureTransform(),
+            clearcoatRoughnessTextureId = plan.clearcoatRoughnessId,
+            clearcoatRoughnessTransform = plan.clearcoatRoughnessKhr ?: TextureTransform(),
+            clearcoatTexture = clearcoatPrimaryTex?.texture,
+            clearcoatRoughnessTexture = clearcoatRoughnessTex?.texture,
+            packedTexture = packedClearcoatEntry?.texture,
+            packedTransform = packedClearcoatEntry?.outputTransform,
+        )
+        clearcoatUsingPackedRg = sel.usingPackedRg
+        clearcoatTextureOverride = if (sel.usingPackedRg) sel.texture else null
+        clearcoatTex = when {
+            sel.usingPackedRg -> null
+            sel.channelMask == ClearcoatChannelMask.CLEARCOAT -> clearcoatPrimaryTex
+            sel.channelMask == ClearcoatChannelMask.CLEARCOAT_ROUGHNESS -> clearcoatRoughnessTex
+            else -> null
+        }
+        clearcoatKhr = if (sel.texture != null) sel.transform else plan.clearcoatKhr
+        clearcoatChannelMask = sel.channelMask
+    } else {
+        clearcoatTex = clearcoatPrimaryTex
+        clearcoatTextureOverride = null
+        clearcoatKhr = plan.clearcoatKhr
+        clearcoatChannelMask = plan.clearcoatChannelMask
+        clearcoatUsingPackedRg = false
     }
     val clearcoatNormalTex = plan.clearcoatNormalId?.let {
         gpuTextures.peekResident(it, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false)
     }
-    val sheenTex = plan.sheenId?.let {
+    val sheenPrimaryTex = plan.sheenId?.let {
         val cs = if (plan.sheenUsesSrgb) TextureColorSpace.SRGB else TextureColorSpace.LINEAR
         gpuTextures.peekResident(it, cs, allowCompactRgb565 = false)
     }
+    val sheenRoughnessTex = if (plan.sheenNeedsPacked && plan.sheenRoughnessId != null) {
+        gpuTextures.peekResident(plan.sheenRoughnessId, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+    } else {
+        null
+    }
+    val packedSheenEntry = if (plan.sheenNeedsPacked &&
+        plan.sheenId != null &&
+        plan.sheenRoughnessId != null &&
+        splitSheenGpuCacheLazy.isInitialized()
+    ) {
+        splitSheenGpuCache.peek(
+            SplitSheenKey(
+                sheenColorTextureId = plan.sheenId,
+                sheenColorTransform = plan.sheenKhr ?: TextureTransform(),
+                sheenRoughnessTextureId = plan.sheenRoughnessId,
+                sheenRoughnessTransform = plan.sheenRoughnessKhr ?: TextureTransform(),
+                targetMaxDimension = targetDim,
+            ),
+        )
+    } else {
+        null
+    }
+    val sheenTex: GpuTexture?
+    val sheenTextureOverride: Texture?
+    val sheenRequiresShaderSrgbDecodeOverride: Boolean?
+    val sheenKhr: TextureTransform?
+    val sheenChannelMask: Float
+    val sheenUsesSrgb: Boolean
+    val sheenUsingPackedRgba: Boolean
+    if (plan.sheenNeedsPacked) {
+        val sel = resolveProgressiveSheen(
+            sheenColorTextureId = plan.sheenId,
+            sheenColorTransform = plan.sheenKhr ?: TextureTransform(),
+            sheenRoughnessTextureId = plan.sheenRoughnessId,
+            sheenRoughnessTransform = plan.sheenRoughnessKhr ?: TextureTransform(),
+            sheenColorTexture = sheenPrimaryTex?.texture,
+            sheenRoughnessTexture = sheenRoughnessTex?.texture,
+            packedTexture = packedSheenEntry?.texture,
+            packedTransform = packedSheenEntry?.outputTransform,
+        )
+        sheenUsingPackedRgba = sel.usingPackedRgba
+        sheenTextureOverride = if (sel.usingPackedRgba) sel.texture else null
+        sheenRequiresShaderSrgbDecodeOverride = if (sel.usingPackedRgba) packedSheenEntry?.requiresShaderSrgbDecode else null
+        sheenTex = when {
+            sel.usingPackedRgba -> null
+            sel.channelMask == SheenChannelMask.SHEEN_COLOR -> sheenPrimaryTex
+            sel.channelMask == SheenChannelMask.SHEEN_ROUGHNESS -> sheenRoughnessTex
+            else -> null
+        }
+        sheenKhr = if (sel.texture != null) sel.transform else plan.sheenKhr
+        sheenChannelMask = sel.channelMask
+        sheenUsesSrgb = sel.usesSrgb
+    } else {
+        sheenTex = sheenPrimaryTex
+        sheenTextureOverride = null
+        sheenRequiresShaderSrgbDecodeOverride = null
+        sheenKhr = plan.sheenKhr
+        sheenChannelMask = plan.sheenChannelMask
+        sheenUsesSrgb = plan.sheenUsesSrgb
+        sheenUsingPackedRgba = false
+    }
     val anisotropyTex = plan.anisotropyId?.let {
         gpuTextures.peekResident(it, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+    }
+    if (plan.iridescenceId == null && plan.iridescenceThicknessId == null) {
+        return@with ResolvedExtendedPbrTextures(
+            clearcoatTex = clearcoatTex,
+            clearcoatTextureOverride = clearcoatTextureOverride,
+            clearcoatKhr = clearcoatKhr,
+            clearcoatChannelMask = clearcoatChannelMask,
+            clearcoatUsingPackedRg = clearcoatUsingPackedRg,
+            clearcoatRoughnessResident = clearcoatRoughnessTex != null || clearcoatUsingPackedRg,
+            clearcoatNormalTex = clearcoatNormalTex,
+            clearcoatNormalKhr = plan.clearcoatNormalKhr,
+            sheenTex = sheenTex,
+            sheenTextureOverride = sheenTextureOverride,
+            sheenRequiresShaderSrgbDecodeOverride = sheenRequiresShaderSrgbDecodeOverride,
+            sheenKhr = sheenKhr,
+            sheenChannelMask = sheenChannelMask,
+            sheenUsesSrgb = sheenUsesSrgb,
+            sheenUsingPackedRgba = sheenUsingPackedRgba,
+            sheenRoughnessResident = sheenRoughnessTex != null || sheenUsingPackedRgba,
+            anisotropyTex = anisotropyTex,
+            anisotropyKhr = plan.anisotropyKhr,
+        )
     }
     val iridTex = when {
         plan.iridescenceId == null -> null
@@ -825,9 +1038,13 @@ internal fun WorldRendererSceneSyncDelegate.peekResidentExtendedPbrTexturesImpl(
         clearcoatNormalTex = clearcoatNormalTex,
         clearcoatNormalKhr = plan.clearcoatNormalKhr,
         sheenTex = sheenTex,
-        sheenKhr = plan.sheenKhr,
-        sheenChannelMask = plan.sheenChannelMask,
-        sheenUsesSrgb = plan.sheenUsesSrgb,
+        sheenTextureOverride = sheenTextureOverride,
+        sheenRequiresShaderSrgbDecodeOverride = sheenRequiresShaderSrgbDecodeOverride,
+        sheenKhr = sheenKhr,
+        sheenChannelMask = sheenChannelMask,
+        sheenUsesSrgb = sheenUsesSrgb,
+        sheenUsingPackedRgba = sheenUsingPackedRgba,
+        sheenRoughnessResident = sheenRoughnessTex != null || sheenUsingPackedRgba,
         anisotropyTex = anisotropyTex,
         anisotropyKhr = plan.anisotropyKhr,
         iridescenceKhr = if (ccIridSel.iridescenceChannelMask > 0.5f) ccIridSel.iridescenceTransform else null,
@@ -928,7 +1145,10 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
         val resolved = pbr ?: resolvePbr(o, f)
         val legacyMat = legacyMaterial ?: resolveLegacyMaterial(o, f.faceIndex, app)
         val rawMediaIdForFace = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
-        val mediaIdForFace = resolveRlvaEffectiveMediaId(rawMediaIdForFace, rlvaCameraTextureOverride, hud)
+        val rlvaMediaIdForFace = resolveRlvaEffectiveMediaId(rawMediaIdForFace, rlvaCameraTextureOverride, hud)
+        val mediaIdForFace = resolveResidentMediaTextureId(rlvaMediaIdForFace) {
+            gpuTextures.getResidentMedia(it, TextureColorSpace.SRGB)
+        }
         val effectiveRawTexId = effectiveBaseColorTexture(
             resolved,
             if (app.hasTexture) app.textureId else null,
@@ -1055,16 +1275,18 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
         val doubleSided = resolveFaceDoubleSided(hud, effectivePbr.doubleSided)
         val extPbr = if (allowExtendedPbrPasses && effectivePbr.legacySpecular == null) extendedPbrTextures else null
         val hasExtPbrTextures = extPbr?.hasAnyTexture == true
-        val extClearcoatTex = extPbr?.clearcoatTex?.texture
+        val extClearcoatTex = extPbr?.clearcoatTextureOverride ?: extPbr?.clearcoatTex?.texture
         val extClearcoatKhr = extPbr?.clearcoatKhr
         val extClearcoatMask = extPbr?.clearcoatChannelMask ?: 0f
         val extClearcoatNormalTex = extPbr?.clearcoatNormalTex?.texture
         val extClearcoatNormalKhr = extPbr?.clearcoatNormalKhr
         val extClearcoatNormalIsRg8 = extPbr?.clearcoatNormalTex?.pixelFormat == TexturePixelFormat.RG8
-        val extSheenTex = extPbr?.sheenTex?.texture
+        val extSheenTex = extPbr?.sheenTextureOverride ?: extPbr?.sheenTex?.texture
         val extSheenKhr = extPbr?.sheenKhr
         val extSheenMask = extPbr?.sheenChannelMask ?: 0f
-        val extSheenNeedsSrgb = extPbr?.sheenUsesSrgb == true && extPbr.sheenTex?.requiresShaderSrgbDecode == true
+        val extSheenNeedsSrgb = extPbr?.sheenUsesSrgb == true && (
+            extPbr.sheenRequiresShaderSrgbDecodeOverride ?: (extPbr.sheenTex?.requiresShaderSrgbDecode == true)
+            )
         val extAnisotropyTex = extPbr?.anisotropyTex?.texture
         val extAnisotropyKhr = extPbr?.anisotropyKhr
         val extIridescenceKhr = extPbr?.iridescenceKhr

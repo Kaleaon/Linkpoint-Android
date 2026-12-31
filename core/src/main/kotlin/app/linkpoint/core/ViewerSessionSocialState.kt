@@ -89,6 +89,9 @@ internal class ViewerSessionSocialState(
     val _knownNames = MutableStateFlow<Map<UUID, String>>(emptyMap())
     val _knownGroupNames = MutableStateFlow<Map<UUID, String>>(emptyMap())
     val maturityUpdateMutex = kotlinx.coroutines.sync.Mutex()
+    val userInfoUpdateMutex = kotlinx.coroutines.sync.Mutex()
+
+    @Volatile var userInfoReplyWait: CompletableDeferred<Incoming.UserInfoReply>? = null
 
     @Volatile var setDisplayNameWait: CompletableDeferred<SetDisplayNameResult>? = null
     val _groupOwnedObjects = MutableStateFlow<Set<UUID>>(emptySet())
@@ -335,6 +338,12 @@ internal val ViewerSession.payPricesLock get() = socialState.payPricesLock
 internal val ViewerSession._payPrices get() = socialState._payPrices
 internal val ViewerSession._knownGroupNames get() = socialState._knownGroupNames
 internal val ViewerSession.maturityUpdateMutex get() = socialState.maturityUpdateMutex
+internal val ViewerSession.userInfoUpdateMutex get() = socialState.userInfoUpdateMutex
+internal var ViewerSession.userInfoReplyWait: CompletableDeferred<Incoming.UserInfoReply>?
+    get() = socialState.userInfoReplyWait
+    set(value) {
+        socialState.userInfoReplyWait = value
+    }
 internal var ViewerSession.setDisplayNameWait: CompletableDeferred<SetDisplayNameResult>?
     get() = socialState.setDisplayNameWait
     set(value) {

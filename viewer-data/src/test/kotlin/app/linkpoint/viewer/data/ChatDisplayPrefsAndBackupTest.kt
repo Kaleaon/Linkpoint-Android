@@ -103,6 +103,7 @@ class ChatDisplayPrefsAndBackupTest {
         assertEquals(ChatFontSize.MEDIUM, prefs.chatFontSize)
         assertTrue(prefs.showChatTimestamps)
         assertFalse(prefs.showChatTimestampSeconds)
+        assertEquals(ClockDisplayMode.LOCAL, prefs.clockDisplayMode)
         assertFalse(prefs.showImsInLocalChat)
         assertFalse(prefs.showGroupChatInLocalChat)
 
@@ -111,6 +112,18 @@ class ChatDisplayPrefsAndBackupTest {
             assertEquals(size.storageKey, backing.data[ChatDisplayPrefs.KEY_CHAT_FONT_SIZE])
             assertEquals(size, Prefs(backing).chatFontSize)
         }
+
+        for (mode in ClockDisplayMode.entries) {
+            prefs.clockDisplayMode = mode
+            assertEquals(mode.storageKey, backing.data[ChatDisplayPrefs.KEY_CLOCK_DISPLAY_MODE])
+            assertEquals(mode, Prefs(backing).clockDisplayMode)
+        }
+        assertEquals(ClockDisplayMode.BOTH, ClockDisplayMode.LOCAL.next())
+        assertEquals(ClockDisplayMode.SLT, ClockDisplayMode.BOTH.next())
+        assertEquals(ClockDisplayMode.LOCAL, ClockDisplayMode.SLT.next())
+        assertEquals(ClockDisplayMode.LOCAL, ClockDisplayMode.fromKey("invalid_mode"))
+        assertEquals(ClockDisplayMode.SLT, ClockDisplayMode.fromKey(" SLT "))
+        assertEquals(ClockDisplayMode.BOTH, ClockDisplayMode.fromKey("both"))
 
         prefs.showChatTimestamps = false
         prefs.showChatTimestampSeconds = true
@@ -156,6 +169,7 @@ class ChatDisplayPrefsAndBackupTest {
         sourcePrefs.chatFontSize = ChatFontSize.HUGE
         sourcePrefs.showChatTimestamps = false
         sourcePrefs.showChatTimestampSeconds = true
+        sourcePrefs.clockDisplayMode = ClockDisplayMode.BOTH
         sourcePrefs.showImsInLocalChat = true
         sourcePrefs.showGroupChatInLocalChat = true
 
@@ -184,6 +198,7 @@ class ChatDisplayPrefsAndBackupTest {
         assertEquals(ChatFontSize.HUGE, targetPrefs.chatFontSize)
         assertFalse(targetPrefs.showChatTimestamps)
         assertTrue(targetPrefs.showChatTimestampSeconds)
+        assertEquals(ClockDisplayMode.BOTH, targetPrefs.clockDisplayMode)
         assertTrue(targetPrefs.showImsInLocalChat)
         assertTrue(targetPrefs.showGroupChatInLocalChat)
 
@@ -191,6 +206,7 @@ class ChatDisplayPrefsAndBackupTest {
         assertEquals(ChatFontSize.MEDIUM, targetPrefs.chatFontSize)
         assertTrue(targetPrefs.showChatTimestamps)
         assertFalse(targetPrefs.showChatTimestampSeconds)
+        assertEquals(ClockDisplayMode.LOCAL, targetPrefs.clockDisplayMode)
         assertFalse(targetPrefs.showImsInLocalChat)
         assertFalse(targetPrefs.showGroupChatInLocalChat)
     }

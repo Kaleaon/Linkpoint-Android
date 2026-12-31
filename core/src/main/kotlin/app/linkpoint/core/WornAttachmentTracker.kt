@@ -45,6 +45,19 @@ internal class WornAttachmentTracker {
     /** Return any recorded fallback attachment point ID (`1..55`) for [itemId], or null. */
     fun fallbackPointId(itemId: UUID): Int? = fallbackPointIds[itemId]
 
+    /** Return all fallback-tracked item IDs recorded at [pointId] (`1..55`). */
+    fun fallbackItemIdsAtPoint(pointId: Int): Set<UUID> {
+        val normalizedPt = pointId and ATTACHMENT_POINT_MASK
+        if (normalizedPt <= 0) return emptySet()
+        val out = LinkedHashSet<UUID>()
+        for ((itemId, fallbackPt) in fallbackPointIds) {
+            if (fallbackPt == normalizedPt) {
+                val _ = out.add(itemId)
+            }
+        }
+        return out
+    }
+
     /** Remove any fallback entry for [itemId] after a successful detach. */
     fun removeFallback(itemId: UUID) {
         fallbackPointIds.remove(itemId)

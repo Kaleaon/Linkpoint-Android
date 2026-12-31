@@ -234,6 +234,7 @@
     <string name="group_notice_schedule_action">Planifier la notice</string>
     <string name="group_notice_schedule_must_be_future">Choisissez une date et une heure futures.</string>
     <string name="group_notice_schedule_offline_hint">Envoie automatiquement si connecté ; affiche un rappel local hors ligne.</string>
+    <string name="group_notice_schedule_zone_local">Local</string>
     <string name="group_notice_template_delete">Supprimer le modèle</string>
     <string name="group_notice_template_saved">Modèle enregistré pour ce groupe.</string>
     <string name="group_notice_templates_empty">Aucun modèle enregistré.</string>
@@ -356,6 +357,9 @@
     <string name="group_sort_alphabetical">Alphabétique</string>
     <string name="group_sort_recent_activity">Activité récente</string>
     <string name="group_sort_unread_first">Non lus en premier</string>
+    <string name="inline_slt_time_chip_cd">%1$s en heure locale : %2$s. Touchez pour exporter vers l’agenda.</string>
+    <string name="inline_slt_time_tomorrow">demain</string>
+    <string name="inline_slt_time_yesterday">hier</string>
     <string name="pocket_mode_hold_to_talk">Maintenir pour parler</string>
     <string name="pocket_mode_mic_muted">Micro coupé</string>
     <string name="pocket_mode_mute_mic">Couper le micro</string>
@@ -608,7 +612,13 @@
     <string name="social_info_group_notices_off">Annonces désactivées</string>
     <string name="social_info_group_notices_on">Avis activés</string>
     <string name="social_info_group_receives_notices">Reçoit les annonces du groupe</string>
+    <string name="social_info_group_role_chip">Rôle : %1$s</string>
     <string name="social_info_group_roles_count">Rôles du groupe (%1$d)</string>
+    <plurals name="social_info_group_unread_notice_count">
+        <item quantity="one">%1$d annonce non lue</item>
+        <item quantity="many">%1$d annonces non lues</item>
+        <item quantity="other">%1$d annonces non lues</item>
+    </plurals>
     <string name="social_info_saved_to_inventory">Sauvé dans l\'inventaire</string>
     <string name="social_info_set_tag">Activer le titre</string>
     <string name="social_logs_author_incoming">Entrant</string>
