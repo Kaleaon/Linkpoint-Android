@@ -5380,7 +5380,9 @@
     <string name="world_poser_reset_all_avatars_undo">Tutte le pose e gli scostamenti degli avatar sono stati azzerati</string>
     <string name="world_poser_reset_all_undo">Tutte le ossa in posa dell\'avatar reimpostate</string>
     <string name="world_poser_reset_joint_chip">Ripristina articolazione</string>
+    <string name="world_poser_reset_joint_undo">Articolazione %1$s ripristinata</string>
     <string name="world_poser_reset_target">Ripristina bersaglio</string>
+    <string name="world_poser_reset_target_undo">Posa e spostamento dell\'avatar di destinazione azzerati</string>
     <string name="world_poser_save">Salva</string>
     <string name="world_poser_save_group_preset_name">Nome preset di gruppo</string>
     <string name="world_poser_save_pose_name">Nome posa da salvare</string>
@@ -5402,6 +5404,7 @@
     <string name="world_poser_target_self">Io (Proprio)</string>
     <string name="world_poser_timeline_add_keyframe">Aggiungi fotogramma chiave</string>
     <string name="world_poser_timeline_delete_keyframe">Elimina</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Fotogramma chiave eliminato</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplica</string>
     <string name="world_poser_timeline_empty_hint">Aggiungi fotogrammi chiave o registra una clip dalla fotocamera per creare un\'animazione Second Life (fino a 60 s).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s s</string>
