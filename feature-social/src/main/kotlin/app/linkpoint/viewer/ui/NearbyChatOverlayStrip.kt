@@ -244,15 +244,22 @@ fun formatNearbyChatToastPreview(
         selfId = selfId,
         canShowNames = !hideNames,
         localizedFallback = anonymousResidentLabel,
-        systemNoticeLabel = labels.systemNotice,
+        systemNoticeLabel = labels.systemSender,
     )
     val sender = AccessibleControlsDefaults.formatChatSenderHeader(
         fromName = displaySender,
         outgoing = entry.outgoing,
         labels = labels,
     )
-    val rawBody = translatedBody ?: AccessibleControlsDefaults.formatChatBodyText(entry, labels)
-    val body = if (entry.kind == ChatKind.SYSTEM && hideNames) {
+    val rawBody = translatedBody ?: AccessibleControlsDefaults.formatChatBodyText(
+        entry = entry,
+        labels = labels,
+        hideNames = hideNames,
+        residentFallback = anonymousResidentLabel,
+    )
+    val needsLegacySystemRedaction = entry.kind == ChatKind.SYSTEM && hideNames &&
+        (entry.systemReason == null || entry.systemReason is app.linkpoint.core.model.SystemChatReason.RawServerNotice)
+    val body = if (needsLegacySystemRedaction) {
         PrivacyShieldPolicy.redactSystemChatText(
             rawText = rawBody,
             hideNames = true,

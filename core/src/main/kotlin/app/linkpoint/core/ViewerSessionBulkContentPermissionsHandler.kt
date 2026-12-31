@@ -5,6 +5,7 @@ import app.linkpoint.core.model.BulkContentPermissionsResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.SystemChatReason
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TaskPermissionUpdatePolicy
@@ -16,11 +17,13 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 internal const val BULK_TASK_INVENTORY_PACKET_DELAY_MS: Long = 50L
 internal const val BULK_TASK_INVENTORY_FETCH_TIMEOUT_MS: Long = 10_000L
+internal const val BULK_OBJECT_PROPERTIES_FETCH_TIMEOUT_MS: Long = 3_000L
 private val ZERO_UUID = UUID(0L, 0L)
 
 private data class ModifiableBulkPrim(
@@ -50,6 +53,7 @@ internal suspend fun ViewerSession.executeBulkUpdateTaskInventoryPermissions(
     allowEveryoneCopy: Boolean,
     packetDelayMs: Long = BULK_TASK_INVENTORY_PACKET_DELAY_MS,
     inventoryFetchTimeoutMs: Long = BULK_TASK_INVENTORY_FETCH_TIMEOUT_MS,
+    propertyFetchTimeoutMs: Long = minOf(inventoryFetchTimeoutMs, BULK_OBJECT_PROPERTIES_FETCH_TIMEOUT_MS),
     inventoryFetchConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
     onProgress: (BulkContentPermissionsProgress) -> Unit = {},
 ): BulkContentPermissionsResult {
@@ -130,11 +134,53 @@ internal suspend fun ViewerSession.executeBulkUpdateTaskInventoryPermissions(
         reqSessionId == sessionId
 
     try {
+        val primsNeedingProperties = ArrayList<ModifiableBulkPrim>()
+        for (prim in targetPrims) {
+            currentCoroutineContext().ensureActive()
+            val objId = prim.fullId
+            if (objId == null || objId == ZERO_UUID) continue
+            if (!worldInteractionRlvaGate.canEditObject(localId = prim.localId, objectId = objId).isAllowed) continue
+            val cached = objectPropertiesBacking[objId] ?: _objectProperties.value[objId]
+            if (!hasVerifiedPrimProperties(cached)) {
+                primsNeedingProperties += ModifiableBulkPrim(
+                    prim = prim,
+                    objectId = objId,
+                )
+            }
+        }
+        if (primsNeedingProperties.isNotEmpty()) {
+            synchronized(progressLock) {
+                emitDiscoveryProgressLocked()
+            }
+            val _ = mapBoundedParallel(
+                items = primsNeedingProperties,
+                maxConcurrency = inventoryFetchConcurrency,
+            ) { _, candidate ->
+                currentCoroutineContext().ensureActive()
+                if (!isSameActiveSession()) {
+                    return@mapBoundedParallel null
+                }
+                loadObjectPropertiesForBulkUpdate(
+                    localId = candidate.prim.localId,
+                    objectId = candidate.objectId,
+                    timeoutMs = propertyFetchTimeoutMs,
+                    isSameActiveSession = ::isSameActiveSession,
+                )
+            }
+        }
+
         val modifiablePrims = ArrayList<ModifiableBulkPrim>(targetPrims.size)
         for (prim in targetPrims) {
             currentCoroutineContext().ensureActive()
             val objId = prim.fullId
             if (objId == null || objId == ZERO_UUID) {
+                synchronized(progressLock) {
+                    skippedPrims++
+                    emitDiscoveryProgressLocked()
+                }
+                continue
+            }
+            if (!isSameActiveSession()) {
                 synchronized(progressLock) {
                     skippedPrims++
                     emitDiscoveryProgressLocked()
@@ -362,7 +408,40 @@ internal suspend fun ViewerSession.executeBulkUpdateTaskInventoryPermissions(
                     reqSessionId = reqSessionId,
                 )
             }
-            system("Updated content permissions for $updatedItems item(s) across ${updatedPrimLocalIds.size} prim(s)")
+            system(
+                SystemChatReason.UpdatedBulkContentPermissions(
+                    itemCount = updatedItems,
+                    primCount = updatedPrimLocalIds.size,
+                ),
+            )
+        }
+    }
+}
+
+private suspend fun ViewerSession.loadObjectPropertiesForBulkUpdate(
+    localId: Long,
+    objectId: UUID,
+    timeoutMs: Long,
+    isSameActiveSession: () -> Boolean,
+): ObjectInspectInfo? {
+    val cached = objectPropertiesBacking[objectId] ?: _objectProperties.value[objectId]
+    if (hasVerifiedPrimProperties(cached)) {
+        return cached
+    }
+    if (!isSameActiveSession()) {
+        return null
+    }
+    requestObjectPropertiesImpl(localId = localId, fullId = objectId, force = true)
+    return withTimeoutOrNull(timeoutMs) {
+        val _ = merge(_objectProperties, _state).first {
+            !isSameActiveSession() ||
+                hasVerifiedPrimProperties(objectPropertiesBacking[objectId] ?: _objectProperties.value[objectId])
+        }
+        if (!isSameActiveSession()) {
+            null
+        } else {
+            (objectPropertiesBacking[objectId] ?: _objectProperties.value[objectId])
+                ?.takeIf { hasVerifiedPrimProperties(it) }
         }
     }
 }

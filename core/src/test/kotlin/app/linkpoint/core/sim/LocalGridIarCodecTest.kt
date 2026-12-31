@@ -1,9 +1,11 @@
 package app.linkpoint.core.sim
 
 import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.WearableType
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -824,6 +826,193 @@ class LocalGridIarCodecTest {
         assertThrows(IllegalArgumentException::class.java) {
             val _ = LocalGridIarCodec.inspectIar(ByteArrayInputStream(gzipSingleTarEntry("inventory/item.xml", xxeItemXml)))
         }
+    }
+
+    @Test
+    fun `writeIar inspectIar toInventoryItem and importParsedIar preserve wearable flags metadata and crc32`() {
+        val wardrobeFolderId = UUID.randomUUID()
+        val jacketId = UUID.randomUUID()
+        val hairId = UUID.randomUUID()
+        val highBitJacketId = UUID.randomUUID()
+        val jacketAssetId = UUID.randomUUID()
+        val hairAssetId = UUID.randomUUID()
+        val highBitFlags = 0x80000008L.toInt()
+
+        val folders = listOf(
+            IarArchiveFolder(id = wardrobeFolderId, parentId = null, name = "Wardrobe", path = "inventory/Wardrobe"),
+        )
+        val items = listOf(
+            IarArchiveItem(
+                id = jacketId,
+                parentFolderId = wardrobeFolderId,
+                name = "Bomber Jacket",
+                description = "Clothing wearable",
+                assetType = 5,
+                invType = 18,
+                assetId = jacketAssetId,
+                flags = WearableType.JACKET.code,
+                creationDate = 1_710_000_123,
+                saleType = 2,
+                salePrice = 150,
+            ),
+            IarArchiveItem(
+                id = hairId,
+                parentFolderId = wardrobeFolderId,
+                name = "Curly Hair",
+                description = "Body part wearable",
+                assetType = 13,
+                invType = 18,
+                assetId = hairAssetId,
+                flags = WearableType.HAIR.code,
+                creationDate = 1_710_000_456,
+                saleType = 3,
+                salePrice = 250,
+            ),
+            IarArchiveItem(
+                id = highBitJacketId,
+                parentFolderId = wardrobeFolderId,
+                name = "Unsigned Flags Jacket",
+                description = "High-bit OpenSim flags",
+                assetType = 5,
+                invType = 18,
+                assetId = jacketAssetId,
+                flags = highBitFlags,
+                creationDate = 1_710_000_789,
+                saleType = 1,
+                salePrice = 99,
+            ),
+        )
+
+        val out = ByteArrayOutputStream()
+        val _ = LocalGridIarCodec.writeIar(
+            folders = folders,
+            items = items,
+            assets = listOf(
+                IarArchiveAsset(assetId = jacketAssetId, assetType = 5, path = "assets/${jacketAssetId}_clothing.txt", data = "jacket".toByteArray()),
+                IarArchiveAsset(assetId = hairAssetId, assetType = 13, path = "assets/${hairAssetId}_bodypart.txt", data = "hair".toByteArray()),
+            ),
+            output = out,
+        )
+
+        val parsed = LocalGridIarCodec.inspectIar(ByteArrayInputStream(out.toByteArray()))
+        val parsedJacket = parsed.items.first { it.id == jacketId }
+        assertEquals(WearableType.JACKET.code, parsedJacket.flags)
+        assertEquals(1_710_000_123, parsedJacket.creationDate)
+        assertEquals(2, parsedJacket.saleType)
+        assertEquals(150, parsedJacket.salePrice)
+
+        val parsedHair = parsed.items.first { it.id == hairId }
+        assertEquals(WearableType.HAIR.code, parsedHair.flags)
+        assertEquals(1_710_000_456, parsedHair.creationDate)
+        assertEquals(3, parsedHair.saleType)
+        assertEquals(250, parsedHair.salePrice)
+
+        val parsedHighBit = parsed.items.first { it.id == highBitJacketId }
+        assertEquals(highBitFlags, parsedHighBit.flags)
+        assertEquals(1_710_000_789, parsedHighBit.creationDate)
+        assertEquals(1, parsedHighBit.saleType)
+        assertEquals(99, parsedHighBit.salePrice)
+
+        val ownerId = UUID.randomUUID()
+        val convertedJacket = LocalGridIarCodec.toInventoryItem(parsedJacket, ownerId)
+        assertEquals(WearableType.JACKET, convertedJacket.wearableType)
+        assertEquals(1_710_000_123, convertedJacket.creationDate)
+        assertEquals(2, convertedJacket.saleType)
+        assertEquals(150, convertedJacket.salePrice)
+
+        val convertedHair = LocalGridIarCodec.toInventoryItem(parsedHair, ownerId)
+        assertEquals(WearableType.HAIR, convertedHair.wearableType)
+        assertEquals(1_710_000_456, convertedHair.creationDate)
+        assertEquals(3, convertedHair.saleType)
+        assertEquals(250, convertedHair.salePrice)
+
+        val convertedHighBit = LocalGridIarCodec.toInventoryItem(parsedHighBit, ownerId)
+        assertEquals(highBitFlags, convertedHighBit.flags)
+        assertEquals(WearableType.JACKET, convertedHighBit.wearableType)
+
+        val tempFile = java.io.File.createTempFile("local-grid-iar-wearable-meta", ".json")
+        LocalGridServer(storageFile = tempFile, advertisedHost = "127.0.0.1").use { server ->
+            val _ = server.importParsedIar(parsed, selectedFolderIds = setOf(wardrobeFolderId))
+            val importedJacket = server.libraryItemsSnapshot().first { it.id == jacketId }
+            val importedHair = server.libraryItemsSnapshot().first { it.id == hairId }
+            val importedHighBit = server.libraryItemsSnapshot().first { it.id == highBitJacketId }
+
+            assertEquals(WearableType.JACKET, importedJacket.wearableType)
+            assertEquals(1_710_000_123, importedJacket.creationDate)
+            assertEquals(2, importedJacket.saleType)
+            assertEquals(150, importedJacket.salePrice)
+            assertNotEquals(0L, importedJacket.crc32)
+            assertEquals(importedJacket.computeCrc32(), importedJacket.crc32)
+
+            assertEquals(WearableType.HAIR, importedHair.wearableType)
+            assertEquals(1_710_000_456, importedHair.creationDate)
+            assertEquals(3, importedHair.saleType)
+            assertEquals(250, importedHair.salePrice)
+            assertNotEquals(0L, importedHair.crc32)
+            assertEquals(importedHair.computeCrc32(), importedHair.crc32)
+
+            assertEquals(highBitFlags, importedHighBit.flags)
+            assertEquals(WearableType.JACKET, importedHighBit.wearableType)
+            assertNotEquals(0L, importedHighBit.crc32)
+            assertEquals(importedHighBit.computeCrc32(), importedHighBit.crc32)
+        }
+        val _ = tempFile.delete()
+    }
+
+    @Test
+    fun `inspectIar parses unsigned 32-bit Flags and defaults missing or malformed metadata tags to zero`() {
+        val validItemId = UUID.randomUUID()
+        val malformedItemId = UUID.randomUUID()
+        val assetId = UUID.randomUUID()
+
+        val unsignedFlagsXml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <InventoryItem>
+              <ID><UUID>$validItemId</UUID></ID>
+              <Name>Unsigned Jacket</Name>
+              <AssetID><UUID>$assetId</UUID></AssetID>
+              <AssetType>5</AssetType>
+              <InvType>18</InvType>
+              <Flags>2147483656</Flags>
+              <CreationDate>1712345678</CreationDate>
+              <SaleType>2</SaleType>
+              <SalePrice>45</SalePrice>
+            </InventoryItem>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val malformedMetaXml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <InventoryItem>
+              <ID><UUID>$malformedItemId</UUID></ID>
+              <Name>Malformed Meta</Name>
+              <AssetID><UUID>$assetId</UUID></AssetID>
+              <AssetType>13</AssetType>
+              <InvType>18</InvType>
+              <Flags>not-a-number</Flags>
+              <CreationDate>bad-date</CreationDate>
+              <SaleType>bad-type</SaleType>
+              <SalePrice>bad-price</SalePrice>
+            </InventoryItem>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val tar = ByteArrayOutputStream()
+        writeRawTarEntry(tar, "inventory/unsigned.xml", unsignedFlagsXml, typeFlag = '0')
+        writeRawTarEntry(tar, "inventory/malformed.xml", malformedMetaXml, typeFlag = '0')
+        tar.write(ByteArray(1024))
+
+        val parsed = LocalGridIarCodec.inspectIar(ByteArrayInputStream(gzipBytes(tar.toByteArray())))
+        val validItem = parsed.items.first { it.id == validItemId }
+        assertEquals(0x80000008L.toInt(), validItem.flags)
+        assertEquals(1_712_345_678, validItem.creationDate)
+        assertEquals(2, validItem.saleType)
+        assertEquals(45, validItem.salePrice)
+        assertEquals(WearableType.JACKET, LocalGridIarCodec.toInventoryItem(validItem, UUID.randomUUID()).wearableType)
+
+        val malformedItem = parsed.items.first { it.id == malformedItemId }
+        assertEquals(0, malformedItem.flags)
+        assertEquals(0, malformedItem.creationDate)
+        assertEquals(0, malformedItem.saleType)
+        assertEquals(0, malformedItem.salePrice)
     }
 
     private fun paxRecord(key: String, value: String): ByteArray {

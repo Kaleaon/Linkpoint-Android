@@ -481,7 +481,7 @@ DEFAULT_LATENCY_MIN_DELTA_MS = 250.0
 DEFAULT_LATENCY_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP = 3.0
 MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 10.0
-MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 100.0
+MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 0.0
 PLACEHOLDER_LOGIN_ELAPSED_MS = 2500.0
 PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT = 3
 MAX_PROVENANCE_LOGIN_ELAPSED_MS = 3000.0
@@ -1047,19 +1047,11 @@ def validate_latency_baseline_document(
                         f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of elapsedMs {entry_elapsed}); "
                         f"remove the stale override or set 'allowUncappedNoiseFloor': true."
                     )
-                rel_capped_floor = resolve_latency_noise_floor(
-                    entry_elapsed,
-                    metric_override=entry_min_delta,
-                    default_min_delta=default_min_delta,
-                    min_delta_rel_cap=entry_rel_cap,
-                    min_abs_floor=0.0,
-                    allow_uncapped=False,
-                )
-                if rel_capped_floor > 0.0 and rel_capped_floor >= soft_abs:
+                if effective_floor > 0.0 and effective_floor >= soft_abs:
                     raise ValueError(
                         f"Latency baseline entry {key!r} has blinding effective noise floor ({effective_floor:.6g}) "
                         f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of elapsedMs {entry_elapsed}); "
-                        f"lower minDeltaRelCap/noise floor or set 'allowUncappedNoiseFloor': true."
+                        f"lower minDeltaRelCap/minAbsNoiseFloorMs/noise floor or set 'allowUncappedNoiseFloor': true."
                     )
             else:
                 if entry_min_delta is not None and entry_min_delta > MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS:

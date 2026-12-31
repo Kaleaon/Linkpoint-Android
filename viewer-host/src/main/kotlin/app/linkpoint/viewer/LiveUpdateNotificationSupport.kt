@@ -960,31 +960,6 @@ class ViewerHostTeleportRallyController(
     }
 
     /**
-     * Rate-limited batch teleport offer sender for Contact Sets and ad-hoc friend selections.
-     */
-    fun offerBatchTeleport(
-        recipientIds: Collection<UUID>,
-        message: String = "Join me",
-        onComplete: ((sentCount: Int) -> Unit)? = null,
-    ) {
-        val friendsById = host.session.friends.value.associateBy { it.id }
-        val onlineTargets = recipientIds.map { id ->
-            val name = friendsById[id]?.name
-                ?: host.session.knownName(id)
-                ?: id.toString().take(8)
-            id to name
-        }
-        startTeleportRally(
-            title = "",
-            onlineTargets = onlineTargets,
-            offlineTargets = emptyList(),
-            message = message,
-            sendOfflineSlurl = false,
-            onComplete = onComplete,
-        )
-    }
-
-    /**
      * Starts a live teleport rally for [onlineTargets] and optional opt-in [offlineTargets]
      * (when [sendOfflineSlurl] is `true`), respecting [ContactSets.MAX_BATCH_TELEPORT_RECIPIENTS]
      * (20) and [ContactSets.BATCH_TELEPORT_INTERVAL_MS] (350 ms) across both teleport lures

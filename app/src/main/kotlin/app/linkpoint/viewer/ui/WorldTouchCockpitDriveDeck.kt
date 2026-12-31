@@ -39,6 +39,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -73,6 +74,31 @@ internal fun TouchCockpitDrivePadColumn(
             R.string.world_joystick_mode_turn
         },
     )
+    val vehicleCaps = resolveVehicleCockpitCapabilities(
+        isSeated = driveState.isSeated,
+        scriptControls = driveState.scriptControls,
+        preferStandardPad = driveState.vehicleCockpitState.preferStandardPad,
+    )
+    if (vehicleCaps.cockpitActive) {
+        VehicleCockpitOverlay(
+            controlState = driveState.vehicleCockpitState,
+            telemetry = driveState.vehicleTelemetry,
+            borderGuard = driveState.regionBorderGuard,
+            inputEnabled = driveState.inputEnabled,
+            recessed = false,
+            onToggleThrottleLatch = driveCallbacks.onToggleVehicleThrottleLatch,
+            onPulseGearStep = driveCallbacks.onPulseForwardStep,
+            onStopThrottle = driveCallbacks.onStopVehicleThrottle,
+            onToggleThrottleMode = driveCallbacks.onToggleVehicleThrottleMode,
+            onNudgeSteeringTrim = driveCallbacks.onNudgeVehicleSteeringTrim,
+            onCenterSteeringTrim = driveCallbacks.onCenterVehicleSteeringTrim,
+            onToggleAutoSlow = driveCallbacks.onToggleVehicleAutoSlow,
+            onSwitchToStandardPad = { driveCallbacks.onSetVehiclePreferStandardPad(true) },
+            onReleaseScriptControls = driveCallbacks.onReleaseScriptControls,
+            modifier = Modifier.testTag("world_touch_cockpit_drive_deck"),
+        )
+        return
+    }
 
     Column(
         modifier = Modifier
@@ -306,6 +332,35 @@ internal fun TouchCockpitPostureRow(
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
+        if (driveState.regionBorderGuard.isWarningActive) {
+            RegionBorderGuardBanner(
+                borderGuard = driveState.regionBorderGuard,
+                autoSlowEnabled = driveState.vehicleCockpitState.autoSlowEnabled,
+                autoSlowTriggered = driveState.vehicleCockpitState.autoSlowTriggered,
+                onToggleAutoSlow = driveCallbacks.onToggleVehicleAutoSlow,
+            )
+        }
+        if (driveState.isSeated && driveState.scriptControls.hasCapturedControls && driveState.vehicleCockpitState.preferStandardPad) {
+            ThemedChip(
+                selected = true,
+                enabled = driveState.inputEnabled,
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    driveCallbacks.onSetVehiclePreferStandardPad(false)
+                },
+                shape = look.chipShape,
+                label = {
+                    Text(
+                        stringResource(app.linkpoint.feature.worldtools.R.string.vehicle_cockpit_return_to_cockpit),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_vehicle_return_button"),
+            )
+        }
         if (shouldShowFireButton(driveState.camMode == CameraMode.MOUSELOOK, driveState.scriptControls)) {
             ContextualFireButton(
                 pressed = driveState.touchFirePressed,
@@ -471,8 +526,7 @@ internal fun TouchCockpitPostureRow(
                 rlvaCanSitGround = driveState.rlvaCanSitGround,
                 rlvaCanUnsit = driveState.rlvaCanUnsit,
             )
-            ThemedChip(
-                selected = false,
+            ThemedActionChip(
                 enabled = driveState.inputEnabled && sitEnabled,
                 onClick = {
                     performHaptic(HapticEffect.CHIP_TAP)

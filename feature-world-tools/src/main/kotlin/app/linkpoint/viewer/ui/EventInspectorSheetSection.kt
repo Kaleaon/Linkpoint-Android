@@ -2,9 +2,11 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderScheduler
+import app.linkpoint.viewer.calendar.EventReminderSyncState
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -18,22 +20,51 @@ fun GridSearchScreenState.EventInspectorSheetSection(
     activeGridScope: String,
     teleportLabel: String,
 ) {
+    val subscribedEventNotifications by host.session.subscribedEventNotifications.collectAsStateWithLifecycle()
+
     // Event Inspector Sheet (resolved via EventInfoRequest -> EventInfoReply)
     selectedEvent?.let { (info, ownerId) ->
+        var landmarkFeedback by remember(info.eventId) { mutableStateOf<String?>(null) }
+        var landmarkFeedbackIsError by remember(info.eventId) { mutableStateOf(false) }
+        val landmarkSavedMsg = stringResource(FeatureWorldToolsR.string.commerce_grid_search_landmark_saved)
+        val landmarkFailedMsg = stringResource(FeatureWorldToolsR.string.commerce_grid_search_landmark_failed)
         val eventDraft = remember(info, activeGridScope, ctx) {
             EventCalendarIntents.fromEventDirectoryInfo(info, gridScope = activeGridScope, context = ctx)
         }
         val existingReminder = eventDraft?.let { draft ->
             savedReminders.firstOrNull {
-                it.id == draft.id || it.id == "event_${info.eventId}"
+                it.id == draft.id || it.id == "event_${info.eventId}" || it.gridEventId == info.eventId
             }
         }
+        val isGridSynced = existingReminder?.isGridSynced == true ||
+            subscribedEventNotifications.any { it.eventId == info.eventId }
         GridSearchEventDetailDialog(
             info = info,
             ownerId = ownerId,
             hasEventDraft = eventDraft != null,
             hasExistingReminder = existingReminder != null,
             isConnected = isConnected,
+            isReminderGridSynced = isGridSynced,
+            reminderLeadTimeMinutes = existingReminder?.leadTimeMinutes,
+            landmarkFeedback = landmarkFeedback,
+            landmarkFeedbackIsError = landmarkFeedbackIsError,
+            onCreateLandmark = {
+                val created = host.session.createLandmarkForEvent(
+                    eventId = info.eventId,
+                    name = info.name,
+                )
+                if (created) {
+                    landmarkFeedbackIsError = false
+                    landmarkFeedback = landmarkSavedMsg
+                    statusIsError = false
+                    statusMessage = landmarkSavedMsg
+                } else {
+                    landmarkFeedbackIsError = true
+                    landmarkFeedback = landmarkFailedMsg
+                    statusIsError = true
+                    statusMessage = landmarkFailedMsg
+                }
+            },
             onSaveCalendar = {
                 val draft = eventDraft ?: return@GridSearchEventDetailDialog
                 scope.launch {
@@ -107,7 +138,9 @@ fun GridSearchScreenState.EventInspectorSheetSection(
     }
 
     eventReminderDraft?.let { draft ->
-        val existing = savedReminders.firstOrNull { it.id == draft.id }
+        val existing = savedReminders.firstOrNull {
+            it.id == draft.id || (draft.gridEventId != null && it.gridEventId == draft.gridEventId)
+        }
         val readyKitSources = rememberReadyKitPickerSources(host)
         val scheduledMsg = stringResource(ViewerResourceBridge.stringResByName("event_reminder_scheduled_feedback", "Teleport reminder scheduled."))
         val approximateMsg = stringResource(ViewerResourceBridge.stringResByName("event_reminder_scheduled_approximate_feedback", "Teleport reminder saved with approximate timing. Allow Alarms & reminders in Android settings for exact alerts."))
@@ -117,7 +150,27 @@ fun GridSearchScreenState.EventInspectorSheetSection(
             draft = draft,
             existingReminder = existing,
             onSelectLeadTime = { lead ->
-                val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = existing?.readyKit)
+                val gridEventId = draft.gridEventId
+                val syncedToGrid = if (gridEventId != null && isConnected) {
+                    host.session.subscribeEventNotification(
+                        eventId = gridEventId,
+                        eventName = draft.title,
+                        eventDateUtc = draft.startTimeUtcMs / 1_000L,
+                    )
+                } else {
+                    false
+                }
+                val syncState = if (syncedToGrid) {
+                    EventReminderSyncState.GRID_SYNCED
+                } else {
+                    existing?.syncState ?: EventReminderSyncState.LOCAL_ONLY
+                }
+                val reminder = ScheduledEventReminder.fromDraft(
+                    draft = draft,
+                    leadTime = lead,
+                    readyKit = existing?.readyKit,
+                    syncState = syncState,
+                )
                 val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
                 val feedback = resolveReminderScheduleFeedback(
                     usedExactAlarm = usedExact,
@@ -132,7 +185,27 @@ fun GridSearchScreenState.EventInspectorSheetSection(
                 eventReminderDraft = null
             },
             onSaveReminder = { lead, kit ->
-                val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = kit)
+                val gridEventId = draft.gridEventId
+                val syncedToGrid = if (gridEventId != null && isConnected) {
+                    host.session.subscribeEventNotification(
+                        eventId = gridEventId,
+                        eventName = draft.title,
+                        eventDateUtc = draft.startTimeUtcMs / 1_000L,
+                    )
+                } else {
+                    false
+                }
+                val syncState = if (syncedToGrid) {
+                    EventReminderSyncState.GRID_SYNCED
+                } else {
+                    existing?.syncState ?: EventReminderSyncState.LOCAL_ONLY
+                }
+                val reminder = ScheduledEventReminder.fromDraft(
+                    draft = draft,
+                    leadTime = lead,
+                    readyKit = kit,
+                    syncState = syncState,
+                )
                 val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
                 val feedback = resolveReminderScheduleFeedback(
                     usedExactAlarm = usedExact,
@@ -148,6 +221,10 @@ fun GridSearchScreenState.EventInspectorSheetSection(
             },
             onCancelReminder = {
                 EventReminderScheduler.cancelReminder(ctx, draft.id)
+                val gridEventId = draft.gridEventId ?: existing?.gridEventId
+                if (gridEventId != null && isConnected) {
+                    val _ = host.session.unsubscribeEventNotification(gridEventId)
+                }
                 statusIsError = false
                 statusMessage = canceledMsg
                 showExactAlarmSettingsAction = false

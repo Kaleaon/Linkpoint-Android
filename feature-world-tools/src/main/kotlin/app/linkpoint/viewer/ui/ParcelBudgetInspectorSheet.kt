@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,11 +56,13 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -1297,5 +1300,38 @@ private fun ParcelBudgetObjectRowCard(
                 }
             }
         }
+    }
+}
+
+/**
+ * Adaptive `content-reader-sheet` entrypoint hosting [ParcelBudgetInspectorSheet] inside
+ * [ThemedBottomSheet] with [AdaptiveSheetArchetype.CONTENT_READER].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ParcelInfoReaderSheet(
+    host: ViewerHost,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    onFocusObject: ((ParcelBudgetObjectRow) -> Unit)? = null,
+    onInspectObject: ((ParcelBudgetObjectRow) -> Unit)? = null,
+) {
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        title = stringResource(ViewerResourceBridge.stringResByName("world_parcel_budget_title", "Parcel Land Impact")),
+        onClose = onDismiss,
+        closeTestTag = "parcel_info_reader_close_button",
+        enableReaderTypographyToggle = true,
+        scrollableBody = false,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        modifier = modifier.testTag("parcel_info_reader_sheet"),
+    ) {
+        ParcelBudgetInspectorSheet(
+            host = host,
+            onFocusObject = onFocusObject,
+            onInspectObject = onInspectObject,
+            onClose = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

@@ -24,7 +24,9 @@ class RadarPresenceTracker {
         var lastDistanceMeters: Double?,
         var inChatRange: Boolean,
         var inDrawDistance: Boolean,
+        var enteredAtMs: Long,
         var missingPackets: Int = 0,
+        var youngAvatarAlerted: Boolean = false,
     )
 
     private val lock = Any()
@@ -40,6 +42,60 @@ class RadarPresenceTracker {
             tracked.clear()
             seeded = false
         }
+    }
+
+    /**
+     * Returns the arrival timestamp (epoch ms) recorded when [avatarId] was first seeded or
+     * detected during the current region visit, or `null` if not currently tracked.
+     */
+    fun firstSeenMs(avatarId: UUID): Long? = synchronized(lock) {
+        tracked[avatarId]?.enteredAtMs
+    }
+
+    /**
+     * Returns a snapshot of arrival timestamps for all currently tracked avatars.
+     */
+    fun firstSeenSnapshot(): Map<UUID, Long> = synchronized(lock) {
+        if (tracked.isEmpty()) return@synchronized emptyMap()
+        HashMap<UUID, Long>(tracked.size).also { out ->
+            for ((id, state) in tracked) {
+                out[id] = state.enteredAtMs
+            }
+        }
+    }
+
+    /**
+     * Evaluates whether a young-avatar age alert should be emitted for [avatarId] during the
+     * current region visit.
+     *
+     * Fires at most once per tracked resident per region visit (resetting only when the avatar
+     * departs past [DEPARTURE_GRACE_PACKETS] or [reset] runs).
+     */
+    fun evaluateYoungAvatarAlert(
+        avatarId: UUID,
+        ageDays: Int,
+        maxDays: Int,
+        enabled: Boolean,
+        timestampMs: Long,
+        displayName: String? = null,
+    ): RadarPresenceEvent? = synchronized(lock) {
+        if (!enabled || maxDays < 0 || ageDays < 0 || ageDays > maxDays) return@synchronized null
+        val state = tracked[avatarId] ?: return@synchronized null
+        if (state.youngAvatarAlerted) return@synchronized null
+        state.youngAvatarAlerted = true
+        val resolvedName = displayName?.takeIf { it.isNotBlank() } ?: state.displayName
+        if (resolvedName != null) {
+            state.displayName = resolvedName
+        }
+        RadarPresenceEvent(
+            avatarId = avatarId,
+            displayName = resolvedName,
+            zone = RadarPresenceZone.YOUNG_AVATAR,
+            transition = RadarPresenceTransition.ENTER,
+            distanceMeters = state.lastDistanceMeters,
+            timestampMs = timestampMs,
+            ageDays = ageDays,
+        )
     }
 
     /**
@@ -94,6 +150,7 @@ class RadarPresenceTracker {
                     lastDistanceMeters = dist,
                     inChatRange = dist != null && dist <= SAY_RANGE_METERS,
                     inDrawDistance = effectiveDrawDistance != null && dist != null && dist <= effectiveDrawDistance,
+                    enteredAtMs = timestampMs,
                 )
             }
             seeded = true
@@ -116,6 +173,7 @@ class RadarPresenceTracker {
                     lastDistanceMeters = dist,
                     inChatRange = inChat,
                     inDrawDistance = inDraw,
+                    enteredAtMs = timestampMs,
                 )
                 events += RadarPresenceEvent(
                     avatarId = av.id,

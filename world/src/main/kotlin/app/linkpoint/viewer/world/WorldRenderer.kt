@@ -25,6 +25,7 @@ import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarQualityResolution
 import app.linkpoint.viewer.world.shared.ClearcoatIridescencePackCache
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionPackCache
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
@@ -33,6 +34,7 @@ import app.linkpoint.viewer.world.shared.MainThreadMarshal
 import app.linkpoint.viewer.world.shared.OrmRepackCache
 import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
 import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
+import app.linkpoint.viewer.world.shared.RendererScratchLifecycleCoordinator
 import app.linkpoint.viewer.world.shared.SecondaryPassVisibilityVolumes
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
@@ -185,7 +187,17 @@ class WorldRenderer(
         resolution: VideoResolution,
         metadata: SnapshotMetadata?,
         audioMode: VideoAudioMode,
-    ): Boolean = startVideoRecordingImpl(resolution, metadata, audioMode)
+        captureMode: app.linkpoint.core.scene.VideoCaptureMode,
+        timelapseConfig: app.linkpoint.core.scene.TimelapseConfig?,
+        onTimelapseFrameEncoded: ((Int) -> Unit)?,
+    ): Boolean = startVideoRecordingImpl(
+        resolution = resolution,
+        metadata = metadata,
+        audioMode = audioMode,
+        captureMode = captureMode,
+        timelapseConfig = timelapseConfig,
+        onTimelapseFrameEncoded = onTimelapseFrameEncoded,
+    )
 
     override fun stopVideoRecording(reason: VideoStopReason) {
         videoRecorder?.stop(reason)
@@ -320,7 +332,7 @@ class WorldRenderer(
     internal val frameDrawLoad = FilamentDrawLoadAccumulator()
     internal val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
 
-    override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier)
+    override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
     internal val performanceHintController = RenderPerformanceHintController.create(context)
     internal val bgPrepWorker = createBgPrepWorker()
     internal val geometryWorker = createGeometryWorker()
@@ -433,6 +445,12 @@ class WorldRenderer(
     internal val clearcoatIridescenceGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createClearcoatIridescenceGpuCache() }
     internal val clearcoatIridescenceGpuCache: FilamentClearcoatIridescenceCache
         by clearcoatIridescenceGpuCacheLazy
+
+    internal val diffuseTransmissionPackCache: DiffuseTransmissionPackCache
+        get() = sharedPool.diffuseTransmissionPackCache
+    internal val diffuseTransmissionGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createDiffuseTransmissionGpuCache() }
+    internal val diffuseTransmissionGpuCache: FilamentDiffuseTransmissionCache
+        by diffuseTransmissionGpuCacheLazy
 
     private var _gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown? = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown()
     internal val gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
@@ -654,6 +672,32 @@ class WorldRenderer(
         computeUnderwater = true,
     )
     internal val avatarRenderer = AvatarRenderer(engine, animFetcher, sharedPool)
+    internal val scratchLifecycleCoordinator = RendererScratchLifecycleCoordinator().apply {
+        register(
+            onMemoryTrim = { tier ->
+                if (tier.isAggressive) {
+                    avatarRenderer.trimBoneStagingBuffers()
+                }
+            },
+            onRegionChange = {
+                avatarRenderer.trimBoneStagingBuffers()
+            },
+            onDestroy = {
+                avatarRenderer.trimBoneStagingBuffers()
+            },
+        )
+        register(
+            onMemoryTrim = {
+                bgPrepWorker.invalidate()
+            },
+            onRegionChange = {
+                bgPrepWorker.invalidate()
+            },
+            onDestroy = {
+                bgPrepWorker.shutdown()
+            },
+        )
+    }
     internal val avatarRevealCoordinator = SharedAvatarRevealCoordinator()
     internal val pendingRiggedAttachmentOwners = HashSet<Long>()
 
@@ -1276,6 +1320,8 @@ class WorldRenderer(
             }
         }
 
+    internal fun effectivePbrMaterialsEnabled(): Boolean = pbrMaterialsEnabled && deviceTier != DeviceTier.CONSTRAINED
+
     @Volatile override var renderAttachedLights: Boolean = RenderSettingBounds.DEFAULT_RENDER_ATTACHED_LIGHTS
         set(value) {
             if (field != value) {
@@ -1300,7 +1346,7 @@ class WorldRenderer(
         budget = budget,
         worldLodFactor = lodFactor,
         userAvatarLodFactor = avatarLodFactor,
-        worldPbrMaterialsEnabled = pbrMaterialsEnabled,
+        worldPbrMaterialsEnabled = effectivePbrMaterialsEnabled(),
         userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
         worldDrawDistanceMeters = drawDistanceMeters,
         userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
@@ -1312,11 +1358,12 @@ class WorldRenderer(
     )
 
     internal fun isPbrEnabledForObject(o: SimObject): Boolean {
+        if (deviceTier == DeviceTier.CONSTRAINED) return false
         val attachRoot = session.scene.attachmentRoot(o)
         return if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
             resolveAvatarQualityPolicy().avatarPbrEnabled
         } else {
-            pbrMaterialsEnabled
+            effectivePbrMaterialsEnabled()
         }
     }
 

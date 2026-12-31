@@ -10,9 +10,9 @@ import kotlin.math.abs
 class AvatarPoseAnimCompilerTest {
 
     @Test
-    fun compilesAll42PoseBoneGroupJointsAndRoundTripsThroughAnimDecoder() {
+    fun compilesAll68PoseBoneGroupJointsAndRoundTripsThroughAnimDecoder() {
         val allJoints = PoseBoneGroup.entries.flatMap { it.joints }
-        assertEquals(42, allJoints.size)
+        assertEquals(68, allJoints.size)
 
         val rotations = allJoints.mapIndexed { idx, joint ->
             val sign = if (idx % 2 == 0) 1f else -1f
@@ -26,7 +26,7 @@ class AvatarPoseAnimCompilerTest {
         val state = AvatarPoseState(
             enabled = true,
             rotations = rotations,
-            activePresetName = "All 42 Joints",
+            activePresetName = "All 68 Joints",
         )
         val options = PoseAnimExportOptions(
             priority = 5,
@@ -38,7 +38,7 @@ class AvatarPoseAnimCompilerTest {
         )
 
         val compiled = AvatarPoseAnimCompiler.compile(state, options)
-        assertEquals(42, compiled.jointCount)
+        assertEquals(68, compiled.jointCount)
         assertEquals(5, compiled.priority)
         assertTrue(compiled.loop)
         assertEquals(2.5f, compiled.durationSec, 1e-4f)
@@ -58,7 +58,7 @@ class AvatarPoseAnimCompilerTest {
         assertEquals(0.4f, decoded.easeInDuration, 1e-4f)
         assertEquals(0.25f, decoded.easeOutDuration, 1e-4f)
         assertEquals(AvatarExpressionPoses.HAND_POSE_PEACE_R, decoded.handPose)
-        assertEquals(42, decoded.joints.size)
+        assertEquals(68, decoded.joints.size)
 
         val tracksByName = decoded.joints.associateBy { it.name }
         for ((boneName, rotDeg) in rotations) {

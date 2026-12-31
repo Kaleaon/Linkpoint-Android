@@ -119,6 +119,7 @@ fun OutfitsWornSlotsContent(
         snapshot = occupancySnapshot,
         canMutate = canMutate,
         onMoveItemToFreeSlot = { entry ->
+            if (entry.isTemporary) return@AttachmentSlotsOccupancySection
             val invItem = host.session.inventory.value.findItem(entry.itemId)
             if (invItem != null) {
                 onOpenAttachPickerForFreeSlot(invItem)
@@ -132,8 +133,9 @@ fun OutfitsWornSlotsContent(
             }
         },
         onDetachItem = { entry, pointName ->
-            val res = if (entry.localId != null && host.session.inventory.value.findItem(entry.itemId) == null) {
-                host.session.detachWornObjectResult(entry.localId!!, pointName)
+            val localId = entry.localId
+            val res = if (localId != null && (entry.isTemporary || host.session.inventory.value.findItem(entry.itemId) == null)) {
+                host.session.detachWornObjectResult(localId, pointName)
             } else {
                 host.session.detachInventoryItemResult(entry.itemId, pointName)
             }
@@ -323,8 +325,9 @@ fun OutfitsWornAttachPickerAndConflictHost(
             },
             onConfirmReplace = { performConflictAttach(add = false) },
             onDetachWornItem = { entry, pointName ->
-                val res = if (entry.localId != null && host.session.inventory.value.findItem(entry.itemId) == null) {
-                    host.session.detachWornObjectResult(entry.localId!!, pointName)
+                val localId = entry.localId
+                val res = if (localId != null && (entry.isTemporary || host.session.inventory.value.findItem(entry.itemId) == null)) {
+                    host.session.detachWornObjectResult(localId, pointName)
                 } else {
                     host.session.detachInventoryItemResult(entry.itemId, pointName)
                 }
