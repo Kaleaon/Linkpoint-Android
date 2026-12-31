@@ -288,6 +288,10 @@ internal class ViewerSessionWorldState(
         initialYawRadians = session.bodyYaw,
         monotonicClock = session.monotonicClock,
     )
+    val regionBorderMonitor = RegionBorderMonitor(
+        monotonicClock = session.monotonicClock,
+    )
+    val _regionCrossingFailureCount = MutableStateFlow(0L)
 
     @Volatile var sitOnGroundLatchUntilMs = 0L
 
@@ -627,6 +631,8 @@ internal val ViewerSession.materialWriter get() = worldState.materialWriter
 internal val ViewerSession.terrainRawXferManager get() = worldState.terrainRawXferManager
 internal val ViewerSession.agentUpdateCoordinator get() = worldState.agentUpdateCoordinator
 internal val ViewerSession.headingTracker get() = worldState.headingTracker
+internal val ViewerSession.regionBorderMonitor get() = worldState.regionBorderMonitor
+internal val ViewerSession._regionCrossingFailureCount get() = worldState._regionCrossingFailureCount
 internal var ViewerSession.sitOnGroundLatchUntilMs: Long
     get() = worldState.sitOnGroundLatchUntilMs
     set(value) {

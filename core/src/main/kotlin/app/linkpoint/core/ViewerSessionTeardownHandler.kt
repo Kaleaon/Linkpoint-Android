@@ -253,6 +253,7 @@ internal fun ViewerSession.resetEventQueueAndTeleportState() {
 internal fun ViewerSession.resetSharedSessionState(uploadCancelReason: String? = null) {
     _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
     _agentPosition.value = null
+    val _ = regionBorderMonitor.reset()
     resetUnreadCounts()
     _payPrices.value = emptyMap()
     _paymentNotices.value = emptyList()

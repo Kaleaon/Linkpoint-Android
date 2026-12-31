@@ -863,6 +863,10 @@ internal fun WorldScreenState.SyncAvatarLocomotionSessionFlags() {
     val isSeated by host.session.isSeated.collectAsStateWithLifecycle()
     val isGroundSitting by host.session.isGroundSitting.collectAsStateWithLifecycle()
     val scriptControls by host.session.scriptControls.collectAsStateWithLifecycle()
+    val regionBorderGuard by host.session.regionBorderGuard.collectAsStateWithLifecycle()
+    val regionCrossingFailureCount by host.session.regionCrossingFailureCount.collectAsStateWithLifecycle()
+    val agentPosition by host.session.agentPosition.collectAsStateWithLifecycle()
+    val headingDegrees by host.session.headingDegrees.collectAsStateWithLifecycle()
     val isFlying by host.session.isFlying.collectAsStateWithLifecycle()
     val alwaysRun by host.session.alwaysRun.collectAsStateWithLifecycle()
     val parcelAllowsFly by host.session.parcelAllowsFly.collectAsStateWithLifecycle()
@@ -873,6 +877,10 @@ internal fun WorldScreenState.SyncAvatarLocomotionSessionFlags() {
     this.isSeated = isSeated
     this.isGroundSitting = isGroundSitting
     this.scriptControls = scriptControls
+    this.regionBorderGuard = regionBorderGuard
+    this.regionCrossingFailureCount = regionCrossingFailureCount
+    this.agentPosition = agentPosition
+    this.headingDegrees = headingDegrees
     this.isFlying = isFlying
     this.alwaysRun = alwaysRun
     this.parcelAllowsFly = parcelAllowsFly

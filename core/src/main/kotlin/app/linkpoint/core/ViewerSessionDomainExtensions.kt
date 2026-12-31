@@ -853,8 +853,23 @@ internal fun ViewerSession.isPendingDeclinedOffer(oid: UUID): Boolean = synchron
     oid in pendingDeclinedOfferObjectIds
 }
 
+internal fun ViewerSession.updateRegionBorderMonitor(pos: Vec3) {
+    val activeRegion = _region.value
+    val neighborSlots = if (activeRegion != null && activeRegion.handle != 0L) {
+        RegionBorderMonitor.resolveKnownNeighborSlots(activeRegion, worldRegions)
+    } else {
+        null
+    }
+    val _ = regionBorderMonitor.update(
+        position = pos,
+        region = activeRegion,
+        knownNeighborSlots = neighborSlots,
+    )
+}
+
 internal fun ViewerSession.setAgentPositionForTest(pos: Vec3) {
     _agentPosition.value = pos
+    updateRegionBorderMonitor(pos)
 }
 
 internal fun ViewerSession.setSeatedForTest(seated: Boolean) {

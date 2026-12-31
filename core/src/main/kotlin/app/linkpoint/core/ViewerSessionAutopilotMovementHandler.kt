@@ -825,6 +825,7 @@ internal fun ViewerSession.handleCrossedRegion(
             // Release the in-flight slot before emitting the failure notice so any immediate
             // retry CrossedRegion to the same destination is never suppressed.
             handoff.clearInFlight()
+            _regionCrossingFailureCount.update { it + 1L }
             _notices.tryEmit(
                 ViewerNotice.Error(
                     text = "Crossing into the next region failed: ${ex.message}",
@@ -1884,7 +1885,9 @@ internal fun ViewerSession.followOwnAvatar() {
         val y = worldPos.y
         val z = worldPos.z
         if (p == null || kotlin.math.abs(p.x - x) >= 0.01f || kotlin.math.abs(p.y - y) >= 0.01f || kotlin.math.abs(p.z - z) >= 0.01f) {
-            _agentPosition.value = Vec3(x, y, z)
+            val nextPos = Vec3(x, y, z)
+            _agentPosition.value = nextPos
+            updateRegionBorderMonitor(nextPos)
             lslBridge.onAltitudeChanged(
                 altitudeMeters = z,
                 isFlying = _isFlying.value,

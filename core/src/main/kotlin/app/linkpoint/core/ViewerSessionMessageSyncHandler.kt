@@ -508,7 +508,9 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     )
             }
             if (m.position.size >= 3) {
-                _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
+                val pos = Vec3(m.position[0], m.position[1], m.position[2])
+                _agentPosition.value = pos
+                updateRegionBorderMonitor(pos)
             }
             refreshSwimmingState()
             AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let(::applySessionBodyYaw)
@@ -681,6 +683,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             refreshSwimmingState(agentZ = newPos?.z ?: _agentPosition.value?.z)
             if (newPos != null) {
                 _agentPosition.value = newPos
+                updateRegionBorderMonitor(newPos)
             }
             syncSimulatorAlwaysRun()
             sendAgentUpdate()

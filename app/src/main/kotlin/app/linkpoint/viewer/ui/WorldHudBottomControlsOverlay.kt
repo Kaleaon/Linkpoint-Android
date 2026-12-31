@@ -1012,6 +1012,20 @@ private fun WorldScreenState.WorldHudMovementPadContent(
                     movementPadWidthPx = w
                     movementPadHeightPx = h
                 },
+                isSeated = isSeated,
+                scriptControls = scriptControls,
+                vehicleCockpitState = vehicleCockpitState,
+                vehicleTelemetry = currentVehicleTelemetrySnapshot(),
+                regionBorderGuard = regionBorderGuard,
+                onToggleVehicleThrottleLatch = ::toggleVehicleThrottleLatch,
+                onPulseVehicleGearStep = ::pulseForwardStep,
+                onStopVehicleThrottle = ::stopVehicleThrottle,
+                onToggleVehicleThrottleMode = ::toggleVehicleThrottleMode,
+                onNudgeVehicleSteeringTrim = ::nudgeVehicleSteeringTrim,
+                onCenterVehicleSteeringTrim = ::centerVehicleSteeringTrim,
+                onToggleVehicleAutoSlow = ::toggleVehicleAutoSlow,
+                onSetVehiclePreferStandardPad = ::setVehiclePreferStandardPad,
+                onReleaseVehicleScriptControls = ::releaseScriptControlsWithHaptic,
             )
         }
     }
