@@ -8990,7 +8990,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "  refresh-pss-soak-baseline:\n"
                 "    name: Generate Candidate PSS Soak Baseline\n"
                 "    runs-on: ubuntu-latest\n"
-                "    timeout-minutes: 75\n"
+                "    timeout-minutes: 110\n"
                 "    permissions:\n"
                 "      contents: read\n"
             )
@@ -8998,7 +8998,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "  refresh-pss-soak-baseline:\n"
                 "    name: Generate Candidate PSS Soak Baseline\n"
                 "    runs-on: ubuntu-latest\n"
-                "    timeout-minutes: 75\n"
+                "    timeout-minutes: 110\n"
                 "    permissions:\n"
                 "      contents: write\n"
             )
@@ -9133,6 +9133,91 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(strict_res.returncode, 0)
         self.assertIn("check_repo_guardrails error: stale baseline 'tools/ci/pss_soak_baseline.json'", strict_res.stderr)
         self.assertIn(".github/workflows/pss-soak-baseline-refresh.yml", strict_res.stderr)
+
+    def test_workflow_yaml_duplicate_mapping_key_guardrail(self) -> None:
+        with self.subTest(case="valid workflow with yaml-like shell lines inside run block passes"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/reusable-sensitive-path-gate.yml"
+            content = workflow.read_text(encoding="utf-8")
+            valid_step = (
+                "\n      - name: Emit YAML-like output inside shell block\n"
+                "        run: |\n"
+                "          cat <<'EOF'\n"
+                "          task-signature: first\n"
+                "          task-signature: second\n"
+                "          EOF\n"
+            )
+            workflow.write_text(content + valid_step, encoding="utf-8")
+
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=(
+                    "Expected valid workflow with YAML-like lines inside run: | to pass.\n"
+                    f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+                ),
+            )
+
+        with self.subTest(case="duplicate key inside workflow with block fails with file and line numbers"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/reusable-verify.yml"
+            lines = workflow.read_text(encoding="utf-8").splitlines(keepends=True)
+            target_prefix = '          task-signature: ":app:verifyDesignTokensParity '
+            match_idx = next(
+                (idx for idx, line in enumerate(lines) if line.startswith(target_prefix)),
+                None,
+            )
+            self.assertIsNotNone(match_idx, "Expected app-checks task-signature line in reusable-verify.yml")
+            assert match_idx is not None
+            first_line_no = match_idx + 1
+            dup_line_no = match_idx + 3
+            lines.insert(match_idx + 1, "\n")
+            lines.insert(
+                match_idx + 2,
+                '          task-signature: ":app:verifyDesignTokensParity :app:mergeDexBenchmark"\n',
+            )
+            workflow.write_text("".join(lines), encoding="utf-8")
+
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                f'.github/workflows/reusable-verify.yml: duplicate YAML mapping key "task-signature" '
+                f"(first defined at line {first_line_no}, duplicated at line {dup_line_no})",
+                result.stderr,
+            )
+
+        with self.subTest(case="duplicate key inside composite action fails with file and line numbers"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            action = fixture / ".github/actions/setup-gradle-config-cache/action.yml"
+            lines = action.read_text(encoding="utf-8").splitlines(keepends=True)
+            target_line = "  task-signature:\n"
+            match_idx = next(
+                (idx for idx, line in enumerate(lines) if line == target_line),
+                None,
+            )
+            self.assertIsNotNone(match_idx, "Expected task-signature input in setup-gradle-config-cache/action.yml")
+            assert match_idx is not None
+            first_line_no = match_idx + 1
+            # Insert duplicate key right after the 3-line task-signature input block (description, required, default).
+            insert_idx = match_idx + 4
+            dup_line_no = insert_idx + 1
+            lines.insert(
+                insert_idx,
+                "  task-signature:\n"
+                "    description: 'Duplicate input key'\n"
+                "    required: false\n"
+                "    default: ''\n",
+            )
+            action.write_text("".join(lines), encoding="utf-8")
+
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                f'.github/actions/setup-gradle-config-cache/action.yml: duplicate YAML mapping key "task-signature" '
+                f"(first defined at line {first_line_no}, duplicated at line {dup_line_no})",
+                result.stderr,
+            )
 
 
 def load_tests(

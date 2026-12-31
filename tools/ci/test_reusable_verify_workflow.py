@@ -1662,9 +1662,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
     def test_opensim_workload_calibration_requires_strict_single_attempt_samples(self) -> None:
         jobs = _load_workflow(OPENSIM_WORKLOAD_BASELINE_REFRESH_YML)["jobs"]
-        steps = jobs["refresh-opensim-baseline"]["steps"]
-        capture = next(step["run"] for step in steps if step.get("name") == "Run multi-sample OpenSim workload profiles")
-        aggregate = next(step["run"] for step in steps if step.get("name") == "Aggregate multi-sample OpenSim workload baseline candidate")
+        capture_steps = jobs["capture-opensim-profile"]["steps"]
+        refresh_steps = jobs["refresh-opensim-baseline"]["steps"]
+        capture = next(step["run"] for step in capture_steps if step.get("name") == "Run multi-sample OpenSim workload profile")
+        aggregate = next(step["run"] for step in refresh_steps if step.get("name") == "Aggregate multi-sample OpenSim workload baseline candidate")
         self.assertIn("set -euo pipefail", capture)
         self.assertIn("--strict-budgets", capture)
         self.assertEqual(capture.count("python3 tools/opensim/live.py"), 1)
@@ -5457,14 +5458,22 @@ fi
 
         opensim_dispatch_refresh_inputs = opensim_refresh_triggers["workflow_dispatch"]["inputs"]
         self.assertEqual(opensim_dispatch_refresh_inputs["opensim_samples"]["default"], "5")
-        self.assertEqual(list(opensim_refresh_wf["jobs"].keys()), ["refresh-opensim-baseline"])
+        self.assertEqual(
+            list(opensim_refresh_wf["jobs"].keys()),
+            ["resolve-workload-profiles", "capture-opensim-profile", "refresh-opensim-baseline"],
+        )
+
+        opensim_capture_steps = opensim_refresh_wf["jobs"]["capture-opensim-profile"]["steps"]
+        opensim_capture_runs = "\n".join(
+            str(s.get("run") or "") for s in opensim_capture_steps if isinstance(s, dict)
+        )
+        self.assertIn("python3 tools/opensim/live.py", opensim_capture_runs)
+        self.assertIn("--strict-budgets", opensim_capture_runs)
 
         opensim_refresh_steps = opensim_refresh_wf["jobs"]["refresh-opensim-baseline"]["steps"]
         opensim_refresh_runs = "\n".join(
             str(s.get("run") or "") for s in opensim_refresh_steps if isinstance(s, dict)
         )
-        self.assertIn("python3 tools/opensim/live.py", opensim_refresh_runs)
-        self.assertIn("--strict-budgets", opensim_refresh_runs)
         self.assertIn("--write-baseline build/reports/opensim_workload_baseline_candidate.json", opensim_refresh_runs)
         self.assertIn("--validate-baseline build/reports/opensim_workload_baseline_candidate.json", opensim_refresh_runs)
         self.assertIn(
@@ -6257,6 +6266,8 @@ fi
             log_path,
             filament_method,
             gles_method,
+            filament_crossing_method,
+            gles_crossing_method,
         ) in (
             (
                 PSS_SOAK_BASELINE_REFRESH_YML,
@@ -6265,6 +6276,8 @@ fi
                 "build/reports/pss-soak-gradle.log",
                 "filamentMultiTeleportPssSoakAndTrimReclamation",
                 "glesMultiTeleportPssSoakAndTrimReclamation",
+                "filamentRegionCrossingPssSoakAndTrimReclamation",
+                "glesRegionCrossingPssSoakAndTrimReclamation",
             ),
             (
                 THERMAL_STABILITY_BASELINE_REFRESH_YML,
@@ -6273,6 +6286,8 @@ fi
                 "build/reports/thermal-stability-gradle.log",
                 "filamentThermalStabilityAndDiagnosticsExport",
                 "glesThermalStabilityAndDiagnosticsExport",
+                "filamentRegionCrossingThermalStabilityAndDiagnosticsExport",
+                "glesRegionCrossingThermalStabilityAndDiagnosticsExport",
             ),
         ):
             wf = _load_workflow(workflow_path)
@@ -6284,6 +6299,8 @@ fi
             self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", run_script)
             self.assertIn(filament_method, run_script)
             self.assertIn(gles_method, run_script)
+            self.assertIn(filament_crossing_method, run_script)
+            self.assertIn(gles_crossing_method, run_script)
 
             junit_step = next(
                 s
@@ -6304,6 +6321,10 @@ fi
                 '  slice="filament"\n'
                 'elif [[ "$*" == *"' + gles_method + '"* ]]; then\n'
                 '  slice="gles"\n'
+                'elif [[ "$*" == *"' + filament_crossing_method + '"* ]]; then\n'
+                '  slice="filament-region-crossing"\n'
+                'elif [[ "$*" == *"' + gles_crossing_method + '"* ]]; then\n'
+                '  slice="gles-region-crossing"\n'
                 "fi\n"
                 'junit_dir="app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd"\n'
                 'html_dir="app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd"\n'
@@ -6313,18 +6334,80 @@ fi
                 'printf "<testsuite name=\\"%s\\"/>\\n" "$slice" > "${junit_dir}/TEST-${slice}.xml"\n'
                 'printf "<html>%s</html>\\n" "$slice" > "${html_dir}/${slice}.html"\n'
                 'printf "{\\"slice\\":\\"%s\\"}\\n" "$slice" > "${addl_dir}/${slice}.json"\n'
-                'rc_var="STUB_${slice^^}_RC"\n'
+                'slice_env="${slice//-/_}"\n'
+                'rc_var="STUB_${slice_env^^}_RC"\n'
                 'rc="${!rc_var:-0}"\n'
                 'echo "STUB_SLICE=${slice} RC=${rc}"\n'
                 'exit "$rc"\n'
             )
 
             scenarios = (
-                ("all_pass", {"STUB_UNIT_RC": "0", "STUB_FILAMENT_RC": "0", "STUB_GLES_RC": "0"}, 0),
-                ("unit_fails", {"STUB_UNIT_RC": "1", "STUB_FILAMENT_RC": "0", "STUB_GLES_RC": "0"}, 1),
-                ("filament_fails", {"STUB_UNIT_RC": "0", "STUB_FILAMENT_RC": "137", "STUB_GLES_RC": "0"}, 137),
-                ("gles_fails", {"STUB_UNIT_RC": "0", "STUB_FILAMENT_RC": "0", "STUB_GLES_RC": "2"}, 2),
-                ("all_fail", {"STUB_UNIT_RC": "1", "STUB_FILAMENT_RC": "2", "STUB_GLES_RC": "137"}, 137),
+                (
+                    "all_pass",
+                    {
+                        "STUB_UNIT_RC": "0",
+                        "STUB_FILAMENT_RC": "0",
+                        "STUB_GLES_RC": "0",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "0",
+                        "STUB_GLES_REGION_CROSSING_RC": "0",
+                    },
+                    0,
+                ),
+                (
+                    "unit_fails",
+                    {
+                        "STUB_UNIT_RC": "1",
+                        "STUB_FILAMENT_RC": "0",
+                        "STUB_GLES_RC": "0",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "0",
+                        "STUB_GLES_REGION_CROSSING_RC": "0",
+                    },
+                    1,
+                ),
+                (
+                    "filament_fails",
+                    {
+                        "STUB_UNIT_RC": "0",
+                        "STUB_FILAMENT_RC": "137",
+                        "STUB_GLES_RC": "0",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "0",
+                        "STUB_GLES_REGION_CROSSING_RC": "0",
+                    },
+                    137,
+                ),
+                (
+                    "gles_fails",
+                    {
+                        "STUB_UNIT_RC": "0",
+                        "STUB_FILAMENT_RC": "0",
+                        "STUB_GLES_RC": "2",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "0",
+                        "STUB_GLES_REGION_CROSSING_RC": "0",
+                    },
+                    2,
+                ),
+                (
+                    "filament_region_crossing_fails",
+                    {
+                        "STUB_UNIT_RC": "0",
+                        "STUB_FILAMENT_RC": "0",
+                        "STUB_GLES_RC": "0",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "3",
+                        "STUB_GLES_REGION_CROSSING_RC": "0",
+                    },
+                    3,
+                ),
+                (
+                    "all_fail",
+                    {
+                        "STUB_UNIT_RC": "1",
+                        "STUB_FILAMENT_RC": "2",
+                        "STUB_GLES_RC": "3",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "4",
+                        "STUB_GLES_REGION_CROSSING_RC": "137",
+                    },
+                    137,
+                ),
             )
             for scenario_name, slice_rcs, expected_rc in scenarios:
                 with self.subTest(workflow=workflow_path.name, scenario=scenario_name):
@@ -6363,6 +6446,8 @@ fi
                             ("unit", "STUB_UNIT_RC"),
                             ("filament", "STUB_FILAMENT_RC"),
                             ("gles", "STUB_GLES_RC"),
+                            ("filament-region-crossing", "STUB_FILAMENT_REGION_CROSSING_RC"),
+                            ("gles-region-crossing", "STUB_GLES_REGION_CROSSING_RC"),
                         ):
                             expected_slice_rc = slice_rcs[rc_env_key]
                             self.assertIn(f"STUB_SLICE={slice_name} RC={expected_slice_rc}", log_text)

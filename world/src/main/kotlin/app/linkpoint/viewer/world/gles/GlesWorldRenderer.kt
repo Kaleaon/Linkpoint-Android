@@ -831,7 +831,7 @@ class GlesWorldRenderer(
     internal val silhouetteUniformScratch = FloatArray(3)
     internal val scratchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     internal val scratchObjectDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(16)
-    internal val scratchAffectedObjectIds = HashSet<Long>()
+    internal val scratchAffectedObjectIds = HashSet<app.linkpoint.viewer.world.shared.RegionObjectKey>()
     internal val scratchRevealAvatarIds = ArrayList<Long>()
     internal val pendingTextureIndex = GlesPendingTextureIndex()
     internal val retainedDrawCache = RetainedGlesDrawCache<GlesMeshBuffer>()
@@ -892,6 +892,13 @@ class GlesWorldRenderer(
         userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
         avatarComplexityScale = currentBudget.avatarComplexityScale,
         deviceTier = deviceTier,
+    )
+
+    internal fun effectiveTerrainMaxTextureDimension(
+        caps: GlesSoftwareRendererCapabilities = softwareRendererCaps,
+    ): Int = minOf(
+        caps.maxTerrainArrayDimension.coerceAtLeast(1),
+        textureFetcher.maxDimension.coerceAtLeast(1),
     )
 
     internal fun appliedRenderScalePercent(): Int = (appliedRenderScale * 100f).roundToInt().coerceIn(50, 100)
@@ -1635,7 +1642,10 @@ class GlesWorldRenderer(
             },
             applyGlCleanup = { tier ->
                 val hadAllocatedConstrainedTargets = tier == DeviceTier.CONSTRAINED && hasAllocatedOffscreenPostTargets()
-                envPasses?.updateDeviceTier(tier)
+                envPasses?.updateDeviceTier(
+                    tier = tier,
+                    maxTextureDimension = effectiveTerrainMaxTextureDimension(),
+                )
                 shaders?.updateWarmupPolicy(deviceTier = tier, shadowDetail = shadowDetail)
                 textures?.updateDeviceTier(tier)
                 skyIblManager?.updateDeviceTier(tier)

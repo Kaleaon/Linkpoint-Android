@@ -32,7 +32,7 @@ jobs:
   refresh-thermal-stability-baseline:
     name: Generate Candidate Thermal Stability Baseline
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 110
     permissions:
       contents: read
     steps:
@@ -98,7 +98,7 @@ jobs:
 
       - name: Run canonical thermal stability instrumentation suite
         id: thermal-stability-tests
-        timeout-minutes: 55
+        timeout-minutes: 90
         run: |
           set -euo pipefail
           TEST_CLASS="app.linkpoint.viewer.ThermalStabilityInstrumentationTest"
@@ -112,6 +112,8 @@ jobs:
             --slice "unit=${UNIT_METHODS}" \
             --slice "filament=${TEST_CLASS}#filamentThermalStabilityAndDiagnosticsExport" \
             --slice "gles=${TEST_CLASS}#glesThermalStabilityAndDiagnosticsExport" \
+            --slice "filament-region-crossing=${TEST_CLASS}#filamentRegionCrossingThermalStabilityAndDiagnosticsExport" \
+            --slice "gles-region-crossing=${TEST_CLASS}#glesRegionCrossingThermalStabilityAndDiagnosticsExport" \
             -- \
             -Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true \
             --dependency-verification=strict \
