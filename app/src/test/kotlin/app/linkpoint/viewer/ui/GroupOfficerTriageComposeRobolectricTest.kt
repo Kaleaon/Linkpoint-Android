@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -60,7 +61,7 @@ class GroupOfficerTriageComposeRobolectricTest {
         var filter by mutableStateOf(GroupMemberInactivityFilter.ALL)
         var sortMode by mutableStateOf(GroupMemberSortMode.DEFAULT)
         var selectionMode by mutableStateOf(false)
-        var selectedCount by mutableStateOf(0)
+        var selectedCount by mutableIntStateOf(0)
         var rolesClicked = 0
         var ejectClicked = 0
         var banClicked = 0

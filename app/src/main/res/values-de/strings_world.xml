@@ -1000,6 +1000,9 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">UV-Textur-Zeichenfläche</string>
     <string name="sketchpad_canvas_state">Zoom %1$d %%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">Zoom %1$d %%, %2$s, Schwenkmodus</string>
+    <string name="sketchpad_canvas_state_pen_down">Zoom %1$d %%, %2$s, Stift unten</string>
+    <string name="sketchpad_canvas_state_pen_up">Zoom %1$d %%, %2$s, Stift oben</string>
     <string name="sketchpad_clear_cd">Skizzenblock-Leinwand leeren</string>
     <string name="sketchpad_clear_undo_action">Rückgängig</string>
     <string name="sketchpad_cleared_undo_banner">Leinwand geleert</string>
@@ -1014,6 +1017,8 @@
     <string name="sketchpad_color_teal">Petrol</string>
     <string name="sketchpad_color_violet">Violett</string>
     <string name="sketchpad_color_warm_terracotta">Warmes Terrakotta</string>
+    <string name="sketchpad_mode_draw">Zeichnen</string>
+    <string name="sketchpad_mode_pan">Schwenken</string>
     <string name="sketchpad_opacity_label">Deckkraft</string>
     <string name="sketchpad_promote_action">Hochladen</string>
     <string name="sketchpad_redo_cd">Strich wiederholen</string>
@@ -1021,7 +1026,7 @@
     <string name="sketchpad_reload_retry_action">Erneut versuchen</string>
     <string name="sketchpad_reset_view_cd">Zoom und Ansicht zurücksetzen</string>
     <string name="sketchpad_resolution_status">Leinwand: %1$d×%2$d px (Stufenlimit %3$d px) · L$0 Live-Reload</string>
-    <string name="sketchpad_status_finger_fallback">Tippen zeichnet · 2 Finger schwenken/zoomen · Live-Reloads: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Tippen oder Steuerkreuz zeichnet · 2 Finger oder Schwenkmodus schwenken · Live-Reloads: %1$d</string>
     <string name="sketchpad_status_stylus_active">Eingabestift aktiv (Handballen ignoriert, Finger schwenkt/zoomt) · Live-Reloads: %1$d</string>
     <string name="sketchpad_title">UV-Textur-Skizzenblock</string>
     <string name="sketchpad_tool_brush">Pinsel</string>
@@ -2052,6 +2057,7 @@
     <string name="world_build_refresh_contents_cd">Inhalte aktualisieren</string>
     <string name="world_build_remove_item_cd">Element entfernen</string>
     <string name="world_build_rez_platform_chip">Plattform rezzen (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">Geschätzte Netto-Differenz (Land Impact): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Geschätzter Land Impact (Hinweis): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Nur unverbindliche Schätzung; bei Verbindung ist GetObjectCost des Simulators maßgeblich.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Hinweis-Gewichte — Download: %1$s · Physik: %2$s · Server: %3$s</string>
@@ -4816,8 +4822,14 @@
     <string name="world_parcel_flag_use_ban_list">Bannliste durchsetzen</string>
     <string name="world_parcel_highlight_banner_clear">Löschen</string>
     <string name="world_parcel_highlight_banner_clear_cd">3D-Parzellenobjekt-Hervorhebung löschen</string>
-    <string name="world_parcel_highlight_banner_default">%1$d Parzellenobjekte hervorgehoben</string>
-    <string name="world_parcel_highlight_banner_label_objects">Hervorgehoben: %1$s · %2$d Objekte</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">%1$d Parzellenobjekte hervorgehoben</item>
+        <item quantity="other">%1$d Parzellenobjekte hervorgehoben</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Hervorgehoben: %1$s · %2$d Objekte</item>
+        <item quantity="other">Hervorgehoben: %1$s · %2$d Objekte</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">Hervorgehoben: %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="one">Hervorgehoben: %1$s · %2$d Prim</item>

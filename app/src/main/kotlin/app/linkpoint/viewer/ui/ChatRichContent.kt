@@ -35,7 +35,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
@@ -43,6 +42,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
@@ -790,7 +790,7 @@ internal fun ConferenceParticipantPickerSheet(
         onClose = { if (!isSubmitting) onDismiss() },
         canDismiss = !isSubmitting,
         scrollableBody = false,
-        compactBodyHeaderReserve = 160.dp,
+        compactBodyHeaderReserve = 160.dp * currentEffectiveFontScale().coerceAtLeast(1f),
         modifier = modifier.testTag("conference_participant_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         footer = {

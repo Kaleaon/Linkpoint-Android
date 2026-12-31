@@ -40,7 +40,7 @@ internal inline fun Materials.forEachActiveLitAndMaskedInstance(action: (Materia
         avatarSkinSss = avatarSkinSssInstances.values,
         avatarSkinSssMask = avatarSkinSssMaskInstances.values,
         staticBatchLit = staticBatchLitInstances,
-        terrain = terrainInstance,
+        terrain = terrainInstances,
         isAlive = { safeMaterialNativeObject(it) != 0L },
         action = action,
     )
@@ -57,7 +57,7 @@ internal fun Materials.activeLitAndMaskedIterable(): Iterable<MaterialInstance> 
     for (mi in staticBatchLitInstances) {
         if (safeMaterialNativeObject(mi) != 0L) yield(mi)
     }
-    terrainInstance?.let { mi ->
+    for (mi in terrainInstances) {
         if (safeMaterialNativeObject(mi) != 0L) yield(mi)
     }
 }.asIterable()
@@ -70,7 +70,7 @@ internal fun Materials.relightImpl(l: Lighting) {
     for (mi in staticBatchUnlitInstances) {
         if (safeMaterialNativeObject(mi) != 0L) applyLight(mi, l)
     }
-    unlitTerrainInstance?.let { mi ->
+    for (mi in unlitTerrainInstances) {
         if (safeMaterialNativeObject(mi) != 0L) applyLight(mi, l)
     }
 }
@@ -158,7 +158,7 @@ internal fun Materials.refogImpl(l: Lighting) {
         isHud = { it.hud },
         retiredUnlitInstances = retiredUnlitInstances,
         staticBatchUnlitInstances = staticBatchUnlitInstances,
-        unlitTerrainInstance = unlitTerrainInstance,
+        unlitTerrainInstances = unlitTerrainInstances,
         particleInstances = particleInstances,
         isAlive = { safeMaterialNativeObject(it) != 0L },
         applyWaterFog = { applyFogParams(it, l) },
@@ -185,7 +185,7 @@ internal fun Materials.reaerialFogImpl(plan: FilamentAerialFogPlan, activeLightD
         isHud = { it.hud },
         retiredUnlitInstances = retiredUnlitInstances,
         staticBatchUnlitInstances = staticBatchUnlitInstances,
-        unlitTerrainInstance = unlitTerrainInstance,
+        unlitTerrainInstances = unlitTerrainInstances,
         particleInstances = particleInstances,
         aerialFogOnlyInstances = aerialFogOnlyInstances,
         isAlive = { safeMaterialNativeObject(it) != 0L },

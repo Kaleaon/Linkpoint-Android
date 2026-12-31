@@ -1056,6 +1056,9 @@
     <string name="sketchpad_brush_size_value">%1$d بكسل</string>
     <string name="sketchpad_canvas_cd">لوحة رسم نسيج UV</string>
     <string name="sketchpad_canvas_state">التكبير %1$d%%، %2$s</string>
+    <string name="sketchpad_canvas_state_pan">التكبير %1$d%%، %2$s، وضع التحريك</string>
+    <string name="sketchpad_canvas_state_pen_down">التكبير %1$d%%، %2$s، القلم للأسفل</string>
+    <string name="sketchpad_canvas_state_pen_up">التكبير %1$d%%، %2$s، القلم للأعلى</string>
     <string name="sketchpad_clear_cd">مسح لوحة الرسم</string>
     <string name="sketchpad_clear_undo_action">تراجع</string>
     <string name="sketchpad_cleared_undo_banner">تم مسح اللوحة</string>
@@ -1070,6 +1073,8 @@
     <string name="sketchpad_color_teal">أخضر مائل للأزرق</string>
     <string name="sketchpad_color_violet">بنفسجي</string>
     <string name="sketchpad_color_warm_terracotta">تيراكوتا دافئ</string>
+    <string name="sketchpad_mode_draw">رسم</string>
+    <string name="sketchpad_mode_pan">تحريك</string>
     <string name="sketchpad_opacity_label">الشفافية</string>
     <string name="sketchpad_promote_action">ترقية</string>
     <string name="sketchpad_redo_cd">إعادة الضربة</string>
@@ -1077,7 +1082,7 @@
     <string name="sketchpad_reload_retry_action">إعادة المحاولة</string>
     <string name="sketchpad_reset_view_cd">إعادة تعيين التكبير والتحريك</string>
     <string name="sketchpad_resolution_status">اللوحة: &#x2066;%1$d×%2$d&#x2069; بكسل (حد الفئة %3$d بكسل) · تحديث مباشر &#x2066;L$0&#x2069;</string>
-    <string name="sketchpad_status_finger_fallback">اللمس للرسم · إصبعان للتحريك والتكبير · التحديثات المباشرة: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">اللمس أو أزرار الاتجاه للرسم · إصبعان أو وضع التحريك للتنقل · التحديثات المباشرة: %1$d</string>
     <string name="sketchpad_status_stylus_active">القلم نشط (رفض راحة اليد، الإصبع للتحريك والتكبير) · التحديثات المباشرة: %1$d</string>
     <string name="sketchpad_title">لوحة رسم خامات UV</string>
     <string name="sketchpad_tool_brush">فرشاة</string>
@@ -2380,6 +2385,7 @@
     <string name="world_build_refresh_contents_cd">تحديث المحتويات</string>
     <string name="world_build_remove_item_cd">إزالة العنصر</string>
     <string name="world_build_rez_platform_chip">إنشاء منصة (%1$s م)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">صافي فرق تأثير الأرض الإرشادي: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">تأثير الأرض التقديري (إرشادي): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">تقدير إرشادي فقط؛ قيمة GetObjectCost من المحاكي هي المعتمدة عند الاتصال.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">الأوزان الإرشادية — التنزيل: %1$s · الفيزياء: %2$s · الخادم: %3$s</string>
@@ -5636,8 +5642,22 @@
     <string name="world_parcel_flag_use_ban_list">فرض قائمة الحظر</string>
     <string name="world_parcel_highlight_banner_clear">مسح</string>
     <string name="world_parcel_highlight_banner_clear_cd">مسح تمييز كائنات القطعة ثلاثي الأبعاد</string>
-    <string name="world_parcel_highlight_banner_default">تمييز %1$d من كائنات القطعة</string>
-    <string name="world_parcel_highlight_banner_label_objects">تمييز %1$s · %2$d كائنات</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="zero">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="one">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="two">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="few">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="many">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="other">تمييز %1$d من كائنات القطعة</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="zero">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="one">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="two">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="few">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="many">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="other">تمييز %1$s · %2$d كائنات</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">تمييز %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="zero">تمييز %1$s · %2$d عنصر</item>

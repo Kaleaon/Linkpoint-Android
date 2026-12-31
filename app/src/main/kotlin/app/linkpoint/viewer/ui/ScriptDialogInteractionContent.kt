@@ -4,6 +4,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptDialogMacroHaltReason
@@ -43,6 +45,7 @@ import app.linkpoint.viewer.data.ScriptDialogMacro
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -73,6 +76,31 @@ internal data class ScriptTextBoxByteState(
 
 internal object ScriptDialogLayoutLogic {
     const val GRID_COLUMNS = 3
+    val NARROW_PINNED_GRID_BREAKPOINT = 320.dp
+    val SINGLE_COLUMN_PINNED_LARGE_FONT_BREAKPOINT = 400.dp
+    val SINGLE_COLUMN_PINNED_ULTRA_NARROW_BREAKPOINT = 260.dp
+    val TWO_COLUMN_PINNED_LARGE_FONT_BREAKPOINT = 520.dp
+
+    fun resolveColumnsPerRow(
+        maxWidth: Dp,
+        fontScale: Float,
+        hasPinAction: Boolean,
+    ): Int {
+        if (!hasPinAction) {
+            return if (fontScale >= 1.8f && maxWidth < NARROW_PINNED_GRID_BREAKPOINT) {
+                2
+            } else {
+                GRID_COLUMNS
+            }
+        }
+        return when {
+            maxWidth < SINGLE_COLUMN_PINNED_ULTRA_NARROW_BREAKPOINT -> 1
+            fontScale >= 1.5f && maxWidth < SINGLE_COLUMN_PINNED_LARGE_FONT_BREAKPOINT -> 1
+            maxWidth < NARROW_PINNED_GRID_BREAKPOINT -> 2
+            fontScale >= 1.5f && maxWidth < TWO_COLUMN_PINNED_LARGE_FONT_BREAKPOINT -> 2
+            else -> GRID_COLUMNS
+        }
+    }
 
     /**
      * Arrange visible `llDialog` buttons into rows of up to [GRID_COLUMNS] columns ordered
@@ -276,151 +304,166 @@ internal fun ScriptDialogInteractionContent(
                 )
             }
 
-            val rows = remember(dialog) { ScriptDialogLayoutLogic.buildButtonRows(dialog) }
             val pinnedIndicatorCd = stringResource(R.string.script_dialog_pinned_indicator_cd)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("script_dialog_button_grid"),
-                verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-            ) {
-                rows.forEachIndexed { rowIndex, row ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("script_dialog_button_row_$rowIndex"),
-                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                    ) {
-                        row.forEach { item ->
-                            val isPinned = item.label in pinnedSet
-                            if (onTogglePin != null) {
-                                val selectButtonCd = stringResource(R.string.script_dialog_select_button_cd, item.label)
-                                val longClickLabel = if (isPinned) {
-                                    stringResource(R.string.script_dialog_unpin_action_cd, item.label)
-                                } else {
-                                    stringResource(R.string.script_dialog_pin_action_cd, item.label)
-                                }
-                                val buttonInteractionSource = remember { MutableInteractionSource() }
-                                ThemedSurface(
-                                    shape = look.buttonShape,
-                                    role = ThemedSurfaceRole.CARD,
-                                    containerColor = if (isConnected) {
-                                        cs.surfaceContainerHigh
+            val fontScale = currentEffectiveFontScale()
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val columnsPerRow = ScriptDialogLayoutLogic.resolveColumnsPerRow(
+                    maxWidth = maxWidth,
+                    fontScale = fontScale,
+                    hasPinAction = onTogglePin != null,
+                )
+                val rows = remember(dialog, columnsPerRow) {
+                    val baseRows = ScriptDialogLayoutLogic.buildButtonRows(dialog)
+                    if (columnsPerRow < ScriptDialogLayoutLogic.GRID_COLUMNS) {
+                        baseRows.flatMap { it.chunked(columnsPerRow) }
+                    } else {
+                        baseRows
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("script_dialog_button_grid"),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                ) {
+                    rows.forEachIndexed { rowIndex, row ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("script_dialog_button_row_$rowIndex"),
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                        ) {
+                            row.forEach { item ->
+                                val isPinned = item.label in pinnedSet
+                                if (onTogglePin != null) {
+                                    val selectButtonCd = stringResource(R.string.script_dialog_select_button_cd, item.label)
+                                    val longClickLabel = if (isPinned) {
+                                        stringResource(R.string.script_dialog_unpin_action_cd, item.label)
                                     } else {
-                                        cs.surfaceContainerLow
-                                    },
-                                    contentColor = if (isConnected) {
-                                        cs.onSurface
-                                    } else {
-                                        cs.onSurface.copy(alpha = 0.38f)
-                                    },
-                                    border = if (isPinned) {
-                                        look.borderStroke(
-                                            color = cs.primary,
-                                            enforceContrast = isConnected,
-                                        )
-                                    } else {
-                                        null
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .clip(look.buttonShape),
-                                ) {
-                                    val contentCs = MaterialTheme.colorScheme
-                                    Row(
+                                        stringResource(R.string.script_dialog_pin_action_cd, item.label)
+                                    }
+                                    val buttonInteractionSource = remember { MutableInteractionSource() }
+                                    ThemedSurface(
+                                        shape = look.buttonShape,
+                                        role = ThemedSurfaceRole.CARD,
+                                        containerColor = if (isConnected) {
+                                            cs.surfaceContainerHigh
+                                        } else {
+                                            cs.surfaceContainerLow
+                                        },
+                                        contentColor = if (isConnected) {
+                                            cs.onSurface
+                                        } else {
+                                            cs.onSurface.copy(alpha = 0.38f)
+                                        },
+                                        border = if (isPinned) {
+                                            look.borderStroke(
+                                                color = cs.primary,
+                                                enforceContrast = isConnected,
+                                            )
+                                        } else {
+                                            null
+                                        },
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .clip(look.buttonShape),
                                     ) {
-                                        Box(
+                                        val contentCs = MaterialTheme.colorScheme
+                                        Row(
                                             modifier = Modifier
-                                                .weight(1f)
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .themedInteractiveState(
-                                                    interactionSource = buttonInteractionSource,
-                                                    enabled = isConnected,
-                                                    shape = look.buttonShape,
-                                                )
-                                                .audioCombinedClickable(
-                                                    interactionSource = buttonInteractionSource,
-                                                    indication = LocalIndication.current,
-                                                    enabled = isConnected,
-                                                    role = Role.Button,
-                                                    onClickLabel = selectButtonCd,
-                                                    onLongClickLabel = longClickLabel,
-                                                    onClick = { onSelectButton(item.wireIndex) },
-                                                    onLongClick = { onTogglePin(item.label) },
-                                                )
-                                                .padding(
-                                                    start = look.densityTokens.compactSpacing,
-                                                    end = look.densityTokens.microSpacing,
-                                                    top = look.densityTokens.controlVerticalPadding,
-                                                    bottom = look.densityTokens.controlVerticalPadding,
-                                                )
-                                                .testTag("script_dialog_button_${item.wireIndex}"),
-                                            contentAlignment = Alignment.Center,
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 48.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Text(
-                                                text = item.label,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                textAlign = TextAlign.Center,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        ThemedIconButton(
-                                            onClick = { onTogglePin(item.label) },
-                                            enabled = isConnected,
-                                            checked = isPinned,
-                                            stateDescription = if (isPinned) pinnedIndicatorCd else null,
-                                            activeContainer = false,
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("script_dialog_button_pin_${item.wireIndex}"),
-                                        ) {
-                                            Icon(
-                                                imageVector = LinkpointIcons.Action.Pin,
-                                                contentDescription = longClickLabel,
-                                                tint = when {
-                                                    !isConnected -> contentCs.onSurface.copy(alpha = 0.38f)
-                                                    isPinned -> contentCs.primary
-                                                    else -> contentCs.onSurfaceVariant
-                                                },
+                                            Box(
                                                 modifier = Modifier
-                                                    .size(16.dp)
-                                                    .then(
-                                                        if (isPinned) {
-                                                            Modifier.testTag("script_dialog_button_pin_indicator_${item.wireIndex}")
-                                                        } else {
-                                                            Modifier
-                                                        },
-                                                    ),
-                                            )
+                                                    .weight(1f)
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .themedInteractiveState(
+                                                        interactionSource = buttonInteractionSource,
+                                                        enabled = isConnected,
+                                                        shape = look.buttonShape,
+                                                    )
+                                                    .audioCombinedClickable(
+                                                        interactionSource = buttonInteractionSource,
+                                                        indication = LocalIndication.current,
+                                                        enabled = isConnected,
+                                                        role = Role.Button,
+                                                        onClickLabel = selectButtonCd,
+                                                        onLongClickLabel = longClickLabel,
+                                                        onClick = { onSelectButton(item.wireIndex) },
+                                                        onLongClick = { onTogglePin(item.label) },
+                                                    )
+                                                    .padding(
+                                                        start = look.densityTokens.compactSpacing,
+                                                        end = look.densityTokens.microSpacing,
+                                                        top = look.densityTokens.controlVerticalPadding,
+                                                        bottom = look.densityTokens.controlVerticalPadding,
+                                                    )
+                                                    .testTag("script_dialog_button_${item.wireIndex}"),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = item.label,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            ThemedIconButton(
+                                                onClick = { onTogglePin(item.label) },
+                                                enabled = isConnected,
+                                                checked = isPinned,
+                                                stateDescription = if (isPinned) pinnedIndicatorCd else null,
+                                                activeContainer = false,
+                                                modifier = Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .testTag("script_dialog_button_pin_${item.wireIndex}"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = LinkpointIcons.Action.Pin,
+                                                    contentDescription = longClickLabel,
+                                                    tint = when {
+                                                        !isConnected -> contentCs.onSurface.copy(alpha = 0.38f)
+                                                        isPinned -> contentCs.primary
+                                                        else -> contentCs.onSurfaceVariant
+                                                    },
+                                                    modifier = Modifier
+                                                        .size(16.dp)
+                                                        .then(
+                                                            if (isPinned) {
+                                                                Modifier.testTag("script_dialog_button_pin_indicator_${item.wireIndex}")
+                                                            } else {
+                                                                Modifier
+                                                            },
+                                                        ),
+                                                )
+                                            }
                                         }
                                     }
-                                }
-                            } else {
-                                ThemedButton(
-                                    onClick = { onSelectButton(item.wireIndex) },
-                                    enabled = isConnected,
-                                    variant = ThemedButtonVariant.TONAL,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("script_dialog_button_${item.wireIndex}"),
-                                ) {
-                                    Text(
-                                        text = item.label,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                } else {
+                                    ThemedButton(
+                                        onClick = { onSelectButton(item.wireIndex) },
+                                        enabled = isConnected,
+                                        variant = ThemedButtonVariant.TONAL,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("script_dialog_button_${item.wireIndex}"),
+                                    ) {
+                                        Text(
+                                            text = item.label,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
-                        }
-                        repeat(ScriptDialogLayoutLogic.GRID_COLUMNS - row.size) {
-                            Spacer(Modifier.weight(1f))
+                            repeat((columnsPerRow - row.size).coerceAtLeast(0)) {
+                                Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
                 }

@@ -313,6 +313,7 @@
     <string name="core_disconnect_simulator_unresponsive">Verbindung zum Simulator verloren (keine Antwort)</string>
     <string name="core_error_capability_unavailable">Diese Funktion ist in dieser Region derzeit nicht verfügbar.</string>
     <string name="core_error_generic">Etwas ist schiefgelaufen. Bitte versuche es erneut.</string>
+    <string name="core_error_insufficient_permissions">Zugriff verweigert (unzureichende Berechtigungen).</string>
     <string name="core_error_offline">Der Server ist nicht erreichbar. Prüfe deine Internetverbindung und versuche es erneut.</string>
     <string name="core_error_server_request_failed">Der Server konnte diese Anfrage nicht abschließen. Bitte versuche es erneut.</string>
     <string name="core_error_timeout">Zeitüberschreitung bei der Anfrage. Bitte versuche es erneut.</string>
@@ -352,6 +353,7 @@
     <string name="core_notice_ancestor_contains_worn_item_add_object">Der Ordner %1$s enthält das getragene, nicht kopierbare Objekt %2$s und kann nicht zu einem Objekt hinzugefügt werden. Ziehe es zuerst aus oder löse es.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">Der Ordner %1$s enthält den getragenen Gegenstand %2$s und kann nicht gelöscht werden. Lege ihn zuerst ab.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">Der Ordner %1$s enthält den getragenen Gegenstand %2$s und kann nicht geleert werden. Lege ihn zuerst ab.</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">Der Ordner %1$s enthält das getragene, nicht kopierbare Objekt %2$s und kann nicht gerezzt werden. Ziehe es zuerst aus oder löse es.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">Der Ordner %1$s enthält das getragene, nicht kopierbare Objekt %2$s und kann nicht geteilt werden. Ziehe es zuerst aus oder löse es.</string>
     <string name="core_notice_attachment_limit_reached">Anhang-Limit erreicht (%1$d / %2$d). Löse erst ein Objekt ab, bevor du ein weiteres hinzufügst.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
@@ -590,6 +592,8 @@
     <string name="core_notice_worn_item_cannot_add_object_generic">Getragene, nicht kopierbare Objekte können nicht zu einem Objekt hinzugefügt werden. Ziehe das getragene Objekt zuerst aus oder löse es.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s wird derzeit getragen und kann nicht gelöscht werden. Lege es zuerst ab.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Getragene Gegenstände können nicht gelöscht werden. Lege sie zuerst ab.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s wird derzeit getragen und kann ohne Kopierberechtigung nicht gerezzt werden. Ziehe es zuerst aus oder löse es.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">Getragene, nicht kopierbare Objekte können nicht gerezzt werden. Ziehe das getragene Objekt zuerst aus oder löse es.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s wird derzeit getragen und kann ohne Kopierberechtigung nicht geteilt werden. Ziehe es zuerst aus oder löse es.</string>
     <string name="core_notice_worn_item_cannot_share_generic">Getragene, nicht kopierbare Objekte können nicht geteilt werden. Ziehe das getragene Objekt zuerst aus oder löse es.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s wird derzeit getragen und kann nicht in den Papierkorb verschoben werden. Lege es zuerst ab.</string>

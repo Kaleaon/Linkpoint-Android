@@ -353,6 +353,7 @@
     <string name="core_disconnect_simulator_unresponsive">فُقد الاتصال بالمحاكي (لا توجد استجابة)</string>
     <string name="core_error_capability_unavailable">هذه الميزة غير متوفرة حالياً في هذه المنطقة.</string>
     <string name="core_error_generic">حدث خطأ ما. يُرجى المحاولة مرة أخرى.</string>
+    <string name="core_error_insufficient_permissions">تم رفض الوصول (أذونات غير كافية).</string>
     <string name="core_error_offline">تعذر الوصول إلى الخادم. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.</string>
     <string name="core_error_server_request_failed">تعذر على الخادم إكمال هذا الطلب. يُرجى المحاولة مرة أخرى.</string>
     <string name="core_error_timeout">انتهت مهلة الطلب. يُرجى المحاولة مرة أخرى.</string>
@@ -392,6 +393,7 @@
     <string name="core_notice_ancestor_contains_worn_item_add_object">يحتوي المجلد %1$s على العنصر المرتدى غير القابل للنسخ %2$s ولا يمكن إضافته إلى كائن. اخلعه أو افصله أولاً.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن حذفه. انزعه أو افصله أولاً.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن إفراغه. انزعه أو افصله أولاً.</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">يحتوي المجلد %1$s على العنصر المرتدى غير القابل للنسخ %2$s ولا يمكن وضعه في العالم. اخلعه أو افصله أولاً.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">يحتوي المجلد %1$s على العنصر المرتدى غير القابل للنسخ %2$s ولا يمكن مشاركته. اخلعه أو افصله أولاً.</string>
     <string name="core_notice_attachment_limit_reached">تم بلوغ حد الملحقات (&#x2066;%1$d / %2$d&#x2069;). افصل عنصرًا قبل إضافة آخر.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
@@ -670,6 +672,8 @@
     <string name="core_notice_worn_item_cannot_add_object_generic">لا يمكن إضافة العناصر المرتداة غير القابلة للنسخ إلى كائن. اخلع العنصر المرتدى أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_delete">العنصر %1$s مرتدى حالياً ولا يمكن حذفه. انزعه أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">لا يمكن حذف العناصر المرتداة. انزع العنصر أو افصله أولاً.</string>
+    <string name="core_notice_worn_item_cannot_rez">العنصر %1$s قيد الارتداء حاليًا ولا يمكن وضعه في العالم دون إذن النسخ. اخلعه أو افصله أولاً.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">لا يمكن وضع العناصر المرتداة غير القابلة للنسخ في العالم. اخلع العنصر المرتدى أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_share">العنصر %1$s قيد الارتداء حاليًا ولا يمكن مشاركته دون إذن النسخ. اخلعه أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_share_generic">لا يمكن مشاركة العناصر المرتداة غير القابلة للنسخ. اخلع العنصر المرتدى أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_trash">العنصر %1$s مرتدى حالياً ولا يمكن نقله إلى سلة المهملات. انزعه أو افصله أولاً.</string>

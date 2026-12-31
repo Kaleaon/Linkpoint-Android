@@ -427,7 +427,7 @@ internal class WorldScreenState(
     var measurePointA by mutableStateOf<Vec3?>(null)
     var measurePointB by mutableStateOf<Vec3?>(null)
     var measureShowAvatarSilhouette by mutableStateOf(false)
-    var measureAvatarHeightMeters by mutableStateOf(
+    var measureAvatarHeightMeters by mutableFloatStateOf(
         app.linkpoint.viewer.world.shared.ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS,
     )
     var terrainSculptAction by mutableStateOf(app.linkpoint.core.model.TerraformAction.RAISE)

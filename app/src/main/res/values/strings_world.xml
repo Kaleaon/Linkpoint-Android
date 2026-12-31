@@ -1002,6 +1002,9 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">UV texture drawing canvas</string>
     <string name="sketchpad_canvas_state">Zoom %1$d%%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">Zoom %1$d%%, %2$s, Pan mode</string>
+    <string name="sketchpad_canvas_state_pen_down">Zoom %1$d%%, %2$s, Pen down</string>
+    <string name="sketchpad_canvas_state_pen_up">Zoom %1$d%%, %2$s, Pen up</string>
     <string name="sketchpad_clear_cd">Clear sketchpad canvas</string>
     <string name="sketchpad_clear_undo_action">Undo</string>
     <string name="sketchpad_cleared_undo_banner">Canvas cleared</string>
@@ -1016,6 +1019,8 @@
     <string name="sketchpad_color_teal">Teal</string>
     <string name="sketchpad_color_violet">Violet</string>
     <string name="sketchpad_color_warm_terracotta">Warm terracotta</string>
+    <string name="sketchpad_mode_draw">Draw</string>
+    <string name="sketchpad_mode_pan">Pan</string>
     <string name="sketchpad_opacity_label">Opacity</string>
     <string name="sketchpad_promote_action">Promote</string>
     <string name="sketchpad_redo_cd">Redo stroke</string>
@@ -1023,7 +1028,7 @@
     <string name="sketchpad_reload_retry_action">Retry</string>
     <string name="sketchpad_reset_view_cd">Reset zoom and pan</string>
     <string name="sketchpad_resolution_status">Canvas: %1$d×%2$d px (tier cap %3$d px) · L$0 live reload</string>
-    <string name="sketchpad_status_finger_fallback">Touch draws · 2-finger pan/zoom · Live reloads: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Touch or D-pad draws · 2-finger or Pan mode pans · Live reloads: %1$d</string>
     <string name="sketchpad_status_stylus_active">Stylus active (palm rejected, finger pans/zooms) · Live reloads: %1$d</string>
     <string name="sketchpad_title">UV Texture Sketchpad</string>
     <string name="sketchpad_tool_brush">Brush</string>
@@ -2062,6 +2067,7 @@
     <string name="world_build_refresh_contents_cd">Refresh contents</string>
     <string name="world_build_remove_item_cd">Remove item</string>
     <string name="world_build_rez_platform_chip">Rez Platform (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">Net advisory Land Impact delta: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Advisory est. Land Impact: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Advisory estimate only; simulator GetObjectCost is authoritative when connected.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Advisory weights — Download: %1$s · Physics: %2$s · Server: %3$s</string>
@@ -4836,8 +4842,14 @@
     <string name="world_parcel_flag_use_ban_list">Enforce Ban List</string>
     <string name="world_parcel_highlight_banner_clear">Clear</string>
     <string name="world_parcel_highlight_banner_clear_cd">Clear 3D parcel object highlight</string>
-    <string name="world_parcel_highlight_banner_default">Highlighting %1$d parcel objects</string>
-    <string name="world_parcel_highlight_banner_label_objects">Highlighting %1$s · %2$d objects</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">Highlighting %1$d parcel object</item>
+        <item quantity="other">Highlighting %1$d parcel objects</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Highlighting %1$s · %2$d object</item>
+        <item quantity="other">Highlighting %1$s · %2$d objects</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">Highlighting %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="one">Highlighting %1$s · %2$d prim</item>

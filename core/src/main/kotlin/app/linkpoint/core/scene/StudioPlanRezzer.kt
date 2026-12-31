@@ -52,6 +52,7 @@ class StudioPlanRezCoordinator(
     private val assetBatchConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
     private val pngCodec: LocalTexturePngCodec = MinimalRgbaPngCodec,
     private val transcodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val localMeshRegistry: LocalMeshRegistry? = session.localMeshes,
 ) {
     private val primCorrelator = RezzedPrimCorrelator(
         session = session,
@@ -112,6 +113,7 @@ class StudioPlanRezCoordinator(
         targetParcelBudget: Int? = null,
         rlvaAllowsRez: Boolean = session.rlvaAllowsRez,
         rlvaAllowsEdit: Boolean = session.rlvaAllowsEdit,
+        deletionPolicy: StudioBuildDeletionPolicy = StudioBuildDeletionPolicy.UNTRACK_ONLY,
     ): StudioPlanPreflightResult {
         val verifiedManifest = (manifest ?: loadManifest(project, provenance))?.takeIf { it.matchesProvenance(provenance) }
         val reconcilePlan = if (verifiedManifest != null) {
@@ -120,7 +122,7 @@ class StudioPlanRezCoordinator(
             null
         }
         val requiredNewPrims = reconcilePlan?.primsToRezCount ?: project.prims.size
-        val existingLiveLandImpact = reconcilePlan?.let { estimateExistingLiveLandImpact(it) }
+        val existingLiveLandImpact = reconcilePlan?.let { estimateExistingLiveLandImpact(it, deletionPolicy = deletionPolicy) }
         return evaluateStudioProjectPreflight(
             connectionState = session.state.value,
             parcel = session.parcel.value,
@@ -138,27 +140,54 @@ class StudioPlanRezCoordinator(
             hasObjectMediaCapability = session.hasObjectMediaCapability,
             promotedTextureIds = verifiedManifest?.promotedTextureUuids()?.keys.orEmpty(),
             existingLiveLandImpact = existingLiveLandImpact,
+            localMeshRegistry = localMeshRegistry,
         )
     }
 
-    private fun estimateExistingLiveLandImpact(reconcilePlan: StudioBuildReconcilePlan): Int? {
+    private fun estimateExistingLiveLandImpact(
+        reconcilePlan: StudioBuildReconcilePlan,
+        deletionPolicy: StudioBuildDeletionPolicy = StudioBuildDeletionPolicy.UNTRACK_ONLY,
+    ): Int? {
         val liveObjects = ArrayList<SimObject>()
+        val seenLocalIds = HashSet<Long>()
         val scriptCountsByLocalId = HashMap<Long, Int>()
+        val cachedTaskInventories = session.taskInventories.value
+
+        fun addLiveObject(liveObj: SimObject) {
+            if (!seenLocalIds.add(liveObj.localId)) return
+            val _ = liveObjects.add(liveObj)
+            val scriptCount = liveObj.fullId
+                ?.let { cachedTaskInventories[it] }
+                ?.count { it.isScript }
+                ?: 0
+            if (scriptCount > 0) {
+                scriptCountsByLocalId[liveObj.localId] = scriptCount
+            }
+        }
+
         for (item in reconcilePlan.items) {
             if (item.kind == StudioBuildReconcileActionKind.REZ_NEW) continue
             val liveObj = item.existingFullId?.let { session.scene.findByFullId(it) }
                 ?: item.existingLocalId?.let { session.scene.get(it) }
                 ?: continue
-            val _ = liveObjects.add(liveObj)
-            val scriptCount = item.prim.taskInventory.count { it.isScript }
-            if (scriptCount > 0) {
-                scriptCountsByLocalId[liveObj.localId] = scriptCount
+            addLiveObject(liveObj)
+        }
+        if (deletionPolicy == StudioBuildDeletionPolicy.DELETE_REMOTE) {
+            for (removed in reconcilePlan.removedItems) {
+                if (!removed.isLiveInScene) continue
+                val liveObj = removed.existingFullId?.let { session.scene.findByFullId(it) }
+                    ?: removed.existingLocalId?.let { session.scene.get(it) }
+                    ?: continue
+                addLiveObject(liveObj)
             }
         }
         if (liveObjects.isEmpty()) return null
         return OfflineLandImpactEstimator.estimateScene(
             objects = liveObjects,
             scriptCountsByLocalId = scriptCountsByLocalId,
+            hasPbrOverride = { obj -> session.scene.overridesFor(obj.localId)?.isNotEmpty() == true },
+            hasLegacyMaterialOverride = { obj -> session.scene.localLegacyMaterialsFor(obj.localId)?.isNotEmpty() == true },
+            meshGeometryProvider = OfflineLandImpactEstimator.meshGeometryProvider(localMeshRegistry),
         ).landImpact
     }
 
@@ -373,6 +402,7 @@ class StudioPlanRezCoordinator(
                 hasRenderMaterialsCapability = session.hasRenderMaterialsCapability,
                 hasObjectMediaCapability = session.hasObjectMediaCapability,
                 promotedTextureIds = initialPromotedTextures.keys,
+                localMeshRegistry = localMeshRegistry,
             ),
         )
 
@@ -391,7 +421,8 @@ class StudioPlanRezCoordinator(
             hasRenderMaterialsCapability = session.hasRenderMaterialsCapability,
             hasObjectMediaCapability = session.hasObjectMediaCapability,
             promotedTextureIds = initialPromotedTextures.keys,
-            existingLiveLandImpact = estimateExistingLiveLandImpact(initialPlan),
+            existingLiveLandImpact = estimateExistingLiveLandImpact(initialPlan, deletionPolicy = deletionPolicy),
+            localMeshRegistry = localMeshRegistry,
         )
         if (!preflight.canRez) {
             return StudioPlanRezOutcome.Blocked(preflight)
@@ -450,6 +481,40 @@ class StudioPlanRezCoordinator(
             return StudioPlanRezOutcome.Blocked(
                 preflight.copy(blockers = preflight.blockers + uploadFeeBlocker),
             )
+        }
+
+        // Fail closed before Phase 1: if promoting queued bundled/local assets will cause any
+        // previously synced prim to require an in-place update, require explicit approval before
+        // spending L$ upload fees.
+        if (initialManifest != null &&
+            !approveInPlaceUpdates &&
+            (textureUploadQueue.isNotEmpty() || materialUploadQueue.isNotEmpty())
+        ) {
+            val predictedPromotedTextures = LinkedHashMap<UUID, UUID>(initialPromotedTextures)
+            for (texture in textureUploadQueue) {
+                predictedPromotedTextures[texture.localTextureId] = syntheticPredictedAssetUuid(texture.localTextureId)
+            }
+            val predictedPromotedMaterials = LinkedHashMap<UUID, UUID>(initialPromotedMaterials)
+            for (materialId in materialUploadQueue) {
+                predictedPromotedMaterials[materialId] = syntheticPredictedAssetUuid(materialId)
+            }
+            val predictedPlan = planReconciliation(
+                project = project,
+                manifest = initialManifest,
+                provenance = manifestProvenance,
+                anchorOverride = initialPlan.anchorPosition,
+                promotedTextures = predictedPromotedTextures,
+                promotedMaterials = predictedPromotedMaterials,
+                relativeToRoot = relativeToRoot,
+            )
+            if (predictedPlan != null && predictedPlan.updateCount > 0) {
+                return StudioPlanRezOutcome.Blocked(
+                    preflight.copy(
+                        blockers = preflight.blockers +
+                            StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired(predictedPlan.updateCount),
+                    ),
+                )
+            }
         }
 
         val primActionsCount = initialPlan.items.count { item ->
@@ -617,6 +682,15 @@ class StudioPlanRezCoordinator(
                 ) ?: initialPlan
             } else {
                 initialPlan
+            }
+
+            if (reconcilePlan.updateCount > 0 && !approveInPlaceUpdates) {
+                return StudioPlanRezOutcome.Blocked(
+                    preflight.copy(
+                        blockers = preflight.blockers +
+                            StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired(reconcilePlan.updateCount),
+                    ),
+                )
             }
 
             if (reconcilePlan.hasConflicts && conflictResolution == StudioBuildConflictResolution.PAUSE_ON_CONFLICT) {
@@ -1570,6 +1644,11 @@ class StudioPlanRezCoordinator(
             z = (anchor.z + (worldPosition.z - rootOrigin.z)).coerceIn(0f, MAX_REGION_Z),
         )
     }
+
+    private fun syntheticPredictedAssetUuid(localId: UUID): UUID = UUID(
+        localId.mostSignificantBits xor -1L,
+        localId.leastSignificantBits xor -1L,
+    )
 
     companion object {
         const val DEFAULT_REZ_OBJECT_TIMEOUT_MS: Long = RezzedPrimCorrelator.DEFAULT_REZ_OBJECT_TIMEOUT_MS

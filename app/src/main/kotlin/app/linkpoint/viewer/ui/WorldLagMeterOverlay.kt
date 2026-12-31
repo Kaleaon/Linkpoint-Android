@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -60,7 +61,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PipBoySegmentedPhosphorGauge
@@ -116,6 +119,7 @@ internal fun WorldLagMeterOverlay(
     val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
     val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
     val isCyberpunk = layout.navChrome == NavChrome.CYBERPUNK
+    val isArtDeco = layout.navChrome == NavChrome.LEFT_RAIL
     var internalExpanded by rememberSaveable { mutableStateOf(initialExpanded) }
     val isExpanded = expanded ?: internalExpanded
     val setExpanded: (Boolean) -> Unit = { next ->
@@ -276,6 +280,22 @@ internal fun WorldLagMeterOverlay(
                         .height(if (isCompactBudget) 3.dp else (4f * clampedScale).dp)
                         .testTag("world_lag_meter_cyberpunk_telemetry_rule"),
                 )
+            } else if (isArtDeco) {
+                val isLive = assessment.freshness == SimStatsFreshness.LIVE
+                val ruleAccent = if (isLive) accentColor else cs.onSurfaceVariant
+                ArtDecoRuleHeaderDivider(
+                    metallic = lp.metallic,
+                    fallbackAccent = ruleAccent,
+                    showSteppedTicks = !isCompactBudget,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier
+                        .padding(
+                            start = (10f * clampedScale).dp,
+                            end = (10f * clampedScale).dp,
+                            top = if (isCompactBudget) 2.dp else (6f * clampedScale).dp,
+                        )
+                        .testTag("world_lag_meter_art_deco_header_rule"),
+                )
             }
             LagMeterHeaderRow(
                 worldStats = worldStats,
@@ -289,7 +309,19 @@ internal fun WorldLagMeterOverlay(
                 compactBudget = isCompactBudget,
             )
             if (isExpanded) {
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                if (isArtDeco) {
+                    val isLive = assessment.freshness == SimStatsFreshness.LIVE
+                    val ruleAccent = if (isLive) accentColor else cs.onSurfaceVariant
+                    ArtDecoRuleHeaderDivider(
+                        metallic = lp.metallic,
+                        fallbackAccent = ruleAccent,
+                        showSteppedTicks = true,
+                        surfaceBackground = look.viewportOverlaySurface,
+                        modifier = Modifier.testTag("world_lag_meter_art_deco_divider"),
+                    )
+                } else {
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                }
                 val bodyHeightModifier = if (maxHeight != Dp.Unspecified) {
                     Modifier.weight(1f, fill = false)
                 } else {
@@ -413,21 +445,10 @@ private fun LagMeterHeaderRow(
     val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
     val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = (10f * scale).dp,
-                end = (2f * scale).dp,
-                top = if (compactBudget) 1.dp else (4f * scale).dp,
-                bottom = if (compactBudget) 1.dp else (4f * scale).dp,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy((density.listSpacing.value * scale / 2f).dp),
-    ) {
+    val fontScale = currentEffectiveFontScale()
+    val headerIndicators: @Composable (Modifier, Boolean) -> Unit = { flowModifier, allowWrap ->
         FlowRow(
-            modifier = Modifier
-                .weight(1f)
+            modifier = flowModifier
                 .defaultMinSize(minHeight = HUD_MIN_TOUCH_TARGET)
                 .audioClickable(role = Role.Button, onClick = onToggleExpanded)
                 .linkpointExpandableState(
@@ -451,6 +472,7 @@ private fun LagMeterHeaderRow(
                 severityLabel = localizedLagSeverityLabel(assessment.client.severity),
                 textStyle = indicatorTextStyle,
                 scale = scale,
+                allowWrap = allowWrap,
             )
             LagStatusIndicator(
                 text = networkChipText,
@@ -466,6 +488,7 @@ private fun LagMeterHeaderRow(
                 severityLabel = localizedLagSeverityLabel(assessment.network.severity),
                 textStyle = indicatorTextStyle,
                 scale = scale,
+                allowWrap = allowWrap,
             )
             LagStatusIndicator(
                 text = serverChipText,
@@ -481,8 +504,11 @@ private fun LagMeterHeaderRow(
                 severityLabel = localizedLagSeverityLabel(assessment.server.severity),
                 textStyle = indicatorTextStyle,
                 scale = scale,
+                allowWrap = allowWrap,
             )
         }
+    }
+    val headerButtons: @Composable () -> Unit = {
         ThemedIconButton(
             onClick = onToggleExpanded,
             stateDescription = if (expanded) {
@@ -515,7 +541,51 @@ private fun LagMeterHeaderRow(
             )
         }
     }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val stackControlsAbove = fontScale >= 1.5f || (maxWidth < LAG_METER_STACK_CONTROLS_MIN_WIDTH && fontScale > 1.0f)
+        if (stackControlsAbove) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = (10f * scale).dp,
+                        end = (6f * scale).dp,
+                        top = if (compactBudget) 1.dp else (4f * scale).dp,
+                        bottom = if (compactBudget) 1.dp else (4f * scale).dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy((2f * scale).dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    headerButtons()
+                }
+                headerIndicators(Modifier.fillMaxWidth(), true)
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = (10f * scale).dp,
+                        end = (2f * scale).dp,
+                        top = if (compactBudget) 1.dp else (4f * scale).dp,
+                        bottom = if (compactBudget) 1.dp else (4f * scale).dp,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy((density.listSpacing.value * scale / 2f).dp),
+            ) {
+                headerIndicators(Modifier.weight(1f), false)
+                headerButtons()
+            }
+        }
+    }
 }
+
+private val LAG_METER_STACK_CONTROLS_MIN_WIDTH: Dp = 260.dp
 
 @Composable
 private fun LagStatusIndicator(
@@ -526,6 +596,7 @@ private fun LagStatusIndicator(
     severityLabel: String,
     textStyle: TextStyle,
     scale: Float,
+    allowWrap: Boolean = false,
 ) {
     val badgeShape = LocalLinkpointLook.current.badgeShape
     Row(
@@ -545,7 +616,7 @@ private fun LagStatusIndicator(
             text = text,
             style = textStyle,
             color = textColor,
-            maxLines = 1,
+            maxLines = if (allowWrap) Int.MAX_VALUE else 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -612,13 +683,13 @@ private fun LagMeterCauseSection(
     val headingColor = tintedColors?.textTint ?: ColorContrast.ensureMinContrast(
         fg = cs.onSurfaceVariant,
         bg = effectiveBg,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = resolvedLook.textFloor,
     )
     val iconTint = tintedColors?.iconTint ?: accentColor
     val bodyTextColor = ColorContrast.ensureMinContrast(
         fg = cs.onSurface,
         bg = effectiveBg,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = resolvedLook.textFloor,
     )
 
     val regionLabel = regionName?.takeIf { it.isNotBlank() }

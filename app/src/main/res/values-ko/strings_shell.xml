@@ -1440,6 +1440,7 @@
     <string name="shell_desktop_shortcut_build_rotate">회전</string>
     <string name="shell_desktop_shortcut_build_stretch">늘리기</string>
     <string name="shell_desktop_shortcut_command_palette">명령 팔레트</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">사이드 패널 전환</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">창 및 패널 전환</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">창 및 패널 역순 전환</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">진단 및 통계</string>
@@ -1891,7 +1892,7 @@
     <string name="shell_notification_center_destination_host">대상 호스트: %1$s</string>
     <string name="shell_notification_center_dismiss">닫기</string>
     <string name="shell_notification_center_do_not_disturb">을 얻지 말라</string>
-    <string name="shell_notification_center_from">부터: %1$s</string>
+    <string name="shell_notification_center_from">보낸 사람: %1$s</string>
     <string name="shell_notification_center_grant">주요 특징</string>
     <string name="shell_notification_center_join_chat">채팅 참여</string>
     <string name="shell_notification_center_join_group">그룹 가입</string>
@@ -2024,6 +2025,7 @@
     <string name="shell_slurl_webview_renderer_closed">웹 미리보기 렌더러가 닫혔습니다 — 새로고침 또는 브라우저에서 열기를 탭하세요.</string>
     <string name="shell_soft_key_back">뒤로</string>
     <string name="shell_soft_key_close">닫기</string>
+    <string name="shell_soft_key_dismiss">닫기</string>
     <string name="shell_soft_key_options">옵션</string>
     <string name="shell_soft_key_select">선택</string>
     <string name="shell_split_cockpit_pane_search">검색</string>
@@ -2161,7 +2163,6 @@
     <string name="split_detail_inventory_trash_confirm_body">“%1$s”을(를) 휴지통으로 이동할까요?</string>
     <string name="split_detail_inventory_trash_failed">“%1$s”을(를) 휴지통으로 이동하지 못했습니다</string>
     <string name="split_detail_inventory_trashed_notice">“%1$s”을(를) 휴지통으로 이동했습니다</string>
-    <string name="split_detail_inventory_wear_failed">“%1$s”을(를) 착용하지 못했습니다</string>
     <string name="split_detail_label_area">면적</string>
     <string name="split_detail_label_balance">잔액</string>
     <string name="split_detail_label_blocked_objects">오브젝트</string>
@@ -2217,6 +2218,7 @@
     <string name="tab_friends">친구</string>
     <string name="tab_groups">그룹</string>
     <string name="tab_inventory">인벤토리</string>
+    <string name="tab_inventory_compact">아이템</string>
     <string name="tab_map">지도</string>
     <string name="tab_more">더보기</string>
     <string name="tab_mute_list">차단 목록</string>
