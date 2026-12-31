@@ -809,7 +809,10 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
             val app = faceApp(o, f)
             apps += app
             val pbr = if (o.isAvatar) null else resolvePbr(o, f, sceneStore)
-            val mediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+            val rawMediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+            val mediaId = resolveResidentMediaTextureId(rawMediaId) {
+                gpuTextures.getResidentMedia(it, TextureColorSpace.SRGB)
+            }
             val rawTexId = effectiveBaseColorTexture(pbr, if (app?.hasTexture == true) app.textureId else null, mediaId)
             val resolvedBase = if (o.isAvatar) {
                 null
