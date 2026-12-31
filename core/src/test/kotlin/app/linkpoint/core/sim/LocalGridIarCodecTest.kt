@@ -299,6 +299,96 @@ class LocalGridIarCodecTest {
     }
 
     @Test
+    fun `subtreeItemCounts counts direct and nested descendant items including empty folders`() {
+        val rootId = UUID.randomUUID()
+        val outfitsId = UUID.randomUUID()
+        val winterId = UUID.randomUUID()
+        val coatsId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+        val propsId = UUID.randomUUID()
+        val emptyId = UUID.randomUUID()
+
+        val parsed = IarInspectResult(
+            majorVersion = 0,
+            minorVersion = 3,
+            creatorName = "Ada Creator",
+            createdAtEpochSec = 1_700_000_000L,
+            rootFolderId = rootId,
+            folders = listOf(
+                IarArchiveFolder(id = outfitsId, parentId = rootId, name = "Outfits", path = "inventory/Outfits"),
+                IarArchiveFolder(id = winterId, parentId = outfitsId, name = "Winter", path = "inventory/Outfits/Winter"),
+                IarArchiveFolder(id = coatsId, parentId = winterId, name = "Coats", path = "inventory/Outfits/Winter/Coats"),
+                IarArchiveFolder(id = objectsId, parentId = rootId, name = "Objects", path = "inventory/Objects"),
+                IarArchiveFolder(id = propsId, parentId = objectsId, name = "Props", path = "inventory/Objects/Props"),
+                IarArchiveFolder(id = emptyId, parentId = rootId, name = "Empty", path = "inventory/Empty"),
+            ),
+            items = listOf(
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = rootId, name = "Root Note", assetType = 7),
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = winterId, name = "Scarf", assetType = 5),
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = coatsId, name = "Parka", assetType = 5),
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = coatsId, name = "Trench", assetType = 5),
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = objectsId, name = "Lamp", assetType = 6),
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = propsId, name = "Lantern", assetType = 6),
+            ),
+            assets = emptyMap(),
+            assetEntryCount = 0,
+        )
+
+        val counts = parsed.subtreeItemCounts()
+        assertEquals(3, counts[outfitsId])
+        assertEquals(3, counts[winterId])
+        assertEquals(2, counts[coatsId])
+        assertEquals(2, counts[objectsId])
+        assertEquals(1, counts[propsId])
+        assertEquals(0, counts[emptyId])
+        assertNull(counts[rootId])
+    }
+
+    @Test
+    fun `subtreeItemCounts terminates and avoids double counting on cyclic folder references`() {
+        val rootId = UUID.randomUUID()
+        val selfCycleId = UUID.randomUUID()
+        val parentOfCycleId = UUID.randomUUID()
+        val cycleAId = UUID.randomUUID()
+        val cycleBId = UUID.randomUUID()
+
+        val cyclic = IarInspectResult(
+            majorVersion = 0,
+            minorVersion = 3,
+            creatorName = null,
+            createdAtEpochSec = null,
+            rootFolderId = rootId,
+            folders = listOf(
+                IarArchiveFolder(id = selfCycleId, parentId = selfCycleId, name = "SelfLoop", path = "inventory/SelfLoop"),
+                IarArchiveFolder(id = parentOfCycleId, parentId = rootId, name = "Parent", path = "inventory/Parent"),
+                IarArchiveFolder(id = cycleAId, parentId = parentOfCycleId, name = "CycleA", path = "inventory/Parent/CycleA"),
+                IarArchiveFolder(id = cycleBId, parentId = cycleAId, name = "CycleB", path = "inventory/Parent/CycleA/CycleB"),
+                IarArchiveFolder(id = cycleAId, parentId = cycleBId, name = "CycleA-BackEdge", path = "inventory/Parent/CycleA/CycleB/CycleA"),
+            ),
+            items = listOf(
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = selfCycleId, name = "Self Item", assetType = 7),
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = parentOfCycleId, name = "Parent Item", assetType = 7),
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = cycleAId, name = "A1", assetType = 7),
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = cycleAId, name = "A2", assetType = 7),
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = cycleBId, name = "B1", assetType = 7),
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = cycleBId, name = "B2", assetType = 7),
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = cycleBId, name = "B3", assetType = 7),
+            ),
+            assets = emptyMap(),
+            assetEntryCount = 0,
+        )
+
+        val counts = cyclic.subtreeItemCounts()
+        assertEquals(1, counts[selfCycleId])
+        assertEquals(6, counts[parentOfCycleId])
+        assertEquals(5, counts[cycleAId])
+        assertEquals(5, counts[cycleBId])
+
+        val empty = cyclic.copy(folders = emptyList(), items = emptyList())
+        assertTrue(empty.subtreeItemCounts().isEmpty())
+    }
+
+    @Test
     fun `LocalGridServer importParsedIar imports selected folders and stores referenced assets`() {
         val keepFolderId = UUID.randomUUID()
         val skipFolderId = UUID.randomUUID()

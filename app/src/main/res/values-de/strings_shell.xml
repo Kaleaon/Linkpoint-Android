@@ -331,7 +331,10 @@
     <string name="offline_grid_iar_limit_total_size">Archiv überschreitet entpacktes Gesamtlimit (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">Archiv enthält einen unsicheren oder ungültigen Pfad.</string>
     <string name="offline_grid_iar_open_failed">Das ausgewählte .iar-Archiv konnte nicht geöffnet werden.</string>
+    <string name="offline_grid_iar_select_all_btn">Alle auswählen</string>
     <string name="offline_grid_iar_select_folders">Ordner für den Import auswählen</string>
+    <string name="offline_grid_iar_select_none_btn">Keine auswählen</string>
+    <string name="offline_grid_iar_selected_count">Ausgewählt: %1$s / %2$s</string>
     <string name="offline_grid_iar_server_required">Starte den lokalen Grid-Server, bevor du ein .iar-Archiv importierst.</string>
     <string name="offline_grid_iar_summary">Version %1$s · Ordner: %2$s · Objekte: %3$s · Assets: %4$s</string>
     <string name="offline_grid_iar_working">.iar-Archiv wird gelesen…</string>
