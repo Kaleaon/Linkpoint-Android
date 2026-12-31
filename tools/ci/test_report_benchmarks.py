@@ -3208,6 +3208,197 @@ class ReportBenchmarksTest(unittest.TestCase):
             doc_exempt_entry,
         )
 
+    def test_validate_baseline_rejects_entry_min_samples_below_floor(self) -> None:
+        base_doc = {
+            "schemaVersion": 1,
+            "commit": {"sha": "bafe9badf29ab64d635da8c22f3a71fd60d666f1", "ref": "main"},
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 50.0,
+                "p95HardThresholdPct": 75.0,
+                "minDeltaAbs": 0.05,
+                "minSamples": 30,
+            },
+            "benchmarks": {
+                "SuiteA::metric_a": {
+                    "suite": "SuiteA",
+                    "metric": "metric_a",
+                    "unit": "bytes",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": 0.0,
+                    "p95": 0.0,
+                    "minSamples": 5,
+                }
+            },
+        }
+        # Floor boundary (minSamples == 5) is accepted.
+        self.assertIs(
+            report_benchmarks.validate_baseline_document(base_doc, require_commit=True),
+            base_doc,
+        )
+
+        # Sub-floor overrides (1, 3, 4) are rejected even if sampleCount >= minSamples.
+        for bad_min_samples in (1, 3, 4):
+            with self.subTest(minSamples=bad_min_samples):
+                bad_doc = json.loads(json.dumps(base_doc))
+                bad_doc["benchmarks"]["SuiteA::metric_a"]["minSamples"] = bad_min_samples
+                bad_doc["benchmarks"]["SuiteA::metric_a"]["sampleCount"] = bad_min_samples
+                with self.assertRaisesRegex(ValueError, r"invalid minSamples.*>= 5"):
+                    report_benchmarks.validate_baseline_document(bad_doc, require_commit=True)
+
+        # CLI --validate-baseline must also fail with exit code 1 on minSamples < 5.
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_doc = json.loads(json.dumps(base_doc))
+            bad_doc["benchmarks"]["SuiteA::metric_a"]["minSamples"] = 3
+            bad_doc["benchmarks"]["SuiteA::metric_a"]["sampleCount"] = 3
+            baseline_path = os.path.join(tmp, "baseline_sub_floor.json")
+            _write_json(baseline_path, bad_doc)
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_benchmarks.main(["--validate-baseline", baseline_path])
+            self.assertEqual(rc, 1)
+            self.assertIn("invalid minSamples 3 (expected integer >= 5)", stderr_buf.getvalue())
+
+    def test_write_baseline_drops_sub_floor_and_obsolete_min_samples_overrides(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            old_baseline = os.path.join(tmp, "old_baseline.json")
+            new_baseline = os.path.join(tmp, "new_baseline.json")
+            report_dir = os.path.join(tmp, "reports")
+            os.makedirs(report_dir)
+
+            legacy_doc = {
+                "schemaVersion": 1,
+                "defaults": {
+                    "softThresholdPct": 35.0,
+                    "hardThresholdPct": 50.0,
+                    "p95SoftThresholdPct": 50.0,
+                    "p95HardThresholdPct": 75.0,
+                    "minDeltaAbs": 0.05,
+                    "minSamples": 30,
+                },
+                "benchmarks": {
+                    "SuiteA::graduated_from_sub_floor": {
+                        "suite": "SuiteA",
+                        "metric": "graduated_from_sub_floor",
+                        "unit": "bytes",
+                        "direction": "lower_is_better",
+                        "sampleCount": 3,
+                        "median": 0.0,
+                        "p95": 0.0,
+                        "minSamples": 3,
+                    },
+                    "SuiteA::graduated_from_ten": {
+                        "suite": "SuiteA",
+                        "metric": "graduated_from_ten",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 10,
+                        "median": 5.0,
+                        "p95": 6.0,
+                        "minSamples": 10,
+                    },
+                    "SuiteA::still_needs_ten": {
+                        "suite": "SuiteA",
+                        "metric": "still_needs_ten",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 10,
+                        "median": 5.0,
+                        "p95": 6.0,
+                        "minSamples": 10,
+                    },
+                    "SuiteA::stricter_forty": {
+                        "suite": "SuiteA",
+                        "metric": "stricter_forty",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 40,
+                        "median": 5.0,
+                        "p95": 6.0,
+                        "minSamples": 40,
+                    },
+                },
+            }
+            records = {
+                "SuiteA::graduated_from_sub_floor": {
+                    "key": "SuiteA::graduated_from_sub_floor",
+                    "suite": "SuiteA",
+                    "metric": "graduated_from_sub_floor",
+                    "unit": "bytes",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 0.0,
+                    "p95": 0.0,
+                },
+                "SuiteA::graduated_from_ten": {
+                    "key": "SuiteA::graduated_from_ten",
+                    "suite": "SuiteA",
+                    "metric": "graduated_from_ten",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 5.0,
+                    "p95": 6.0,
+                },
+                "SuiteA::still_needs_ten": {
+                    "key": "SuiteA::still_needs_ten",
+                    "suite": "SuiteA",
+                    "metric": "still_needs_ten",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 10,
+                    "median": 5.0,
+                    "p95": 6.0,
+                },
+                "SuiteA::stricter_forty": {
+                    "key": "SuiteA::stricter_forty",
+                    "suite": "SuiteA",
+                    "metric": "stricter_forty",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 40,
+                    "median": 5.0,
+                    "p95": 6.0,
+                },
+            }
+            refreshed_direct = report_benchmarks.build_baseline_document(
+                records,
+                existing_baseline=legacy_doc,
+            )
+            self.assertNotIn("minSamples", refreshed_direct["benchmarks"]["SuiteA::graduated_from_sub_floor"])
+            self.assertNotIn("minSamples", refreshed_direct["benchmarks"]["SuiteA::graduated_from_ten"])
+            self.assertEqual(refreshed_direct["benchmarks"]["SuiteA::still_needs_ten"]["minSamples"], 10)
+            self.assertEqual(refreshed_direct["benchmarks"]["SuiteA::stricter_forty"]["minSamples"], 40)
+            report_benchmarks.validate_baseline_document(refreshed_direct, source="direct_baseline.json")
+
+            # CLI flow with valid existing baseline (>= 5 floor) drops obsolete lower override on graduation.
+            valid_existing = json.loads(json.dumps(legacy_doc))
+            valid_existing["benchmarks"]["SuiteA::graduated_from_sub_floor"]["sampleCount"] = 5
+            valid_existing["benchmarks"]["SuiteA::graduated_from_sub_floor"]["minSamples"] = 5
+            _write_json(old_baseline, valid_existing)
+            _write_json(
+                os.path.join(report_dir, "SuiteA.json"),
+                _suite_envelope("SuiteA", list(records.values())),
+            )
+
+            with mock.patch.object(sys, "stdout", io.StringIO()), mock.patch.object(sys, "stderr", io.StringIO()):
+                rc = report_benchmarks.main([
+                    "--results-dir", report_dir,
+                    "--baseline", old_baseline,
+                    "--write-baseline", new_baseline,
+                    "--no-fail-on-regression",
+                ])
+            self.assertEqual(rc, 0)
+            with open(new_baseline, encoding="utf-8") as fh:
+                refreshed = json.load(fh)
+            self.assertNotIn("minSamples", refreshed["benchmarks"]["SuiteA::graduated_from_sub_floor"])
+            self.assertNotIn("minSamples", refreshed["benchmarks"]["SuiteA::graduated_from_ten"])
+            self.assertEqual(refreshed["benchmarks"]["SuiteA::still_needs_ten"]["minSamples"], 10)
+            self.assertEqual(refreshed["benchmarks"]["SuiteA::stricter_forty"]["minSamples"], 40)
+            report_benchmarks.validate_baseline_document(refreshed, source=new_baseline)
+
     def test_validate_baseline_workflow_alignment_passes_and_catches_drift(self) -> None:
         workflow_template = """name: Benchmark Baseline Refresh
 on:

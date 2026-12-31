@@ -401,11 +401,13 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
             .distinctUntilChanged()
             .collect { payload ->
                 if (payload == null) return@collect
+                val liveScope = resolveLiveSessionAccountScopeOrNull() ?: return@collect
                 val persistenceScope = connectedPersistenceScope() ?: return@collect
+                if (persistenceScope.accountKey != liveScope) return@collect
                 if (!isPersistenceScopeActive(persistenceScope)) return@collect
                 syncOutfitMetadataAsync(
                     entries = payload.entries,
-                    accountScope = persistenceScope.accountKey,
+                    accountScope = liveScope,
                     persistenceScope = persistenceScope,
                     pruneMissing = payload.pruneMissing,
                     excludedFolderIds = payload.excludedFolderIds,
@@ -415,11 +417,32 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     scope.launch {
         session.inventory
             .collectLatest { inv ->
-                if (session.state.value != ConnectionState.CONNECTED) return@collectLatest
+                if (session.state.value != ConnectionState.CONNECTED || session.isTearingDown) return@collectLatest
                 if (inv.folders.isEmpty() && inv.items.isEmpty()) return@collectLatest
+                val capturedScope = resolveLiveSessionAccountScopeOrNull() ?: return@collectLatest
+                val capturedPersistenceScope = connectedPersistenceScope()
+                if (capturedPersistenceScope != null && capturedPersistenceScope.accountKey != capturedScope) {
+                    return@collectLatest
+                }
+                val capturedTopologyEpoch = currentCacheTopologyEpoch()
+                val capturedWriteEpoch = offlineInventorySnapshotStore.currentWriteEpoch(capturedScope)
                 delay(1_500L)
-                val accountScope = resolveActiveAccountScopeOrNull() ?: return@collectLatest
-                val _ = persistInventorySnapshotAsync(inv, accountScope)
+                if (session.state.value != ConnectionState.CONNECTED || session.isTearingDown) return@collectLatest
+                if (resolveLiveSessionAccountScopeOrNull() != capturedScope) return@collectLatest
+                if (capturedPersistenceScope != null && !isPersistenceScopeActive(capturedPersistenceScope)) {
+                    return@collectLatest
+                }
+                if (currentCacheTopologyEpoch() != capturedTopologyEpoch) return@collectLatest
+                if (offlineInventorySnapshotStore.currentWriteEpoch(capturedScope) != capturedWriteEpoch) {
+                    return@collectLatest
+                }
+                val _ = persistInventorySnapshotGuardedAsync(
+                    state = inv,
+                    accountScope = capturedScope,
+                    expectedTopologyEpoch = capturedTopologyEpoch,
+                    expectedWriteEpoch = capturedWriteEpoch,
+                    persistenceScope = capturedPersistenceScope,
+                )
             }
     }
     scope.launch {
