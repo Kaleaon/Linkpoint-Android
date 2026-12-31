@@ -84,6 +84,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -1000,7 +1001,7 @@ private fun AlphaBodySilhouetteCanvas(
                         },
                     )
                 }
-                .pointerInput(state.activeView, saving) {
+                .pointerInput(state.activeView, state.hiddenZones, saving) {
                     detectTapGestures { offset ->
                         if (saving || size.width <= 0 || size.height <= 0) return@detectTapGestures
                         val normX = offset.x / size.width.toFloat()
@@ -1011,6 +1012,10 @@ private fun AlphaBodySilhouetteCanvas(
                             normY = normY,
                         )
                         if (hitZone != null) {
+                            LinkpointUiAudio.performToggle(
+                                performUiAudio,
+                                checked = hitZone !in state.hiddenZones,
+                            )
                             onFocusedZoneChange(hitZone)
                             onToggleZone(hitZone)
                         }

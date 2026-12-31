@@ -66,6 +66,15 @@ object EquirectangularStitcher {
         val rowArgb = IntArray(outWidth)
         val twoPi = (2.0 * PI).toFloat()
         val piF = PI.toFloat()
+        val cosTheta = FloatArray(outWidth)
+        val sinTheta = FloatArray(outWidth)
+        for (x in 0 until outWidth) {
+            // Yaw theta from -PI to +PI centered on +X
+            val uNorm = (x + 0.5f) / outWidth
+            val theta = (uNorm - 0.5f) * twoPi
+            cosTheta[x] = cos(theta)
+            sinTheta[x] = sin(theta)
+        }
 
         for (y in 0 until outHeight) {
             // Pitch phi from +PI/2 (zenith, top row) to -PI/2 (nadir, bottom row)
@@ -75,11 +84,8 @@ object EquirectangularStitcher {
             val sinPhi = sin(phi)
 
             for (x in 0 until outWidth) {
-                // Yaw theta from -PI to +PI centered on +X
-                val uNorm = (x + 0.5f) / outWidth
-                val theta = (uNorm - 0.5f) * twoPi
-                val dx = cosPhi * cos(theta)
-                val dy = -cosPhi * sin(theta)
+                val dx = cosPhi * cosTheta[x]
+                val dy = -cosPhi * sinTheta[x]
                 val dz = sinPhi
 
                 val ax = abs(dx)
