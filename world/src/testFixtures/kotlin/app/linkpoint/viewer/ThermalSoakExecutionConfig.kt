@@ -54,6 +54,7 @@ object ThermalSoakExecutionConfig {
         val useFullViewport: Boolean,
         val deviceTier: DeviceTier,
         val textureSizePx: Int,
+        val textureDimensionsOverride: List<Int>? = null,
         val samplesPerPhase: Int,
         val phaseSampleIntervalMs: Long,
         val warmupMinDurationMs: Long,
@@ -87,6 +88,11 @@ object ThermalSoakExecutionConfig {
             } else {
                 EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX
             },
+            textureDimensionsOverride = if (memoryAllows256Px) {
+                null
+            } else {
+                listOf(EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX)
+            },
             samplesPerPhase = EMULATOR_SAMPLES_PER_PHASE,
             phaseSampleIntervalMs = EMULATOR_PHASE_SAMPLE_INTERVAL_MS,
             warmupMinDurationMs = EMULATOR_WARMUP_MIN_DURATION_MS,
@@ -106,6 +112,7 @@ object ThermalSoakExecutionConfig {
             useFullViewport = true,
             deviceTier = detectedDeviceTier,
             textureSizePx = HARDWARE_GRID_TEXTURE_SIZE_PX,
+            textureDimensionsOverride = null,
             samplesPerPhase = HARDWARE_SAMPLES_PER_PHASE,
             phaseSampleIntervalMs = HARDWARE_PHASE_SAMPLE_INTERVAL_MS,
             warmupMinDurationMs = HARDWARE_WARMUP_MIN_DURATION_MS,

@@ -18,7 +18,6 @@ import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.WorldFrameTrace
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
-import kotlin.math.abs
 
 internal class WorldRendererFrameLoopDelegate(
     internal val host: WorldRenderer,
@@ -696,11 +695,34 @@ internal class WorldRendererFrameLoopDelegate(
                                 secondaryViews.release(SecondaryViewRole.STEREO_RIGHT_EYE)
                             }
                             setScreenOverlayLayerEnabled(true)
-                            if (!arCoreSessionActive && (lastStereoApplied || abs(lastAppliedFov - fovDegrees.toDouble()) > 0.05)) {
-                                view.viewport = Viewport(0, 0, viewportWidth, viewportHeight)
-                                camera.setProjection(fovDegrees.toDouble(), aspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
-                                lastAppliedFov = fovDegrees.toDouble()
-                                if (lastStereoApplied) {
+                            lastAppliedFov = restoreMonoViewportAndProjectionIfNeeded(
+                                arCoreSessionActive = arCoreSessionActive,
+                                arCoreCustomProjection = arCoreCustomProjection,
+                                lastStereoApplied = lastStereoApplied,
+                                lastAppliedFov = lastAppliedFov,
+                                fovDegrees = fovDegrees.toDouble(),
+                                viewportWidth = viewportWidth,
+                                viewportHeight = viewportHeight,
+                                restoreViewport = { width, height ->
+                                    view.viewport = Viewport(0, 0, width, height)
+                                },
+                                applyPerspectiveProjection = {
+                                    camera.setProjection(
+                                        fovDegrees.toDouble(),
+                                        aspect,
+                                        CAMERA_NEAR.toDouble(),
+                                        CAMERA_FAR.toDouble(),
+                                        Camera.Fov.VERTICAL,
+                                    )
+                                },
+                                applyArCoreCustomProjection = { customProjection ->
+                                    camera.setCustomProjection(
+                                        customProjection,
+                                        CAMERA_NEAR.toDouble(),
+                                        CAMERA_FAR.toDouble(),
+                                    )
+                                },
+                                cleanupStereoState = {
                                     lastStereoApplied = false
                                     lastStereoEyes = null
                                     monoRefractionTargetValid = false
@@ -711,8 +733,8 @@ internal class WorldRendererFrameLoopDelegate(
                                     releaseStereoRefractionTargets()
                                     secondaryViews.release(SecondaryViewRole.STEREO_RIGHT_EYE)
                                     attachedSurface?.invalidateVirtualNodes()
-                                }
-                            }
+                                },
+                            )
                             WorldFrameTrace.render {
                                 renderMonoOffscreenPassesAndMainView(
                                     renderer = renderer,
