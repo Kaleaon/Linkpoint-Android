@@ -87,6 +87,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarShadowPolicy
 import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
@@ -1433,7 +1434,12 @@ private fun WorldChatBarLayoutContent(
                                                 modifier = Modifier
                                                     .width(pillDividerWidth)
                                                     .height(14.dp)
-                                                    .background(rangeOnAccent.copy(alpha = 0.35f)),
+                                                    .background(
+                                                        MaterialTheme.colorScheme.themedBorderTint(
+                                                            rangeOnAccent,
+                                                            alpha = 0.35f,
+                                                        ),
+                                                    ),
                                             )
                                             Text(
                                                 text = activeChannelLabel,

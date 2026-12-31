@@ -597,13 +597,42 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
         }
     }
 
+    is SessionNoticeReason.WornItemCannotRez -> {
+        val name = itemName?.takeIf { it.isNotBlank() }
+        if (name != null) {
+            LocalizedStringSpec(
+                app.linkpoint.viewer.host.ViewerResourceBridge.stringResByName(
+                    "core_notice_worn_item_cannot_rez",
+                    "%1\$s is currently worn and cannot be rezzed without copy permission. Take off or detach it first.",
+                ),
+                listOf(name),
+            )
+        } else {
+            LocalizedStringSpec(
+                app.linkpoint.viewer.host.ViewerResourceBridge.stringResByName(
+                    "core_notice_worn_item_cannot_rez_generic",
+                    "Worn no-copy items cannot be rezzed. Take off or detach the worn item first.",
+                ),
+            )
+        }
+    }
+
     is SessionNoticeReason.AncestorContainsWornItem -> {
         val resId = when (action) {
             WornItemBlockedAction.TRASH -> UiComponentsR.string.core_notice_ancestor_contains_worn_item
+
             WornItemBlockedAction.DELETE -> UiComponentsR.string.core_notice_ancestor_contains_worn_item_delete
+
             WornItemBlockedAction.EMPTY -> UiComponentsR.string.core_notice_ancestor_contains_worn_item_empty
+
             WornItemBlockedAction.SHARE -> UiComponentsR.string.core_notice_ancestor_contains_worn_item_share
+
             WornItemBlockedAction.ADD_TO_OBJECT -> UiComponentsR.string.core_notice_ancestor_contains_worn_item_add_object
+
+            WornItemBlockedAction.REZ -> app.linkpoint.viewer.host.ViewerResourceBridge.stringResByName(
+                "core_notice_ancestor_contains_worn_item_rez",
+                "Folder %1\$s contains worn no-copy item %2\$s and cannot be rezzed. Take off or detach it first.",
+            )
         }
         LocalizedStringSpec(
             resId,

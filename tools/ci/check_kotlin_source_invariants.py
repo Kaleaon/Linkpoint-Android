@@ -533,6 +533,8 @@ WORLD_HUD_DRAWER_ALLOWED_FILES: frozenset[str] = frozenset(
         "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLegendSheet.kt",
         "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLegendSheet.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapSearchAndControls.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapSearchAndControls.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt",
         "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt",

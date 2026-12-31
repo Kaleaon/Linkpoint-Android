@@ -89,6 +89,9 @@
     <string name="core_avatar_health_character_test_missing_female">Impossibile trovare un avatar iniziale femminile predefinito in Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_character_test_missing_male">Impossibile trovare un avatar iniziale maschile predefinito in Library/Clothing/Initial Outfits.</string>
     <string name="core_error_insufficient_permissions">Accesso negato (autorizzazioni insufficienti).</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">La cartella %1$s contiene l\'oggetto indossato non copiabile %2$s e non può essere rezzata. Toglilo o staccalo prima.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s è attualmente indossato e non può essere rezzato senza permesso di copia. Toglilo o staccalo prima.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">Gli oggetti indossati non copiabili non possono essere rezzati. Togli o stacca prima l\'oggetto indossato.</string>
     <string name="desktop_camera_hud_close_cd">Chiudi HUD controlli fotocamera</string>
     <string name="desktop_camera_hud_mode_look">VISTA</string>
     <string name="desktop_camera_hud_mode_orb">ORBITA</string>

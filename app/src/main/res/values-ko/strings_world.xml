@@ -167,10 +167,15 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">UV 텍스처 그리기 캔버스</string>
     <string name="sketchpad_canvas_state">확대 %1$d%%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">확대 %1$d%%, %2$s, 이동 모드</string>
+    <string name="sketchpad_canvas_state_pen_down">확대 %1$d%%, %2$s, 펜 내림</string>
+    <string name="sketchpad_canvas_state_pen_up">확대 %1$d%%, %2$s, 펜 올림</string>
     <string name="sketchpad_clear_cd">스케치패드 캔버스 지우기</string>
     <string name="sketchpad_clear_undo_action">실행 취소</string>
     <string name="sketchpad_cleared_undo_banner">캔버스를 지웠습니다</string>
     <string name="sketchpad_color_swatch_cd">브러시 색상 %1$s 선택</string>
+    <string name="sketchpad_mode_draw">그리기</string>
+    <string name="sketchpad_mode_pan">이동</string>
     <string name="sketchpad_opacity_label">불투명도</string>
     <string name="sketchpad_promote_action">승격</string>
     <string name="sketchpad_redo_cd">획 다시 실행</string>
@@ -178,7 +183,7 @@
     <string name="sketchpad_reload_retry_action">다시 시도</string>
     <string name="sketchpad_reset_view_cd">확대/축소 및 이동 재설정</string>
     <string name="sketchpad_resolution_status">캔버스: %1$d×%2$d px (등급 한도 %3$d px) · L$0 실시간 새로고침</string>
-    <string name="sketchpad_status_finger_fallback">터치로 그리기 · 두 손가락 이동/확대 · 실시간 새로고침: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">터치 또는 방향키로 그리기 · 두 손가락 또는 이동 모드로 이동 · 실시간 새로고침: %1$d</string>
     <string name="sketchpad_status_stylus_active">스타일러스 활성 (손바닥 무시, 손가락 이동/확대) · 실시간 새로고침: %1$d</string>
     <string name="sketchpad_title">UV 텍스처 스케치패드</string>
     <string name="sketchpad_undo_cd">획 실행 취소</string>

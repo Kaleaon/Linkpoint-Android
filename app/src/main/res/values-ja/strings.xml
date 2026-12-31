@@ -83,6 +83,9 @@
     <string name="core_avatar_health_character_test_missing_female">Library/Clothing/Initial Outfits にデフォルトの女性スターターアバターが見つかりませんでした。</string>
     <string name="core_avatar_health_character_test_missing_male">Library/Clothing/Initial Outfits にデフォルトの男性スターターアバターが見つかりませんでした。</string>
     <string name="core_error_insufficient_permissions">アクセスが拒否されました（権限が不足しています）。</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">フォルダー「%1$s」には装着中のコピー不可アイテム「%2$s」が含まれているためリズできません。先に外してください。</string>
+    <string name="core_notice_worn_item_cannot_rez">「%1$s」は装着中のコピー不可アイテムのためリズできません。先に外してください。</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">装着中のコピー不可アイテムはリズできません。先に外してください。</string>
     <string name="desktop_camera_hud_close_cd">カメラ操作HUDを閉じる</string>
     <string name="desktop_camera_hud_mode_look">視点</string>
     <string name="desktop_camera_hud_mode_orb">軌道</string>

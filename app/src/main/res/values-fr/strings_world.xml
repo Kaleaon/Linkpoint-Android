@@ -167,10 +167,15 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">Toile de dessin de texture UV</string>
     <string name="sketchpad_canvas_state">Zoom %1$d %%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">Zoom %1$d %%, %2$s, mode déplacement</string>
+    <string name="sketchpad_canvas_state_pen_down">Zoom %1$d %%, %2$s, stylet abaissé</string>
+    <string name="sketchpad_canvas_state_pen_up">Zoom %1$d %%, %2$s, stylet relevé</string>
     <string name="sketchpad_clear_cd">Effacer la toile d\'esquisse</string>
     <string name="sketchpad_clear_undo_action">Annuler</string>
     <string name="sketchpad_cleared_undo_banner">Canevas effacé</string>
     <string name="sketchpad_color_swatch_cd">Sélectionner la couleur de pinceau %1$s</string>
+    <string name="sketchpad_mode_draw">Dessiner</string>
+    <string name="sketchpad_mode_pan">Déplacer</string>
     <string name="sketchpad_opacity_label">Opacité</string>
     <string name="sketchpad_promote_action">Promouvoir</string>
     <string name="sketchpad_redo_cd">Rétablir le trait</string>
@@ -178,7 +183,7 @@
     <string name="sketchpad_reload_retry_action">Réessayer</string>
     <string name="sketchpad_reset_view_cd">Réinitialiser le zoom et le déplacement</string>
     <string name="sketchpad_resolution_status">Toile : %1$d×%2$d px (plafond %3$d px) · Rechargement en direct L$0</string>
-    <string name="sketchpad_status_finger_fallback">Toucher dessine · 2 doigts déplacent/zooment · Rechargements : %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Toucher ou croix dessine · 2 doigts ou mode déplacement déplace · Rechargements : %1$d</string>
     <string name="sketchpad_status_stylus_active">Stylet actif (paume ignorée, doigt déplace/zoome) · Rechargements : %1$d</string>
     <string name="sketchpad_title">Carnet d\'esquisse de texture UV</string>
     <string name="sketchpad_undo_cd">Annuler le trait</string>

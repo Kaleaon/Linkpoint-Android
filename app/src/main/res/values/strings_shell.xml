@@ -944,6 +944,7 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_slurl_webview_loading">Loading page…</string>
     <string name="shell_slurl_webview_loading_progress">Loading page (%1$d%%)…</string>
     <string name="shell_slurl_webview_preview_unavailable">Web preview unavailable</string>
+    <string name="shell_soft_key_dismiss">Dismiss</string>
     <string name="shell_soft_key_options">Options</string>
     <string name="shell_stargate_chevron_strip_state" tools:ignore="PluralsCandidate">Chevron %1$d of %2$d locked: %3$s (%4$s)</string>
     <string name="shell_stargate_sector_armory">Armory</string>

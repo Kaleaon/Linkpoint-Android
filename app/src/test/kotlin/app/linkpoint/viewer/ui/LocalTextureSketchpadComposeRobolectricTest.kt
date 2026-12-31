@@ -9,20 +9,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -31,9 +35,12 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -45,6 +52,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.DpadCaptureActiveKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1294,6 +1302,255 @@ class LocalTextureSketchpadComposeRobolectricTest {
                 "Dismissed sketchpad dialog must clear systemGestureExclusion rects, found $rectsAfterDismiss",
                 rectsAfterDismiss.isEmpty(),
             )
+        } finally {
+            val _ = host.session.localTextures.clear()
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun sketchpadKeypadDpadCaptureDrawsCommitsUndoesAndExitsWithoutDismiss() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.session.localTextures.clear()
+        val strokeEngine = StylusStrokeEngine(host.deviceTier)
+        val throttler = LocalTextureHotReloadThrottler(minIntervalMs = 0L)
+        val boundId = AtomicReference<UUID?>(null)
+        val reloadCalls = AtomicInteger(0)
+        val dismissed = AtomicBoolean(false)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LocalTextureSketchpadDialog(
+                        host = host,
+                        displayName = "Keypad Draw Test",
+                        onBoundLocalTexture = { boundId.set(it.id) },
+                        onPromoteToUpload = {},
+                        onDismiss = { dismissed.set(true) },
+                        strokeEngine = strokeEngine,
+                        hotReloadThrottler = throttler,
+                        hotReloadLocalTexture = { id, width, height, rgba, hasAlpha, png ->
+                            val _ = reloadCalls.incrementAndGet()
+                            host.hotReloadLocalTexture(
+                                localTextureId = id,
+                                width = width,
+                                height = height,
+                                rgbaBottomUp = rgba,
+                                hasAlpha = hasAlpha,
+                                pngBytes = png,
+                            )
+                        },
+                    )
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) { boundId.get() != null }
+            composeRule.waitForIdle()
+
+            // Status copy advertises both touch and D-pad controls.
+            composeRule.onNodeWithTag("sketchpad_live_status")
+                .performScrollTo()
+                .assertTextEquals(app.getString(R.string.sketchpad_status_finger_fallback, 0))
+
+            val brushLabel = app.getString(R.string.sketchpad_tool_brush)
+            val canvas = composeRule.onNodeWithTag("sketchpad_canvas")
+            val _ = canvas.performScrollTo().requestFocus()
+            composeRule.waitForIdle()
+            val _ = canvas.assertIsFocused()
+            val _ = canvas.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+
+            // Enter D-pad capture with DirectionCenter.
+            val _ = canvas.performKeyInput { pressKey(Key.DirectionCenter) }
+            composeRule.waitForIdle()
+            val _ = canvas.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, true))
+            val _ = canvas.assert(
+                SemanticsMatcher("captured state describes pen up and capture active") { node ->
+                    val desc = node.config.getOrNull(SemanticsProperties.StateDescription)
+                    desc != null &&
+                        desc.contains(app.getString(R.string.sketchpad_canvas_state_pen_up, 100, brushLabel)) &&
+                        desc.contains(app.getString(R.string.a11y_dpad_capture_active))
+                },
+            )
+
+            // Toggle pen down, step cursor right and down, then toggle pen up to commit stroke 1.
+            val _ = canvas.performKeyInput { pressKey(Key.DirectionCenter) }
+            composeRule.waitForIdle()
+            assertTrue("Pressing DirectionCenter in captured Draw mode must start a stroke", strokeEngine.isStrokeInProgress)
+            val _ = canvas.assert(
+                SemanticsMatcher("captured state describes pen down") { node ->
+                    val desc = node.config.getOrNull(SemanticsProperties.StateDescription)
+                    desc != null && desc.contains(app.getString(R.string.sketchpad_canvas_state_pen_down, 100, brushLabel))
+                },
+            )
+
+            val _ = canvas.performKeyInput {
+                pressKey(Key.DirectionRight)
+                pressKey(Key.DirectionDown)
+                pressKey(Key.DirectionCenter)
+            }
+            composeRule.waitForIdle()
+            assertFalse("Second DirectionCenter must end the active keypad stroke", strokeEngine.isStrokeInProgress)
+            assertEquals("Expected 1 committed keypad stroke", 1, strokeEngine.committedStrokes.size)
+            assertTrue(
+                "Committed keypad stroke should include stepped points",
+                strokeEngine.committedStrokes.first().points.size >= 2,
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000L) { reloadCalls.get() >= 1 }
+            composeRule.onNodeWithTag("sketchpad_undo_btn").performScrollTo().assertIsEnabled()
+
+            // Start stroke 2 with Spacebar, step left, and exit capture with Back — must commit & flush without dismissing dialog.
+            val reloadsBeforeSecond = reloadCalls.get()
+            val _ = canvas.performScrollTo().performKeyInput {
+                pressKey(Key.Spacebar)
+                pressKey(Key.DirectionLeft)
+                pressKey(Key.Back)
+            }
+            composeRule.waitForIdle()
+            val _ = canvas.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+            assertFalse("Exiting D-pad capture with Back must not dismiss the sketchpad dialog", dismissed.get())
+            assertFalse("Exiting D-pad capture must finalize the in-progress stroke", strokeEngine.isStrokeInProgress)
+            assertEquals("Stroke 2 must be committed on capture exit", 2, strokeEngine.committedStrokes.size)
+            composeRule.waitUntil(timeoutMillis = 5_000L) { reloadCalls.get() > reloadsBeforeSecond }
+
+            // Undo reverts stroke 2 cleanly.
+            composeRule.onNodeWithTag("sketchpad_undo_btn").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertEquals("Undo must revert the second keypad stroke", 1, strokeEngine.committedStrokes.size)
+        } finally {
+            val _ = host.session.localTextures.clear()
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun sketchpadKeypadPanModePansZoomedViewWithoutDrawingAndResetsOnResetView() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.session.localTextures.clear()
+        val strokeEngine = StylusStrokeEngine(host.deviceTier)
+        val dismissed = AtomicBoolean(false)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LocalTextureSketchpadDialog(
+                        host = host,
+                        displayName = "Keypad Pan Test",
+                        onBoundLocalTexture = {},
+                        onPromoteToUpload = {},
+                        onDismiss = { dismissed.set(true) },
+                        strokeEngine = strokeEngine,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val brushLabel = app.getString(R.string.sketchpad_tool_brush)
+            composeRule.onNodeWithTag("sketchpad_zoom_in_btn").performClick()
+            composeRule.waitForIdle()
+
+            // Switch toolbar to Pan mode.
+            composeRule.onNodeWithTag("sketchpad_pan_mode_toggle")
+                .assertIsDisplayed()
+                .assertIsNotSelected()
+                .performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("sketchpad_pan_mode_toggle").assertIsSelected()
+
+            val canvas = composeRule.onNodeWithTag("sketchpad_canvas")
+            val _ = canvas.assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    app.getString(R.string.sketchpad_canvas_state_pan, 150, brushLabel),
+                ),
+            )
+
+            // Focus, capture via Enter, pan with arrows, and exit via Escape without drawing any stroke.
+            val _ = canvas.performScrollTo().requestFocus()
+            composeRule.waitForIdle()
+            val _ = canvas.performKeyInput {
+                pressKey(Key.Enter)
+                pressKey(Key.DirectionRight)
+                pressKey(Key.DirectionDown)
+                pressKey(Key.DirectionCenter)
+            }
+            composeRule.waitForIdle()
+            val _ = canvas.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, true))
+            assertTrue("Panning with D-pad must not commit any strokes", strokeEngine.committedStrokes.isEmpty())
+            assertFalse("Panning with D-pad must not leave a stroke in progress", strokeEngine.isStrokeInProgress)
+
+            val _ = canvas.performKeyInput { pressKey(Key.Escape) }
+            composeRule.waitForIdle()
+            val _ = canvas.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+            assertFalse("Exiting D-pad capture with Escape must not dismiss the dialog", dismissed.get())
+
+            // Reset View restores 100% zoom and clears pan offsets; toggling back to Draw restores default stateDescription.
+            composeRule.onNodeWithTag("sketchpad_reset_view_btn").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val _ = canvas.assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    app.getString(R.string.sketchpad_canvas_state_pan, 100, brushLabel),
+                ),
+            )
+
+            composeRule.onNodeWithTag("sketchpad_pan_mode_toggle").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("sketchpad_pan_mode_toggle").assertIsNotSelected()
+            val _ = canvas.assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    app.getString(R.string.sketchpad_canvas_state, 100, brushLabel),
+                ),
+            )
+        } finally {
+            val _ = host.session.localTextures.clear()
+        }
+    }
+
+    @Test
+    fun sketchpadPanModeToggleAndStatusReflowWithoutClippingAtNarrowWidth() {
+        RuntimeEnvironment.setQualifiers("w320dp-h800dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.session.localTextures.clear()
+
+        try {
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LocalTextureSketchpadDialog(
+                            host = host,
+                            displayName = "Narrow Pan Toggle Test",
+                            onBoundLocalTexture = {},
+                            onPromoteToUpload = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val rootBounds = composeRule.onNodeWithTag("sketchpad_dialog_root").getBoundsInRoot()
+            val maxRight = rootBounds.right + 1.dp
+
+            for (tag in listOf("sketchpad_pan_mode_toggle", "sketchpad_live_status")) {
+                val bounds = composeRule.onNodeWithTag(tag)
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                    .getBoundsInRoot()
+                assertTrue(
+                    "$tag right (${bounds.right}) must fit within dialog root ($maxRight)",
+                    bounds.right <= maxRight,
+                )
+                assertTrue(
+                    "$tag left (${bounds.left}) must stay inside dialog root (${rootBounds.left})",
+                    bounds.left >= rootBounds.left - 1.dp,
+                )
+            }
         } finally {
             val _ = host.session.localTextures.clear()
         }

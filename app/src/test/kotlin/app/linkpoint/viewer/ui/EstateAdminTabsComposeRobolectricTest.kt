@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performLongClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
@@ -347,7 +348,7 @@ class EstateAdminTabsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("radar_moderation_toggle_$grieferId").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performScrollTo().performLongClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_moderation_bar_$grieferId").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("radar_action_estate_ban").assertDoesNotExist()
@@ -380,7 +381,7 @@ class EstateAdminTabsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("radar_moderation_toggle_$grieferId").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performScrollTo().performLongClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_action_estate_ban").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()

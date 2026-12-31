@@ -214,7 +214,9 @@ class QuickPrefsEditModeComposeRobolectricTest {
             .onNodeWithTag("quick_prefs_catalog_filter_${SettingsCategory.GRAPHICS_PHOTOTOOLS.wireKey}")
             .performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("quick_prefs_catalog_pin_draw_distance_meters").performClick()
+        val _ = composeRule.onNodeWithTag("quick_prefs_catalog_pin_draw_distance_meters")
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
         assertEquals(

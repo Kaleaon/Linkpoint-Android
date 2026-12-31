@@ -749,6 +749,7 @@ internal fun resolveStringResChunk3(name: String): Int = when (name) {
     "core_notice_ancestor_contains_worn_item_add_object" -> UiComponentsR.string.core_notice_ancestor_contains_worn_item_add_object
     "core_notice_ancestor_contains_worn_item_delete" -> UiComponentsR.string.core_notice_ancestor_contains_worn_item_delete
     "core_notice_ancestor_contains_worn_item_empty" -> UiComponentsR.string.core_notice_ancestor_contains_worn_item_empty
+    "core_notice_ancestor_contains_worn_item_rez" -> R.string.core_notice_ancestor_contains_worn_item_rez
     "core_notice_ancestor_contains_worn_item_share" -> UiComponentsR.string.core_notice_ancestor_contains_worn_item_share
     "core_notice_attachment_limit_reached" -> UiComponentsR.string.core_notice_attachment_limit_reached
     "core_notice_cannot_copy_link" -> UiComponentsR.string.core_notice_cannot_copy_link
@@ -948,6 +949,8 @@ internal fun resolveStringResChunk4(name: String): Int = when (name) {
     "core_notice_worn_item_cannot_add_object_generic" -> UiComponentsR.string.core_notice_worn_item_cannot_add_object_generic
     "core_notice_worn_item_cannot_delete" -> UiComponentsR.string.core_notice_worn_item_cannot_delete
     "core_notice_worn_item_cannot_delete_generic" -> UiComponentsR.string.core_notice_worn_item_cannot_delete_generic
+    "core_notice_worn_item_cannot_rez" -> R.string.core_notice_worn_item_cannot_rez
+    "core_notice_worn_item_cannot_rez_generic" -> R.string.core_notice_worn_item_cannot_rez_generic
     "core_notice_worn_item_cannot_share" -> UiComponentsR.string.core_notice_worn_item_cannot_share
     "core_notice_worn_item_cannot_share_generic" -> UiComponentsR.string.core_notice_worn_item_cannot_share_generic
     "core_notice_worn_item_cannot_trash" -> UiComponentsR.string.core_notice_worn_item_cannot_trash

@@ -218,6 +218,13 @@ class LocaleAwareUiFormattingComposeRobolectricTest {
             }
         }
 
+        // Declutter: panel starts collapsed; expand it before scrolling to its controls.
+        val _ = composeRule.onNodeWithTag("sound_mixer_list")
+            .performScrollToNode(hasTestTag("sound_panel_toggle_spoken_readout"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_panel_toggle_spoken_readout").performClick()
+        composeRule.waitForIdle()
+
         val list = composeRule.onNodeWithTag("sound_mixer_list")
         val _ = list.performScrollToNode(hasTestTag("sound_spoken_readout_rate_slider"))
         composeRule.waitForIdle()

@@ -98,6 +98,9 @@
     <string name="core_avatar_health_character_test_missing_female">تعذر العثور على أفاتار أنثوي افتراضي في Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_character_test_missing_male">تعذر العثور على أفاتار ذكوري افتراضي في Library/Clothing/Initial Outfits.</string>
     <string name="core_error_insufficient_permissions">تم رفض الوصول (أذونات غير كافية).</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">يحتوي المجلد %1$s على العنصر المرتدى غير القابل للنسخ %2$s ولا يمكن وضعه في العالم. اخلعه أو افصله أولاً.</string>
+    <string name="core_notice_worn_item_cannot_rez">العنصر %1$s قيد الارتداء حاليًا ولا يمكن وضعه في العالم دون إذن النسخ. اخلعه أو افصله أولاً.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">لا يمكن وضع العناصر المرتداة غير القابلة للنسخ في العالم. اخلع العنصر المرتدى أو افصله أولاً.</string>
     <string name="desktop_camera_hud_close_cd">إغلاق لوحة تحكم الكاميرا</string>
     <string name="desktop_camera_hud_mode_look">نظر</string>
     <string name="desktop_camera_hud_mode_orb">مدار</string>

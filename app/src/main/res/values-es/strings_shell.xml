@@ -957,6 +957,7 @@ Región: %4$s · Tema: %5$s/%6$s · Materiales: %7$d</string>
     <string name="shell_slurl_webview_loading">Cargando página…</string>
     <string name="shell_slurl_webview_loading_progress">Cargando página (%1$d%%)…</string>
     <string name="shell_slurl_webview_preview_unavailable">Vista previa web no disponible</string>
+    <string name="shell_soft_key_dismiss">Descartar</string>
     <string name="shell_soft_key_options">Opciones</string>
     <string name="shell_stargate_chevron_strip_state">Chevrón %1$d de %2$d bloqueado: %3$s (%4$s)</string>
     <string name="shell_stargate_sector_armory">Armería</string>

@@ -89,6 +89,9 @@
     <string name="core_avatar_health_character_test_missing_female">Impossible de trouver un avatar de départ féminin par défaut dans Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_character_test_missing_male">Impossible de trouver un avatar de départ masculin par défaut dans Library/Clothing/Initial Outfits.</string>
     <string name="core_error_insufficient_permissions">Accès refusé (autorisations insuffisantes).</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">Le dossier %1$s contient l\'objet porté non copiable %2$s et ne peut pas être rezzé. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s est actuellement porté et ne peut pas être rezzé sans autorisation de copie. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">Les objets portés non copiables ne peuvent pas être rezzés. Retirez ou détachez d\'abord l\'objet porté.</string>
     <string name="desktop_camera_hud_close_cd">Fermer le HUD des contrôles caméra</string>
     <string name="desktop_camera_hud_mode_look">VUE</string>
     <string name="desktop_camera_hud_mode_orb">ORBITE</string>

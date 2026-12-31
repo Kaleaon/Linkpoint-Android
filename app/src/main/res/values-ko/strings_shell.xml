@@ -913,6 +913,7 @@
     <string name="shell_slurl_webview_loading">페이지 불러오는 중…</string>
     <string name="shell_slurl_webview_loading_progress">페이지 불러오는 중(%1$d%%)…</string>
     <string name="shell_slurl_webview_preview_unavailable">웹 미리보기를 사용할 수 없습니다</string>
+    <string name="shell_soft_key_dismiss">닫기</string>
     <string name="shell_soft_key_options">옵션</string>
     <string name="shell_stargate_chevron_strip_state">셰브론 %1$d/%2$d 잠금: %3$s (%4$s)</string>
     <string name="shell_stargate_sector_armory">무기고</string>

@@ -9,7 +9,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -50,6 +49,7 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -859,7 +859,7 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
                             modifier = Modifier.testTag("winamp_tonal_icon_btn"),
                         ) {
                             observedTonalIconFocusShape = LocalFocusRingShape.current
-                            Icon(Icons.Filled.Tune, contentDescription = "Equalizer")
+                            Icon(LinkpointIcons.System.Sliders, contentDescription = "Equalizer")
                         }
                     }
                 }

@@ -518,6 +518,7 @@ internal fun SystemDialogSheetContainer(
                 currentOnClose()
             },
         ),
+        priority = SoftKeyPriority.MODAL,
     )
 
     ProvideModalTransitionAudioScope(transitionAudio) {

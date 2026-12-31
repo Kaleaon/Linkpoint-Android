@@ -935,6 +935,7 @@ Region: %4$s · Design: %5$s/%6$s · Materialien: %7$d</string>
     <string name="shell_slurl_webview_loading">Seite wird geladen…</string>
     <string name="shell_slurl_webview_loading_progress">Seite wird geladen (%1$d%%)…</string>
     <string name="shell_slurl_webview_preview_unavailable">Webvorschau nicht verfügbar</string>
+    <string name="shell_soft_key_dismiss">Verwerfen</string>
     <string name="shell_soft_key_options">Optionen</string>
     <string name="shell_stargate_chevron_strip_state">Chevron %1$d von %2$d verriegelt: %3$s (%4$s)</string>
     <string name="shell_stargate_sector_armory">Waffenkammer</string>

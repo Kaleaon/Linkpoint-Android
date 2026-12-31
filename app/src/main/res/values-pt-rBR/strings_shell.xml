@@ -957,6 +957,7 @@ Região: %4$s · Tema: %5$s/%6$s · Materiais: %7$d</string>
     <string name="shell_slurl_webview_loading">Carregando página…</string>
     <string name="shell_slurl_webview_loading_progress">Carregando página (%1$d%%)…</string>
     <string name="shell_slurl_webview_preview_unavailable">Pré-visualização web indisponível</string>
+    <string name="shell_soft_key_dismiss">Descartar</string>
     <string name="shell_soft_key_options">Opções</string>
     <string name="shell_stargate_chevron_strip_state">Chevron %1$d de %2$d bloqueado: %3$s (%4$s)</string>
     <string name="shell_stargate_sector_armory">Arsenal</string>

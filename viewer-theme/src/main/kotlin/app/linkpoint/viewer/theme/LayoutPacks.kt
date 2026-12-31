@@ -3,10 +3,8 @@ package app.linkpoint.viewer.theme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.R as ViewerThemeR
 
 object LayoutPacks {
@@ -327,23 +325,25 @@ object LayoutPacks {
         dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
     )
 
-    /**
-     * Resolves the shared editorial masthead title style for [HeadStyle.EDITORIAL] chrome:
-     * serif [LayoutPack.bodyFontFamily], [FontWeight.SemiBold], tight negative tracking (`-0.25.sp`),
-     * and `1.12x` line height derived from the active [Typography.titleLarge] scale.
-     */
+    /** Resolves editorial masthead title style: serif, SemiBold, 28sp/32sp, -0.25sp tracking, 1.12x line height. */
     fun editorialMastheadTitleStyle(
         pack: LayoutPack,
         typography: Typography,
-    ): TextStyle = layoutPackEditorialMastheadTitleStyle(pack = pack, typography = typography)
+        largeTypeEnabled: Boolean = layoutPackIsLargeTypeScale(typography),
+    ): TextStyle = layoutPackEditorialMastheadTitleStyle(
+        pack = pack,
+        typography = typography,
+        largeTypeEnabled = largeTypeEnabled,
+    )
 
-    /**
-     * Resolves the shared editorial masthead subtitle style for [HeadStyle.EDITORIAL] chrome:
-     * serif [LayoutPack.bodyFontFamily] with at least `1.5x` line height derived from the active
-     * [Typography.labelSmall] scale.
-     */
+    /** Resolves editorial masthead subtitle style: serif, 12sp/15sp, 0sp tracking, >= 1.5x line height. */
     fun editorialMastheadSubtitleStyle(
         pack: LayoutPack,
         typography: Typography,
-    ): TextStyle = layoutPackEditorialMastheadSubtitleStyle(pack = pack, typography = typography)
+        largeTypeEnabled: Boolean = layoutPackIsLargeTypeScale(typography),
+    ): TextStyle = layoutPackEditorialMastheadSubtitleStyle(
+        pack = pack,
+        typography = typography,
+        largeTypeEnabled = largeTypeEnabled,
+    )
 }

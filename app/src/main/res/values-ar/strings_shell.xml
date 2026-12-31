@@ -1023,6 +1023,7 @@
     <string name="shell_slurl_webview_loading">جارٍ تحميل الصفحة…</string>
     <string name="shell_slurl_webview_loading_progress">جارٍ تحميل الصفحة (%1$d%%)…</string>
     <string name="shell_slurl_webview_preview_unavailable">معاينة الويب غير متاحة</string>
+    <string name="shell_soft_key_dismiss">تجاهل</string>
     <string name="shell_soft_key_options">خيارات</string>
     <string name="shell_stargate_chevron_strip_state">تم قفل الشيفرون %1$d من %2$d: %3$s (%4$s)</string>
     <string name="shell_stargate_sector_armory">المستودع</string>

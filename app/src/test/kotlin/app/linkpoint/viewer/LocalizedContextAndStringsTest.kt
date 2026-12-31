@@ -1124,6 +1124,8 @@ class LocalizedContextAndStringsTest {
             "ui/MapScreen.kt",
             "ui/MapInspectorUi.kt",
             "ui/WorldMapCanvasAndTiles.kt",
+            "ui/WorldMapSearchAndControls.kt",
+            "ui/WorldMapTileRenderer.kt",
             "ui/WorldMapLiveOverlayAndMinimap.kt",
             "ui/MapScreenDialogs.kt",
             "ui/MapInspectorSearchAndSelectionSection.kt",

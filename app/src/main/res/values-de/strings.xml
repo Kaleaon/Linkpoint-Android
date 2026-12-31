@@ -86,6 +86,9 @@
     <string name="core_avatar_health_character_test_missing_female">Kein weiblicher Standard-Starter-Avatar in Library/Clothing/Initial Outfits gefunden.</string>
     <string name="core_avatar_health_character_test_missing_male">Kein männlicher Standard-Starter-Avatar in Library/Clothing/Initial Outfits gefunden.</string>
     <string name="core_error_insufficient_permissions">Zugriff verweigert (unzureichende Berechtigungen).</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">Der Ordner %1$s enthält das getragene, nicht kopierbare Objekt %2$s und kann nicht gerezzt werden. Ziehe es zuerst aus oder löse es.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s wird derzeit getragen und kann ohne Kopierberechtigung nicht gerezzt werden. Ziehe es zuerst aus oder löse es.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">Getragene, nicht kopierbare Objekte können nicht gerezzt werden. Ziehe das getragene Objekt zuerst aus oder löse es.</string>
     <string name="desktop_camera_hud_close_cd">Kamera-Steuerungs-HUD schließen</string>
     <string name="desktop_camera_hud_mode_look">BLICK</string>
     <string name="desktop_camera_hud_mode_orb">ORBIT</string>

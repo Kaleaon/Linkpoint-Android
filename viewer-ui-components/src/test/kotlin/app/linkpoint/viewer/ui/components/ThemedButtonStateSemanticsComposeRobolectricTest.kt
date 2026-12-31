@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -32,6 +30,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Rule
@@ -59,7 +58,7 @@ class ThemedButtonStateSemanticsComposeRobolectricTest {
                     modifier = Modifier.testTag("test_icon_toggle"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Translate,
+                        imageVector = LinkpointIcons.System.Locale,
                         contentDescription = "Toggle outgoing reply translation",
                     )
                 }
@@ -89,7 +88,7 @@ class ThemedButtonStateSemanticsComposeRobolectricTest {
                     modifier = Modifier.testTag("test_role_filter"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Tune,
+                        imageVector = LinkpointIcons.System.Sliders,
                         contentDescription = "Filter members by role",
                     )
                 }

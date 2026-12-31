@@ -83,6 +83,9 @@
     <string name="core_avatar_health_character_test_missing_female">Library/Clothing/Initial Outfits에서 기본 여성 스타터 아바타를 찾을 수 없습니다.</string>
     <string name="core_avatar_health_character_test_missing_male">Library/Clothing/Initial Outfits에서 기본 남성 스타터 아바타를 찾을 수 없습니다.</string>
     <string name="core_error_insufficient_permissions">액세스가 거부되었습니다(권한 부족).</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">폴더 %1$s에 착용 중인 복사 불가 항목 %2$s이(가) 포함되어 있어 레즈할 수 없습니다. 먼저 벗거나 분리하세요.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s은(는) 현재 착용 중이며 복사 권한 없이 레즈할 수 없습니다. 먼저 벗거나 분리하세요.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">착용 중인 복사 불가 항목은 레즈할 수 없습니다. 먼저 착용 중인 항목을 벗거나 분리하세요.</string>
     <string name="desktop_camera_hud_close_cd">카메라 컨트롤 HUD 닫기</string>
     <string name="desktop_camera_hud_mode_look">시점</string>
     <string name="desktop_camera_hud_mode_orb">궤도</string>

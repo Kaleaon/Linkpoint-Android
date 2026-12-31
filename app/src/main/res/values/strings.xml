@@ -87,6 +87,9 @@
     <string name="core_avatar_health_character_test_missing_female">Could not find a default female starter avatar in Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_character_test_missing_male">Could not find a default male starter avatar in Library/Clothing/Initial Outfits.</string>
     <string name="core_error_insufficient_permissions">Access denied (insufficient permissions).</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">Folder %1$s contains worn no-copy item %2$s and cannot be rezzed. Take off or detach it first.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s is currently worn and cannot be rezzed without copy permission. Take off or detach it first.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">Worn no-copy items cannot be rezzed. Take off or detach the worn item first.</string>
     <string name="desktop_camera_hud_close_cd">Close camera controls HUD</string>
     <string name="desktop_camera_hud_mode_look">LOOK</string>
     <string name="desktop_camera_hud_mode_orb">ORB</string>

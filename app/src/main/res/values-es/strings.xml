@@ -89,6 +89,9 @@
     <string name="core_avatar_health_character_test_missing_female">No se encontró un avatar inicial femenino predeterminado en Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_character_test_missing_male">No se encontró un avatar inicial masculino predeterminado en Library/Clothing/Initial Outfits.</string>
     <string name="core_error_insufficient_permissions">Acceso denegado (permisos insuficientes).</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">La carpeta %1$s contiene el objeto puesto sin copia %2$s y no se puede rezzear. Quítatelo o sepáralo primero.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s está puesto actualmente y no se puede rezzear sin permiso de copia. Quítatelo o sepáralo primero.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">No se pueden rezzear objetos puestos sin permiso de copia. Quítate o separa el objeto puesto primero.</string>
     <string name="desktop_camera_hud_close_cd">Cerrar HUD de controles de cámara</string>
     <string name="desktop_camera_hud_mode_look">VISTA</string>
     <string name="desktop_camera_hud_mode_orb">ÓRBITA</string>

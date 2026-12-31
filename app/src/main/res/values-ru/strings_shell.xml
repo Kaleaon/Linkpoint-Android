@@ -979,6 +979,7 @@
     <string name="shell_slurl_webview_loading">Загрузка страницы…</string>
     <string name="shell_slurl_webview_loading_progress">Загрузка страницы (%1$d%%)…</string>
     <string name="shell_slurl_webview_preview_unavailable">Веб-предпросмотр недоступен</string>
+    <string name="shell_soft_key_dismiss">Скрыть</string>
     <string name="shell_soft_key_options">Опции</string>
     <string name="shell_stargate_chevron_strip_state">Шеврон %1$d из %2$d заблокирован: %3$s (%4$s)</string>
     <string name="shell_stargate_sector_armory">Оружейная</string>

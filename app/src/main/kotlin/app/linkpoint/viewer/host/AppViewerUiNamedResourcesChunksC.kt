@@ -1249,6 +1249,9 @@ internal fun resolveStringResChunk19(name: String): Int = when (name) {
     "sketchpad_brush_size_value" -> R.string.sketchpad_brush_size_value
     "sketchpad_canvas_cd" -> R.string.sketchpad_canvas_cd
     "sketchpad_canvas_state" -> R.string.sketchpad_canvas_state
+    "sketchpad_canvas_state_pan" -> R.string.sketchpad_canvas_state_pan
+    "sketchpad_canvas_state_pen_down" -> R.string.sketchpad_canvas_state_pen_down
+    "sketchpad_canvas_state_pen_up" -> R.string.sketchpad_canvas_state_pen_up
     "sketchpad_clear_cd" -> R.string.sketchpad_clear_cd
     "sketchpad_clear_undo_action" -> R.string.sketchpad_clear_undo_action
     "sketchpad_cleared_undo_banner" -> R.string.sketchpad_cleared_undo_banner
@@ -1263,6 +1266,8 @@ internal fun resolveStringResChunk19(name: String): Int = when (name) {
     "sketchpad_color_teal" -> BuildStudioR.string.sketchpad_color_teal
     "sketchpad_color_violet" -> BuildStudioR.string.sketchpad_color_violet
     "sketchpad_color_warm_terracotta" -> BuildStudioR.string.sketchpad_color_warm_terracotta
+    "sketchpad_mode_draw" -> R.string.sketchpad_mode_draw
+    "sketchpad_mode_pan" -> R.string.sketchpad_mode_pan
     "sketchpad_opacity_label" -> R.string.sketchpad_opacity_label
     "sketchpad_promote_action" -> R.string.sketchpad_promote_action
     "sketchpad_redo_cd" -> R.string.sketchpad_redo_cd
