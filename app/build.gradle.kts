@@ -1039,6 +1039,10 @@ val generatedLayoutPacksKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
     )
+val generatedMotionTokensKt =
+    isolated.rootProject.projectDirectory.file(
+        "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalMotionTokens.kt",
+    )
 val generatedPalettesKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt",
@@ -1066,6 +1070,7 @@ val generateDesignTokens =
             snapshotFile.set(canonicalTokensSnapshot)
             iconRegistryFile.set(iconRegistrySnapshot)
             layoutPacksOutputFile.set(generatedLayoutPacksKt)
+            motionTokensOutputFile.set(generatedMotionTokensKt)
             palettesOutputFile.set(generatedPalettesKt)
             paletteShardsOutputDir.set(generatedPaletteShardsDir)
             iconsOutputFile.set(generatedIconsKt)
@@ -1089,6 +1094,7 @@ val verifyDesignTokensParity =
             screenCatalogFile.set(screenCatalogSnapshot)
             navigationTaxonomyFile.set(navigationTaxonomySnapshot)
             layoutPacksFile.set(generatedLayoutPacksKt)
+            motionTokensFile.set(generatedMotionTokensKt)
             palettesFile.set(generatedPalettesKt)
             paletteShardsDir.set(generatedPaletteShardsDir)
             iconsFile.set(generatedIconsKt)

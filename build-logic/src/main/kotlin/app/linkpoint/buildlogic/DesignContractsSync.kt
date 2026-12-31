@@ -572,6 +572,10 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val motionTokensFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val palettesFile: RegularFileProperty
 
     @get:InputDirectory
@@ -617,6 +621,13 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
                         "GeneratedCanonicalLayoutPacks.kt",
                         layoutPacksFile.get().asFile,
                         expected.getValue("GeneratedCanonicalLayoutPacks.kt"),
+                    ),
+                )
+                add(
+                    Triple(
+                        "GeneratedCanonicalMotionTokens.kt",
+                        motionTokensFile.get().asFile,
+                        expected.getValue("GeneratedCanonicalMotionTokens.kt"),
                     ),
                 )
                 add(

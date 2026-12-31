@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,7 +58,7 @@ import app.linkpoint.viewer.RlvaPrivacyPolicy
 import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
@@ -1070,26 +1068,23 @@ private fun PoserPublishAndCaptureSection(
 
     val showPublishDialog = rememberSaveable { mutableStateOf(false) }
     val showCaptureDialog = rememberSaveable { mutableStateOf(false) }
-    val pendingExportAnim = remember { mutableStateOf<CompiledPoseAnim?>(null) }
 
-    val exportAnimLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
-    ) { uri ->
-        val compiled = pendingExportAnim.value
-        pendingExportAnim.value = null
-        if (uri == null || compiled == null) return@rememberLauncherForActivityResult
-        scope.launch {
+    val exportAnimLauncher = rememberSafPendingCreateDocumentLauncher(
+        mimeType = "application/octet-stream",
+    ) { uri, token, metadata ->
+        val jointCount = metadata?.toIntOrNull() ?: 0
+        val _ = scope.launch {
             val writeResult = withContext(Dispatchers.IO) {
-                SafDocumentWriter.writeBytes(
+                SafPendingActionStore.writeStagedPayloadToUri(
                     context = ctx,
                     uri = uri,
-                    bytes = compiled.animBytes,
+                    token = token,
                     openErrorMessage = ctx.getString(R.string.world_poser_export_open_failed),
                 )
             }
             if (snack != null) {
                 val msg = writeResult.fold(
-                    onSuccess = { ctx.resources.getQuantityString(R.plurals.world_poser_export_success, compiled.jointCount, compiled.jointCount) },
+                    onSuccess = { ctx.resources.getQuantityString(R.plurals.world_poser_export_success, jointCount, jointCount) },
                     onFailure = { err ->
                         ctx.getString(
                             R.string.world_poser_export_failed,
@@ -1168,20 +1163,35 @@ private fun PoserPublishAndCaptureSection(
                     }
                     return@ThemedButton
                 }
-                pendingExportAnim.value = compiled
                 val baseName = suggestedFileBaseName
                     .trim()
                     .replace(Regex("[^A-Za-z0-9_-]+"), "_")
                     .trim('_')
                     .ifBlank { "custom_pose" }
-                val _ = exportAnimLauncher.safeLaunch("$baseName.anim") {
-                    pendingExportAnim.value = null
-                    if (snack != null) {
-                        scope.launch {
-                            val _ = snack.showSnackbar(ctx.getString(R.string.picker_file_unavailable))
+                exportAnimLauncher.launchWithStagedBytes(
+                    suggestedFileName = "$baseName.anim",
+                    bytes = compiled.animBytes,
+                    metadata = compiled.jointCount.toString(),
+                    onStageFailed = { err ->
+                        if (snack != null) {
+                            val _ = scope.launch {
+                                val _ = snack.showSnackbar(
+                                    ctx.getString(
+                                        R.string.world_poser_export_failed,
+                                        err.toUserFacingError(ctx, R.string.world_poser_export_io_error, logTag = "PoserDrawer"),
+                                    ),
+                                )
+                            }
                         }
-                    }
-                }
+                    },
+                    onUnavailable = {
+                        if (snack != null) {
+                            val _ = scope.launch {
+                                val _ = snack.showSnackbar(ctx.getString(R.string.picker_file_unavailable))
+                            }
+                        }
+                    },
+                )
             },
             enabled = hasActiveBones,
             variant = ThemedButtonVariant.OUTLINED,

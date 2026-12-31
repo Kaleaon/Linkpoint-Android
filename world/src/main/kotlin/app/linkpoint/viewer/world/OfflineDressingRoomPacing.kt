@@ -202,6 +202,7 @@ class DressingRoomFrameScheduler(
     fun onDoFrame(
         frameTimeNanos: Long,
         vsyncDecision: VSyncDecision,
+        onSkippedFrame: (frameTimeNanos: Long, reason: FilamentSkipFrameReason) -> Unit = { _, _ -> },
         renderFrame: (
             lightingDirty: Boolean,
             poseDirty: Boolean,
@@ -222,6 +223,7 @@ class DressingRoomFrameScheduler(
                 decision = vsyncDecision,
             )
         ) {
+            onSkippedFrame(frameTimeNanos, FilamentSkipFrameReason.RATE_CAP_OR_DUPLICATE_VSYNC)
             requestRender()
             return false
         }
@@ -255,6 +257,7 @@ class DressingRoomFrameScheduler(
             return true
         }
 
+        onSkippedFrame(frameTimeNanos, FilamentSkipFrameReason.BEGIN_FRAME_BACKOFF)
         surfaceDirty = true
         requestRender()
         return false

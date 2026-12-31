@@ -433,7 +433,10 @@ interface WorldRenderEngine :
      * True when this renderer supports on-demand offscreen high-resolution Filament snapshot
      * rendering (`RenderTarget` + `Renderer.readPixels`). Returns `false` on GLES fallback.
      */
-    fun isOffscreenSnapshotEligible(): Boolean = false
+    fun isOffscreenSnapshotEligible(
+        batterySaverActive: Boolean = batterySaverEnabled,
+        thermalProtectionActive: Boolean = false,
+    ): Boolean = false
 
     /**
      * Maximum safe offscreen snapshot edge dimension in pixels clamped by GPU texture limits and
