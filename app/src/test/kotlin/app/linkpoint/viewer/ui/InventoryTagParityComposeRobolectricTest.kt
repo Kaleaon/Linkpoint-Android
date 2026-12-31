@@ -7,22 +7,35 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.InventoryColorLabel
 import app.linkpoint.viewer.data.InventoryItemTagEntry
+import app.linkpoint.viewer.data.InventorySmartCollection
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -259,5 +272,296 @@ class InventoryTagParityComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("inventory_tag_badge_Favorite", useUnmergedTree = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("inventory_tag_badge_Gala", useUnmergedTree = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("inventory_tag_badge_Silk", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionInventory(session: ViewerSession, state: InventoryState) {
+        val field = ViewerSession::class.java.getDeclaredField("_inventory")
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<InventoryState>).value = state
+    }
+
+    @Test
+    fun tagEditorDialog_saveCommitsPendingNormalizedDraftWithoutTappingAdd() {
+        val (_, outfitsFolder, _) = sampleState()
+        var savedTags: List<String>? = null
+        var savedColor: InventoryColorLabel? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                InventoryItemTagEditorDialog(
+                    target = InventoryTarget.Folder(outfitsFolder),
+                    initialEntry = InventoryItemTagEntry(
+                        tags = listOf("Formal"),
+                        colorLabel = InventoryColorLabel.BLUE,
+                    ),
+                    suggestedTags = emptyList(),
+                    onSave = { tags, color ->
+                        savedTags = tags
+                        savedColor = color
+                    },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("inventory_tag_editor_color_purple").performClick()
+        composeRule.onNodeWithTag("inventory_tag_editor_input").performTextInput("  Gala   Night  ")
+        val _ = composeRule.onNodeWithTag("inventory_item_tag_editor_save").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("Formal", "Gala Night"), savedTags)
+        assertEquals(InventoryColorLabel.PURPLE, savedColor)
+    }
+
+    @Test
+    fun tagEditorDialog_keyboardDoneCommitsDraftAndClearsInput() {
+        val (_, outfitsFolder, _) = sampleState()
+        var savedTags: List<String>? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                InventoryItemTagEditorDialog(
+                    target = InventoryTarget.Folder(outfitsFolder),
+                    initialEntry = null,
+                    suggestedTags = emptyList(),
+                    onSave = { tags, _ -> savedTags = tags },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val input = composeRule.onNodeWithTag("inventory_tag_editor_input")
+        input.performTextInput("Couture")
+        input.performImeAction()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("inventory_tag_editor_chip_Couture").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("inventory_tag_editor_add").assertIsNotEnabled()
+
+        val _ = composeRule.onNodeWithTag("inventory_item_tag_editor_save").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("Couture"), savedTags)
+    }
+
+    @Test
+    fun tagEditorDialog_ignoresBlankDuplicateAndOverLimitDraftsOnDoneAndSave() {
+        val (_, outfitsFolder, _) = sampleState()
+        val existingSevenTags = (1 until InventoryItemTagEntry.MAX_TAGS_PER_ITEM).map { "Tag$it" }
+        var savedTags: List<String>? = null
+        var savedColor: InventoryColorLabel? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                InventoryItemTagEditorDialog(
+                    target = InventoryTarget.Folder(outfitsFolder),
+                    initialEntry = InventoryItemTagEntry(
+                        tags = existingSevenTags,
+                        colorLabel = InventoryColorLabel.GREEN,
+                    ),
+                    suggestedTags = listOf("Eighth"),
+                    onSave = { tags, color ->
+                        savedTags = tags
+                        savedColor = color
+                    },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val input = composeRule.onNodeWithTag("inventory_tag_editor_input")
+
+        // Blank draft is ignored on IME Done
+        input.performTextInput("   ")
+        input.performImeAction()
+        composeRule.waitForIdle()
+        assertEquals(
+            existingSevenTags.size,
+            existingSevenTags.count { tag ->
+                composeRule.onAllNodesWithTag("inventory_tag_editor_chip_$tag").fetchSemanticsNodes().isNotEmpty()
+            },
+        )
+
+        // Case-insensitive duplicate draft is ignored on IME Done
+        input.performTextClearance()
+        input.performTextInput("tag1")
+        input.performImeAction()
+        composeRule.waitForIdle()
+        val _ = composeRule.onAllNodesWithTag("inventory_tag_editor_chip_tag1").assertCountEquals(0)
+
+        // Type a valid 8th draft, then fill the 8th slot via suggestion so the draft is now over-limit
+        input.performTextClearance()
+        input.performTextInput("Ninth")
+        val _ = composeRule.onNodeWithTag("inventory_tag_editor_suggestion_Eighth")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_tag_editor_chip_Eighth").assertExists()
+
+        // Save still succeeds with the 8 committed tags and color, ignoring the over-limit draft
+        val _ = composeRule.onNodeWithTag("inventory_item_tag_editor_save").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(existingSevenTags + "Eighth", savedTags)
+        assertEquals(InventoryColorLabel.GREEN, savedColor)
+    }
+
+    @Test
+    fun tagEditorDialog_preservesEditsAndDraftAcrossStateRestoration() {
+        val (_, outfitsFolder, _) = sampleState()
+        var savedTags: List<String>? = null
+        var savedColor: InventoryColorLabel? = null
+
+        val restorationTester = StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                InventoryItemTagEditorDialog(
+                    target = InventoryTarget.Folder(outfitsFolder),
+                    initialEntry = InventoryItemTagEntry(
+                        tags = listOf("Initial"),
+                        colorLabel = InventoryColorLabel.BLUE,
+                    ),
+                    suggestedTags = emptyList(),
+                    onSave = { tags, color ->
+                        savedTags = tags
+                        savedColor = color
+                    },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("inventory_tag_editor_color_red").performClick()
+        val input = composeRule.onNodeWithTag("inventory_tag_editor_input")
+        input.performTextInput("AddedTag")
+        val _ = composeRule.onNodeWithTag("inventory_tag_editor_add").performClick()
+        input.performTextInput("UnsavedDraft")
+        composeRule.waitForIdle()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("inventory_tag_editor_chip_Initial").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("inventory_tag_editor_chip_AddedTag").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("inventory_tag_editor_input").assertTextContains("UnsavedDraft")
+
+        val _ = composeRule.onNodeWithTag("inventory_item_tag_editor_save").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("Initial", "AddedTag", "UnsavedDraft"), savedTags)
+        assertEquals(InventoryColorLabel.RED, savedColor)
+    }
+
+    @Test
+    fun smartCollectionDialogs_preserveNameInputAcrossStateRestoration() {
+        val preset = InventorySmartCollection(
+            id = "user_preset_1",
+            name = "Evening Wear",
+            isStarter = false,
+        )
+        var savedNewName: String? = null
+        var renamedValue: String? = null
+
+        val restorationTester = StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                SaveSmartCollectionDialog(
+                    userPresetCount = 1,
+                    onSave = { savedNewName = it },
+                    onDismiss = {},
+                )
+                ManageSmartCollectionDialog(
+                    preset = preset,
+                    onRename = { renamedValue = it },
+                    onDelete = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_save_smart_collection_name_input")
+            .performTextInput("Spring Favorites")
+        val manageInput = composeRule.onNodeWithTag("inventory_manage_smart_collection_name_input")
+        manageInput.performTextClearance()
+        manageInput.performTextInput("Gala Wardrobe")
+        composeRule.waitForIdle()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("inventory_save_smart_collection_confirm").performClick()
+        val _ = composeRule.onNodeWithTag("inventory_manage_smart_collection_rename_confirm").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("Spring Favorites", savedNewName)
+        assertEquals("Gala Wardrobe", renamedValue)
+    }
+
+    @Test
+    fun taggingTarget_survivesStateRestorationAndClearsWhenTargetMissing() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val (inv, outfitsFolder, _) = sampleState()
+        val previousInventory = app.host.session.inventory.value
+        setSessionInventory(app.host.session, inv)
+
+        try {
+            lateinit var capturedUiState: InventoryUiState
+            val restorationTester = StateRestorationTester(composeRule)
+            restorationTester.setContent {
+                val modalStates = rememberInventoryModalSaveableStates(app.host)
+                capturedUiState = InventoryUiState(
+                    initialLayoutMode = InventoryLayoutMode.LIST,
+                    onPersistLayoutMode = {},
+                    initialRecentsStripCollapsed = false,
+                    onPersistRecentsStripCollapsed = {},
+                    getLastFailedRefreshFolderId = { null },
+                    setLastFailedRefreshFolderId = {},
+                    getNotecardEditorMode = { null },
+                    setNotecardEditorMode = {},
+                    getLinkManagerRequest = { null },
+                    setLinkManagerRequest = {},
+                    modalSaveableStates = modalStates,
+                )
+            }
+            composeRule.waitForIdle()
+
+            composeRule.runOnUiThread {
+                capturedUiState.taggingTarget = InventoryTarget.Folder(outfitsFolder)
+            }
+            composeRule.waitForIdle()
+
+            restorationTester.emulateSavedInstanceStateRestore()
+            composeRule.waitForIdle()
+            assertEquals(InventoryTarget.Folder(outfitsFolder), capturedUiState.taggingTarget)
+
+            // Removing the target from inventory before recreation clears taggingTarget cleanly
+            setSessionInventory(app.host.session, InventoryState())
+            restorationTester.emulateSavedInstanceStateRestore()
+            composeRule.waitForIdle()
+            assertNull(capturedUiState.taggingTarget)
+        } finally {
+            setSessionInventory(app.host.session, previousInventory)
+        }
     }
 }

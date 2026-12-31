@@ -577,4 +577,310 @@ class MaterialAuthoringSessionTest {
             sim.close()
         }
     }
+
+    @Test
+    fun createAndSaveMaterialAssetPersistStringEncodedNewAssetAndInvalidateFetcher() = runBlocking {
+        val sim = FakeSim()
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val cacheDir = File.createTempFile("material-str-uuid-cache", "").apply {
+            val _ = delete()
+            val _ = mkdirs()
+        }
+        val diskCache = DiskByteCache(cacheDir, 1024L * 1024L)
+        val createdItemId = UUID.randomUUID()
+        val firstAssetId = UUID.randomUUID()
+        val secondAssetId = UUID.randomUUID()
+        val nextAssetXml = AtomicReference(
+            "<llsd><map><key>state</key><string>complete</string>" +
+                "<key>new_asset</key><string> $firstAssetId </string></map></llsd>",
+        )
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url == "http://127.0.0.1:9000/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "FetchInventoryDescendents2" to "http://127.0.0.1:9000/inv",
+                            "UpdateMaterialAgentInventory" to "http://127.0.0.1:9000/update-material",
+                            "ViewerAsset" to "http://127.0.0.1:9000/asset",
+                        ),
+                    ).toByteArray(),
+                )
+
+                url == "http://127.0.0.1:9000/inv" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to materialsFolderId,
+                                    "owner_id" to sim.agent,
+                                    "version" to 2,
+                                    "descendents" to 1,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to createdItemId,
+                                            "parent_id" to materialsFolderId,
+                                            "name" to "OpenSim Chrome",
+                                            "type" to ViewerSession.AT_MATERIAL,
+                                            "inv_type" to ViewerSession.IT_MATERIAL,
+                                            "desc" to "String UUID material",
+                                            "asset_id" to UUID(0, 0),
+                                            "permissions" to mapOf(
+                                                "base_mask" to 0x7FFFFFFFL,
+                                                "owner_mask" to 0x7FFFFFFFL,
+                                                "next_owner_mask" to 0x7FFFFFFFL,
+                                                "group_mask" to 0L,
+                                                "everyone_mask" to 0L,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ).toByteArray(),
+                )
+
+                url == "http://127.0.0.1:9000/update-material" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("uploader" to "http://127.0.0.1:9000/upload-material")).toByteArray(),
+                )
+
+                url == "http://127.0.0.1:9000/upload-material" -> HttpResponse(
+                    200,
+                    nextAssetXml.get().toByteArray(Charsets.UTF_8),
+                )
+
+                url.startsWith("http://127.0.0.1:9000/asset") -> HttpResponse(
+                    200,
+                    GltfMaterial(metallicFactor = 0.5f).encodeAsset(),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val session = createTestViewerSession(http = http, scope = scope, assetDiskCache = diskCache)
+        val fetcher = MaterialFetcher(
+            http = http,
+            scope = scope,
+            capability = { "http://127.0.0.1:9000/asset" },
+        )
+        try {
+            session.connect(buildLogin(sim, "http://127.0.0.1:9000/seed"))
+            val _ = session.capabilities.awaitState(what = "UpdateMaterialAgentInventory cap") {
+                "UpdateMaterialAgentInventory" in it
+            }
+
+            val draft = GltfMaterial(metallicFactor = 0.9f, roughnessFactor = 0.2f)
+            val savedItem = session.createMaterialAsync(
+                folderId = materialsFolderId,
+                name = "OpenSim Chrome",
+                material = draft,
+                description = "String UUID material",
+                materialFetcher = fetcher,
+            )
+
+            assertEquals(createdItemId, savedItem.id)
+            assertEquals(firstAssetId, savedItem.assetId)
+            assertEquals(savedItem.withRecomputedCrc32().crc32, savedItem.crc32)
+            assertNotNull(diskCache.get("mat_$firstAssetId"))
+            assertEquals(firstAssetId, session.inventory.value.findItem(createdItemId)?.assetId)
+
+            // Prime MaterialFetcher with both the previous and upcoming asset IDs so we can verify
+            // both are invalidated when saveMaterialAsset receives a <string>-encoded new_asset.
+            val _ = fetcher.request(firstAssetId)?.await()
+            val _ = fetcher.request(secondAssetId)?.await()
+            assertNotNull(fetcher.peek(firstAssetId))
+            assertNotNull(fetcher.peek(secondAssetId))
+
+            val prevCrc = savedItem.crc32
+            nextAssetXml.set(
+                "<llsd><map><key>state</key><string>complete</string>" +
+                    "<key>new_asset</key><string>$secondAssetId</string></map></llsd>",
+            )
+            val updatedAssetId = session.saveMaterialAsset(
+                savedItem,
+                draft.copy(roughnessFactor = 0.7f, alphaMode = AlphaMode.BLEND),
+                materialFetcher = fetcher,
+            )
+            assertEquals(secondAssetId, updatedAssetId)
+            assertNotNull(diskCache.get("mat_$secondAssetId"))
+            val updatedInvItem = session.inventory.value.findItem(createdItemId)
+            assertNotNull(updatedInvItem)
+            assertEquals(secondAssetId, updatedInvItem!!.assetId)
+            assertEquals(updatedInvItem.withRecomputedCrc32().crc32, updatedInvItem.crc32)
+            assertNotEquals(prevCrc, updatedInvItem.crc32)
+            assertNull("Previous asset ID must be invalidated in MaterialFetcher", fetcher.peek(firstAssetId))
+            assertNull("New asset ID must be invalidated in MaterialFetcher", fetcher.peek(secondAssetId))
+
+            // Absent new_asset remains non-fatal when state is complete.
+            nextAssetXml.set("<llsd><map><key>state</key><string>complete</string></map></llsd>")
+            val absentAssetId = session.saveMaterialAsset(
+                updatedInvItem,
+                draft.copy(roughnessFactor = 0.8f),
+                materialFetcher = fetcher,
+            )
+            assertNull(absentAssetId)
+            assertEquals(secondAssetId, session.inventory.value.findItem(createdItemId)?.assetId)
+        } finally {
+            session.logout()
+            scope.cancel()
+            dispatcher.close()
+            sim.close()
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun saveMaterialAssetRejectsNullUuidAndMalformedStringWithoutMutatingState() = runBlocking {
+        val sim = FakeSim()
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val cacheDir = File.createTempFile("material-bad-id-cache", "").apply {
+            val _ = delete()
+            val _ = mkdirs()
+        }
+        val diskCache = DiskByteCache(cacheDir, 1024L * 1024L)
+        val itemId = UUID.randomUUID()
+        val originalAssetId = UUID.randomUUID()
+        val nullUuid = UUID(0L, 0L)
+        val uploadResponseXml = AtomicReference(
+            "<llsd><map><key>state</key><string>complete</string>" +
+                "<key>new_asset</key><uuid>$nullUuid</uuid></map></llsd>",
+        )
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url == "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "UpdateMaterialAgentInventory" to "https://sim.test/update-material",
+                            "ViewerAsset" to "https://sim.test/asset",
+                        ),
+                    ).toByteArray(),
+                )
+
+                url == "https://sim.test/update-material" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("uploader" to "https://sim.test/upload-material")).toByteArray(),
+                )
+
+                url == "https://sim.test/upload-material" -> HttpResponse(
+                    200,
+                    uploadResponseXml.get().toByteArray(Charsets.UTF_8),
+                )
+
+                url.startsWith("https://sim.test/asset") -> HttpResponse(
+                    200,
+                    GltfMaterial(metallicFactor = 0.25f).encodeAsset(),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val session = createTestViewerSession(http = http, scope = scope, assetDiskCache = diskCache)
+        val fetcher = MaterialFetcher(
+            http = http,
+            scope = scope,
+            capability = { "https://sim.test/asset" },
+        )
+        try {
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
+            val _ = session.capabilities.awaitState(what = "UpdateMaterialAgentInventory cap") {
+                "UpdateMaterialAgentInventory" in it
+            }
+            val item = InventoryItem(
+                id = itemId,
+                parentId = materialsFolderId,
+                name = "Existing Material",
+                assetType = ViewerSession.AT_MATERIAL,
+                invType = ViewerSession.IT_MATERIAL,
+                description = "",
+                assetId = originalAssetId,
+                ownerMask = InventoryItem.PERM_ALL,
+            )
+            session.updateInventoryState { st, _ ->
+                st.copy(items = st.items + (materialsFolderId to listOf(item)))
+            }
+            val _ = fetcher.request(originalAssetId)?.await()
+            assertNotNull(fetcher.peek(originalAssetId))
+
+            val invalidPayloads = listOf(
+                "<llsd><map><key>state</key><string>complete</string><key>new_asset</key><uuid>$nullUuid</uuid></map></llsd>",
+                "<llsd><map><key>state</key><string>complete</string><key>new_asset</key><string>$nullUuid</string></map></llsd>",
+                "<llsd><map><key>state</key><string>complete</string><key>new_asset</key><string>not-a-valid-uuid</string></map></llsd>",
+            )
+            for (xml in invalidPayloads) {
+                uploadResponseXml.set(xml)
+                try {
+                    val _ = session.saveMaterialAsset(
+                        item,
+                        GltfMaterial(metallicFactor = 0.8f),
+                        materialFetcher = fetcher,
+                    )
+                    fail("Expected saveMaterialAsset to reject invalid new_asset payload: $xml")
+                } catch (e: MaterialAuthoringIoException) {
+                    assertEquals(MaterialAuthoringError.INVALID_ASSET_ID, e.error)
+                }
+
+                assertNull(diskCache.get("mat_$nullUuid"))
+                assertNull(diskCache.get("mat_not-a-valid-uuid"))
+                assertEquals(originalAssetId, session.inventory.value.findItem(itemId)?.assetId)
+                assertNotNull(
+                    "Invalid save must not invalidate cached material in MaterialFetcher",
+                    fetcher.peek(originalAssetId),
+                )
+            }
+        } finally {
+            session.logout()
+            scope.cancel()
+            dispatcher.close()
+            sim.close()
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
 }
