@@ -6410,7 +6410,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_fails_when_refresh_steps_omit_lightweight_android_or_wear_tasks(self) -> None:
         tasks = (
             "resolveVerificationDependencies",
-            ":app:verifyDesignTokensParity",
             ":app:checkDebugAarMetadata",
             ":app:checkReleaseAarMetadata",
             ":app:compileDebugUnitTestKotlin",
@@ -6457,7 +6456,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_fails_when_docs_refresh_command_omits_lightweight_android_or_wear_tasks(self) -> None:
         tasks = (
             "resolveVerificationDependencies",
-            ":app:verifyDesignTokensParity",
             ":app:checkDebugAarMetadata",
             ":app:checkReleaseAarMetadata",
             ":app:compileDebugUnitTestKotlin",
@@ -9184,7 +9182,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             fixture = self._create_repo_fixture(writable_dirs=(".github",))
             workflow = fixture / ".github/workflows/reusable-verify.yml"
             lines = workflow.read_text(encoding="utf-8").splitlines(keepends=True)
-            target_prefix = '          task-signature: ":app:verifyDesignTokensParity '
+            target_prefix = '          task-signature: ":app:testNativeTexcomp '
             match_idx = next(
                 (idx for idx, line in enumerate(lines) if line.startswith(target_prefix)),
                 None,
@@ -9196,7 +9194,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             lines.insert(match_idx + 1, "\n")
             lines.insert(
                 match_idx + 2,
-                '          task-signature: ":app:verifyDesignTokensParity :app:mergeDexBenchmark"\n',
+                '          task-signature: ":app:testNativeTexcomp :app:mergeDexBenchmark"\n',
             )
             workflow.write_text("".join(lines), encoding="utf-8")
 
