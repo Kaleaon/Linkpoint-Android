@@ -1,9 +1,75 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.InventoryResetSnapshot
+import app.linkpoint.core.NotecardCachedEvent
+import app.linkpoint.core.SessionOriginScope
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.data.loadCustomGrids
+import kotlinx.coroutines.Job
+
+internal fun ViewerHost.resolveCanonicalAccountScopeOrNull(originScope: SessionOriginScope?): String? {
+    val origin = originScope ?: return null
+    val gridKey = origin.gridKey.trim()
+    val residentName = origin.residentName.trim()
+    if (gridKey.isEmpty() || residentName.isEmpty()) return null
+    return prefs.canonicalAccountScope(gridKey, residentName)
+}
+
+internal fun ViewerHost.persistInventorySnapshotFromResetAsync(
+    resetSnapshot: InventoryResetSnapshot,
+): Job? {
+    val accountScope = resolveCanonicalAccountScopeOrNull(resetSnapshot.originScope) ?: return null
+    return persistInventorySnapshotAsync(
+        state = resetSnapshot.inventory,
+        accountScope = accountScope,
+        persistenceScope = null,
+        isClosingSnapshot = true,
+    )
+}
+
+internal fun ViewerHost.recordCachedNotecardFromSessionEventAsync(
+    event: NotecardCachedEvent,
+): Job? {
+    if (event.fromLocalCache) {
+        val originScope = event.originScope
+        if (originScope != null) {
+            val accountScope = resolveCanonicalAccountScopeOrNull(originScope) ?: return null
+            val persistenceScope = connectedPersistenceScope() ?: return null
+            if (!isPersistenceScopeActive(persistenceScope) || persistenceScope.accountKey != accountScope) {
+                return null
+            }
+            return recordCachedNotecardAsync(
+                assetId = event.assetId,
+                accountScope = accountScope,
+                persistenceScope = persistenceScope,
+                requireActiveCacheGridMatch = true,
+            )
+        }
+        if (session.state.value != ConnectionState.DISCONNECTED) {
+            return null
+        }
+        val offlineScope = resolveActiveAccountScopeOrNull() ?: return null
+        return recordCachedNotecardAsync(
+            assetId = event.assetId,
+            accountScope = offlineScope,
+            persistenceScope = null,
+            requireActiveCacheGridMatch = true,
+        )
+    }
+    val accountScope = resolveCanonicalAccountScopeOrNull(event.originScope) ?: return null
+    val persistenceScope = connectedPersistenceScope() ?: return null
+    if (!isPersistenceScopeActive(persistenceScope) || persistenceScope.accountKey != accountScope) {
+        return null
+    }
+    return recordCachedNotecardAsync(
+        assetId = event.assetId,
+        accountScope = accountScope,
+        persistenceScope = persistenceScope,
+        requireActiveCacheGridMatch = true,
+    )
+}
 
 internal fun ViewerHost.resolveEffectiveGridAndResidentOrNull(): Pair<String, String>? {
     val connectedOrConnecting = session.state.value != ConnectionState.DISCONNECTED

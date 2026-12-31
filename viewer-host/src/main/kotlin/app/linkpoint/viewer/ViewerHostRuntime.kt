@@ -1105,30 +1105,37 @@ internal class ViewerHostRuntime(
 
     internal val pendingGridCacheJobs = java.util.concurrent.CopyOnWriteArrayList<Job>()
 
+    internal data class TrackedInventorySnapshotJob(
+        val job: Job,
+        val isClosingSnapshot: Boolean,
+    )
+
     internal val inventorySnapshotJobsLock = Any()
 
-    internal val pendingInventorySnapshotJobsByAccount = HashMap<String, MutableSet<Job>>()
+    internal val pendingInventorySnapshotJobsByAccount = HashMap<String, MutableSet<TrackedInventorySnapshotJob>>()
 
     internal fun trackInventorySnapshotWriteJob(
         accountScope: String,
+        isClosingSnapshot: Boolean = false,
         block: suspend (OfflineInventorySnapshotStore.WriteEpoch) -> Unit,
     ): Job {
         with(host) {
             val normalizedScope = accountScope.trim()
             val epoch = offlineInventorySnapshotStore.currentWriteEpoch(normalizedScope)
-            val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            val job = scope.launch(persistenceIoDispatcher, start = CoroutineStart.LAZY) {
                 block(epoch)
             }
+            val tracked = TrackedInventorySnapshotJob(job = job, isClosingSnapshot = isClosingSnapshot)
             synchronized(inventorySnapshotJobsLock) {
                 val _ = pendingInventorySnapshotJobsByAccount
                     .getOrPut(normalizedScope) { LinkedHashSet() }
-                    .add(job)
+                    .add(tracked)
             }
             val _ = job.invokeOnCompletion {
                 synchronized(inventorySnapshotJobsLock) {
                     val jobs = pendingInventorySnapshotJobsByAccount[normalizedScope]
                     if (jobs != null) {
-                        val _ = jobs.remove(job)
+                        val _ = jobs.remove(tracked)
                         if (jobs.isEmpty()) {
                             val _ = pendingInventorySnapshotJobsByAccount.remove(normalizedScope)
                         }

@@ -870,7 +870,7 @@ internal class ViewerHostRenderDomainImpl(
             val normalizedScope = accountScope.trim()
             if (normalizedScope.isEmpty()) return
             val jobsToCancel = synchronized(inventorySnapshotJobsLock) {
-                pendingInventorySnapshotJobsByAccount.remove(normalizedScope)?.toList().orEmpty()
+                pendingInventorySnapshotJobsByAccount.remove(normalizedScope)?.map { it.job }.orEmpty()
             }
             for (job in jobsToCancel) {
                 job.cancel()
@@ -878,7 +878,10 @@ internal class ViewerHostRenderDomainImpl(
         }
     }
 
-    internal fun cancelPendingInventorySnapshotWritesForGrid(gridCacheKey: String) {
+    internal fun cancelPendingInventorySnapshotWritesForGrid(
+        gridCacheKey: String,
+        includeClosingSnapshots: Boolean = true,
+    ) {
         with(host) {
             val safeGrid = GridCacheKey.sanitize(gridCacheKey)
             val jobsToCancel = synchronized(inventorySnapshotJobsLock) {
@@ -887,7 +890,25 @@ internal class ViewerHostRenderDomainImpl(
                 }
                 val collected = ArrayList<Job>()
                 for (scopeKey in matchingScopes) {
-                    pendingInventorySnapshotJobsByAccount.remove(scopeKey)?.let { collected.addAll(it) }
+                    val entries = pendingInventorySnapshotJobsByAccount[scopeKey] ?: continue
+                    if (includeClosingSnapshots) {
+                        val _ = pendingInventorySnapshotJobsByAccount.remove(scopeKey)
+                        for (entry in entries) {
+                            val _ = collected.add(entry.job)
+                        }
+                    } else {
+                        val iterator = entries.iterator()
+                        while (iterator.hasNext()) {
+                            val entry = iterator.next()
+                            if (!entry.isClosingSnapshot) {
+                                iterator.remove()
+                                val _ = collected.add(entry.job)
+                            }
+                        }
+                        if (entries.isEmpty()) {
+                            val _ = pendingInventorySnapshotJobsByAccount.remove(scopeKey)
+                        }
+                    }
                 }
                 collected
             }
@@ -902,7 +923,9 @@ internal class ViewerHostRenderDomainImpl(
             val jobsToCancel = synchronized(inventorySnapshotJobsLock) {
                 val collected = ArrayList<Job>()
                 for (jobs in pendingInventorySnapshotJobsByAccount.values) {
-                    collected.addAll(jobs)
+                    for (entry in jobs) {
+                        val _ = collected.add(entry.job)
+                    }
                 }
                 pendingInventorySnapshotJobsByAccount.clear()
                 collected
@@ -916,11 +939,15 @@ internal class ViewerHostRenderDomainImpl(
     internal fun persistInventorySnapshotAsync(
         state: InventoryState,
         accountScope: String?,
+        persistenceScope: SessionPersistenceScope? = null,
+        isClosingSnapshot: Boolean = false,
     ): Job? {
         with(host) {
             if (state.folders.isEmpty() && state.items.isEmpty()) return null
-            val targetScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            return trackInventorySnapshotWriteJob(targetScope) { epoch ->
+            val targetScope = (persistenceScope?.accountKey ?: accountScope)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return null
+            return trackInventorySnapshotWriteJob(targetScope, isClosingSnapshot = isClosingSnapshot) { epoch ->
+                if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackInventorySnapshotWriteJob
                 val _ = offlineInventorySnapshotStore.saveSnapshot(
                     accountScope = targetScope,
                     state = state,

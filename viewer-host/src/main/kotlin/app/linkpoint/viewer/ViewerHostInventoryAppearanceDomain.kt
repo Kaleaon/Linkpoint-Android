@@ -683,9 +683,15 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
     internal fun recordCachedNotecardAsync(
         assetId: UUID,
         accountScope: String?,
+        persistenceScope: SessionPersistenceScope? = null,
+        requireActiveCacheGridMatch: Boolean = false,
     ): Job? {
         with(host) {
-            val targetScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val targetScope = (persistenceScope?.accountKey ?: accountScope)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return null
+            if (requireActiveCacheGridMatch && !OfflineInventorySnapshotStore.matchesGrid(targetScope, GridCacheKey.sanitize(caches.activeGridKey()))) {
+                return null
+            }
             val inv = session.inventory.value
             val matchingItem = inv.items.values
                 .asSequence()
@@ -702,6 +708,10 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
                 lastReadAtMs = System.currentTimeMillis(),
             )
             return trackInventorySnapshotWriteJob(targetScope) { epoch ->
+                if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackInventorySnapshotWriteJob
+                if (requireActiveCacheGridMatch && !OfflineInventorySnapshotStore.matchesGrid(targetScope, GridCacheKey.sanitize(caches.activeGridKey()))) {
+                    return@trackInventorySnapshotWriteJob
+                }
                 val _ = offlineInventorySnapshotStore.recordCachedNotecard(
                     accountScope = targetScope,
                     entry = entry,

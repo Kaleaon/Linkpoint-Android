@@ -723,7 +723,10 @@ internal suspend fun ViewerSession.saveTaskNotecardImpl(
             }
         }
     }
+    val expectedIdentity = snapshotSessionIdentity()
+    val expectedGeneration = groupNoticeDigestConnectionGeneration.get()
     val expectedDirGen = assetDiskCache?.dirGeneration()
+    val expectedOrigin = snapshotCurrentOriginScope()
     val reqBody = Llsd.toXml(
         linkedMapOf<String, Any>(
             "task_id" to taskId,
@@ -769,17 +772,25 @@ internal suspend fun ViewerSession.saveTaskNotecardImpl(
     }
     val newAssetId = parseReadableTextAssetId(m2["new_asset"])
     if (newAssetId != null) {
-        withContext(Dispatchers.IO) {
-            assetDiskCache?.put("notecard_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
+        if (isSameNotecardSession(expectedIdentity, expectedGeneration, expectedDirGen)) {
+            withContext(Dispatchers.IO) {
+                assetDiskCache?.put("notecard_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
+            }
+            val updated = taskInventoriesBacking.computeIfPresent(taskId) { _, list ->
+                list.map { if (it.itemId == itemId) it.copy(assetId = newAssetId) else it }
+            }
+            if (updated != null) {
+                _taskInventories.value = taskInventoriesBacking.toMap()
+                putTaskInventoryState(taskId, TaskInventoryLoadState.Loaded(updated))
+            }
+            onNotecardCached?.invoke(
+                NotecardCachedEvent(
+                    assetId = newAssetId,
+                    originScope = expectedOrigin,
+                    fromLocalCache = false,
+                ),
+            )
         }
-        val updated = taskInventoriesBacking.computeIfPresent(taskId) { _, list ->
-            list.map { if (it.itemId == itemId) it.copy(assetId = newAssetId) else it }
-        }
-        if (updated != null) {
-            _taskInventories.value = taskInventoriesBacking.toMap()
-            putTaskInventoryState(taskId, TaskInventoryLoadState.Loaded(updated))
-        }
-        onNotecardCached?.invoke(newAssetId)
     } else if (expectedCircuit != null) {
         val localId = scene.findByFullId(taskId)?.localId
         if (localId != null) {
